@@ -14,7 +14,9 @@ import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
 from support.catalog import build_catalog
+from upkeep.domain import body
 from upkeep.domain.catalog import ValueInput
+from upkeep.domain.metrics import get as metric
 from upkeep.domain.timestamps import to_text
 from upkeep.services import devices, exercises, goals, profile, progress, templates, variables
 from upkeep.services.exercises import ExerciseForm
@@ -22,6 +24,7 @@ from upkeep.services.goals import GoalForm
 from upkeep.services.profile import ProfileForm
 from upkeep.services.templates import TemplateForm
 from upkeep.services.variables import VariableForm
+from upkeep.storage import body as body_queries
 from upkeep.storage import rm, schema
 from upkeep.storage import sessions as queries
 
@@ -150,6 +153,28 @@ def _goals(engine: Engine, press: int) -> None:
     goals.delete(engine, USER, gone, NOW)
 
 
+def _body(engine: Engine) -> None:
+    """Live body measurements (with and without provenance, with a note) and a soft-deleted one."""
+    today = "2026-11-03"
+    drafts = [
+        ("body.weight", "99,4", "scale", "high", ""),
+        ("body.body_fat", "31", "", "", ""),
+        ("body.waist", "95,5", "tape", "", "Après le repas"),
+        ("body.weight", "98,0", "", "", ""),
+    ]
+    with engine.begin() as connection:
+        ids = [
+            body_queries.insert(
+                connection,
+                USER,
+                body.measurement_draft(metric(key), value, today, method, confidence, note, today=today),
+                to_text(NOW),
+            )
+            for key, value, method, confidence, note in drafts
+        ]
+        body_queries.soft_delete(connection, ids[-1], to_text(NOW))
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
@@ -158,5 +183,6 @@ def populate(engine: Engine) -> None:
     _history(engine, press, ids)
     progress.set_formula(engine, USER, "brzycki")
     _goals(engine, press)
+    _body(engine)
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)
