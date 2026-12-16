@@ -1,0 +1,7 @@
+{# « Supprimer la mesure » at the end of the edit page; the confirmation is
+   body_measurement_delete_confirm.html. #}
+{% from "_form_status.html" import form_status %}
+<div id="mesure-suppression" class="measurement-delete" data-request-scope>
+  {{ form_status() }}
+  <button type="button" class="button button--danger" id="mesure-supprimer" hx-get="/corps/mesures/{{ measurement_id }}/suppression" hx-target="#mesure-suppression" hx-swap="outerHTML" hx-disabled-elt="#mesure-suppression button"{% if focus is defined and focus == "mesure-supprimer" %} autofocus{% endif %}>{{ t("measurement.delete") }}</button>
+</div>

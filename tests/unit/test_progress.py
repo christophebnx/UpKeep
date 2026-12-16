@@ -139,3 +139,15 @@ def test_rm_refused_for_every_other_category(category: str) -> None:
 
 def test_month_key_across_a_year() -> None:
     assert month_key("2026-12-31") == "2026-12" and month_key("2027-01-01") == "2027-01"
+
+
+def test_group_by_month_and_continuation() -> None:
+    from upkeep.domain.progress import continues_month, group_by_month
+
+    groups = group_by_month(["2026-12-03", "2026-12-01", "2026-11-30"], lambda day: day)
+    assert [(group.key, group.items) for group in groups] == [
+        ("2026-12", ("2026-12-03", "2026-12-01")),
+        ("2026-11", ("2026-11-30",)),
+    ]
+    assert continues_month(groups, "2026-12-09") and not continues_month(groups, "2026-11-09")
+    assert not continues_month(groups, None) and not continues_month((), "2026-12-09")

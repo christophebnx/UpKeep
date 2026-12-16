@@ -1,0 +1,32 @@
+{# One page of the measurement list (docs/ui-spec.md "B1 — Measurement list"): month groups, then
+   « Voir plus de mesures ». Also the fragment of that button (`fragment`): a month continued from
+   the previous page gets no heading; the first new link takes the focus; the count is announced. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import oob_announce %}
+{% set appended = fragment is defined and fragment %}
+{% for group in page.months %}
+{% set outer_first = loop.first %}
+{% set continued = outer_first and appended and page.continues_month %}
+{% if not continued %}<section class="section" aria-labelledby="mois-{{ group.key }}">
+  <h2 id="mois-{{ group.key }}">{{ show.month(group.key) }}</h2>{% endif %}
+  <ul class="rows">
+    {% for item in group.items %}
+    <li>
+      <a class="row row--measurement" href="/corps/mesures/{{ item.id }}"{% if appended and outer_first and loop.first %} autofocus{% endif %}>
+        <span class="row__meta">{{ show.short_date(item.measured_on) }}</span>
+        <span class="row__title">{{ show.metric_label(item.metric_key) }}</span>
+        <span class="row__value">{{ show.metric_value(item.metric_key, item.value) }}</span>
+        <span class="row__meta">{{ show.provenance(item.provenance) }}{% if item.note %}<span class="row__note">{{ item.note }}</span>{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+{% if not continued %}</section>{% endif %}
+{% endfor %}
+{% if page.next_before %}
+<div id="mesures-suite" data-request-scope>
+  {{ form_status() }}
+  <a class="button" href="/corps/mesures?avant={{ page.next_before }}{% if filter_key %}&amp;metrique={{ filter_key }}{% endif %}" hx-get="/corps/mesures?avant={{ page.next_before }}{% if filter_key %}&amp;metrique={{ filter_key }}{% endif %}" hx-target="#mesures-suite" hx-swap="outerHTML" hx-disabled-elt="this">{{ t("body.measurements.more") }}</a>
+</div>
+{% endif %}
+{% if appended %}{{ oob_announce(t("body.measurements.loaded", count=page.count)) }}{% endif %}

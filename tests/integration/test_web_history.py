@@ -152,6 +152,7 @@ def test_nav_has_seven_links_in_two_groups(client: TestClient) -> None:
         "/historique",
         "/progression",
         "/objectifs",
+        "/corps",
         "/exercices",
         "/variables",
         "/seances-types",

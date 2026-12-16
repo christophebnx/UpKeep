@@ -1,0 +1,14 @@
+{# Edit page of a measurement (docs/ui-spec.md "B1 — Measurement form"): the form and the delete. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/body.css">{% endblock %}
+{% block content %}
+<h1>{{ t("measurement.edit_title") }}</h1>
+<a class="inline-link" href="/corps/mesures">{{ t("measurement.back") }}</a>
+{% include "body_measurement_form.html" %}
+<section class="section" aria-labelledby="mesure-suppression-titre">
+  <h2 id="mesure-suppression-titre">{{ t("measurement.delete_heading") }}</h2>
+  {% set measurement_id = measurement.id %}
+  {% include "body_measurement_delete.html" %}
+</section>
+{% endblock %}
