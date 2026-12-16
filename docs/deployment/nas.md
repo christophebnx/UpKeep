@@ -69,6 +69,8 @@ calendar:
 
 `public_host` must be exactly the host name typed in the browser: other `Host` headers are refused, and the device cookie is bound to that name. `time_zone` gives each session its local date and the times shown on its pages; it does not depend on the NAS's own zone (D-065). Write booleans as `true` / `false`. Duplicate keys, unknown keys and wrong types stop the command with an error.
 
+Optional: to describe meals as text, add an `aiport:` section (`base_url`, `model`, optional `timeout_seconds`, `api_key_secret`) and put the key in the `.env` beside `config.yaml` (`AIPORT_API_KEY=…`). Without it the feature is absent. See `config.example.yaml`.
+
 **Check**: `grep -E '^ +(host|public_host|data_dir):' config.yaml` → the three values above.
 
 ## 6. Install and create the database

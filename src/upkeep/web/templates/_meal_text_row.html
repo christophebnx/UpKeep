@@ -1,0 +1,94 @@
+{# One row of the draft (docs/ui-spec.md "A1 — Draft"): what was written beside what was
+   understood, its state and reasons, the include box, the quantity, the food change, the estimate
+   and the remembered corrections. Imported `with context` (view, raw_id, row_errors, show). #}
+{% from "_fields.html" import field_error %}
+{% macro stepper(id, name, value, label_text, step_text, base, rid, key) -%}
+<div class="stepper">
+  <label class="field__label" for="{{ id }}">{{ label_text }}</label>
+  <div class="stepper__row">
+    <button type="button" class="button stepper__button" name="pas" value="{{ name }}:down" hx-get="{{ base }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace" aria-label="{{ t('session.step_down', field=label_text, step=step_text) }}">−</button>
+    <input class="input stepper__input" id="{{ id }}" name="{{ name }}_{{ key }}" type="text" inputmode="{{ 'decimal' if name == 'servings' else 'numeric' }}" value="{{ value or '' }}" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="off">
+    <button type="button" class="button stepper__button" name="pas" value="{{ name }}:up" hx-get="{{ base }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace" aria-label="{{ t('session.step_up', field=label_text, step=step_text) }}">+</button>
+  </div>
+</div>
+{%- endmacro %}
+{% macro draft_row(row) -%}
+{% set rid = row.key | replace(".", "-") %}
+{% set key = row.key %}
+{% set base = "/repas-texte/" ~ view.id ~ "/elements/" ~ key %}
+{% set message = row_errors.get(key, "") %}
+<fieldset class="draft-row draft-row--{{ row.state }}{% if row.parts %} draft-row__dish{% endif %}" id="ligne-{{ rid }}">
+  <legend>{{ show.said(row.name, row.stated_quantity, row.stated_unit) }}</legend>
+  {% if message %}<p class="field__error" role="alert">{{ message }}</p>{% endif %}
+  {% if row.parts %}
+  <p class="muted">{{ t("meal_text.dish_unknown") }}</p>
+  <p class="muted">{{ t("meal_text.parts_hint") }}</p>
+  {% for part in row.parts %}
+  {{ draft_row(part) }}
+  {% endfor %}
+  {% else %}
+  <p><span class="tag">{{ show.draft_state(row.state) }}</span></p>
+  {% if row.food is none %}<p id="raison-{{ rid }}" class="muted">{{ t("meal_text.reason.no_food") }}</p>
+  {% elif row.quantity_confidence is none %}<p id="raison-{{ rid }}" class="muted">{{ t("meal_text.reason.no_quantity") }}</p>{% endif %}
+  {% if row.food is not none and row.food_confidence == "medium" %}<p class="muted">{{ t("meal_text.reason.food_medium") }}</p>{% endif %}
+  {% if row.food is not none and row.food_confidence == "low" %}<p class="muted">{{ t("meal_text.reason.food_low") }}</p>{% endif %}
+  {% if row.quantity_confidence == "low" %}<p class="muted">{{ t("meal_text.reason.quantity_low") }}</p>{% endif %}
+  {% if row.food is not none %}
+  <h3 class="draft-row__food">{{ row.food.name }}{% if row.food.is_recipe %} <span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}{% if row.food.source == "llm_estimate" %} <span class="tag">{{ t("meal_text.estimate_tag") }}</span>{% endif %}{% if row.food_confidence in ("medium", "low") %} <span class="tag">{{ show.match_confidence(row.food_confidence) }}</span>{% endif %}</h3>
+  <input type="hidden" name="food_{{ key }}" value="{{ row.food.id }}">
+  {% endif %}
+  <label class="choice draft-row__include"><input type="checkbox" name="include" value="{{ key }}"{% if row.state == "unresolved" %} disabled aria-describedby="raison-{{ rid }}"{% else %} checked{% endif %} aria-label="{{ t('meal_text.include_label', name=row.name) }}"> {{ t("meal_text.include") }}</label>
+  {% if row.food is not none %}
+  {% if row.chips and not row.food.is_recipe %}
+  <fieldset class="chips" hx-get="{{ base }}" hx-trigger="change" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace">
+    <legend class="field__label">{{ t("food_log.portion_legend") }}</legend>
+    {% for p in row.chips %}
+    <label class="chip"><input class="chip__input" type="radio" name="portion_{{ key }}" value="{{ p.id }}"{% if row.portion_id == p.id %} checked{% endif %}>{{ t("food_log.chip_text", portion=p.label, grams=show.value("grams", p.grams)) }}</label>
+    {% endfor %}
+    <label class="chip"><input class="chip__input" type="radio" name="portion_{{ key }}" value=""{% if row.portion_id is none %} checked{% endif %}>{{ t("food_log.by_weight") }}</label>
+  </fieldset>
+  {% endif %}
+  <div class="draft-row__quantity">
+    {% if row.food.is_recipe %}
+    {{ stepper("quantite-" ~ rid, "servings", row.servings_text, t("food_log.servings_label"), show.servings(50), base, rid, key) }}
+    {% else %}
+    {{ stepper("quantite-" ~ rid, "grams", row.grams_text, t("food_log.grams_label"), show.value("grams", 10), base, rid, key) }}
+    {% endif %}
+    {% if row.amounts is not none %}<span class="draft-row__energy">{{ show.energy_of(row.amounts) }}</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if row.corrections %}
+  <div class="draft-row__remember">
+    <label class="choice"><input type="checkbox" name="remember_{{ key }}" value="1" checked> {{ t("meal_text.remember") }}</label>
+    {% if row.corrections.alias %}<p class="muted">{{ t("meal_text.remember_alias", alias=row.corrections.alias, food=row.food.name) }}</p>{% endif %}
+    {% if row.corrections.portion and row.corrections.portion.rewrite_id is none %}<p class="muted">{{ t("meal_text.remember_portion", label=row.corrections.portion.label, grams=show.value("grams", row.corrections.portion.grams), food=row.food.name) }}</p>{% endif %}
+    {% if row.corrections.portion and row.corrections.portion.rewrite_id is not none %}<p class="muted">{{ t("meal_text.remember_portion_rewrite", label=row.corrections.portion.label, old=show.value("grams", row.corrections.portion.previous_grams), new=show.value("grams", row.corrections.portion.grams), food=row.food.name) }} {{ t("meal_text.remember_past") }}</p>{% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+  <details class="draft-row__change">
+    <summary class="button" aria-label="{{ t('meal_text.change_food_aria', name=row.name) }}">{{ t("meal_text.choose_food") if row.food is none else t("meal_text.change_food") }}</summary>
+    {% if row.alternatives %}
+    <p class="field__label">{{ t("meal_text.alternatives") }}</p>
+    <ul class="rows rows--pick">
+      {% for alt in row.alternatives %}
+      <li><button class="row__pick" type="button" hx-get="{{ base }}?aliment={{ alt.id }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" aria-label="{{ t('meal_text.pick_aria', food=alt.name, name=row.name) }}"><span class="row__title">{{ alt.name }}{% if alt.is_recipe %}<span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}</span></button></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <div class="field">
+      <label class="field__label" for="recherche-{{ rid }}">{{ t("food_log.search_label") }}</label>
+      <input class="input" id="recherche-{{ rid }}" type="search" name="q" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="80" hx-get="{{ base }}/recherche" hx-trigger="input changed delay:200ms, search" hx-target="#resultats-{{ rid }}" hx-swap="innerHTML">
+    </div>
+    <div id="resultats-{{ rid }}" class="draft-row__results"></div>
+  </details>
+  {% if not row.parts and row.state == "unresolved" %}
+  <div class="draft-row__estimate">
+    <p id="chargement-{{ rid }}" class="loading htmx-indicator" role="status">{{ t("meal_text.estimate_loading") }}</p>
+    <button class="button" type="button" hx-post="{{ base }}/estimation" hx-target="#estimation-{{ rid }}" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-indicator="#chargement-{{ rid }}" hx-disabled-elt="this">{{ t("meal_text.estimate_button") }}</button>
+    <p class="muted">{{ t("meal_text.estimate_hint") }}</p>
+    <div id="estimation-{{ rid }}"></div>
+  </div>
+  {% endif %}
+</fieldset>
+{%- endmacro %}

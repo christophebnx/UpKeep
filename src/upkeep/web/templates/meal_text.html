@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/foods.css"><link rel="stylesheet" href="/static/css/pages/meal_text.css">{% endblock %}
+{% block content %}
+<h1>{{ t("meal_text.title") }}</h1>
+<p class="muted">{{ t("meal_text.intro") }}</p>
+{% include "meal_text_form.html" %}
+{% include "meal_text_recent.html" %}
+{% endblock %}

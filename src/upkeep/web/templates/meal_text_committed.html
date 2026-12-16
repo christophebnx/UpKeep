@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css">{% endblock %}
+{% block content %}
+<h1>{{ t("meal_text.committed_title") }}</h1>
+<p>{{ t("meal_text.committed_text", count=view.committed_count, date=show.local_date(view.local_date), meal=show.meal(view.meal)) }}</p>
+<blockquote class="raw-text">{{ view.text }}</blockquote>
+<div class="actions">
+  <a class="button button--primary" href="/nutrition/{{ view.local_date }}#repas-{{ view.meal }}">{{ t("meal_text.view_day") }}</a>
+</div>
+{% include "meal_text_discard.html" %}
+{% endblock %}

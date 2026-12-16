@@ -454,11 +454,12 @@ def test_revision_of_file(snapshot: Path, tmp_path: Path) -> None:
 
 
 def test_revision_order() -> None:
-    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0008"]
+    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]
     assert [
         migrate.revision_order(name)
-        for name in ("0001", "0002", "0003", "0004", "0005", "0006", "0008", "0009", "x")
+        for name in ("0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "x")
     ] == [
+        "older",
         "older",
         "older",
         "older",

@@ -181,6 +181,11 @@ def _context(request: Request, detail: FoodDetail | None, **overrides: Any) -> d
     return {**context, **overrides}
 
 
+def food_form_context(request: Request, **overrides: Any) -> dict[str, Any]:
+    """The context of the new-food form, for pages that embed it (A1's estimate form)."""
+    return _context(request, None, **overrides)
+
+
 # --- create and edit
 
 

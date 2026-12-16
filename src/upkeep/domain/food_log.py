@@ -89,6 +89,16 @@ def _quantity(
     return grams, servings
 
 
+def readable_quantity(raw_grams: str | None, raw_servings: str | None) -> tuple[int | None, int | None]:
+    """The grams and the hundredths of servings a draft page can show: each None when absent or
+    refused by the entry rules (`_quantity`), so the page never shows what a commit refuses."""
+    grams_problems: list[Problem] = []
+    grams = _quantity(grams_problems, raw_grams, None, is_recipe=False)[0]
+    servings_problems: list[Problem] = []
+    servings = _quantity(servings_problems, None, raw_servings, is_recipe=True)[1]
+    return (None if grams_problems else grams), (None if servings_problems else servings)
+
+
 def entry_draft(
     raw_meal: str | None,
     food_id: int,

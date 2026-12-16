@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 
 from upkeep.config import Settings
+from upkeep.services.llm import LlmPort
 from upkeep.web import errors, scheduler
 from upkeep.web.auth import DeviceAuthMiddleware
 from upkeep.web.locale import load_catalog
@@ -26,6 +27,7 @@ from upkeep.web.routes import (
     goals,
     history,
     home,
+    meal_text,
     nutrition_plans,
     pairing,
     progress,
@@ -43,7 +45,12 @@ CATALOG = WEB / "locales" / "fr.json"
 
 
 def create_app(
-    settings: Settings, engine: Engine, *, clock: Callable[[], datetime], run_scheduler: bool = True
+    settings: Settings,
+    engine: Engine,
+    *,
+    clock: Callable[[], datetime],
+    run_scheduler: bool = True,
+    llm: LlmPort | None = None,
 ) -> FastAPI:
     """Build the app: static files, routes, lifespan, and middlewares from the outside in:
     security checks, unhandled errors, device authentication (deny by default)."""
@@ -67,7 +74,9 @@ def create_app(
     app.state.engine = engine
     app.state.catalog = catalog
     app.state.clock = clock
+    app.state.llm = llm
     app.state.templates = create_environment(catalog)
+    app.state.templates.globals["meal_text_enabled"] = llm is not None
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(home.router)
     app.include_router(pairing.router)
@@ -76,6 +85,7 @@ def create_app(
     app.include_router(foods.router)
     app.include_router(recipes.router)
     app.include_router(food_log.router)
+    app.include_router(meal_text.router)
     app.include_router(nutrition_plans.router)
     app.include_router(exclusions.router)
     app.include_router(session_templates.router)

@@ -487,6 +487,44 @@ food_day = sa.Table(
     sa.UniqueConstraint("user_id", "local_date"),
 )
 
+raw_input = sa.Table(
+    "raw_input",
+    metadata,
+    _id(),
+    sa.Column("user_id", sa.Integer, nullable=False),  # indexed by the (user_id, id) index below
+    _text("kind"),
+    _text("subject"),
+    _text("text"),
+    _text("local_date", nullable=True),
+    _text("meal", nullable=True),
+    _text("status"),
+    _text("prompt_version", nullable=True),
+    _text("model", nullable=True),
+    _text("run_id", nullable=True),
+    _text("parse_json", nullable=True),
+    _text("error_code", nullable=True),
+    _text("upstream_code", nullable=True),
+    _text("created_at"),
+    _text("processed_at", nullable=True),
+    _text("committed_at", nullable=True),
+    _text("deleted_at", nullable=True),
+    _one_of("kind", vocabulary.RAW_INPUT_KINDS),
+    _one_of("subject", vocabulary.RAW_INPUT_SUBJECTS),
+    _one_of("meal", vocabulary.MEALS),
+    _one_of("status", vocabulary.RAW_INPUT_STATUSES),
+    sa.CheckConstraint(
+        "subject <> 'meal' OR (local_date IS NOT NULL AND meal IS NOT NULL)", name="meal_fields"
+    ),
+    sa.CheckConstraint("status NOT IN ('parsed', 'committed') OR parse_json IS NOT NULL", name="parsed"),
+    sa.CheckConstraint("status <> 'failed' OR error_code IS NOT NULL", name="failed"),
+    sa.CheckConstraint(
+        "(status <> 'committed' OR committed_at IS NOT NULL) AND "
+        "(status = 'committed' OR committed_at IS NULL)",
+        name="committed",
+    ),
+    sa.Index(None, "user_id", "id"),
+)
+
 nutrition_plan = sa.Table(
     "nutrition_plan",
     metadata,

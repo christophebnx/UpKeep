@@ -389,6 +389,34 @@ class Display:
             return self._catalog.text("nutrient.unknown")
         return self.amount("energy", amounts)
 
+    # --- text meal parsing (A1, docs/ui-spec.md "A1 — Strings")
+
+    def raw_input_status(self, status: str) -> str:
+        """« En cours », « À valider », « Échec », « Ajouté »."""
+        return self._catalog.text(f"meal_text.status.{status}")
+
+    def draft_state(self, state: str) -> str:
+        """« Reconnu », « À vérifier », « À compléter »."""
+        return self._catalog.text(f"meal_text.state.{state}")
+
+    def match_confidence(self, level: str) -> str:
+        """« Confiance moyenne » / « Confiance faible » (the provenance labels)."""
+        return self._catalog.text(f"provenance.confidence.{level}")
+
+    def ai_error(self, code: str | None) -> str:
+        """The sentence of a stored AI error code."""
+        return self._catalog.text(f"meal_text.error.{code or 'ai_failed'}")
+
+    def items_count(self, count: int) -> str:
+        """« 1 élément », « 2 éléments »."""
+        return self._catalog.text("meal_text.items_count." + ("one" if count < 2 else "other"), count=count)
+
+    def said(self, name: str, quantity: float | None, unit: str | None) -> str:
+        """What the user wrote, rebuilt from the parse: « Vous avez écrit : « pâtes, 1 assiette » »."""
+        number = None if quantity is None else f"{quantity:g}".replace(".", ",")
+        text = ", ".join(part for part in (name, " ".join(p for p in (number, unit) if p)) if part)
+        return self._catalog.text("meal_text.said", text=text)
+
     # --- goals (C1, docs/ui-spec.md "C1 — Objectifs list")
 
     def metric_label(self, key: str) -> str:

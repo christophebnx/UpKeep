@@ -276,6 +276,35 @@ def _portion(
     return PortionRef(row.id, row.grams)
 
 
+class EntriesRefusedError(CatalogError):
+    """`add_entries_in` refused the input at `index`; `problems` are its problems."""
+
+    def __init__(self, index: int, problems: Sequence[Problem]) -> None:
+        super().__init__(list(problems))
+        self.index = index
+
+
+def add_entries_in(
+    connection: sa.Connection,
+    user_id: int,
+    local_date: date,
+    inputs: Sequence[EntryInput],
+    now: datetime,
+    today: date,
+) -> list[int]:
+    """`add_entries` on the caller's connection (A1 commits a meal with its remembered corrections
+    in one transaction); a refused input raises `EntriesRefusedError` carrying its index."""
+    drafts: list[EntryDraft] = []
+    for index, item in enumerate(inputs):
+        try:
+            drafts.append(_entry_draft(connection, user_id, local_date, today, item))
+        except EntriesRefusedError:
+            raise
+        except CatalogError as error:
+            raise EntriesRefusedError(index, error.problems) from error
+    return queries.insert_entries(connection, user_id, local_date.isoformat(), drafts, to_text(now))
+
+
 def add_entries(
     engine: Engine,
     user_id: int,
@@ -287,8 +316,7 @@ def add_entries(
     """Log `inputs` on `local_date`, all or nothing; returns the new entry ids in order. A food
     must be the user's, live and, for a recipe, not empty; a portion live and of this food."""
     with engine.begin() as connection:
-        drafts = [_entry_draft(connection, user_id, local_date, today, item) for item in inputs]
-        return queries.insert_entries(connection, user_id, local_date.isoformat(), drafts, to_text(now))
+        return add_entries_in(connection, user_id, local_date, inputs, now, today)
 
 
 def _stored(connection: sa.Connection, user_id: int, entry_id: int) -> sa.Row:

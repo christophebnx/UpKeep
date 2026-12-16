@@ -220,3 +220,28 @@ def test_skipping_the_fuzzy_tier_gives_the_reference_ranking() -> None:
             assert rank(query, pool, limit=limit, recent=recent) == _reference_rank(
                 query, pool, limit=limit, recent=recent
             )
+
+
+def test_rank_is_the_ids_of_ranked() -> None:
+    rng = random.Random(77)
+    pools = [_exercise_candidates(), _generated_foods(rng)]
+    for pool in pools:
+        vocabulary = [w for c in pool for w in normalise(c.name).split()]
+        for _ in range(200):
+            query = " ".join(_typo(rng.choice(vocabulary), rng) for _ in range(rng.randint(0, 3)))
+            limit, recent = rng.choice([1, 5, 20, 50]), rng.sample([c.id for c in pool], 3)
+            pairs = search.ranked(query, pool, limit=limit, recent=recent)
+            assert rank(query, pool, limit=limit, recent=recent) == [i for i, _ in pairs]
+            assert all(tier > 0 for _, tier in pairs)
+            assert [t for _, t in pairs] == sorted((t for _, t in pairs), reverse=True)
+
+
+def test_ranked_over_prepared_candidates_is_the_same() -> None:
+    rng = random.Random(91)
+    for pool in (_exercise_candidates(), _generated_foods(rng)):
+        prepared = search.prepare(pool)
+        vocabulary = [w for c in pool for w in normalise(c.name).split()]
+        for _ in range(100):
+            query = " ".join(_typo(rng.choice(vocabulary), rng) for _ in range(rng.randint(0, 3)))
+            recent = rng.sample([c.id for c in pool], 3)
+            assert search.ranked(query, prepared, recent=recent) == search.ranked(query, pool, recent=recent)

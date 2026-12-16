@@ -217,7 +217,7 @@ def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
 
 def test_head_is_0008_and_the_squash_goals_body_foods_food_log_and_plans_ship() -> None:
     assert migrate.head_revision() == "0008"
-    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0008"]
+    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]
     shipped = sorted(path.name for path in (migrate.MIGRATIONS / "versions").glob("*.py"))
     assert shipped == [
         "0001_initial_schema.py",
@@ -226,6 +226,7 @@ def test_head_is_0008_and_the_squash_goals_body_foods_food_log_and_plans_ship() 
         "0004_foods.py",
         "0005_food_log.py",
         "0006_nutrition_plans.py",
+        "0007_raw_input.py",
         "0008_energy.py",
     ]
 
@@ -757,3 +758,22 @@ def test_energy_columns_keep_the_open_session_index_and_refuse_bad_values(migrat
         connection.execute(
             sa.insert(schema.session).values({**session, "measured_kcal": 650, "source": "device"})
         )
+
+
+# --- 0007: raw inputs of the AI ingestion (A1, D-160)
+
+
+def test_0007_downgrades_to_0006_and_back_keeping_the_plans(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        connection.execute(
+            sa.insert(schema.raw_input).values(
+                user_id=1, kind="text", subject="meal", text="un yaourt", local_date="2026-11-03",
+                meal="lunch", status="pending", created_at="2026-11-03T10:00:00Z",
+            )
+        )  # fmt: skip
+    with migrated_engine.connect() as connection, connection.begin():
+        migrate.command.downgrade(migrate._config(connection), "0006")
+    assert migrate.current_revision(migrated_engine) == "0006"
+    assert "raw_input" not in _tables(migrated_engine) and _tables(migrated_engine) >= PLAN_TABLES
+    migrate.upgrade_to_head(migrated_engine)
+    assert migrate.current_revision(migrated_engine) == "0008" and "raw_input" in _tables(migrated_engine)
