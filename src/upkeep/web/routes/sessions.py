@@ -15,11 +15,13 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from upkeep.domain import energy
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.sessions import Item, SessionError
 from upkeep.domain.text import is_digits
 from upkeep.services import energy as energy_service
 from upkeep.services import sessions
+from upkeep.services.energy import SessionBlock
 from upkeep.services.sessions import (
     SESSION_CLOSED,
     FieldInfo,
@@ -170,13 +172,18 @@ def _block_fields(view: SessionView) -> tuple[FieldInfo, ...]:
     return view.block.fields
 
 
-def _energy_context(request: Request, session_id: int, **extra: Any) -> dict[str, Any]:
-    """The context of the energy section of a closed session (`session_energy.html`)."""
-    block = energy_service.session_block(_engine(request), device_user(request), session_id)
+def _energy_context(
+    request: Request, session_id: int, block: SessionBlock | None = None, **extra: Any
+) -> dict[str, Any]:
+    """The context of the energy section of a closed session (`session_energy.html`); `block` is
+    the already computed energy, read when not given."""
+    block = block or energy_service.session_block(_engine(request), device_user(request), session_id)
     se = block.session
-    values = {"measured_kcal": se.gross if se.origin == "measured" else "", "source": se.source or "device"}
+    measured = se.origin == energy.MEASURED
+    values = {"measured_kcal": se.gross if measured else "", "source": se.source or "device"}
     context: dict[str, Any] = {
         "eb": block,
+        "MEASURED": energy.MEASURED,
         "e_errors": NO_ERRORS,
         "e_values": values,
         "e_open": False,
@@ -277,7 +284,7 @@ def save_energy(request: Request, session_id: RowId, body: EnergyBody) -> Respon
     """Set or clear the measured kcal of a session (open or closed) → its energy section; a refused
     value re-renders it `200` with the message under the field (D-050)."""
     try:
-        energy_service.save_measured_energy(
+        block = energy_service.save_measured_energy(
             _engine(request), device_user(request), session_id, body.measured_kcal, body.source
         )
     except CatalogError as error:
@@ -291,9 +298,8 @@ def save_energy(request: Request, session_id: RowId, body: EnergyBody) -> Respon
         )
         context["announce"] = context["e_errors"].first_message
         return render(request, "session_energy.html", context)
-    block = energy_service.session_block(_engine(request), device_user(request), session_id)
     se = block.session
-    cleared = se.origin != "measured"
+    cleared = se.origin != energy.MEASURED
     show = Display(request.app.state.catalog)
     source = show.energy_source(se.source) if se.source else _text(request, "energy.unknown_source")
     announce = (
@@ -302,7 +308,7 @@ def save_energy(request: Request, session_id: RowId, body: EnergyBody) -> Respon
         else _text(request, "energy.saved_announce", kcal=show.kcal(se.gross), source=source)
     )
     context = _energy_context(
-        request, session_id, e_status="cleared" if cleared else "saved", announce=announce
+        request, session_id, block, e_status="cleared" if cleared else "saved", announce=announce
     )
     return render(request, "session_energy.html", context)
 

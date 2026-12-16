@@ -736,14 +736,13 @@ class Display:
 
     def energy_method(self, key: str, met_tenths: int | None, *, default: bool = False) -> str:
         """The detail line of an exercise's energy: « Énergie : MET 3,5 (catégorie) »."""
-        met = "" if met_tenths is None else units.decimal_text(met_tenths, 1, keep_zeros=True)
+        met = "" if met_tenths is None else energy.met_text(met_tenths)
         return self._catalog.text(f"energy_method.detail.{'default' if default else key}", met=met)
 
     def energy_defaults(self) -> str:
         """The category default METs: « musculation 3,5 · poids du corps 3,8 · … »."""
         return VALUE_SEPARATOR.join(
-            f"{self._catalog.text(f'exercise.category.{category}').lower()} "
-            f"{units.decimal_text(tenths, 1, keep_zeros=True)}"
+            f"{self._catalog.text(f'exercise.category.{category}').lower()} {energy.met_text(tenths)}"
             for category, tenths in energy.CATEGORY_DEFAULT_MET_TENTHS.items()
         )
 
@@ -751,8 +750,8 @@ class Display:
         """The MET range as display texts, for the field hint."""
         low, high = energy.MET_RANGE_TENTHS
         return {
-            "min": units.decimal_text(low, 1, keep_zeros=True),
-            "max": units.decimal_text(high, 1, keep_zeros=True),
+            "min": energy.met_text(low),
+            "max": energy.met_text(high),
         }
 
     def exercise_energy_text(self, item: ExerciseEnergy) -> str:
@@ -772,7 +771,7 @@ class Display:
         return self._catalog.text(
             "energy_method.line.met",
             name=item.name,
-            met=units.decimal_text(item.met_tenths or 0, 1, keep_zeros=True),
+            met=energy.met_text(item.met_tenths or 0),
             weight=weight,
             duration=self.duration_compact(item.duration_s),
             gross=gross,
@@ -795,22 +794,24 @@ class Display:
         measured replacement, and the resting share subtracted."""
         lines = [self.exercise_energy_text(item) for item in result.exercises if item.missing is None]
         rest = (
-            ""
+            None
             if result.resting is None or result.net is None
-            else ", "
-            + self._catalog.text(
+            else self._catalog.text(
                 "energy.rest_deducted", resting=self.kcal(result.resting), net=self.kcal(result.net)
             )
         )
         if result.origin == energy.MEASURED:
-            source = self.session_energy_origin(result)
-            kcal = self.kcal(result.gross)
             line = self._catalog.text(
-                "energy.measured_line", kcal=kcal, source=source, estimate=self.kcal(result.estimate)
+                "energy.measured_line",
+                kcal=self.kcal(result.gross),
+                source=self.session_energy_origin(result),
+                estimate=self.kcal(result.estimate),
             )
-            return [f"{title} : {line}{rest}"]
+            if rest:
+                line = self._catalog.text("energy.with_rest", line=line, rest=rest)
+            return [self._catalog.text("energy.how_session", title=title, line=line)]
         if lines and rest:
-            lines[-1] += rest
+            lines[-1] = self._catalog.text("energy.with_rest", line=lines[-1], rest=rest)
         return lines
 
     def session_row_text(self, result: SessionEnergy, title: str) -> str:

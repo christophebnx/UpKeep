@@ -1,7 +1,7 @@
 """Energy facts: `exercise.energy_method` / `met_tenths`, `session.measured_kcal` / `source` (E1, D-170).
 
 Revision ID: 0008
-Revises: 0006
+Revises: 0007
 Create Date: 2026-12-16
 
 Frozen once committed: never edit, add a new revision instead (D-046).

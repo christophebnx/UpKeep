@@ -148,7 +148,7 @@ def session_energy(engine: Engine, user_id: int, session_id: int) -> SessionEner
 
 def save_measured_energy(
     engine: Engine, user_id: int, session_id: int, raw_kcal: str | None, raw_source: str | None
-) -> SessionEnergy:
+) -> SessionBlock:
     """Set (or, with an empty kcal, clear) the measured kcal and source of a session, open or
     closed, in one transaction; returns the recomputed block. A refused input raises `CatalogError`
     and writes nothing; an unknown, foreign or deleted session raises `NotFoundError`."""
@@ -157,4 +157,4 @@ def save_measured_energy(
         if queries.get_session(connection, user_id, session_id) is None:
             raise NotFoundError(f"no session {session_id}")
         queries.set_measured_energy(connection, session_id, draft.kcal, draft.provenance)
-        return _block_in(connection, user_id, session_id).session
+        return _block_in(connection, user_id, session_id)

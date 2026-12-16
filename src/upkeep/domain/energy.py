@@ -72,7 +72,8 @@ class EnergySetting:
 DEFAULT = EnergySetting()
 
 
-def _met_text(tenths: int) -> str:
+def met_text(tenths: int) -> str:
+    """A MET x 10 as plain decimal text, « 8,0 »: the one MET formatter."""
     return units.decimal_text(tenths, MET_SCALE, keep_zeros=True)
 
 
@@ -80,7 +81,7 @@ def _met(problems: list[Problem], raw: str | None) -> int | None:
     value = unit_input(problems, "met", units.DECIMAL, raw, required=False, scale=MET_SCALE)
     low, high = MET_RANGE_TENTHS
     if value is not None and not low <= value <= high:
-        problems.append(Problem("met", "met_range", {"min": _met_text(low), "max": _met_text(high)}))
+        problems.append(Problem("met", "met_range", {"min": met_text(low), "max": met_text(high)}))
         return None
     return value
 
@@ -359,15 +360,15 @@ def session_energy(
 ) -> SessionEnergy:
     """The energy of one session (D-174). Estimated: gross = the known exercise estimates. Measured:
     the typed kcal replaces it (the per-exercise estimate stays listed). Net = max(0, gross -
-    resting over the exercise seconds); without a basal an estimate has no net and a measured
-    value counts in full."""
+    resting over the exercise seconds, or over the wall time when no set has a duration); without a
+    basal an estimate has no net and a measured value counts in full."""
     seconds = durations(session)
     exercises = tuple(
         exercise_gross(facts, seconds.get(facts.exercise_id, 0), weight_g) for facts in session.exercises
     )
-    total = sum(seconds.values())
-    resting = None if basal_ is None else resting_per_s(basal_, factor) * total
     measured = session.measured_kcal is not None
+    total = sum(seconds.values()) or (wall_seconds(session) if measured else 0)
+    resting = None if basal_ is None else resting_per_s(basal_, factor) * total
     known = [e.gross_exact for e in exercises if e.gross_exact is not None]
     gross: Fraction | None = Fraction(session.measured_kcal) if measured else None
     if gross is None and (weight_g is not None or not session.exercises):

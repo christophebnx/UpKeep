@@ -1188,6 +1188,8 @@
   "energy_method.line.per_km": "{name} : {weight} × {distance} × 1 kcal = {gross}",
   "energy_method.line.met": "{name} : {met} MET × {weight} × {duration} = {gross}",
   "energy_method.line.none": "{name} : non compté",
+  "energy.how_session": "{title} : {line}",
+  "energy.with_rest": "{line}, {rest}",
   "energy.rest_deducted": "moins le repos {resting} = {net}",
   "energy.measured_line": "{kcal} mesurées · {source} (estimation remplacée : {estimate})",
   "energy.missing.weight": "Poids manquant : l’exercice et le métabolisme de base ne peuvent pas être estimés.",

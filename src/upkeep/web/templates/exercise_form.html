@@ -40,7 +40,7 @@
   <datalist id="equipements">{% for value in suggestions.equipments %}<option value="{{ value }}"></option>{% endfor %}</datalist>
   <div class="field">
     <label class="field__label" for="energie-methode">{{ t("energy_method.label") }}{{ optional() }}</label>
-    <select class="input" id="energie-methode" name="energy_method"{{ described("energie-methode", errors) }}>
+    <select class="input" id="energie-methode" name="energy_method"{% if errors.first_id == "energie-methode" %} autofocus{% endif %}{{ described("energie-methode", errors) }}>
       <option value=""{% if not form.energy_method %} selected{% endif %}>{{ t("energy_method.default") }}</option>
       {% for key, label in (("per_km", "energy_method.per_km"), ("met", "energy_method.met"), ("none", "energy_method.none")) %}
       <option value="{{ key }}"{% if form.energy_method == key %} selected{% endif %}>{{ t(label) }}</option>
@@ -51,7 +51,7 @@
   </div>
   <div class="field energy-met">
     <label class="field__label" for="energie-met">{{ t("energy.met_label") }}</label>
-    <input class="input" id="energie-met" name="met" type="text" inputmode="decimal" value="{{ form.met or '' }}" maxlength="4" autocomplete="off"{{ described("energie-met", errors, hint=false) }}>
+    <input class="input" id="energie-met" name="met" type="text" inputmode="decimal" value="{{ form.met or '' }}" maxlength="4" autocomplete="off"{% if errors.first_id == "energie-met" %} autofocus{% endif %}{{ described("energie-met", errors, hint=false) }}>
     {{ field_error("energie-met", errors) }}
     <p class="field__hint">{{ t("energy.met_hint", **show.met_bounds()) }}</p>
   </div>

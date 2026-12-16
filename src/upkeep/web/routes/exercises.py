@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from upkeep.domain import units
+from upkeep.domain import energy
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.text import is_digits
 from upkeep.domain.vocabulary import EXERCISE_CATEGORIES, LOCATIONS
@@ -179,7 +179,7 @@ def _form_values(draft: Any = None, body: ExerciseBody | None = None) -> dict[st
         "movement_pattern": draft.movement_pattern or "",
         "equipment": draft.equipment or "",
         "energy_method": draft.energy_method or "",
-        "met": "" if draft.met_tenths is None else units.decimal_text(draft.met_tenths, 1, keep_zeros=True),
+        "met": "" if draft.met_tenths is None else energy.met_text(draft.met_tenths),
     }
 
 

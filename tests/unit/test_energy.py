@@ -26,17 +26,23 @@ START = "2026-12-16T10:00:00Z"
 RUN = ExerciseFacts(1, "Course", "cardio", EnergySetting("per_km"), 1, 3600, 8000)
 
 
-def _session(*exercises: ExerciseFacts, **extra: object) -> SessionFacts:
-    values: dict[str, object] = {
-        "id": 1,
-        "local_date": "2026-12-16",
-        "started_at": START,
-        "ended_at": "2026-12-16T11:00:00Z",
-        "last_set_at": None,
-        "measured_kcal": None,
-        "source": None,
-    } | extra
-    return SessionFacts(exercises=exercises, **values)  # type: ignore[arg-type]
+def _session(
+    *exercises: ExerciseFacts,
+    ended_at: str | None = "2026-12-16T11:00:00Z",
+    last_set_at: str | None = None,
+    measured_kcal: int | None = None,
+    source: str | None = None,
+) -> SessionFacts:
+    return SessionFacts(
+        id=1,
+        local_date="2026-12-16",
+        started_at=START,
+        ended_at=ended_at,
+        last_set_at=last_set_at,
+        measured_kcal=measured_kcal,
+        source=source,
+        exercises=exercises,
+    )
 
 
 def _strength(exercise_id: int, sets: int) -> ExerciseFacts:
@@ -131,6 +137,13 @@ def test_met_of_an_untimed_strength_session() -> None:
 def test_net_is_clamped_at_zero() -> None:
     slow = _session(_strength(1, 1), measured_kcal=50)
     assert energy.session_energy(slow, 100_000, _basal(), 120).net == 0
+
+
+def test_a_measured_session_without_sets_rests_over_its_wall_time() -> None:
+    result = energy.session_energy(_session(measured_kcal=650, source="device"), 100_000, _basal(), 120)
+    assert (result.duration_s, result.resting, result.net) == (3600, 93, 557)
+    long = _session(measured_kcal=650, ended_at="2026-12-16T18:00:00Z")
+    assert energy.session_energy(long, 100_000, _basal(), 120).duration_s == energy.MAX_SESSION_S
 
 
 def test_durations() -> None:

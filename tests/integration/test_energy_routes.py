@@ -4,12 +4,15 @@ energy fields, and invariant 9 (no energy figure stored)."""
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
+import httpx
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
+from upkeep.config import Settings
 from upkeep.services import body, energy, exercises, nutrition_plans, profile, sessions
 from upkeep.services.body import MeasurementForm
 from upkeep.services.exercises import ExerciseForm
@@ -66,7 +69,7 @@ def _panel(client: TestClient, day: str = DAY) -> str:
 def _energy_row(engine: Engine) -> tuple[object, object]:
     with engine.connect() as connection:
         row = connection.execute(sa.select(schema.session.c.measured_kcal, schema.session.c.source)).one()
-    return tuple(row)  # type: ignore[return-value]
+    return (row.measured_kcal, row.source)
 
 
 # --- the day panel and its states
@@ -251,7 +254,7 @@ def test_patch_security(client: TestClient, unpaired_client: TestClient, migrate
     del unpaired_client
 
 
-def test_patch_unpaired_is_refused(settings, migrated_engine: Engine) -> None:  # type: ignore[no-untyped-def]
+def test_patch_unpaired_is_refused(settings: Settings, migrated_engine: Engine) -> None:
     from upkeep.web.app import create_app
 
     app = create_app(settings, migrated_engine, clock=lambda: NOW, run_scheduler=False)
@@ -271,7 +274,7 @@ def _exercise_rows(engine: Engine) -> list[tuple[object, ...]]:
     return [tuple(r) for r in rows]
 
 
-def _new(client: TestClient, **fields: str) -> object:
+def _new(client: TestClient, **fields: str) -> httpx.Response:
     body_ = {"name": "Rame", "category": "cardio", "location": "gym", **fields}
     return client.post("/exercices", json=body_, headers=HTMX)
 
@@ -292,7 +295,7 @@ def _new(client: TestClient, **fields: str) -> object:
 def test_exercise_form_stores_method_and_met(
     client: TestClient, migrated_engine: Engine, fields: dict[str, str], stored: tuple[object, object]
 ) -> None:
-    assert _new(client, **fields).status_code == 204  # type: ignore[attr-defined]
+    assert _new(client, **fields).status_code == 204
     assert _exercise_rows(migrated_engine) == [("Rame", *stored)]
 
 
@@ -310,14 +313,14 @@ def test_exercise_form_refuses_bad_energy_values_and_writes_nothing(
     client: TestClient, migrated_engine: Engine, fields: dict[str, str], field_id: str
 ) -> None:
     refused = _new(client, **fields)
-    assert refused.status_code == 200 and 'aria-invalid="true"' in refused.text  # type: ignore[attr-defined]
-    assert field_id in refused.text  # type: ignore[attr-defined]
+    assert refused.status_code == 200 and 'aria-invalid="true"' in refused.text
+    assert field_id in refused.text
     assert _exercise_rows(migrated_engine) == []
 
 
 def test_met_range_error_names_the_bounds(client: TestClient) -> None:
     refused = _new(client, energy_method="met", met="25")
-    assert "1,0" in refused.text and "20,0" in refused.text  # type: ignore[attr-defined]
+    assert "1,0" in refused.text and "20,0" in refused.text
 
 
 def test_the_form_hint_lists_the_category_defaults(client: TestClient) -> None:
@@ -392,7 +395,9 @@ def test_reading_energy_writes_nothing(client: TestClient, migrated_engine: Engi
     statements: list[str] = []
 
     @sa.event.listens_for(migrated_engine, "before_cursor_execute")
-    def record(conn, cursor, statement, parameters, context, executemany):  # type: ignore[no-untyped-def]
+    def record(
+        conn: Connection, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool
+    ) -> None:
         statements.append(statement.lstrip().split(None, 1)[0].upper())
 
     with migrated_engine.connect() as connection:
