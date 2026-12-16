@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from test_web_pages import assert_secure_page
 
+from upkeep.domain.foods import PORTION_MAX_G
 from upkeep.services import foods
 from upkeep.services.foods import FoodForm
 from upkeep.storage import schema
@@ -117,6 +118,11 @@ def test_alias_routes(client: TestClient, migrated_engine: Engine) -> None:
     removed = send(client, "DELETE", f"/aliments/{food_id}/alias/{alias_id}")
     assert TEXT("food.alias_removed", alias="lentilles") in removed.text
     assert send(client, "DELETE", f"/aliments/{food_id}/alias/{alias_id}").status_code == 404
+
+
+def test_portion_too_large_text_matches_the_rule() -> None:
+    """The message hardcodes the cap in French (« 5 000 », raw int params lose the separator)."""
+    assert f"{PORTION_MAX_G:,}".replace(",", " ") + " g" in TEXT("catalog.error.portion_too_large")
 
 
 def test_portion_routes(client: TestClient, migrated_engine: Engine) -> None:
