@@ -137,3 +137,22 @@ def test_prefix_distance_bounds() -> None:
     assert search.prefix_distance("abc", "", 1) == 2
     assert search.prefix_distance("developpe", "developpe", 2) == 0
     assert search.prefix_distance("xxxxxxxx", "developpe", 2) == 3
+
+
+# --- foods (N1, D-123): the same ranking serves food names and aliases
+
+DRY = Candidate(10, "Lentilles vertes, sèches")
+COOKED = Candidate(11, "Lentilles vertes, cuites", ("lentilles",))
+RICE = Candidate(12, "Riz basmati, cuit", ("pdt",))
+FOODS = [DRY, COOKED, RICE]
+
+
+@pytest.mark.parametrize("query", ["lentille", "LENTILLE", "lentilles vertes", "lentile"])
+def test_both_lentil_foods_are_found_by_a_word(query: str) -> None:
+    assert set(rank(query, FOODS)) == {10, 11}
+
+
+def test_a_food_alias_ranks_above_a_name_prefix_and_ties_go_by_name() -> None:
+    assert rank("lentilles", FOODS) == [11, 10]  # the alias is exact, the name only a prefix
+    assert rank("pdt", FOODS) == [12]
+    assert rank("lentille", FOODS) == [11, 10]  # same tier: cooked before dry by name

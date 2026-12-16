@@ -44,3 +44,9 @@ GOAL_STATUSES: tuple[str, ...] = ("active", "reached", "abandoned")
 
 COMPARATORS: tuple[str, ...] = ("at_most", "at_least")
 """Which side of its target a goal's value must reach."""
+
+FOOD_STATES: tuple[str, ...] = ("raw", "cooked", "as_sold")
+"""State a food's nutrients describe (D-120): raw, cooked, as sold."""
+
+FOOD_SOURCES: tuple[str, ...] = ("manual", "ciqual", "llm_estimate")
+"""The subset of `PROVENANCE_SOURCES` a food accepts (D-120)."""

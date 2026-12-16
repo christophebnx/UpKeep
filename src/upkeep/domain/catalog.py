@@ -599,8 +599,9 @@ class AliasDraft:
     normalised: str
 
 
-def alias_draft(raw: str | None, exercise_name: str, existing: Iterable[str]) -> AliasDraft:
-    """Validate an alias of an exercise; `existing` are its other aliases (any spelling)."""
+def alias_draft(raw: str | None, owner_name: str, existing: Iterable[str]) -> AliasDraft:
+    """Validate an alias of an owner (an exercise, a food); `existing` are the owner's other
+    aliases (any spelling)."""
     problems: list[Problem] = []
     alias = text_input(problems, "alias", raw, ALIAS_MAX, required=True)
     raise_if(problems)
@@ -608,7 +609,7 @@ def alias_draft(raw: str | None, exercise_name: str, existing: Iterable[str]) ->
     folded = normalise(alias)
     if not folded:
         raise _refuse("alias", "required")
-    if folded == normalise(exercise_name):
+    if folded == normalise(owner_name):
         raise _refuse("alias", "alias_is_name")
     if any(normalise(other) == folded for other in existing):
         raise _refuse("alias", "alias_taken")

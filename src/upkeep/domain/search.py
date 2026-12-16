@@ -1,4 +1,4 @@
-"""Fuzzy ranking of exercises by name and aliases (D-056), pure Python over about a hundred strings.
+"""Fuzzy ranking by name and aliases (D-056, D-123), pure Python: exercises and foods.
 
 Each text of a candidate (its name and each alias, normalised) gets the score of the first tier it
 matches; the candidate keeps its best score. Ties: position in `recent` (L4), then name, then id.
@@ -25,7 +25,7 @@ EXACT, PREFIX, TOKENS, INITIALS, SUBSTRING, FUZZY = 100, 90, 80, 70, 60, 40
 
 @dataclass(frozen=True)
 class Candidate:
-    """An exercise as search sees it."""
+    """An exercise or a food as search sees it."""
 
     id: int
     name: str
