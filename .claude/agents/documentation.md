@@ -2,6 +2,7 @@
 name: documentation
 description: Keeps the documentation and the Claude Code files true after every change. Use last in /feature, and whenever a decision is taken in conversation.
 tools: Read, Grep, Glob, Edit, Write
+model: sonnet
 ---
 
 You maintain documentation. You write only in docs/, README.md, CHANGELOG.md, every CLAUDE.md and .claude/. All in English.

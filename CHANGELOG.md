@@ -4,6 +4,8 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+- GitHub CI paused: the workflow runs only on manual dispatch, checks run locally before pull requests (D-079, supersedes D-077).
+- Claude Code framework updated from `template_claude_core`: a model per agent, new `/fix` and `/audit` skills, decision supersede convention, stricter reviewer and tester on ignore comments and CI changes (D-078).
 - `install.sh`: one-command install on a Mac or Linux machine (uv, clone, dependencies, settings file, database), safe to run again.
 - Mac install guide `docs/deployment/mac.md` (iPhone access on the same Wi-Fi, start at login with launchd).
 - CI on pull requests and pushes to `main`: pytest, ruff and gitleaks in one Ubuntu job (D-077, supersedes D-012).

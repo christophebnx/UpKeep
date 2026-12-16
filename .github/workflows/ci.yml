@@ -1,12 +1,9 @@
 name: ci
 
-# D-077 (supersedes D-012): one Ubuntu job with pytest, ruff and gitleaks, on pull requests and
-# pushes to main. Duplicate detection and the commit-message check stay local (pre-commit).
+# D-079 (supersedes D-077): paused, runs only when started by hand. The checks run locally
+# before every pull request. Duplicate detection and the commit-message check stay in pre-commit.
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

@@ -40,7 +40,8 @@ When stopping, write in docs/progress.md: the milestone, what was tried, the exa
 
 - Committing on `main`, pushing to `main`, force-pushing, hard reset, rewriting history beyond `--amend` of the last unpushed commit, deleting a branch.
 - Calling a paid or remote service (`live` tests), or reading `.env`, `config.toml`, `.local/credentials/` or real user data.
-- Weakening a test, an invariant or a hook to get past a failure.
+- Weakening a test, an invariant or a hook to get past a failure; committing or pushing with `--no-verify`.
+- Changing the CI definition (`.github/workflows/`, D-079) or starting a GitHub workflow: only on an explicit request from the user.
 
 ## Final report (at most fifteen lines)
 

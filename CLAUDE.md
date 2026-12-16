@@ -62,9 +62,12 @@ Always pass `--config config.example.toml` in development: the default `config.t
 ## How to work
 
 - For any feature or change, use the `/feature` skill: architect → ui-designer (UI changes only) → developer → tester → reviewer (+ ui-designer review for UI changes) → documentation.
+- For a small, local fix (no new module, format, interface or decision), use `/fix`: failing test first, then developer → tester → reviewer. It hands over to `/feature` when the change is not small.
+- Run `/audit` before a release or after a long autonomous run: whole-tree check for duplicated responsibilities, layering leaks and docs drift.
+- Agents run on the model set in their front matter (`model:`, D-078): change it there, not per call.
 - To build the roadmap autonomously, or resume it, use `/build-roadmap`. Progress and blocking questions live in `docs/progress.md`.
 - Each agent returns at most ten lines. Details go into `docs/`, not into the conversation.
-- Definition of done, checked locally (CI on pull requests runs pytest, ruff and gitleaks only, D-077): tests green (`not live`), ruff clean, no new duplicate-code finding, docs and the relevant `CLAUDE.md` updated, `CHANGELOG.md` entry added.
+- Definition of done, checked locally before every pull request (GitHub CI is paused, manual dispatch only, D-079): tests green (`not live`), ruff clean, no new duplicate-code finding, docs and the relevant `CLAUDE.md` updated, `CHANGELOG.md` entry added.
 - Each package under `src/rack_overflow/` has its own `CLAUDE.md` (rules and module table). Read it before touching the package; keep it true after.
 
 ## Git workflow
