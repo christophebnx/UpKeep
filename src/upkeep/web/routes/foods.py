@@ -12,12 +12,12 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field, create_model
 
-from upkeep.domain import metrics
-from upkeep.domain.catalog import CatalogError, sort_key
+from upkeep.domain import metrics, units
+from upkeep.domain.catalog import CatalogError
 from upkeep.domain.foods import PART_OF, nutrient_kind
 from upkeep.domain.vocabulary import FOOD_STATES, PROVENANCE_CONFIDENCES
 from upkeep.services import foods
-from upkeep.services.foods import FoodDetail, FoodForm, FoodSummary
+from upkeep.services.foods import FoodDetail, FoodForm
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors
@@ -96,14 +96,8 @@ def _results_context(request: Request, q: str, show_archived: bool) -> dict[str,
     if q.strip():
         found = foods.search(engine, user, q, include_archived=show_archived)
     else:
-        found = foods.list_foods(engine, user)
-        if show_archived:
-            found = sorted([*found, *foods.list_foods(engine, user, archived=True)], key=_order)
+        found = foods.list_foods(engine, user, include_archived=show_archived)
     return {"q": q, "show_archived": show_archived, "foods": found, "count": len(found)}
-
-
-def _order(summary: FoodSummary) -> tuple[str, int]:
-    return sort_key(summary.name), summary.id
 
 
 @router.get(LIST_PATH, response_class=HTMLResponse)
@@ -334,7 +328,10 @@ def _added(request: Request, food_id: int, portion_id: int) -> str:
     """The announcement of a portion just added: its label and its grams as stored."""
     portion = next(p for p in _detail(request, food_id).portions if p.id == portion_id)
     return _text(
-        request, "food.portion_added", label=portion.label, grams=_show(request).value("grams", portion.grams)
+        request,
+        "food.portion_added",
+        label=portion.label,
+        grams=_show(request).value(units.GRAMS, portion.grams),
     )
 
 

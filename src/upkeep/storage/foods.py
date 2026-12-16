@@ -54,8 +54,12 @@ def insert(connection: sa.Connection, user_id: int, draft: FoodDraft, created_at
 
 def update(connection: sa.Connection, food_id: int, draft: FoodDraft) -> None:
     """Rewrite the editable fields (name, state, nutrients, confidence); the source stays."""
-    values = _values(draft)
-    del values["source"]
+    values = {
+        "name": draft.name,
+        "state": draft.state,
+        **nutrient_values(draft.nutrients),
+        "confidence": draft.provenance.confidence,
+    }
     connection.execute(sa.update(food).where(food.c.id == food_id).values(values))
 
 
@@ -77,10 +81,14 @@ def personal_names(connection: sa.Connection, user_id: int, *, except_id: int | 
     return list(connection.execute(query).scalars())
 
 
-def list_personal(connection: sa.Connection, user_id: int, *, archived: bool) -> list[sa.Row]:
-    """The user's personal foods, archived or not, by normalised name then id."""
+def list_personal(
+    connection: sa.Connection, user_id: int, *, archived: bool, both: bool = False
+) -> list[sa.Row]:
+    """The user's personal foods by normalised name then id: the live ones, the archived ones
+    (`archived`) or both (`both`)."""
     query = sa.select(food).where(_personal(user_id))
-    query = query.where(food.c.archived_at.is_not(None) if archived else food.c.archived_at.is_(None))
+    if not both:
+        query = query.where(food.c.archived_at.is_not(None) if archived else food.c.archived_at.is_(None))
     return sorted(connection.execute(query), key=lambda row: (sort_key(row.name), row.id))
 
 

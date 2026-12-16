@@ -38,11 +38,11 @@
     {{ field_error("aliment-confiance-low", errors) }}
   </fieldset>
   {% if editing %}
-  <p class="muted">{{ t("food.source_fixed", source=show.source_label(detail.food.provenance.source)) }}</p>
+  <p class="muted">{{ t("food.source_fixed", source=show.provenance_part("source", detail.food.provenance.source) if detail.food.provenance.source else t("provenance.unknown")) }}</p>
   {% endif %}
   <div class="actions">
     {% if editing %}
-    <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+    <button class="button button--primary" id="aliment-enregistrer" type="submit"{% if saved %} autofocus{% endif %}>{{ t("action.save") }}</button>
     {% else %}
     <button class="button button--primary" type="submit">{{ t("food.create") }}</button>
     <a class="button" href="/aliments">{{ t("action.cancel") }}</a>

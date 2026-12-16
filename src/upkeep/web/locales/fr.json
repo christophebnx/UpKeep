@@ -702,7 +702,6 @@
   "food.ciqual_code": "Code CIQUAL : {code}",
   "food.values_heading": "Pour 100 g",
   "food.values_caption": "Valeurs nutritionnelles pour 100 g",
-  "food.col_nutrient": "Valeur",
   "nutrient.energy": "Énergie",
   "nutrient.protein": "Protéines",
   "nutrient.carbohydrate": "Glucides",

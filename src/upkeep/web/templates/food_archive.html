@@ -3,7 +3,7 @@
 <section id="aliment-archivage" class="section" aria-labelledby="aliment-archivage-titre" data-request-scope>
   {{ form_status() }}
   <h2 id="aliment-archivage-titre">{{ t("food.section_archive") }}</h2>
-  <p class="section__intro">{{ t("food.archived_text") if detail.food.archived else t("food.archive_text") }}</p>
+  <p class="muted section__intro">{{ t("food.archived_text") if detail.food.archived else t("food.archive_text") }}</p>
   <div class="actions actions--inline">
     {% if detail.food.archived %}
     <button class="button button--primary" id="aliment-restaurer" hx-delete="/aliments/{{ detail.food.id }}/archive" hx-target="#aliment-archivage" hx-swap="outerHTML"{% if archive_focus == "restore" %} autofocus{% endif %}>{{ t("action.restore") }}</button>

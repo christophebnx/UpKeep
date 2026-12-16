@@ -11,6 +11,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
+from upkeep.domain.text import normalise
 from upkeep.services import foods
 from upkeep.storage import schema
 
@@ -59,7 +60,7 @@ def _insert(engine: Engine) -> None:
             {
                 "food_id": food_id,
                 "alias": name.split(",")[0].lower(),
-                "alias_normalised": name.split(",")[0].lower(),
+                "alias_normalised": normalise(name.split(",")[0]),
             }
             for food_id, name in zip(ids, names, strict=True)
         ]

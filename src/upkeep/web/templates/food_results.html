@@ -2,7 +2,7 @@
 {% macro row(food) -%}
 <li>
   <a class="row row--food" href="/aliments/{{ food.id }}">
-    <span class="row__title">{{ food.name }}{% if food.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}{% if food.source and food.source != "manual" %}<span class="tag">{{ show.source_label(food.source) }}</span>{% endif %}</span>
+    <span class="row__title">{{ food.name }}{% if food.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}{% if food.source and food.source != "manual" %}<span class="tag">{{ show.provenance_part("source", food.source) }}</span>{% endif %}</span>
     <span class="row__meta food__state">{{ show.food_state(food.state) }}</span>
     <span class="row__meta food__energy">{{ t("foods.row_energy", energy=show.nutrient("energy", food.energy)) }}</span>
   </a>

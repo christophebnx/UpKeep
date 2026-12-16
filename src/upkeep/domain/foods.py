@@ -35,9 +35,10 @@ MASS_MAX_MG = 100_000
 """100 g of a nutrient in 100 g of food."""
 PART_OF: dict[str, str] = {"sugars": "carbohydrate", "saturated_fat": "fat"}
 """A nutrient that is a part of another: it cannot exceed it."""
+MANUAL = "manual"
 CIQUAL = "ciqual"
 LLM_ESTIMATE = "llm_estimate"
-FORM_SOURCES: tuple[str, ...] = ("manual", LLM_ESTIMATE)
+FORM_SOURCES: tuple[str, ...] = (MANUAL, LLM_ESTIMATE)
 """The sources a food can be created with by a form or the service: never `ciqual` (N2 imports)."""
 LOW = "low"
 
@@ -153,6 +154,12 @@ def check_editable(source: str | None, archived: bool) -> None:
     (`food_archived`)."""
     if source == CIQUAL:
         raise CatalogError([Problem("name", "food_read_only")])
+    check_not_archived(archived)
+
+
+def check_not_archived(archived: bool) -> None:
+    """An archived food cannot change (`food_archived`); used alone for aliases and portions,
+    which a CIQUAL food accepts (D-121)."""
     if archived:
         raise CatalogError([Problem("name", "food_archived")])
 

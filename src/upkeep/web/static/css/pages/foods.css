@@ -106,3 +106,8 @@
     flex: 1 1 12rem;
   }
 }
+
+/* Archive block: space between the explanation and the button. */
+#aliment-archivage > .actions--inline {
+  margin-top: var(--space-4);
+}

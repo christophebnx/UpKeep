@@ -16,15 +16,13 @@ from upkeep.domain import foods as rules
 from upkeep.domain import search as ranking
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.errors import NotFoundError
-from upkeep.domain.foods import Amounts, Nutrients
+from upkeep.domain.foods import MANUAL, Amounts, Nutrients
 from upkeep.domain.provenance import Provenance
 from upkeep.domain.text import normalise
 from upkeep.domain.timestamps import to_text
 from upkeep.storage import foods as queries
 from upkeep.storage import provenance
 from upkeep.storage.errors import NameTakenError
-
-MANUAL = "manual"
 
 
 @dataclass(frozen=True)
@@ -118,7 +116,7 @@ def _view(row: sa.Row) -> FoodView:
 
 def _writable(row: sa.Row) -> None:
     """Aliases and portions are refused on an archived food, accepted on a CIQUAL one (D-121)."""
-    rules.check_editable(None, row.archived_at is not None)
+    rules.check_not_archived(row.archived_at is not None)
 
 
 def create(engine: Engine, user_id: int, form: FoodForm, now: datetime, *, source: str = MANUAL) -> int:
@@ -160,10 +158,14 @@ def get_detail(engine: Engine, user_id: int, food_id: int) -> FoodDetail:
     return FoodDetail(view, aliases, portions)
 
 
-def list_foods(engine: Engine, user_id: int, *, archived: bool = False) -> list[FoodSummary]:
-    """The user's personal foods (never CIQUAL ones), by normalised name."""
+def list_foods(
+    engine: Engine, user_id: int, *, archived: bool = False, include_archived: bool = False
+) -> list[FoodSummary]:
+    """The user's personal foods (never CIQUAL ones), by normalised name: the live ones, only the
+    archived ones (`archived`), or both in one order (`include_archived`)."""
     with engine.begin() as connection:
-        return [_summary(row) for row in queries.list_personal(connection, user_id, archived=archived)]
+        rows = queries.list_personal(connection, user_id, archived=archived, both=include_archived)
+    return [_summary(row) for row in rows]
 
 
 def search(

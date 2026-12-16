@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import random
+from collections.abc import Sequence
+from pathlib import Path
+
 import pytest
 
 from upkeep.domain import search
 from upkeep.domain.search import Candidate, rank, score
+from upkeep.domain.text import normalise
 
 BENCH = Candidate(1, "Développé couché (barre)", ("DC", "Bench press"))
 DUMBBELL = Candidate(2, "Développé couché haltères", ("DC haltères",))
@@ -156,3 +162,61 @@ def test_a_food_alias_ranks_above_a_name_prefix_and_ties_go_by_name() -> None:
     assert rank("lentilles", FOODS) == [11, 10]  # the alias is exact, the name only a prefix
     assert rank("pdt", FOODS) == [12]
     assert rank("lentille", FOODS) == [11, 10]  # same tier: cooked before dry by name
+
+
+# --- the fuzzy-tier skip changes no result (D-123)
+
+FIXTURE = Path(__file__).parent.parent / "fixtures" / "catalog" / "exercises.json"
+
+
+def _reference_rank(
+    query: str, candidates: list[Candidate], *, limit: int, recent: Sequence[int] = ()
+) -> list[int]:
+    """The ranking before the speed-up: every text scored through every tier."""
+    q = normalise(query)
+    order = {item: position for position, item in enumerate(recent)}
+    scored = []
+    for candidate in candidates:
+        name = normalise(candidate.name)
+        best = 1 if not q else max(score(q, text) for text in (name, *map(normalise, candidate.aliases)))
+        if best > 0:
+            scored.append((-best, order.get(candidate.id, len(order)), name, candidate.id))
+    scored.sort()
+    ids = [entry[3] for entry in scored]
+    return ids if not q else ids[:limit]
+
+
+def _exercise_candidates() -> list[Candidate]:
+    items = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return [Candidate(i, item["name"], tuple(item.get("aliases", []))) for i, item in enumerate(items, 1)]
+
+
+def _generated_foods(rng: random.Random) -> list[Candidate]:
+    words = ["lentilles", "vertes", "poulet", "riz", "basmati", "cuit", "cru", "pomme", "terre", "yaourt"]
+    return [
+        Candidate(
+            i, ", ".join(rng.sample(words, rng.randint(1, 4))), (rng.choice(words),) * rng.randint(0, 1)
+        )
+        for i in range(1, 400)
+    ]
+
+
+def _typo(word: str, rng: random.Random) -> str:
+    if len(word) < 2 or rng.random() < 0.4:
+        return word
+    cut = rng.randrange(len(word))
+    return rng.choice([word[:cut] + word[cut + 1 :], word[:cut] + "x" + word[cut:], word[: cut + 1]])
+
+
+def test_skipping_the_fuzzy_tier_gives_the_reference_ranking() -> None:
+    rng = random.Random(123)
+    pools = [_exercise_candidates(), _generated_foods(rng)]
+    for pool in pools:
+        vocabulary = [w for c in pool for w in normalise(c.name).split()] or ["x"]
+        for _ in range(300):
+            words = [_typo(rng.choice(vocabulary), rng) for _ in range(rng.randint(1, 3))]
+            query, limit = " ".join(words), rng.choice([1, 3, 5, 20, 50])
+            recent = rng.sample([c.id for c in pool], 3)
+            assert rank(query, pool, limit=limit, recent=recent) == _reference_rank(
+                query, pool, limit=limit, recent=recent
+            )

@@ -2,9 +2,6 @@
   <h2 id="aliment-valeurs-titre">{{ t("food.values_heading") }}</h2>
   <table class="data-table">
     <caption class="visually-hidden">{{ t("food.values_caption") }}</caption>
-    <thead>
-      <tr><th scope="col">{{ t("food.col_nutrient") }}</th><th scope="col" class="num">{{ t("food.values_heading") }}</th></tr>
-    </thead>
     <tbody>
       {% for key, value in detail.food.nutrients.items() %}
       <tr>
