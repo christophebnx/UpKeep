@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from rack_overflow.config import (
+from upkeep.config import (
     DEFAULT_RETENTION_DAYS,
     DEFAULT_TIME_ZONE,
     SECRETS_FILE_NAME,
@@ -16,7 +16,7 @@ VALID = """
 [server]
 host = "0.0.0.0"
 port = 8765
-public_host = "rack.example.net"
+public_host = "upkeep.example.net"
 
 [storage]
 data_dir = "data"
@@ -33,10 +33,10 @@ def test_valid_file_with_defaults(tmp_path: Path) -> None:
     settings = load_settings(write(tmp_path, VALID))
     assert settings.server.host == "0.0.0.0"
     assert settings.server.port == 8765
-    assert settings.server.public_host == "rack.example.net"
+    assert settings.server.public_host == "upkeep.example.net"
     assert settings.server.https is False
     assert settings.storage.data_dir == (tmp_path / "data").resolve()
-    assert settings.database_path == settings.storage.data_dir / "rack.sqlite"
+    assert settings.database_path == settings.storage.data_dir / "upkeep.sqlite"
     assert settings.backups_dir == settings.storage.data_dir / "backups"
     assert settings.backup.retention_days == DEFAULT_RETENTION_DAYS
     assert dict(settings.secrets) == {}
@@ -65,8 +65,8 @@ def test_secrets_file_beside_is_read_without_touching_the_environment(tmp_path: 
         (("port = 8765", "port = 70000"), "server.port must be between"),
         (("port = 8765", 'port = "8765"'), "server.port must be of type int"),
         (("port = 8765", "port = true"), "server.port must be of type int"),
-        (('public_host = "rack.example.net"', 'public_host = " "'), "server.public_host must not be empty"),
-        (('public_host = "rack.example.net"', ""), "missing key server.public_host"),
+        (('public_host = "upkeep.example.net"', 'public_host = " "'), "server.public_host must not be empty"),
+        (('public_host = "upkeep.example.net"', ""), "missing key server.public_host"),
         (("[storage]", "[storage]\nextra = 1"), "unknown key storage.extra"),
         (("[storage]", "[other]\n[storage]"), "unknown section [other]"),
         (('[storage]\ndata_dir = "data"', ""), "missing section [storage]"),
@@ -137,7 +137,7 @@ def test_unreadable_settings_path(tmp_path: Path) -> None:
 
 def test_not_utf8_settings_file(tmp_path: Path) -> None:
     path = tmp_path / "settings.toml"
-    path.write_bytes(VALID.replace("rack.example.net", "rack\xe9").encode("latin-1"))
+    path.write_bytes(VALID.replace("upkeep.example.net", "upkeep\xe9").encode("latin-1"))
     with pytest.raises(ConfigError, match="not UTF-8 text"):
         load_settings(path)
 
@@ -155,8 +155,8 @@ def test_port_bounds_are_inclusive(tmp_path: Path) -> None:
 
 
 def test_home_relative_data_dir_uses_the_home(tmp_path: Path) -> None:
-    settings = load_settings(write(tmp_path, VALID.replace('"data"', '"~/rack-data"')))
-    assert settings.storage.data_dir == Path.home() / "rack-data"
+    settings = load_settings(write(tmp_path, VALID.replace('"data"', '"~/upkeep-data"')))
+    assert settings.storage.data_dir == Path.home() / "upkeep-data"
     assert settings.storage.data_dir.is_absolute()
 
 

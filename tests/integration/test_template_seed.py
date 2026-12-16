@@ -9,15 +9,15 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.cli import main
-from rack_overflow.domain.catalog import CatalogError
-from rack_overflow.domain.templates import Target
-from rack_overflow.services import exercises, seed, templates
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.templates import TemplateForm
-from rack_overflow.storage import app_settings, db
-from rack_overflow.storage import schema as s
-from rack_overflow.storage.errors import StorageError
+from upkeep.cli import main
+from upkeep.domain.catalog import CatalogError
+from upkeep.domain.templates import Target
+from upkeep.services import exercises, seed, templates
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.templates import TemplateForm
+from upkeep.storage import app_settings, db
+from upkeep.storage import schema as s
+from upkeep.storage.errors import StorageError
 
 USER = 1
 SALLE_A = "Salle A — Squat & poussée horizontale"
@@ -54,7 +54,7 @@ def test_migrate_on_an_empty_database_seeds_keys_and_templates(
 ) -> None:
     assert main(["migrate", "--config", str(settings_file)]) == 0
     assert capsys.readouterr().out.endswith("seeded 41 exercises\nseeded 4 templates\n")
-    engine = db.create_engine(settings_file.parent / "data" / "rack.sqlite")
+    engine = db.create_engine(settings_file.parent / "data" / "upkeep.sqlite")
     try:
         assert all(keys(engine).values()) and len(keys(engine)) == 41
         listed = templates.list_templates(engine, USER)

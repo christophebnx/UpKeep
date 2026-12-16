@@ -8,8 +8,8 @@ import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 
-from rack_overflow.config import Settings
-from rack_overflow.web.security import CONTENT_SECURITY_POLICY, MAX_BODY_BYTES
+from upkeep.config import Settings
+from upkeep.web.security import CONTENT_SECURITY_POLICY, MAX_BODY_BYTES
 
 PAGE = {"accept": "text/html,application/xhtml+xml"}
 JSON = {"content-type": "application/json"}
@@ -29,7 +29,7 @@ def test_home_page(client: TestClient) -> None:
     response = client.get("/", headers=PAGE)
     assert response.status_code == 200
     assert '<html lang="fr">' in response.text
-    assert "<title>Accueil · Rack Overflow</title>" in response.text
+    assert "<title>Accueil · Upkeep</title>" in response.text
     assert 'aria-current="page"' in response.text
     assert 'id="annonce"' in response.text
     nav = response.text.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
@@ -143,7 +143,7 @@ def test_unhandled_error_gives_the_500_page_with_headers(client: TestClient) -> 
 def test_hsts_only_with_https(settings: Settings, migrated_engine: object) -> None:
     from dataclasses import replace
 
-    from rack_overflow.web.app import create_app
+    from upkeep.web.app import create_app
 
     https = replace(settings, server=replace(settings.server, https=True))
     app = create_app(https, migrated_engine, clock=lambda: None, run_scheduler=False)  # type: ignore[arg-type]

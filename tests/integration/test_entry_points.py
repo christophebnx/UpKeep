@@ -9,26 +9,26 @@ import sys
 import time
 from pathlib import Path
 
-from rack_overflow import __version__
+from upkeep import __version__
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "rack_overflow", *args], capture_output=True, text=True, check=False
+        [sys.executable, "-m", "upkeep", *args], capture_output=True, text=True, check=False
     )
 
 
 def test_python_dash_m_prints_the_version() -> None:
     result = run_cli("--version")
     assert result.returncode == 0
-    assert result.stdout == f"rack {__version__}\n"
+    assert result.stdout == f"upkeep {__version__}\n"
 
 
 def test_migrate_in_a_subprocess(settings_file: Path) -> None:
     result = run_cli("migrate", "--config", str(settings_file))
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines()[0].endswith("at revision 0004")
-    assert (settings_file.parent / "data" / "rack.sqlite").is_file()
+    assert (settings_file.parent / "data" / "upkeep.sqlite").is_file()
 
 
 def _free_port() -> int:
@@ -72,7 +72,7 @@ def test_serve_answers_the_home_page(settings_file: Path) -> None:
     )
     assert run_cli("migrate", "--config", str(settings_file)).returncode == 0
     server = subprocess.Popen(
-        [sys.executable, "-m", "rack_overflow", "serve", "--config", str(settings_file)],
+        [sys.executable, "-m", "upkeep", "serve", "--config", str(settings_file)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
@@ -90,4 +90,4 @@ def test_serve_answers_the_home_page(settings_file: Path) -> None:
 def test_serve_refuses_an_unmigrated_database(settings_file: Path) -> None:
     result = run_cli("serve", "--config", str(settings_file))
     assert result.returncode == 1
-    assert result.stderr == "rack: error: database is not up to date; run rack migrate\n"
+    assert result.stderr == "upkeep: error: database is not up to date; run upkeep migrate\n"

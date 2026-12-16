@@ -1,4 +1,4 @@
-"""`rack update` with a fake runner: no git, no uv, no signal is ever really sent."""
+"""`upkeep update` with a fake runner: no git, no uv, no signal is ever really sent."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from rack_overflow import cli
-from rack_overflow.ops.errors import OpsError
-from rack_overflow.ops.update import UpdateTools, run_command, update
+from upkeep import cli
+from upkeep.ops.errors import OpsError
+from upkeep.ops.update import UpdateTools, run_command, update
 
 PYTHON = "/venv/bin/python"
 UV = "/bin/uv"
@@ -73,20 +73,20 @@ def test_full_sequence_and_restart(repo: Path) -> None:
         ["git", "pull", "--ff-only"],
         ["git", "rev-parse", "HEAD"],
         [UV, "sync", "--frozen"],
-        [PYTHON, "-m", "rack_overflow", "migrate", "--config", config],
+        [PYTHON, "-m", "upkeep", "migrate", "--config", config],
     ]
     assert run.signals == [(77, signal.SIGHUP)]
     assert run.lines[-1] == "restart requested (supervisor pid 77)"
 
 
 def test_already_up_to_date_still_syncs_migrates_and_restarts(repo: Path) -> None:
-    """D-052: rerunning `rack update` completes an update whose sync or migration had failed."""
+    """D-052: rerunning `upkeep update` completes an update whose sync or migration had failed."""
     run = Run(FakeRunner(heads=("a", "a")))
     run(repo)
     config = str((repo / "settings.toml").resolve())
     assert run.runner.calls[-2:] == [
         [UV, "sync", "--frozen"],
-        [PYTHON, "-m", "rack_overflow", "migrate", "--config", config],
+        [PYTHON, "-m", "upkeep", "migrate", "--config", config],
     ]
     assert run.lines == [
         "already up to date; checking dependencies and database",
@@ -108,7 +108,7 @@ def test_rerun_after_a_failed_sync_completes_the_update(repo: Path) -> None:
 def test_no_supervisor_is_a_message_not_an_error(repo: Path) -> None:
     run = Run(FakeRunner(), supervisor=None)
     run(repo)
-    assert run.lines[-1] == "no rack supervise running; restart the server yourself"
+    assert run.lines[-1] == "no upkeep supervise running; restart the server yourself"
     assert run.signals == []
 
 
@@ -144,7 +144,7 @@ def test_missing_uv_is_refused_before_pulling(repo: Path) -> None:
 @pytest.mark.parametrize("failing", ["git pull --ff-only", f"{UV} sync --frozen", "migrate"])
 def test_a_failing_step_stops_without_restart(repo: Path, failing: str) -> None:
     config = str((repo / "settings.toml").resolve())
-    key = f"{PYTHON} -m rack_overflow migrate --config {config}" if failing == "migrate" else failing
+    key = f"{PYTHON} -m upkeep migrate --config {config}" if failing == "migrate" else failing
     run = Run(FakeRunner({key: (1, "partial output\n")}))
     with pytest.raises(OpsError, match=r"step failed: .* \(exit 1\)"):
         run(repo)
@@ -179,10 +179,10 @@ def test_cli_update_maps_errors_to_exit_1(
     monkeypatch.setattr(cli.update, "update", fake_update)
     assert cli.main(["update", "--config", str(settings_file)]) == 1
     assert (
-        capsys.readouterr().err == "rack: error: the deployed clone must be on main with no local changes\n"
+        capsys.readouterr().err == "upkeep: error: the deployed clone must be on main with no local changes\n"
     )
     [(repo, data_dir)] = seen
-    assert (repo / "src" / "rack_overflow" / "cli.py").is_file()
+    assert (repo / "src" / "upkeep" / "cli.py").is_file()
     assert data_dir == settings_file.parent / "data"
 
 
@@ -258,11 +258,11 @@ def test_cli_update_runs_the_sequence_and_reports_no_supervisor(
     monkeypatch.setattr(cli.shutil, "which", lambda name: UV if name == "uv" else None)
     monkeypatch.setattr(cli.os, "kill", lambda *args: pytest.fail("signal sent"))
     assert cli.main(["update", "--config", str(settings_file)]) == 0
-    assert capsys.readouterr().out == "no rack supervise running; restart the server yourself\n"
+    assert capsys.readouterr().out == "no upkeep supervise running; restart the server yourself\n"
     assert runner.calls[-1] == [
         sys.executable,
         "-m",
-        "rack_overflow",
+        "upkeep",
         "migrate",
         "--config",
         str(settings_file.resolve()),
@@ -276,7 +276,7 @@ def test_cli_update_without_uv_exits_1_before_pulling(
     monkeypatch.setattr(cli.update, "run_command", runner)
     monkeypatch.setattr(cli.shutil, "which", lambda name: None)
     assert cli.main(["update", "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err == "rack: error: uv not found on PATH\n"
+    assert capsys.readouterr().err == "upkeep: error: uv not found on PATH\n"
     assert ["git", "pull", "--ff-only"] not in runner.calls
 
 

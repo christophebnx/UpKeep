@@ -14,14 +14,14 @@ import pytest
 from conftest import LiveApp, pairing_code
 from playwright.sync_api import Browser, ConsoleMessage, Locator, Page, Request, Route, expect
 
-from rack_overflow.domain.users import SINGLE_USER_ID as USER
-from rack_overflow.services import devices, exercises, sessions, templates, variables
-from rack_overflow.services.exercises import FieldForm
-from rack_overflow.services.sessions import SessionView
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.auth import COOKIE_NAME
-from rack_overflow.web.locale import load_catalog
+from upkeep.domain.users import SINGLE_USER_ID as USER
+from upkeep.services import devices, exercises, sessions, templates, variables
+from upkeep.services.exercises import FieldForm
+from upkeep.services.sessions import SessionView
+from upkeep.services.variables import VariableForm
+from upkeep.web.app import CATALOG
+from upkeep.web.auth import COOKIE_NAME
+from upkeep.web.locale import load_catalog
 
 pytestmark = pytest.mark.browser
 

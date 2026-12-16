@@ -1,5 +1,5 @@
 """Edge cases of milestone L6 (tester): export of unusual values and of the CSV zip layout,
-`rack export` refusals and atomicity, `GET /api/export` headers, `rack restore` refusals and
+`upkeep export` refusals and atomicity, `GET /api/export` headers, `upkeep restore` refusals and
 recoveries beyond the developer's tests, and a rendered audit of the forms that disable every
 button (docs/ui-spec.md "L6 — Forms disable every button"). In-process CLI and TestClient,
 temporary folders, the server probe replaced (no port is opened)."""
@@ -28,13 +28,13 @@ from support.populated import populate
 from test_restore import ASIDE, NOW, assert_untouched, dump, restore, sha
 from test_web_pages import assert_secure_page
 
-from rack_overflow import __version__, cli
-from rack_overflow.cli import main
-from rack_overflow.config import Settings, load_settings
-from rack_overflow.domain import export as rules
-from rack_overflow.services import export
-from rack_overflow.storage import backup, db, migrate
-from rack_overflow.storage import export as contents
+from upkeep import __version__, cli
+from upkeep.cli import main
+from upkeep.config import Settings, load_settings
+from upkeep.domain import export as rules
+from upkeep.services import export
+from upkeep.storage import backup, db, migrate
+from upkeep.storage import export as contents
 
 # The restore fixtures, shared with tests/integration/test_restore.py (`_quiet` is autouse).
 _quiet = restoring._quiet
@@ -163,7 +163,7 @@ def test_export_of_an_older_database_names_its_revision(
     assert meta.schema_revision == "0003"
 
 
-# --- rack export
+# --- upkeep export
 
 
 @pytest.fixture
@@ -220,7 +220,7 @@ def test_export_without_a_database_writes_nothing(
 ) -> None:
     target = tmp_path / "x.json"
     assert main(["export", str(target), "--config", str(settings_file)]) == 1
-    assert "run rack migrate" in capsys.readouterr().err
+    assert "run upkeep migrate" in capsys.readouterr().err
     assert not target.exists() and _temps(tmp_path) == []
 
 
@@ -265,7 +265,7 @@ def test_unknown_format_page_offers_no_retry(client: TestClient) -> None:
 def test_export_route_refuses_a_write_method(client: TestClient) -> None:
     response = client.post("/api/export?format=json", json={}, headers={"origin": "http://testserver"})
     assert response.status_code == 405
-    assert b"rack-overflow-export" not in response.content
+    assert b"upkeep-export" not in response.content
 
 
 def test_several_formats_use_the_last_one_or_refuse(client: TestClient) -> None:
@@ -275,7 +275,7 @@ def test_several_formats_use_the_last_one_or_refuse(client: TestClient) -> None:
         assert rules.read_json(response.content)
 
 
-# --- rack restore
+# --- upkeep restore
 
 
 def _config(settings: Settings) -> Path:
@@ -283,7 +283,7 @@ def _config(settings: Settings) -> Path:
 
 
 def _wal_set(dest: Path, scratch: Path) -> None:
-    """A Rack Overflow database at `dest` in WAL mode whose last committed row (`app_setting`
+    """A Upkeep database at `dest` in WAL mode whose last committed row (`app_setting`
     `latest`) is only in `dest-wal`, as a power cut or a restore's aside set leaves it."""
     scratch.mkdir()
     live = scratch / "live.sqlite"
@@ -343,7 +343,7 @@ def test_a_snapshot_without_revision_is_refused(
         connection.close()
     statements, digest = dump(current), sha(current)
     assert restore(current.parent.parent / "settings.toml", bad) == 1
-    assert "not a Rack Overflow database" in capsys.readouterr().err
+    assert "not an Upkeep database" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
 
@@ -460,7 +460,7 @@ def test_a_bare_name_prefers_the_backups_folder(
 def test_restoring_a_wal_mode_aside_set_keeps_its_latest_rows(
     current: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    aside = current.parent / "rack.sqlite.before-restore-20261101T000000Z"
+    aside = current.parent / "upkeep.sqlite.before-restore-20261101T000000Z"
     _wal_set(aside, tmp_path / "scratch")
     sides = [Path(f"{aside}{suffix}") for suffix in ("", "-wal", "-shm")]
     digests = [sha(path) for path in sides]
@@ -576,7 +576,7 @@ def test_a_failed_staging_vacuum_changes_nothing(
 
 
 def test_a_file_sqlite_cannot_open_is_unsound_and_unreadable(tmp_path: Path) -> None:
-    missing = tmp_path / "absent" / "rack.sqlite"
+    missing = tmp_path / "absent" / "upkeep.sqlite"
     assert backup.check_copy(missing) is False
     with pytest.raises(migrate.MigrationError, match="database cannot be read"):
         migrate.revision_of_file(missing)

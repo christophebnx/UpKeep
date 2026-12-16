@@ -17,18 +17,18 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import Settings
-from rack_overflow.services import devices, exercises, seed, sessions, templates
-from rack_overflow.services.exercises import ExerciseForm, FieldForm
-from rack_overflow.services.sessions import SessionView
-from rack_overflow.storage import schema as s
-from rack_overflow.web.app import CATALOG, create_app
-from rack_overflow.web.auth import COOKIE_NAME
-from rack_overflow.web.display import Display
-from rack_overflow.web.forms import MAX_ID
-from rack_overflow.web.locale import load_catalog
-from rack_overflow.web.routes import home as home_routes
-from rack_overflow.web.routes import sessions as session_routes
+from upkeep.config import Settings
+from upkeep.services import devices, exercises, seed, sessions, templates
+from upkeep.services.exercises import ExerciseForm, FieldForm
+from upkeep.services.sessions import SessionView
+from upkeep.storage import schema as s
+from upkeep.web.app import CATALOG, create_app
+from upkeep.web.auth import COOKIE_NAME
+from upkeep.web.display import Display
+from upkeep.web.forms import MAX_ID
+from upkeep.web.locale import load_catalog
+from upkeep.web.routes import home as home_routes
+from upkeep.web.routes import sessions as session_routes
 
 CATALOG_TEXTS = load_catalog(CATALOG)
 TEXT = CATALOG_TEXTS.text

@@ -6,10 +6,10 @@ import re
 
 import pytest
 
-from rack_overflow.domain import catalog, templates
-from rack_overflow.domain.catalog import FieldParams
-from rack_overflow.storage import seed
-from rack_overflow.storage.errors import StorageError
+from upkeep.domain import catalog, templates
+from upkeep.domain.catalog import FieldParams
+from upkeep.storage import seed
+from upkeep.storage.errors import StorageError
 
 BRIEF_NAMES = {
     "Squat au rack (barre)",
@@ -87,7 +87,7 @@ def test_unreadable_or_malformed_seed_raises_storage_error() -> None:
     with pytest.raises(StorageError):
         seed.load_exercises(name="seed_data/missing.json")
     with pytest.raises(StorageError):
-        seed.load_exercises(package="rack_overflow.web", name="static/vendor/manifest.json")
+        seed.load_exercises(package="upkeep.web", name="static/vendor/manifest.json")
 
 
 # --- seed keys and templates (D-060)

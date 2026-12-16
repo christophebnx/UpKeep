@@ -13,11 +13,11 @@ from datetime import UTC, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.timestamps import to_text
-from rack_overflow.services import exercises, seed, variables
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.storage import rm
-from rack_overflow.storage import sessions as queries
+from upkeep.domain.timestamps import to_text
+from upkeep.services import exercises, seed, variables
+from upkeep.services.variables import VariableForm
+from upkeep.storage import rm
+from upkeep.storage import sessions as queries
 
 USER = 1
 WEEKS = 52

@@ -6,7 +6,7 @@ from typing import Any
 
 from alembic.config import Config
 
-from rack_overflow.storage import migrate
+from upkeep.storage import migrate
 
 REAL_UPGRADE = migrate.command.upgrade
 

@@ -11,11 +11,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import Settings, load_settings
-from rack_overflow.services import devices
-from rack_overflow.storage import db, migrate
-from rack_overflow.web.app import create_app
-from rack_overflow.web.auth import COOKIE_NAME
+from upkeep.config import Settings, load_settings
+from upkeep.services import devices
+from upkeep.storage import db, migrate
+from upkeep.web.app import create_app
+from upkeep.web.auth import COOKIE_NAME
 
 FIXED_NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 

@@ -1,4 +1,4 @@
-"""Seed idempotence across repeated `rack migrate` and version bumps (D-057)."""
+"""Seed idempotence across repeated `upkeep migrate` and version bumps (D-057)."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.cli import main
-from rack_overflow.services import exercises, seed
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.storage import app_settings, db
-from rack_overflow.storage import schema as s
-from rack_overflow.storage.errors import StorageError
+from upkeep.cli import main
+from upkeep.services import exercises, seed
+from upkeep.services.exercises import ExerciseForm
+from upkeep.storage import app_settings, db
+from upkeep.storage import schema as s
+from upkeep.storage.errors import StorageError
 
 USER = 1
 
@@ -42,7 +42,7 @@ def test_three_migrates_seed_once(settings_file: Path, capsys: pytest.CaptureFix
     out = capsys.readouterr().out
     assert out.count("seeded 41 exercises") == out.count("seeded 4 templates") == 1
     assert out.count("seeded") == 2
-    engine = db.create_engine(settings_file.parent / "data" / "rack.sqlite")
+    engine = db.create_engine(settings_file.parent / "data" / "upkeep.sqlite")
     try:
         assert counts(engine)[0] == 41
         assert stored_version(engine) == "2"

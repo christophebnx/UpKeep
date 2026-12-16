@@ -1,10 +1,10 @@
-# rack_overflow — project rules
+# upkeep — project rules
 
 Read this file at the start of every session. It is the source of truth for how to work on this repository. When a rule here conflicts with your own habit, the rule wins. When a request conflicts with a rule, say so before doing anything.
 
 ## What this is
 
-Rack Overflow is a personal training tracker (strength, kettlebell, bodyweight, cardio) for a single user. It is one responsive web app, rendered on the server with FastAPI, Jinja2 and htmx, backed by SQLite, and deployed natively (no Docker) on a Synology NAS; the user logs sessions from Safari on an iPhone at the gym or at home, and manages the catalog and reviews progress from a desktop browser. No offline mode in V1. Its main capabilities:
+Upkeep is a personal training tracker (strength, kettlebell, bodyweight, cardio) for a single user. It is one responsive web app, rendered on the server with FastAPI, Jinja2 and htmx, backed by SQLite, and deployed natively (no Docker) on a Synology NAS; the user logs sessions from Safari on an iPhone at the gym or at home, and manages the catalog and reviews progress from a desktop browser. No offline mode in V1. Its main capabilities:
 
 1. Create exercises and shared variables (measures and equipment settings).
 2. Create session templates as menus by movement pattern.
@@ -21,27 +21,27 @@ uv run pre-commit install                 # pre-commit and commit-msg hooks
 uv run pytest -q -n auto -m "not live"    # tests in parallel; drop -n auto to debug one test
 uv run pytest -q -n auto -m "not live and not browser"   # skip the Playwright browser tests
 uv run pytest -q tests/e2e                # browser tests only; an engine not installed is skipped
-RACK_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e        # fail instead of skip (Chromium and WebKit)
+UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e        # fail instead of skip (Chromium and WebKit)
 uv run pytest -q tests/integration/test_session_performance.py   # time the set confirmation alone (median < 100 ms, D-066)
 uv run pytest -q tests/integration/test_progress_performance.py  # time progress page + chart JSON and history pages alone (median < 1 s, D-071)
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
-uv run rack --version                                  # the CLI
-uv run rack migrate --config config.example.toml       # create / upgrade the dev database (.local/dev-data/), seed the exercise catalog and the four templates (versioned, idempotent, D-057, D-060)
-uv run rack backup --config config.example.toml        # snapshot the dev database now, prune expired snapshots
-uv run rack export PATH --config config.example.toml   # JSON export to a new file (--format csv: a zip); never overwrites
-uv run rack restore SNAPSHOT --config config.example.toml   # server stopped: snapshot path or bare name in <data_dir>/backups/; current db kept aside
-uv run rack serve --config config.example.toml         # dev server on http://127.0.0.1:8765 (run migrate first)
-uv run rack device add NAME --config config.example.toml     # print a one-time pairing code (also: list, revoke NAME)
-uv run rack supervise --config config.example.toml     # run serve, restart on crash, logs in <data_dir>/logs/ (POSIX)
-uv run rack update --config config.toml                # deployed clone only: pull main, sync, migrate, restart (D-052)
+uv run upkeep --version                                  # the CLI
+uv run upkeep migrate --config config.example.toml       # create / upgrade the dev database (.local/dev-data/), seed the exercise catalog and the four templates (versioned, idempotent, D-057, D-060)
+uv run upkeep backup --config config.example.toml        # snapshot the dev database now, prune expired snapshots
+uv run upkeep export PATH --config config.example.toml   # JSON export to a new file (--format csv: a zip); never overwrites
+uv run upkeep restore SNAPSHOT --config config.example.toml   # server stopped: snapshot path or bare name in <data_dir>/backups/; current db kept aside
+uv run upkeep serve --config config.example.toml         # dev server on http://127.0.0.1:8765 (run migrate first)
+uv run upkeep device add NAME --config config.example.toml     # print a one-time pairing code (also: list, revoke NAME)
+uv run upkeep supervise --config config.example.toml     # run serve, restart on crash, logs in <data_dir>/logs/ (POSIX)
+uv run upkeep update --config config.toml                # deployed clone only: pull main, sync, migrate, restart (D-052)
 ```
 
-Always pass `--config config.example.toml` in development: the default `config.toml` is the machine's real settings file (invariant 4). For `rack device`, `--config` comes after the action (`rack device list --config …`); for `rack export` and `rack restore`, after the command (`rack restore NAME --config …`). Session dates and times use `[calendar] time_zone` of the settings file (default `Europe/Brussels`, D-065). Every page except `/appairage` needs a paired device: pair the dev browser with `rack device add`. NAS install: `docs/deployment/nas.md`.
+Always pass `--config config.example.toml` in development: the default `config.toml` is the machine's real settings file (invariant 4). For `upkeep device`, `--config` comes after the action (`upkeep device list --config …`); for `upkeep export` and `upkeep restore`, after the command (`upkeep restore NAME --config …`). Session dates and times use `[calendar] time_zone` of the settings file (default `Europe/Brussels`, D-065). Every page except `/appairage` needs a paired device: pair the dev browser with `upkeep device add`. NAS install: `docs/deployment/nas.md`.
 
 ## Invariants — never violate
 
-1. **Layering.** `domain/` is pure business logic: it imports nothing from other packages of `rack_overflow`, does no I/O, reads no clock or environment implicitly (pass `now`, paths and values in). Everything else may depend on `domain/`. `tests/unit/test_layering.py` enforces this.
+1. **Layering.** `domain/` is pure business logic: it imports nothing from other packages of `upkeep`, does no I/O, reads no clock or environment implicitly (pass `now`, paths and values in). Everything else may depend on `domain/`. `tests/unit/test_layering.py` enforces this.
 2. **One responsibility, one implementation.** Before writing a function, check the responsibility map in `docs/architecture.md` and search the codebase. Reuse or extend; write new code only when nothing fits, and say why in your summary. Similar-looking code with a different responsibility is fine.
 3. **File writes are atomic.** Every write of a user or state file goes through `storage/files.atomic_write` (temp file + fsync + rename). No partial state on failure.
 4. **Never read secrets.** Never read `.env`, `config.toml`, `.local/credentials/`, or any real user data. Work only with `.local/dev-data/` and `tests/fixtures/`. A hook enforces this.
@@ -69,7 +69,7 @@ Always pass `--config config.example.toml` in development: the default `config.t
 - To build the roadmap autonomously, or resume it, use `/build-roadmap`. Progress and blocking questions live in `docs/progress.md`.
 - Each agent returns at most ten lines. Details go into `docs/`, not into the conversation.
 - Definition of done, checked locally before every pull request (GitHub CI is paused, manual dispatch only, D-079): tests green (`not live`), ruff clean, no new duplicate-code finding, docs and the relevant `CLAUDE.md` updated, `CHANGELOG.md` entry added.
-- Each package under `src/rack_overflow/` has its own `CLAUDE.md` (rules and module table). Read it before touching the package; keep it true after.
+- Each package under `src/upkeep/` has its own `CLAUDE.md` (rules and module table). Read it before touching the package; keep it true after.
 
 ## Git workflow
 

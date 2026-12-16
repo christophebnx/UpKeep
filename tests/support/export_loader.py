@@ -13,9 +13,9 @@ from typing import Any
 
 import sqlalchemy as sa
 
-from rack_overflow.domain import export as rules
-from rack_overflow.storage import schema
-from rack_overflow.storage.export import SECRET_COLUMNS
+from upkeep.domain import export as rules
+from upkeep.storage import schema
+from upkeep.storage.export import SECRET_COLUMNS
 
 PLACEHOLDER = "not-exported"
 

@@ -1,6 +1,6 @@
 import pytest
 
-from rack_overflow.domain import vocabulary
+from upkeep.domain import vocabulary
 
 LISTS = {name: getattr(vocabulary, name) for name in dir(vocabulary) if name.isupper()}
 

@@ -11,9 +11,9 @@ from alembic.config import Config
 from sqlalchemy.engine import Engine
 from support.migrations import REAL_UPGRADE, upgrade_to
 
-from rack_overflow.config import Settings
-from rack_overflow.storage import db, migrate, schema
-from rack_overflow.storage.errors import MigrationError
+from upkeep.config import Settings
+from upkeep.storage import db, migrate, schema
+from upkeep.storage.errors import MigrationError
 
 
 def _tables(engine: Engine) -> set[str]:

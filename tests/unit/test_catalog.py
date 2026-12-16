@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rack_overflow.domain import catalog
-from rack_overflow.domain.catalog import (
+from upkeep.domain import catalog
+from upkeep.domain.catalog import (
     CatalogError,
     EnumValue,
     FieldKind,
@@ -14,7 +14,7 @@ from rack_overflow.domain.catalog import (
     ValueInput,
     VariableDraft,
 )
-from rack_overflow.domain.errors import DomainError
+from upkeep.domain.errors import DomainError
 
 
 def codes(error: pytest.ExceptionInfo[CatalogError]) -> list[tuple[str, str]]:

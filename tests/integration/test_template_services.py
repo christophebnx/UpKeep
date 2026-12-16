@@ -10,14 +10,14 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.catalog import CatalogError
-from rack_overflow.domain.errors import NotFoundError
-from rack_overflow.domain.templates import Target
-from rack_overflow.services import exercises, templates
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.templates import SlotForm, TemplateForm
-from rack_overflow.storage import schema as s
-from rack_overflow.storage.errors import NameTakenError
+from upkeep.domain.catalog import CatalogError
+from upkeep.domain.errors import NotFoundError
+from upkeep.domain.templates import Target
+from upkeep.services import exercises, templates
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.templates import SlotForm, TemplateForm
+from upkeep.storage import schema as s
+from upkeep.storage.errors import NameTakenError
 
 USER = 1
 OTHER = 2
@@ -134,8 +134,8 @@ def test_option_race_is_option_taken(migrated_engine: Engine, monkeypatch: pytes
 
 def test_the_unique_index_backs_the_name_rule(migrated_engine: Engine) -> None:
     template(migrated_engine, "Salle A")
-    from rack_overflow.domain.templates import TemplateDraft
-    from rack_overflow.storage import templates as queries
+    from upkeep.domain.templates import TemplateDraft
+    from upkeep.storage import templates as queries
 
     with migrated_engine.begin() as connection, pytest.raises(NameTakenError):
         queries.insert(connection, USER, TemplateDraft("Salle A", "gym"), 5)

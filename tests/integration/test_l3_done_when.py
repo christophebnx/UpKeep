@@ -1,5 +1,5 @@
 """The L3 "Done when" of docs/roadmap.md as end-to-end scenarios through the public entry points
-(`rack migrate` through `cli.main`, the pages through the TestClient), and the upgrade of a
+(`upkeep migrate` through `cli.main`, the pages through the TestClient), and the upgrade of a
 populated L2 database (revision 0002, seed version 1, no seed keys) to 0003 (D-058, D-060)."""
 
 from __future__ import annotations
@@ -16,11 +16,11 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.cli import main
-from rack_overflow.config import Settings
-from rack_overflow.services import seed, templates
-from rack_overflow.storage import app_settings, db, migrate
-from rack_overflow.storage import schema as s
+from upkeep.cli import main
+from upkeep.config import Settings
+from upkeep.services import seed, templates
+from upkeep.storage import app_settings, db, migrate
+from upkeep.storage import schema as s
 
 USER = 1
 HTMX = {"hx-request": "true"}
@@ -43,7 +43,7 @@ def _stop_at(target: str) -> Any:
 
 
 def _seed_items() -> list[dict[str, Any]]:
-    text = resources.files("rack_overflow.storage").joinpath("seed_data/exercises.json").read_text("utf-8")
+    text = resources.files("upkeep.storage").joinpath("seed_data/exercises.json").read_text("utf-8")
     return json.loads(text)
 
 
@@ -98,7 +98,7 @@ def _menu(engine: Engine, template_name: str, label: str) -> list[tuple[str, boo
     return [(o.exercise.name, o.exercise.archived) for o in slot.options]
 
 
-def test_upgrade_of_a_populated_l2_database_through_rack_migrate(
+def test_upgrade_of_a_populated_l2_database_through_upkeep_migrate(
     settings: Settings,
     settings_file: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -189,7 +189,7 @@ def test_seeding_twice_from_empty_creates_no_duplicate(
         assert main(["migrate", "--config", str(settings_file)]) == 0
     out = capsys.readouterr().out
     assert out.count("seeded 4 templates") == 1 and out.count("seeded 41 exercises") == 1
-    engine = db.create_engine(settings_file.parent / "data" / "rack.sqlite")
+    engine = db.create_engine(settings_file.parent / "data" / "upkeep.sqlite")
     try:
         assert [
             t.draft.name for t in templates.list_templates(engine, USER, include_archived=True)
@@ -258,7 +258,7 @@ def test_invalid_seed_templates_fail_migrate_after_the_schema_upgrade(
     monkeypatch.setattr(seed.seed, "load_templates", lambda: [too_long])
     assert main(["migrate", "--config", str(settings_file)]) == 1
     capsys.readouterr()
-    engine = db.create_engine(settings_file.parent / "data" / "rack.sqlite")
+    engine = db.create_engine(settings_file.parent / "data" / "upkeep.sqlite")
     try:
         assert migrate.current_revision(engine) == "0004"
         with engine.begin() as connection:

@@ -12,13 +12,13 @@ from request_status import triggers_without_slot
 from sqlalchemy.engine import Engine
 from test_web_pages import assert_secure_page
 
-from rack_overflow.domain.templates import Target
-from rack_overflow.services import exercises, seed, templates
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.templates import TemplateForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.display import Display
-from rack_overflow.web.locale import load_catalog
+from upkeep.domain.templates import Target
+from upkeep.services import exercises, seed, templates
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.templates import TemplateForm
+from upkeep.web.app import CATALOG
+from upkeep.web.display import Display
+from upkeep.web.locale import load_catalog
 
 CATALOG_TEXTS = load_catalog(CATALOG)
 TEXT = CATALOG_TEXTS.text

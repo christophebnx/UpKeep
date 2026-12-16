@@ -1,4 +1,4 @@
-"""`rack restore` (D-075): restoring a backup on a blank instance yields identical data (roadmap
+"""`upkeep restore` (D-075): restoring a backup on a blank instance yields identical data (roadmap
 L6), the current database is kept aside with its side files, refusals change nothing, an older
 snapshot is migrated, an interrupted swap completes on a rerun. In-process CLI, temporary folders,
 the server probe replaced (no real port)."""
@@ -18,17 +18,17 @@ import sqlalchemy as sa
 from support.migrations import upgrade_to
 from support.populated import populate
 
-from rack_overflow import cli
-from rack_overflow.cli import main
-from rack_overflow.config import Settings, load_settings
-from rack_overflow.ops import restore as restore_guard
-from rack_overflow.ops import supervise
-from rack_overflow.services import seed
-from rack_overflow.storage import backup, db, migrate, schema
-from rack_overflow.storage.errors import BackupError, MigrationError
+from upkeep import cli
+from upkeep.cli import main
+from upkeep.config import Settings, load_settings
+from upkeep.ops import restore as restore_guard
+from upkeep.ops import supervise
+from upkeep.services import seed
+from upkeep.storage import backup, db, migrate, schema
+from upkeep.storage.errors import BackupError, MigrationError
 
 NOW = datetime(2026, 11, 3, 18, 42, tzinfo=UTC)
-ASIDE = "rack.sqlite.before-restore-20261103T184200Z"
+ASIDE = "upkeep.sqlite.before-restore-20261103T184200Z"
 SETTINGS = """\
 [server]
 host = "0.0.0.0"
@@ -76,7 +76,7 @@ def source(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Settings:
 
 @pytest.fixture
 def snapshot(source: Settings, capsys: pytest.CaptureFixture[str]) -> Path:
-    """`rack backup` of the source."""
+    """`upkeep backup` of the source."""
     assert main(["backup", "--config", str(source.storage.data_dir.parent / "settings.toml")]) == 0
     return Path(capsys.readouterr().out.strip())
 
@@ -129,7 +129,7 @@ def test_restore_on_a_blank_instance_yields_identical_data(
     finally:
         connection.close()
     assert sha(snapshot) == before
-    assert names(restored.parent) == ["rack.sqlite", "supervise.lock"]
+    assert names(restored.parent) == ["supervise.lock", "upkeep.sqlite"]
 
 
 def test_a_bare_name_is_found_in_the_backups_folder(
@@ -170,7 +170,7 @@ def test_side_files_move_aside_with_the_latest_rows(
         connection.driver_connection.execute(
             "INSERT INTO app_setting (user_id, key, value) VALUES (1, 'latest', 'in the wal')"
         )
-        assert (current.parent / "rack.sqlite-wal").stat().st_size > 0
+        assert (current.parent / "upkeep.sqlite-wal").stat().st_size > 0
         capsys.readouterr()
         assert restore(target, snapshot) == 0
     finally:
@@ -280,7 +280,7 @@ def _unknown_revision(snapshot: Path, folder: Path) -> Path:
         (lambda snapshot, folder: folder / "missing.sqlite", "snapshot not found"),
         (lambda snapshot, folder: _garbage(folder), "snapshot failed the integrity check"),
         (lambda snapshot, folder: _truncated(snapshot, folder), "snapshot failed the integrity check"),
-        (lambda snapshot, folder: _foreign(folder / "foreign.sqlite"), "not a Rack Overflow database"),
+        (lambda snapshot, folder: _foreign(folder / "foreign.sqlite"), "not an Upkeep database"),
         (
             lambda snapshot, folder: _unknown_revision(snapshot, folder),
             f"snapshot is at revision 9999, unknown to this version (head {migrate.head_revision()}); "
@@ -336,7 +336,7 @@ def test_running_supervisor_is_refused(
         os.close(held)
     assert (
         capsys.readouterr().err
-        == "rack: error: rack supervise is running on this data folder; stop it first\n"
+        == "upkeep: error: upkeep supervise is running on this data folder; stop it first\n"
     )
     assert_untouched(current, statements, digest)
 
@@ -356,7 +356,7 @@ def test_answering_server_is_refused(
     monkeypatch.setattr(restore_guard, "_connect", answering)
     statements, digest = dump(current), sha(current)
     assert restore(current.parent.parent / "settings.toml", snapshot) == 1
-    assert capsys.readouterr().err == "rack: error: a server answers on 127.0.0.1:8765; stop it first\n"
+    assert capsys.readouterr().err == "upkeep: error: a server answers on 127.0.0.1:8765; stop it first\n"
     assert probed == [("127.0.0.1", 8765)]
     assert_untouched(current, statements, digest)
 
@@ -385,7 +385,7 @@ def test_an_interrupted_swap_completes_on_a_rerun(
     assert "restore interrupted" in err and f"kept aside: {current.parent / ASIDE}" in err
     assert not current.exists()
     assert main(["serve", "--config", str(config)]) == 1
-    assert "database is not up to date; run rack migrate" in capsys.readouterr().err
+    assert "database is not up to date; run upkeep migrate" in capsys.readouterr().err
     assert not current.exists()
     assert restore(config, snapshot) == 0
     assert dump(current) == dump(source.database_path)
@@ -394,7 +394,7 @@ def test_an_interrupted_swap_completes_on_a_rerun(
 
 def test_storage_refuses_a_missing_snapshot_without_side_effects(tmp_path: Path) -> None:
     with pytest.raises(BackupError, match="snapshot not found"):
-        backup.restore_snapshot(tmp_path / "none.sqlite", tmp_path / "rack.sqlite", NOW)
+        backup.restore_snapshot(tmp_path / "none.sqlite", tmp_path / "upkeep.sqlite", NOW)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -439,7 +439,7 @@ def test_a_failed_migration_leaves_the_restored_revision(
     monkeypatch.setattr(migrate, "upgrade_to_head", failing)
     assert restore(target, snapshot) == 1
     assert capsys.readouterr().err == (
-        "rack: error: migration failed: disk full; "
-        "the restored database is at revision 0003; run rack migrate\n"
+        "upkeep: error: migration failed: disk full; "
+        "the restored database is at revision 0003; run upkeep migrate\n"
     )
     assert migrate.revision_of_file(load_settings(target).database_path) == "0003"

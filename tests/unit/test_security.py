@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
-from rack_overflow.web.security import (
+from upkeep.web.security import (
     COMMON_HEADERS,
     HSTS,
     MAX_BODY_BYTES,

@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import pytest
 
-from rack_overflow.domain.catalog import EnumValue, FieldKind, FieldParams
-from rack_overflow.domain.indicators import Volume
-from rack_overflow.domain.sessions import SessionField, SetFacts
-from rack_overflow.services.sessions import FieldInfo
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.display import Display
-from rack_overflow.web.locale import load_catalog
+from upkeep.domain.catalog import EnumValue, FieldKind, FieldParams
+from upkeep.domain.indicators import Volume
+from upkeep.domain.sessions import SessionField, SetFacts
+from upkeep.services.sessions import FieldInfo
+from upkeep.web.app import CATALOG
+from upkeep.web.display import Display
+from upkeep.web.locale import load_catalog
 
 SHOW = Display(load_catalog(CATALOG))
 NBSP = "\u00a0"

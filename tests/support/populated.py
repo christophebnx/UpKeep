@@ -12,14 +12,14 @@ from datetime import UTC, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.catalog import ValueInput
-from rack_overflow.domain.timestamps import to_text
-from rack_overflow.services import devices, exercises, progress, seed, templates, variables
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.templates import TemplateForm
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.storage import rm, schema
-from rack_overflow.storage import sessions as queries
+from upkeep.domain.catalog import ValueInput
+from upkeep.domain.timestamps import to_text
+from upkeep.services import devices, exercises, progress, seed, templates, variables
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.templates import TemplateForm
+from upkeep.services.variables import VariableForm
+from upkeep.storage import rm, schema
+from upkeep.storage import sessions as queries
 
 USER = 1
 NOW = datetime(2026, 11, 3, 18, 42, tzinfo=UTC)

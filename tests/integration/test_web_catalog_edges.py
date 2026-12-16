@@ -10,14 +10,14 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.catalog import ValueInput
-from rack_overflow.services import exercises, variables
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
-from rack_overflow.web.routes import exercises as exercise_routes
-from rack_overflow.web.routes import variables as variable_routes
+from upkeep.domain.catalog import ValueInput
+from upkeep.services import exercises, variables
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.variables import VariableForm
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
+from upkeep.web.routes import exercises as exercise_routes
+from upkeep.web.routes import variables as variable_routes
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}

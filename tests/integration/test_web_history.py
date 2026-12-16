@@ -13,13 +13,13 @@ from request_status import triggers_without_slot, write_triggers
 from sqlalchemy.engine import Engine
 from test_web_pages import assert_secure_page
 
-from rack_overflow.services import exercises, sessions, variables
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.sessions import SummaryView
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.storage import schema as s
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
+from upkeep.services import exercises, sessions, variables
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.sessions import SummaryView
+from upkeep.services.variables import VariableForm
+from upkeep.storage import schema as s
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}

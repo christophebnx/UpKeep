@@ -1,7 +1,7 @@
 """Browser test fixtures (D-042): a live server in a thread and Playwright browsers, no pytest-playwright.
 
 Each browser engine is launched separately and skipped when its executable is missing, unless
-`RACK_REQUIRE_BROWSER=1`, which turns the skip into a failure. The browsers folder is recorded
+`UPKEEP_REQUIRE_BROWSER=1`, which turns the skip into a failure. The browsers folder is recorded
 before the isolation guard redirects the home folder, which would otherwise hide it.
 """
 
@@ -22,15 +22,15 @@ import uvicorn
 from playwright.sync_api import Browser, BrowserType, Playwright, sync_playwright
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import load_settings
-from rack_overflow.domain.users import SINGLE_USER_ID as USER
-from rack_overflow.services import devices, seed
-from rack_overflow.storage import db, migrate
-from rack_overflow.web.app import create_app
-from rack_overflow.web.auth import COOKIE_NAME
+from upkeep.config import load_settings
+from upkeep.domain.users import SINGLE_USER_ID as USER
+from upkeep.services import devices, seed
+from upkeep.storage import db, migrate
+from upkeep.web.app import create_app
+from upkeep.web.auth import COOKIE_NAME
 
 ENGINES = ("chromium", "webkit")
-REQUIRE_BROWSER = "RACK_REQUIRE_BROWSER"
+REQUIRE_BROWSER = "UPKEEP_REQUIRE_BROWSER"
 BROWSERS_PATH_VARIABLE = "PLAYWRIGHT_BROWSERS_PATH"
 _BROWSERS: dict[str, str] = {}
 

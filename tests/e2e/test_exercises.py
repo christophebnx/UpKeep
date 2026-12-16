@@ -14,13 +14,13 @@ from playwright.sync_api import Browser, Locator, Page, expect
 from test_pages import SCHEMES, WIDTHS, Watched
 from test_variables import assert_clean, create_variable
 
-from rack_overflow.domain.catalog import ValueInput
-from rack_overflow.services import devices, exercises, variables
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.auth import COOKIE_NAME
-from rack_overflow.web.locale import load_catalog
+from upkeep.domain.catalog import ValueInput
+from upkeep.services import devices, exercises, variables
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.variables import VariableForm
+from upkeep.web.app import CATALOG
+from upkeep.web.auth import COOKIE_NAME
+from upkeep.web.locale import load_catalog
 
 pytestmark = pytest.mark.browser
 TEXT = load_catalog(CATALOG).text

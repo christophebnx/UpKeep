@@ -10,8 +10,8 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from rack_overflow.domain import export
-from rack_overflow.domain.export import ExportError, ExportMeta
+from upkeep.domain import export
+from upkeep.domain.export import ExportError, ExportMeta
 
 AT = datetime(2026, 11, 3, 18, 42, 7, tzinfo=UTC)
 META = ExportMeta(export.FORMAT_VERSION, "1.0.0", "0004", AT)
@@ -43,7 +43,7 @@ def test_json_keys_in_order_and_values_as_stored() -> None:
         "units",
         "tables",
     ]
-    assert document["format"] == "rack-overflow-export"
+    assert document["format"] == "upkeep-export"
     assert document["format_version"] == 1
     assert document["exported_at"] == "2026-11-03T18:42:07Z"
     assert document["units"] == {"weight": "g", "duration": "s", "distance": "m"}
@@ -155,8 +155,8 @@ def test_csv_cell(value: object, text: str) -> None:
 
 
 def test_file_names() -> None:
-    assert export.file_name("json", AT) == "rack-overflow-20261103T184207Z.json"
-    assert export.file_name("csv", AT) == "rack-overflow-20261103T184207Z-csv.zip"
+    assert export.file_name("json", AT) == "upkeep-20261103T184207Z.json"
+    assert export.file_name("csv", AT) == "upkeep-20261103T184207Z-csv.zip"
     with pytest.raises(ExportError) as caught:
         export.file_name("xml", AT)
     assert caught.value.code == "unknown_format"

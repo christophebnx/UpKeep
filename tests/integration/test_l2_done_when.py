@@ -8,11 +8,11 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.services import exercises, seed, variables
-from rack_overflow.storage import migrate
-from rack_overflow.storage import schema as s
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
+from upkeep.services import exercises, seed, variables
+from upkeep.storage import migrate
+from upkeep.storage import schema as s
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}

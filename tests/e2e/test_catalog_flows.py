@@ -13,8 +13,8 @@ from test_exercises import row_link
 from test_pages import SCHEMES, WIDTHS, Watched
 from test_variables import assert_clean
 
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
 pytestmark = pytest.mark.browser
 TEXT = load_catalog(CATALOG).text

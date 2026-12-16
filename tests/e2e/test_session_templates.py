@@ -13,10 +13,10 @@ from playwright.sync_api import Browser, Page, expect
 from test_pages import SCHEMES, WIDTHS, Watched
 from test_variables import assert_clean
 
-from rack_overflow.services import exercises, seed, templates
-from rack_overflow.services.templates import TemplateForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
+from upkeep.services import exercises, seed, templates
+from upkeep.services.templates import TemplateForm
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
 pytestmark = pytest.mark.browser
 TEXT = load_catalog(CATALOG).text

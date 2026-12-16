@@ -10,13 +10,13 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.services import exercises, templates
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.templates import TemplateForm
-from rack_overflow.web.forms import MAX_ID, in_id_range, row_id
-from rack_overflow.web.routes import exercises as exercise_routes
-from rack_overflow.web.routes import session_templates as template_routes
-from rack_overflow.web.routes import variables as variable_routes
+from upkeep.services import exercises, templates
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.templates import TemplateForm
+from upkeep.web.forms import MAX_ID, in_id_range, row_id
+from upkeep.web.routes import exercises as exercise_routes
+from upkeep.web.routes import session_templates as template_routes
+from upkeep.web.routes import variables as variable_routes
 
 HTMX = {"hx-request": "true"}
 PAGE = {"accept": "text/html"}

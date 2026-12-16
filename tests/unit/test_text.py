@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rack_overflow.domain.text import is_digits, normalise, slug
+from upkeep.domain.text import is_digits, normalise, slug
 
 
 @pytest.mark.parametrize(

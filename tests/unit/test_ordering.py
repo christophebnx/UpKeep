@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rack_overflow.domain import ordering
-from rack_overflow.domain.catalog import CatalogError
+from upkeep.domain import ordering
+from upkeep.domain.catalog import CatalogError
 
 
 @pytest.mark.parametrize(

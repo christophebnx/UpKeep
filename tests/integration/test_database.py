@@ -10,9 +10,9 @@ from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import Settings
-from rack_overflow.domain import vocabulary
-from rack_overflow.storage import db, migrate, schema
+from upkeep.config import Settings
+from upkeep.domain import vocabulary
+from upkeep.storage import db, migrate, schema
 
 
 def test_upgrade_from_empty_then_no_op(settings: Settings) -> None:

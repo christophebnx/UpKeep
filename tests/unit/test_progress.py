@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rack_overflow.domain.catalog import CatalogError
-from rack_overflow.domain.progress import RmDraft, check_rm_exercise, formula_draft, month_key, rm_draft
+from upkeep.domain.catalog import CatalogError
+from upkeep.domain.progress import RmDraft, check_rm_exercise, formula_draft, month_key, rm_draft
 
 TODAY = "2026-11-03"
 

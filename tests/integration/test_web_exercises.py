@@ -9,12 +9,12 @@ from request_status import triggers_without_slot
 from sqlalchemy.engine import Engine
 from test_web_pages import assert_secure_page
 
-from rack_overflow.domain.catalog import ValueInput
-from rack_overflow.services import exercises, seed, variables
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
+from upkeep.domain.catalog import ValueInput
+from upkeep.services import exercises, seed, variables
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.variables import VariableForm
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}
@@ -103,7 +103,7 @@ def test_detail_page_and_save(client: TestClient, migrated_engine: Engine) -> No
     swing = new(migrated_engine)
     page = client.get(f"/exercices/{swing}", headers=PAGE)
     assert_secure_page(page, 200)
-    assert "<title>Kettlebell swing · Rack Overflow</title>" in page.text
+    assert "<title>Kettlebell swing · Upkeep</title>" in page.text
     assert triggers_without_slot(page.text) == []
     assert "Pas\u00a0: 2,5\u00a0kg" in page.text
     body = {"name": "KB swing", "category": "kettlebell", "location": "home", "movement_pattern": "Charnière"}

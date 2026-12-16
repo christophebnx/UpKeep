@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rack_overflow.domain import search
-from rack_overflow.domain.search import Candidate, rank, score
+from upkeep.domain import search
+from upkeep.domain.search import Candidate, rank, score
 
 BENCH = Candidate(1, "Développé couché (barre)", ("DC", "Bench press"))
 DUMBBELL = Candidate(2, "Développé couché haltères", ("DC haltères",))

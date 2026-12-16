@@ -14,13 +14,13 @@ from fastapi.testclient import TestClient
 from request_status import triggers_without_slot
 from sqlalchemy.engine import Engine
 
-from rack_overflow.services import exercises, templates
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.templates import TemplateForm
-from rack_overflow.storage import schema as s
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
-from rack_overflow.web.routes import session_templates as template_routes
+from upkeep.services import exercises, templates
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.templates import TemplateForm
+from upkeep.storage import schema as s
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
+from upkeep.web.routes import session_templates as template_routes
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}

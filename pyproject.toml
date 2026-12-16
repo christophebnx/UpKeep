@@ -1,5 +1,5 @@
 [project]
-name = "rack-overflow"
+name = "upkeep"
 version = "1.0.0"
 description = "Personal training tracker: exercise catalog, session templates, set logging and progress tracking, as a responsive web app."
 readme = "README.md"
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-rack = "rack_overflow.cli:main"
+upkeep = "upkeep.cli:main"
 
 [dependency-groups]
 dev = [
@@ -36,7 +36,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/rack_overflow"]
+packages = ["src/upkeep"]
 
 [tool.ruff]
 line-length = 110
@@ -51,13 +51,13 @@ markers = [
     "live: calls a real paid or remote service (costs money, needs network); never run by default",
     "real_home(reason): the isolation guard lets the test use the real home folder (reason required)",
     "external_network(reason): the isolation guard lets the test reach non-loopback hosts (reason required)",
-    "browser: drives Chromium and WebKit through Playwright; skipped per engine when not installed (RACK_REQUIRE_BROWSER=1 makes it fail)",
+    "browser: drives Chromium and WebKit through Playwright; skipped per engine when not installed (UPKEEP_REQUIRE_BROWSER=1 makes it fail)",
     "real_fsync(reason): the test keeps real disk flushes (os.fsync, SQLite synchronous) (reason required)",
 ]
 addopts = "-m 'not live'"
 
 [tool.coverage.run]
-source = ["rack_overflow"]
+source = ["upkeep"]
 
 [tool.pylint.similarities]
 min-similarity-lines = 6

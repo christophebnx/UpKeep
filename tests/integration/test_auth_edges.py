@@ -15,14 +15,14 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import Settings
-from rack_overflow.domain import devices as rules
-from rack_overflow.services import devices
-from rack_overflow.storage import devices as queries
-from rack_overflow.storage import schema
-from rack_overflow.web.app import CATALOG, create_app
-from rack_overflow.web.auth import COOKIE_NAME, cleared_cookie, device_cookie
-from rack_overflow.web.locale import load_catalog
+from upkeep.config import Settings
+from upkeep.domain import devices as rules
+from upkeep.services import devices
+from upkeep.storage import devices as queries
+from upkeep.storage import schema
+from upkeep.web.app import CATALOG, create_app
+from upkeep.web.auth import COOKIE_NAME, cleared_cookie, device_cookie
+from upkeep.web.locale import load_catalog
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 PAGE = {"accept": "text/html,application/xhtml+xml"}

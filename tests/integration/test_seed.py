@@ -1,4 +1,4 @@
-"""The catalog seed in `rack migrate` (D-057): content, idempotence, user edits respected."""
+"""The catalog seed in `upkeep migrate` (D-057): content, idempotence, user edits respected."""
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.cli import main
-from rack_overflow.domain.catalog import CatalogError
-from rack_overflow.domain.search import Candidate, rank
-from rack_overflow.services import exercises, seed
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.storage import app_settings, db
-from rack_overflow.storage import schema as s
-from rack_overflow.storage.errors import StorageError
+from upkeep.cli import main
+from upkeep.domain.catalog import CatalogError
+from upkeep.domain.search import Candidate, rank
+from upkeep.services import exercises, seed
+from upkeep.services.exercises import ExerciseForm
+from upkeep.storage import app_settings, db
+from upkeep.storage import schema as s
+from upkeep.storage.errors import StorageError
 
 USER = 1
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
@@ -141,13 +141,13 @@ def test_invalid_seed_data_rolls_back(migrated_engine: Engine, monkeypatch: pyte
     assert counts(migrated_engine) == (0, 0, 0)
 
 
-def test_rack_migrate_seeds_once(settings_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_upkeep_migrate_seeds_once(settings_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["migrate", "--config", str(settings_file)]) == 0
     first = capsys.readouterr()
     assert first.out.endswith("\nseeded 41 exercises\nseeded 4 templates\n") and first.err == ""
     assert main(["migrate", "--config", str(settings_file)]) == 0
     assert "seeded" not in capsys.readouterr().out
-    engine = db.create_engine(settings_file.parent / "data" / "rack.sqlite")
+    engine = db.create_engine(settings_file.parent / "data" / "upkeep.sqlite")
     try:
         assert counts(engine)[0] == 41
     finally:
@@ -155,7 +155,7 @@ def test_rack_migrate_seeds_once(settings_file: Path, capsys: pytest.CaptureFixt
 
 
 def test_rank_on_seed_data_alone() -> None:
-    from rack_overflow.storage.seed import load_exercises
+    from upkeep.storage.seed import load_exercises
 
     candidates = [
         Candidate(index, item["name"], tuple(item["aliases"])) for index, item in enumerate(load_exercises())

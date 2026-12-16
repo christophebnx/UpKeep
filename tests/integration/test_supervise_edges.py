@@ -1,4 +1,4 @@
-"""Edge cases of `rack supervise` (D-038, D-051): delay cap, log lines, signal handling of the
+"""Edge cases of `upkeep supervise` (D-038, D-051): delay cap, log lines, signal handling of the
 command (handlers recorded, no real signal sent), PID file and lock lifecycle."""
 
 from __future__ import annotations
@@ -14,13 +14,13 @@ from typing import ClassVar
 
 import pytest
 
-from rack_overflow import cli
-from rack_overflow.domain.supervision import RestartPolicy
-from rack_overflow.ops import supervise
-from rack_overflow.ops.errors import OpsError
-from rack_overflow.ops.supervise import Supervisor
+from upkeep import cli
+from upkeep.domain.supervision import RestartPolicy
+from upkeep.ops import supervise
+from upkeep.ops.errors import OpsError
+from upkeep.ops.supervise import Supervisor
 
-OWN_LINE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z (INFO|WARNING) rack_overflow\.supervise: .+$")
+OWN_LINE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z (INFO|WARNING) upkeep\.supervise: .+$")
 
 
 def _child(code: str) -> list[str]:
@@ -47,7 +47,7 @@ def test_delay_doubles_up_to_the_cap(tmp_path: Path) -> None:
     policy = RestartPolicy(initial_s=1, factor=2, max_s=5, stable_after_s=60)
     supervisor = Supervisor(
         _child("raise SystemExit(1)"),
-        tmp_path / "rack.log",
+        tmp_path / "upkeep.log",
         policy,
         monotonic=_short_runs(),
         wait=_recording_wait(delays, 6),
@@ -61,7 +61,7 @@ def test_stop_set_while_waiting_starts_no_new_child(tmp_path: Path) -> None:
     code = f"open({str(record)!r}, 'a').write('x'); raise SystemExit(4)"
     delays: list[float] = []
     supervisor = Supervisor(
-        _child(code), tmp_path / "rack.log", monotonic=_short_runs(), wait=_recording_wait(delays, 1)
+        _child(code), tmp_path / "upkeep.log", monotonic=_short_runs(), wait=_recording_wait(delays, 1)
     )
     assert supervisor.run(threading.Event()) == 0
     assert record.read_text(encoding="utf-8") == "x"
@@ -72,14 +72,14 @@ def test_stop_already_set_starts_nothing(tmp_path: Path) -> None:
     record = tmp_path / "starts"
     stop = threading.Event()
     stop.set()
-    supervisor = Supervisor(_child(f"open({str(record)!r}, 'a').write('x')"), tmp_path / "rack.log")
+    supervisor = Supervisor(_child(f"open({str(record)!r}, 'a').write('x')"), tmp_path / "upkeep.log")
     assert supervisor.run(stop) == 0
     assert not record.exists()
-    assert "supervisor stopped" in (tmp_path / "rack.log").read_text(encoding="utf-8")
+    assert "supervisor stopped" in (tmp_path / "upkeep.log").read_text(encoding="utf-8")
 
 
 def test_log_lines_child_raw_own_utc_and_bad_bytes_replaced(tmp_path: Path) -> None:
-    log = tmp_path / "rack.log"
+    log = tmp_path / "upkeep.log"
     code = (
         "import sys; sys.stdout.buffer.write(b'caf\\xe9 line\\nsecond\\n'); "
         "sys.stdout.flush(); raise SystemExit(2)"
@@ -92,11 +92,11 @@ def test_log_lines_child_raw_own_utc_and_bad_bytes_replaced(tmp_path: Path) -> N
     own = [line for line in lines if line not in {"caf� line", "second"}]
     assert len(own) == 3
     assert all(OWN_LINE.match(line) for line in own), own
-    assert own[1].endswith("WARNING rack_overflow.supervise: server exited with code 2; restarting in 1 s")
+    assert own[1].endswith("WARNING upkeep.supervise: server exited with code 2; restarting in 1 s")
 
 
 def test_child_killed_by_a_signal_is_restarted(tmp_path: Path) -> None:
-    log = tmp_path / "rack.log"
+    log = tmp_path / "upkeep.log"
     code = "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
     delays: list[float] = []
     supervisor = Supervisor(_child(code), log, monotonic=_short_runs(), wait=_recording_wait(delays, 2))
@@ -111,8 +111,10 @@ def test_supervisor_lines_do_not_reach_the_root_logger(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level("DEBUG"):
-        Supervisor(_child("pass"), tmp_path / "rack.log", wait=_recording_wait([], 1)).run(threading.Event())
-    assert "rack_overflow.supervise" not in caplog.text
+        Supervisor(_child("pass"), tmp_path / "upkeep.log", wait=_recording_wait([], 1)).run(
+            threading.Event()
+        )
+    assert "upkeep.supervise" not in caplog.text
 
 
 # --- running_supervisor_pid ---------------------------------------------------------------------------
@@ -194,12 +196,12 @@ def test_sigterm_and_sigint_stop_cleanly(
     assert command == [
         sys.executable,
         "-m",
-        "rack_overflow",
+        "upkeep",
         "serve",
         "--config",
         str(settings_file.resolve()),
     ]
-    assert log == data / "logs" / "rack.log"
+    assert log == data / "logs" / "upkeep.log"
     assert execs == []
     assert not (data / supervise.PID_FILE_NAME).exists()
     assert supervise.running_supervisor_pid(data) is None
@@ -224,7 +226,7 @@ def test_sighup_reexecutes_the_supervisor_after_releasing_the_lock(
     )
     assert cli.main(["supervise", "--config", str(settings_file)]) == 0
     config = str(settings_file.resolve())
-    assert execs == [[sys.executable, sys.executable, "-m", "rack_overflow", "supervise", "--config", config]]
+    assert execs == [[sys.executable, sys.executable, "-m", "upkeep", "supervise", "--config", config]]
     assert lock_free_at_exec == [True]
     assert not (data / supervise.PID_FILE_NAME).exists()
 
@@ -257,7 +259,7 @@ def test_second_instance_leaves_the_first_pid_file_alone(
     try:
         supervise.write_pid(data, 4242)
         assert cli.main(["supervise", "--config", str(settings_file)]) == 1
-        assert capsys.readouterr().err == "rack: error: another rack supervise is running\n"
+        assert capsys.readouterr().err == "upkeep: error: another upkeep supervise is running\n"
         assert (data / supervise.PID_FILE_NAME).read_text(encoding="ascii") == "4242\n"
         assert FakeSupervisor.seen == []
     finally:
@@ -268,7 +270,7 @@ def test_second_instance_leaves_the_first_pid_file_alone(
 
 
 def test_child_that_cannot_start_goes_through_the_restart_delay(tmp_path: Path) -> None:
-    log = tmp_path / "rack.log"
+    log = tmp_path / "upkeep.log"
     delays: list[float] = []
     supervisor = Supervisor(
         [str(tmp_path / "missing-python")], log, monotonic=_short_runs(), wait=_recording_wait(delays, 3)
@@ -319,5 +321,5 @@ def test_failed_reexecution_resumes_supervision_in_this_process(
         "cannot re-execute the supervisor (No such file or directory); supervising with the current code"
     )
     assert notes == [message]
-    assert capsys.readouterr().err == f"rack: warning: {message}\n"
+    assert capsys.readouterr().err == f"upkeep: warning: {message}\n"
     assert not (data / supervise.PID_FILE_NAME).exists()

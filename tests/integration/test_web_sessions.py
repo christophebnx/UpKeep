@@ -13,11 +13,11 @@ from request_status import triggers_without_slot, write_triggers
 from sqlalchemy.engine import Engine
 from test_web_pages import assert_secure_page
 
-from rack_overflow.services import exercises, seed, sessions, templates, variables
-from rack_overflow.services.sessions import SessionView
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
+from upkeep.services import exercises, seed, sessions, templates, variables
+from upkeep.services.sessions import SessionView
+from upkeep.services.variables import VariableForm
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}
@@ -135,7 +135,7 @@ def test_session_page_from_salle_a(client: TestClient, seeded: Engine) -> None:
     response = client.get(f"/seances/{session_id}", headers=PAGE)
     assert_secure_page(response, 200)
     html = response.text
-    assert "<title>Salle A — Squat &amp; poussée horizontale · Rack Overflow</title>" in html
+    assert "<title>Salle A — Squat &amp; poussée horizontale · Upkeep</title>" in html
     assert html.count('<li aria-current="step">') == 1
     squat = row_of(seeded, session_id, "Squat au rack (barre)")
     assert f'id="exercice-{squat}-valider"' in html
@@ -168,7 +168,7 @@ def test_requested_items_and_unknown_ones(client: TestClient, seeded: Engine) ->
 def test_free_session_opens_the_add_block(client: TestClient, seeded: Engine) -> None:
     session_id = start(client)
     html = client.get(f"/seances/{session_id}", headers=PAGE).text
-    assert "<title>Séance libre · Rack Overflow</title>" in html
+    assert "<title>Séance libre · Upkeep</title>" in html
     assert TEXT("session.empty_title") in html
     assert '<details class="session-add" id="ajout" open>' in html
 

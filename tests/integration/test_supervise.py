@@ -1,5 +1,5 @@
-"""`rack supervise` with a fake server (`tests/fixtures/fake_server.py`): restarts, delays, log
-rotation, stop, single instance; then one run of the real command on a real `rack serve`."""
+"""`upkeep supervise` with a fake server (`tests/fixtures/fake_server.py`): restarts, delays, log
+rotation, stop, single instance; then one run of the real command on a real `upkeep serve`."""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from rack_overflow.ops import supervise
-from rack_overflow.ops.errors import OpsError
-from rack_overflow.ops.supervise import Supervisor
+from upkeep.ops import supervise
+from upkeep.ops.errors import OpsError
+from upkeep.ops.supervise import Supervisor
 
 FAKE_SERVER = Path(__file__).resolve().parents[1] / "fixtures" / "fake_server.py"
 DEADLINE_S = 30
@@ -63,7 +63,7 @@ def wait_for(condition: Callable[[], bool]) -> None:
 
 def test_restarts_after_crashes_with_doubling_delays(tmp_path: Path) -> None:
     delays: list[float] = []
-    log = tmp_path / "rack.log"
+    log = tmp_path / "upkeep.log"
     supervisor = Supervisor(
         fake(tmp_path, "--exit", "3"), log, monotonic=FakeClock([1, 1, 1, 1]), wait=stop_after(4, delays)
     )
@@ -73,13 +73,16 @@ def test_restarts_after_crashes_with_doubling_delays(tmp_path: Path) -> None:
     text = log.read_text(encoding="utf-8")
     assert "server exited with code 3; restarting in 4 s" in text
     assert "fake line 2.0\n" in text  # child lines copied as they come
-    assert " INFO rack_overflow.supervise: supervisor started (pid " in text
+    assert " INFO upkeep.supervise: supervisor started (pid " in text
 
 
 def test_delay_resets_after_a_long_run(tmp_path: Path) -> None:
     delays: list[float] = []
     supervisor = Supervisor(
-        fake(tmp_path), tmp_path / "rack.log", monotonic=FakeClock([1, 1, 120, 1]), wait=stop_after(4, delays)
+        fake(tmp_path),
+        tmp_path / "upkeep.log",
+        monotonic=FakeClock([1, 1, 120, 1]),
+        wait=stop_after(4, delays),
     )
     supervisor.run(threading.Event())
     assert delays == [1, 2, 1, 2]
@@ -88,7 +91,7 @@ def test_delay_resets_after_a_long_run(tmp_path: Path) -> None:
 def test_logs_rotate(tmp_path: Path) -> None:
     record = tmp_path / "record"
     record.mkdir()
-    log = tmp_path / "rack.log"
+    log = tmp_path / "upkeep.log"
     supervisor = Supervisor(
         fake(record, "--lines", "40", "--line-bytes", "50"),
         log,
@@ -98,12 +101,12 @@ def test_logs_rotate(tmp_path: Path) -> None:
         backup_count=2,
     )
     supervisor.run(threading.Event())
-    assert sorted(path.name for path in tmp_path.glob("rack.log*")) == [
-        "rack.log",
-        "rack.log.1",
-        "rack.log.2",
+    assert sorted(path.name for path in tmp_path.glob("upkeep.log*")) == [
+        "upkeep.log",
+        "upkeep.log.1",
+        "upkeep.log.2",
     ]
-    assert all(path.stat().st_size <= 600 for path in tmp_path.glob("rack.log*"))
+    assert all(path.stat().st_size <= 600 for path in tmp_path.glob("upkeep.log*"))
 
 
 def _run_in_thread(supervisor: Supervisor, stop: threading.Event) -> threading.Thread:
@@ -124,7 +127,7 @@ def _gone(pid: int) -> bool:
 def test_stop_terminates_the_child(tmp_path: Path, options: tuple[str, ...]) -> None:
     stop = threading.Event()
     supervisor = Supervisor(
-        fake(tmp_path, "--run-s", "60", *options), tmp_path / "rack.log", kill_after_s=0.3
+        fake(tmp_path, "--run-s", "60", *options), tmp_path / "upkeep.log", kill_after_s=0.3
     )
     thread = _run_in_thread(supervisor, stop)
     wait_for(lambda: starts(tmp_path) == 1)
@@ -134,7 +137,7 @@ def test_stop_terminates_the_child(tmp_path: Path, options: tuple[str, ...]) -> 
     assert not thread.is_alive()
     assert _gone(pid)
     assert starts(tmp_path) == 1
-    log = (tmp_path / "rack.log").read_text(encoding="utf-8")
+    log = (tmp_path / "upkeep.log").read_text(encoding="utf-8")
     assert ("killing it" in log) is bool(options)
     assert log.rstrip().endswith("supervisor stopped")
 
@@ -144,7 +147,7 @@ def test_single_instance_lock(tmp_path: Path) -> None:
     held = supervise.acquire_lock(tmp_path)
     try:
         supervise.write_pid(tmp_path, 4242)
-        with pytest.raises(OpsError, match="another rack supervise is running"):
+        with pytest.raises(OpsError, match="another upkeep supervise is running"):
             supervise.acquire_lock(tmp_path)
         assert supervise.running_supervisor_pid(tmp_path) == 4242
     finally:
@@ -158,7 +161,7 @@ def test_single_instance_lock(tmp_path: Path) -> None:
 
 def test_lock_is_free_after_the_holder_process_dies(tmp_path: Path) -> None:
     script = (
-        "import sys, time; from pathlib import Path; from rack_overflow.ops import supervise; "
+        "import sys, time; from pathlib import Path; from upkeep.ops import supervise; "
         "supervise.acquire_lock(Path(sys.argv[1])); print('held', flush=True); time.sleep(60)"
     )
     holder = subprocess.Popen(
@@ -198,23 +201,28 @@ def _listening(port: int) -> bool:
         return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
-def test_rack_supervise_runs_serve_reexecs_on_sighup_and_stops_on_sigterm(settings_file: Path) -> None:
+def test_upkeep_supervise_runs_serve_reexecs_on_sighup_and_stops_on_sigterm(settings_file: Path) -> None:
     port = _free_port()
     text = settings_file.read_text(encoding="utf-8").replace("port = 8765", f"port = {port}")
     settings_file.write_text(text, encoding="utf-8")
-    rack = [sys.executable, "-m", "rack_overflow"]
-    assert subprocess.run([*rack, "migrate", "--config", str(settings_file)], check=False).returncode == 0
+    upkeep_cmd = [sys.executable, "-m", "upkeep"]
+    assert (
+        subprocess.run([*upkeep_cmd, "migrate", "--config", str(settings_file)], check=False).returncode == 0
+    )
     data = settings_file.parent / "data"
-    log = data / "logs" / "rack.log"
-    process = subprocess.Popen([*rack, "supervise", "--config", str(settings_file)])
+    log = data / "logs" / "upkeep.log"
+    process = subprocess.Popen([*upkeep_cmd, "supervise", "--config", str(settings_file)])
     try:
         wait_for(lambda: _count(log, "Application startup complete") == 1)
         assert (data / "supervise.pid").read_text(encoding="ascii") == f"{process.pid}\n"
         second = subprocess.run(
-            [*rack, "supervise", "--config", str(settings_file)], capture_output=True, text=True, check=False
+            [*upkeep_cmd, "supervise", "--config", str(settings_file)],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         assert second.returncode == 1
-        assert second.stderr == "rack: error: another rack supervise is running\n"
+        assert second.stderr == "upkeep: error: another upkeep supervise is running\n"
         process.send_signal(signal.SIGHUP)
         wait_for(lambda: _count(log, "supervisor started") == 2)
         wait_for(lambda: _count(log, "Application startup complete") == 2)
@@ -230,9 +238,9 @@ def test_rack_supervise_runs_serve_reexecs_on_sighup_and_stops_on_sigterm(settin
 
 
 def test_supervise_with_invalid_settings_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from rack_overflow.cli import main
+    from upkeep.cli import main
 
     path = tmp_path / "settings.toml"
     path.write_text("[server\n", encoding="utf-8")
     assert main(["supervise", "--config", str(path)]) == 1
-    assert capsys.readouterr().err.startswith("rack: error: ")
+    assert capsys.readouterr().err.startswith("upkeep: error: ")

@@ -5,14 +5,14 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from rack_overflow import __version__, cli
-from rack_overflow.cli import main
+from upkeep import __version__, cli
+from upkeep.cli import main
 
 
 def test_migrate_creates_the_database_and_is_idempotent(
     settings_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    database = settings_file.parent / "data" / "rack.sqlite"
+    database = settings_file.parent / "data" / "upkeep.sqlite"
     assert main(["migrate", "--config", str(settings_file)]) == 0
     first = capsys.readouterr().out
     assert first.splitlines()[0] == f"database {database} at revision 0004"
@@ -23,7 +23,7 @@ def test_migrate_creates_the_database_and_is_idempotent(
 def test_missing_settings_file_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     missing = tmp_path / "missing.toml"
     assert main(["migrate", "--config", str(missing)]) == 1
-    assert capsys.readouterr().err == f"rack: error: settings file not found: {missing}\n"
+    assert capsys.readouterr().err == f"upkeep: error: settings file not found: {missing}\n"
 
 
 def test_no_command_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
@@ -42,12 +42,12 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exit_info:
         main(["--version"])
     assert exit_info.value.code == 0
-    assert capsys.readouterr().out.strip() == f"rack {__version__}"
+    assert capsys.readouterr().out.strip() == f"upkeep {__version__}"
 
 
 @pytest.fixture
 def restore_logging() -> Iterator[None]:
-    """`rack serve` reconfigures the root logger; put it back after the test."""
+    """`upkeep serve` reconfigures the root logger; put it back after the test."""
     root = logging.getLogger()
     handlers, level = list(root.handlers), root.level
     yield
@@ -83,7 +83,7 @@ def test_serve_refuses_a_missing_database_without_creating_it(
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kwargs: pytest.fail("served"))
     (settings_file.parent / "data").mkdir()
     assert main(["serve", "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err == "rack: error: database is not up to date; run rack migrate\n"
+    assert capsys.readouterr().err == "upkeep: error: database is not up to date; run upkeep migrate\n"
     assert list((settings_file.parent / "data").iterdir()) == []
 
 
@@ -92,21 +92,21 @@ def test_serve_refuses_an_empty_database(
 ) -> None:
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kwargs: pytest.fail("served"))
     (settings_file.parent / "data").mkdir()
-    (settings_file.parent / "data" / "rack.sqlite").write_bytes(b"")
+    (settings_file.parent / "data" / "upkeep.sqlite").write_bytes(b"")
     assert main(["serve", "--config", str(settings_file)]) == 1
-    assert "run rack migrate" in capsys.readouterr().err
+    assert "run upkeep migrate" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("command", ["migrate", "serve"])
 def test_non_database_file_is_a_clean_error(
     settings_file: Path, command: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    database = settings_file.parent / "data" / "rack.sqlite"
+    database = settings_file.parent / "data" / "upkeep.sqlite"
     database.parent.mkdir()
     content = b"this is not a database" * 300
     database.write_bytes(content)
     assert main([command, "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err.startswith("rack: error: ")
+    assert capsys.readouterr().err.startswith("upkeep: error: ")
     assert database.read_bytes() == content
     assert not (database.parent / "backups").exists()
 
@@ -119,7 +119,7 @@ def test_invalid_settings_exit_1_for_every_command(
     path.write_text("[server\n", encoding="utf-8")
     assert main([command, "--config", str(path)]) == 1
     error = capsys.readouterr().err
-    assert error.startswith(f"rack: error: {path}: malformed TOML")
+    assert error.startswith(f"upkeep: error: {path}: malformed TOML")
     assert error.count("\n") == 1
 
 
@@ -128,19 +128,19 @@ def test_default_settings_file_is_in_the_current_folder(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     assert main(["backup"]) == 1
-    assert capsys.readouterr().err == f"rack: error: settings file not found: {cli.DEFAULT_CONFIG}\n"
+    assert capsys.readouterr().err == f"upkeep: error: settings file not found: {cli.DEFAULT_CONFIG}\n"
 
 
 def test_backup_without_a_database_exits_1(settings_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["backup", "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err.startswith("rack: error: database not found: ")
+    assert capsys.readouterr().err.startswith("upkeep: error: database not found: ")
 
 
 def test_migrate_creates_a_nested_data_folder(tmp_path: Path, settings_file: Path) -> None:
     text = settings_file.read_text(encoding="utf-8").replace('"data"', '"deep/er/data"')
     settings_file.write_text(text, encoding="utf-8")
     assert main(["migrate", "--config", str(settings_file)]) == 0
-    assert (tmp_path / "deep" / "er" / "data" / "rack.sqlite").is_file()
+    assert (tmp_path / "deep" / "er" / "data" / "upkeep.sqlite").is_file()
     assert not (tmp_path / "deep" / "er" / "data" / "backups").exists()  # new database: no snapshot
 
 
@@ -158,4 +158,4 @@ def test_migrate_reports_a_data_folder_that_cannot_be_created(
 ) -> None:
     (settings_file.parent / "data").write_bytes(b"a file where the folder should be")
     assert main(["migrate", "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err.startswith("rack: error: cannot create data folder")
+    assert capsys.readouterr().err.startswith("upkeep: error: cannot create data folder")
