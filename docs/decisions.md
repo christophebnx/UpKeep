@@ -436,6 +436,7 @@ Architect decision, 2026-12-16. Refines D-004 and D-017.
 - Exit 1 with `upkeep: error: …` for a bad path, a malformed file or value (`storage.errors.CiqualFileError`, `domain.ciqual.CiqualError`), a database not at the head, a failed snapshot; nothing written in each case. Exit 2 for usage.
 - The release date is stored as the `app_setting` `ciqual.release_date` for the attribution (D-135).
 - Safe while the server runs (one short write transaction under WAL).
+- An undated release (no date in the file name) keeps the previously stored `ciqual.release_date`, so the attribution may show the older date; deliberate, tested by `test_an_undated_release_keeps_the_stored_date`.
 Rejected: no snapshot (the import rewrites values history is computed from), a snapshot only when something changes (a second read for a cheap file pruned by retention), import at `migrate` or from the web (D-083, D-088).
 
 **D-134 — A CIQUAL food is corrected through a personal copy: `GET /aliments/{id}/copie` shows the food form prefilled with its values, `POST /aliments/{id}/copie` creates a `manual` food with `copied_from_id`, the live portions copied and no alias; the original is not modified.**

@@ -50,6 +50,16 @@ Every page except `/appairage` needs a paired browser: run `uv run upkeep device
 
 CI (`.github/workflows/ci.yml`, D-079) is paused: it runs only when started by hand. Tests, ruff and duplicate detection run locally before every pull request; gitleaks and the commit-message check run in pre-commit.
 
+## Data sources
+
+The food reference can be filled with the CIQUAL table. Download the XML release from <https://ciqual.anses.fr/#/cms/telechargement/node/20> (`2025_11_03.7z`), extract it (`7z x 2025_11_03.7z`), then import the extracted folder (safe to repeat, a snapshot is taken first; personal foods are never touched):
+
+```bash
+uv run upkeep food import-ciqual PATH --config config.example.yaml
+```
+
+Attribution (Licence Ouverte / Etalab 2.0): « Source: Ciqual food composition table, ANSES, release of <date>. Licence Ouverte / Etalab 2.0. » The app shows it on CIQUAL foods and their personal copies. Details: D-130 to D-136 in `docs/decisions.md`.
+
 ## Claude Code workflow
 
 Changes go through `/feature` (architect → ui-designer → developer → tester → reviewer → documentation), small local fixes through `/fix`, whole-tree checks through `/audit`; `/build-roadmap` builds the milestones in order and resumes from `docs/progress.md`. Hooks keep secrets unread and `main` untouched. Details in `CLAUDE.md` and `.claude/`.

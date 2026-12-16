@@ -25,6 +25,7 @@ UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e        # fail instead of ski
 uv run pytest -q tests/integration/test_session_performance.py   # time the set confirmation alone (median < 100 ms, D-066)
 uv run pytest -q tests/integration/test_progress_performance.py  # time progress page + chart JSON and history pages alone (median < 1 s, D-071)
 uv run pytest -q tests/integration/test_food_search_performance.py   # time the food search at CIQUAL size alone (median < 200 ms, D-123)
+uv run pytest -q tests/integration/test_ciqual_import_performance.py   # time the import of a generated release of the real size alone (< 60 s, D-136)
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
 uv run upkeep --version                                  # the CLI
@@ -35,10 +36,11 @@ uv run upkeep restore SNAPSHOT --config config.example.yaml   # server stopped: 
 uv run upkeep serve --config config.example.yaml         # dev server on http://127.0.0.1:8765 (run migrate first)
 uv run upkeep device add NAME --config config.example.yaml     # print a one-time pairing code (also: list, revoke NAME)
 uv run upkeep supervise --config config.example.yaml     # run serve, restart on crash, logs in <data_dir>/logs/ (POSIX)
+uv run upkeep food import-ciqual PATH --config config.example.yaml   # import the extracted CIQUAL XML release (folder or file), idempotent, snapshot first (D-130, D-133)
 uv run upkeep update --config config.yaml                # deployed clone only: pull main, sync, migrate, restart (D-052)
 ```
 
-Always pass `--config config.example.yaml` in development: the default `config.yaml` is the machine's real settings file (invariant 4). For `upkeep device`, `--config` comes after the action (`upkeep device list --config …`); for `upkeep export` and `upkeep restore`, after the command (`upkeep restore NAME --config …`). Session dates and times use `calendar.time_zone` of the settings file (default `Europe/Brussels`, D-065). Every page except `/appairage` needs a paired device: pair the dev browser with `upkeep device add`. NAS install: `docs/deployment/nas.md`.
+Always pass `--config config.example.yaml` in development: the default `config.yaml` is the machine's real settings file (invariant 4). For `upkeep device`, `--config` comes after the action (`upkeep device list --config …`, `upkeep food import-ciqual PATH --config …`); for `upkeep export` and `upkeep restore`, after the command (`upkeep restore NAME --config …`). Session dates and times use `calendar.time_zone` of the settings file (default `Europe/Brussels`, D-065). Every page except `/appairage` needs a paired device: pair the dev browser with `upkeep device add`. NAS install: `docs/deployment/nas.md`.
 
 ## Invariants — never violate
 

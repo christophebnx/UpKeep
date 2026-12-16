@@ -98,6 +98,12 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Food, alias, portion queries; row ↔ `Nutrients` | `storage/foods` |
 | Food, alias, portion and food-search operations | `services/foods` |
 | Food routes | `web/routes/foods` |
+| CIQUAL constituent mapping, value reading and rounding, upsert plan | `domain/ciqual` (`CONSTITUENTS`, `amount`, `foods_of`, `plan`, `release_date`) |
+| Locating and reading the CIQUAL XML files | `storage/ciqual` |
+| CIQUAL rows of the food table (read by code, bulk insert, bulk update) | `storage/foods` (`ciqual_foods`, `insert_ciqual`, `update_ciqual`) |
+| CIQUAL import operation | `services/ciqual` (`read_release`, `import_release`) |
+| CIQUAL import from the CLI | `cli` (`food import-ciqual`) |
+| Personal copy of a CIQUAL food | `domain/foods.check_copyable`, `services/foods.copy_form` / `create_copy`, `web/routes/foods` (`/aliments/{id}/copie`) |
 | Nutrient value and food state text | `web/display.Display.nutrient`, `food_state` |
 | Session logging rules: start plan, plan order and current item, set prefill, steppers, set and settings validation | `domain/sessions` |
 | Records (⭐) and volume, computed from set facts (the only place; counted set types `RECORD_TYPES`, read by storage) | `domain/indicators` |

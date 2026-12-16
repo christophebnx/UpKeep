@@ -1,6 +1,6 @@
 # N2 — CIQUAL import (design note)
 
-Status: APPROVED FOR AUTONOMOUS MODE. Implements roadmap N2, brief §4.4 and §10, and D-088. New decisions D-130 to D-136 (written in `docs/decisions.md`). No decision is superseded; no schema change, no migration; no released data format changes; no user data is at risk (the import touches CIQUAL rows only, after a snapshot). Every user-visible behaviour is in the roadmap, the brief or D-088. No /build-roadmap stop condition applies: the official file was reached and its format established (brief §10).
+Status: IMPLEMENTED (deviations: the copy route builds the detail only on refusal; the CLI actions share a `_run_action` helper). Was: APPROVED FOR AUTONOMOUS MODE. Implements roadmap N2, brief §4.4 and §10, and D-088. New decisions D-130 to D-136 (written in `docs/decisions.md`). No decision is superseded; no schema change, no migration; no released data format changes; no user data is at risk (the import touches CIQUAL rows only, after a snapshot). Every user-visible behaviour is in the roadmap, the brief or D-088. No /build-roadmap stop condition applies: the official file was reached and its format established (brief §10).
 
 **Defaults to confirm** (reversible, recorded as « default, to confirm »; the main session lists them under user validations):
 1. **CIQUAL foods are imported with no state and no confidence** (`state = NULL`, `confidence = NULL`): CIQUAL names say « cru » / « cuit » in free text and its confidence codes are per value, not per food (D-132).
