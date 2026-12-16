@@ -2215,6 +2215,145 @@ A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` 
 
 `{needs}` = the quantity words (`quantity.*`) joined by « , » (« poids, répétitions »), given as the `Problem` parameter by the service. Dropped from the design note's list: `goals.intro`, `goals.add_family`, `goals.progress_later`, `goal.save`, `goal.saved`, `goal.delete_cancel`.
 
+## N3 — Recipes and daily food log
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`, « UI design ». In roadmap N3 and brief §4.4 / §4.6 / §8: no approval needed. No new dependency, script, colour, token or breakpoint; new files `pages/food_log.css`, `pages/recipes.css`. (This section sits before N1 only to keep parallel edits apart.)
+
+### N3 — Header (`templates/_nav.html`; supersedes the N1 phone header layout)
+
+- Tracking list: « Historique », « Progression », « Nutrition » (`/nutrition…`, `section = "nutrition"`), « Objectifs ». Phone: row 1 three links (277 of 328 px), row 2 « Objectifs ».
+- Catalog list: « Exercices », « Variables », « Séances types », « Aliments », « Recettes » (`/recettes…`, `section = "recipes"`). Below 40rem it is a native `<details class="site-nav__more">` whose `<summary class="site-nav__link">` reads « Catalogue » (one 48 px row); from 40rem the plain list. The `ul` is rendered twice and each copy hidden with `display: none` where it does not apply. Phone header stays at four rows (193 px); one row at 1280 px.
+
+### N3 — Day view (`GET /nutrition[/{date}]`, `GET /nutrition?date=`, `food_log_day.html`, `food_log_meal.html`, `food_log_totals.html`, `food_log_complete.html`)
+
+- Date title, nav « Précédent » / « Aujourd’hui » / « Suivant » (links, 3-column grid on the phone), `<details>` « Choisir une date » with a GET form (`<input type="date" name="date">`, « Afficher »): `GET /nutrition?date=` answers 303 to `/nutrition/{date}`, invalid date 404.
+- Order on the phone: nav, `#jour-panneaux` (day totals, one `section.panel` per panel from `day_panels`), four meal sections (« Petit-déjeuner », « Déjeuner », « Collation », « Dîner »), `#jour-complet`. From 64rem: meals left, panels right (22rem).
+- Totals: energy large, then protéines, glucides, lipides; `<details>` « Autres nutriments ». An incomplete key shows « partiel » under the value. Per-meal total: energy only.
+- Entry = `<details class="entry">`; summary: name, tags (« Archivé » / « Archivée », « Recette »), « un bol · 200 g · Estimé », energy. Open: edit form (quantity, precision, meal select), « Enregistrer », « Retirer » (soft delete, no confirmation).
+- Complete block: « Marquer la journée complète » / « Journée complète. » + « Rouvrir la journée » (reversible, no confirmation). Future day: viewable, no add button, no complete block, notice.
+- Every write answers the meal section, `#jour-panneaux` and `#annonce`; every form and action group has the status slot first and `hx-disabled-elt="find button"`.
+
+### N3 — Add entry (`GET /nutrition/{date}/ajout|recherche|saisie`, `POST /nutrition/{date}/entrees`; `food_log_add.html`, `food_log_results.html`, `food_log_entry_form.html`)
+
+- « Ajouter un aliment » per meal opens the panel (heading focused, search not focused: no keyboard). Recent foods of the meal first; search by name and alias. Each result row: a name button (opens the quantity form) and portion chips as submit buttons (`name="portion_id"`; a recipe has « 1 portion », `name="servings" value="100"`). A chip logs with precision « Estimé »: 2 taps from the day view. Name then « Ajouter »: 3 taps.
+- Quantity form: portion chips (radio) incl. « Au poids », grams stepper (step 10) or servings stepper (step 0,5, start 1) in the L4 stepper markup, precision chips « Pesé » / « Estimé » (default « Estimé »), confirm « Ajouter », « Retour à la recherche ». A portion change or `pas` tap re-renders with `GET` (no write).
+- After a log: panel closed, focus on « Ajouter un aliment », announcement « Ajouté : … ». Archived foods are never offered.
+
+### N3 — Recipes (`/recettes`, `/recettes/nouvelle`, `/recettes/{id}`)
+
+- List: `.row--recipe` rows « Bolognaise maison », « 4 portions · 412 kcal par portion », « Voir les archivées » link, empty state.
+- Form: « Nom », « Nombre de portions » (prefilled 4), « Poids cuit total (g) » (optional). Created → recipe page.
+- Page: nutrients table (« Par portion », « Pour 100 g », « Recette entière » from 40rem only), ingredients (rows with « Modifier » / « Retirer », add by search + « Poids (g) » per result, foods only), « Modifier la recette », « Alias », « Archivage ». Edits refresh the nutrients out of band. Intro states that editing updates the past days (D-141).
+
+### N3 — Strings (`web/locales/fr.json`)
+
+Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`, `action.edit`, `action.archive`, `action.restore`, `status.saved`, `form.optional`, `tag.archived_m`, `tag.archived_f`, `error.search_failed`, `foods.results`, `food.alias_*`, `food.archived_announce`, `food.restored_announce`, `nutrient.*`, `unit.hint.grams`, `catalog.error.date_in_future`, `food_archived`, `must_be_positive`.
+
+| Key | Text |
+|---|---|
+| `nav.nutrition` | Nutrition |
+| `nav.recipes` | Recettes |
+| `nav.catalog` | Catalogue |
+| `meal.breakfast` / `.lunch` / `.snack` / `.dinner` | Petit-déjeuner / Déjeuner / Collation / Dîner |
+| `precision.weighed` / `precision.estimated` | Pesé / Estimé |
+| `food_log.title` | Nutrition |
+| `food_log.day_nav` | Jour |
+| `food_log.prev` / `food_log.next` | Précédent / Suivant |
+| `food_log.today` | Aujourd’hui |
+| `food_log.pick_date` | Choisir une date |
+| `food_log.date_label` | Date |
+| `food_log.go` | Afficher |
+| `food_log.future_notice` | Jour à venir : la saisie n’est pas ouverte. |
+| `food_log.totals_heading` | Total du jour |
+| `food_log.more_nutrients` | Autres nutriments |
+| `food_log.partial` | partiel |
+| `food_log.partial_hint` | Partiel : au moins un aliment saisi n’a pas cette valeur. |
+| `food_log.empty_meal` | Rien de saisi. |
+| `food_log.add` | Ajouter un aliment |
+| `food_log.add_label` | Ajouter un aliment : {meal} |
+| `food_log.add_heading` | Ajouter au {meal} (`meal` in lower case; « au petit-déjeuner », « à la collation » by a `food_log.add_heading.<meal>` key per meal if the article differs) |
+| `food_log.close` | Fermer |
+| `food_log.search_label` | Rechercher un aliment ou une recette |
+| `food_log.search_hint` | Nom ou alias, par ex. « lentille » ou « bolo ». |
+| `food_log.recent` | Récents |
+| `food_log.recent_empty` | Aucun aliment récent. Cherchez un aliment ci-dessus. |
+| `food_log.no_match` | Aucun aliment ne correspond à « {query} ». |
+| `food_log.no_match_hint` | Créez-le, ou essayez un autre mot. |
+| `food_log.new_food` / `food_log.new_recipe` | Nouvel aliment / Nouvelle recette |
+| `food_log.tag_recipe` | Recette |
+| `food_log.chip_text` | {portion} · {grams} |
+| `food_log.chip_aria` | Ajouter {food}, {portion}, {meal} |
+| `food_log.recipe_chip` | 1 portion |
+| `food_log.pick_aria` | Choisir la quantité de {food} |
+| `food_log.form_heading` | Quantité : {food} |
+| `food_log.edit_heading` | Modifier l’entrée |
+| `food_log.portion_legend` | Portion |
+| `food_log.by_weight` | Au poids |
+| `food_log.grams_label` | Quantité (g) |
+| `food_log.servings_label` | Portions |
+| `food_log.servings_hint` | Par ex. 1 ou 0,5. |
+| `food_log.more` / `food_log.less` | Augmenter la quantité / Diminuer la quantité (reuse the L4 stepper keys when identical) |
+| `food_log.precision_legend` | Précision |
+| `food_log.meal_label` | Repas |
+| `food_log.back` | Retour à la recherche |
+| `food_log.entry_line` | {quantity} · {precision} |
+| `food_log.entry_aria` | {food}, {quantity}, {energy} |
+| `food_log.remove_label` | Retirer l’entrée {food} |
+| `food_log.added` | Ajouté : {food}, {quantity}, {meal}. |
+| `food_log.saved` | Entrée modifiée : {food}. |
+| `food_log.removed` | Entrée retirée : {food}. |
+| `food_log.complete_hint` | Marquez la journée quand tout est saisi : elle servira aux moyennes. |
+| `food_log.complete_button` | Marquer la journée complète |
+| `food_log.complete_status` | Journée complète. |
+| `food_log.reopen_button` | Rouvrir la journée |
+| `food_log.complete_announce` / `food_log.reopen_announce` | Journée marquée complète. / Journée rouverte. |
+| `recipes.title` | Recettes |
+| `recipes.new` | Nouvelle recette |
+| `recipes.empty_title` | Aucune recette. |
+| `recipes.empty_text` | Une recette regroupe des ingrédients et un nombre de portions : vous la saisissez ensuite en une portion. |
+| `recipes.show_archived` / `recipes.show_active` | Voir les archivées / Voir les recettes |
+| `recipes.row_energy` | {energy} par portion |
+| `recipes.row_unknown` | énergie inconnue |
+| `recipe.servings_count.one` / `.other` | {count} portion / {count} portions |
+| `recipe.new_title` | Nouvelle recette |
+| `recipe.name_label` / `recipe.name_hint` | Nom / Par ex. « Bolognaise maison ». |
+| `recipe.servings_label` / `recipe.servings_hint` | Nombre de portions / Combien de portions la recette donne, de 1 à 100. |
+| `recipe.cooked_label` / `recipe.cooked_hint` | Poids cuit total (g) / Facultatif : le plat fini, pesé. Sans lui, la somme des ingrédients sert de poids total. |
+| `recipe.create` | Créer la recette |
+| `recipe.edit_heading` | Modifier la recette |
+| `recipe.saved_announce` | Recette enregistrée. |
+| `recipe.meta` | {servings} · {total} ({origin}) · portion ≈ {serving} |
+| `recipe.origin.cooked` / `recipe.origin.sum` | pesé cuit / somme des ingrédients |
+| `recipe.values_heading` | Valeurs nutritionnelles |
+| `recipe.col_serving` / `recipe.col_100g` / `recipe.col_whole` | Par portion / Pour 100 g / Recette entière |
+| `recipe.values_empty` | Ajoutez des ingrédients pour voir les valeurs. |
+| `recipe.ingredients_heading` | Ingrédients |
+| `recipe.ingredients_intro` | Les valeurs viennent des ingrédients. Modifier la recette met à jour les journées où elle a été saisie. |
+| `recipe.no_ingredient` | Aucun ingrédient. |
+| `recipe.ingredient_search` | Ajouter un ingrédient |
+| `recipe.ingredient_hint` | Cherchez un aliment, par ex. « tomate ». |
+| `recipe.grams_label` | Poids (g) |
+| `recipe.item_line` | {grams} · {energy} |
+| `recipe.item_remove_label` | Retirer l’ingrédient {food} |
+| `recipe.item_added` / `recipe.item_saved` / `recipe.item_removed` | Ingrédient ajouté : {food}, {grams}. / Ingrédient modifié : {food}. / Ingrédient retiré : {food}. |
+| `recipe.archive_text` | Une recette archivée disparaît de la recherche ; les journées où elle a été saisie restent lisibles. Pour changer la recette sans toucher au passé, créez-en une nouvelle et archivez celle-ci. |
+| `recipe.archived_text` | Recette archivée : elle n’apparaît plus dans la recherche. Les journées où elle a été saisie restent lisibles. |
+| `recipe.archived_notice` | Recette archivée : restaurez-la pour la modifier. |
+| `recipe.archived_announce` / `recipe.restored_announce` | Recette archivée. / Recette restaurée. |
+| `catalog.error.quantity_required` | Indiquez une quantité. |
+| `catalog.error.quantity_both` | Une quantité en grammes ou en portions, pas les deux. |
+| `catalog.error.servings_not_recipe` | Les portions ne valent que pour une recette. |
+| `catalog.error.entry_too_large` | Une entrée ne dépasse pas 5 000 g. |
+| `catalog.error.food_unavailable` | Cet aliment est archivé : restaurez-le pour le saisir. |
+| `catalog.error.portion_unavailable` | Cette portion n’existe plus. |
+| `catalog.error.recipe_empty` | Cette recette n’a pas d’ingrédient. |
+| `catalog.error.recipe_name_taken` | Vous avez déjà un aliment ou une recette de ce nom. |
+| `catalog.error.servings_range` | De 1 à 100 portions. |
+| `catalog.error.cooked_weight_too_large` | Un poids cuit ne dépasse pas 50 000 g. |
+| `catalog.error.ingredient_is_recipe` | Une recette ne peut pas contenir une recette. |
+| `catalog.error.ingredient_taken` | Cet ingrédient est déjà dans la recette. |
+| `catalog.error.ingredient_too_large` | Un ingrédient ne dépasse pas 20 000 g. |
+
 ## N1 — Food reference and portions
 
 Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-n1-food-reference.md`, « UI design ». Everything here is in roadmap N1 and brief §4.4 / §5: no approval needed. No new dependency, script, colour, token or breakpoint. Foods pages link `catalog.css` then `pages/foods.css` (the new file); only `foods.css` is new.
