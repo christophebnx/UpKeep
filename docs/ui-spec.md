@@ -2643,3 +2643,122 @@ When `copied_from_id` is set: second muted line `p#aliment-origine`: « Copie de
 ### N2 — Style (`foods.css`)
 
 `.food-attribution` max width `--text-max`; `.food-origin a` inline-flex, `min-height: var(--target-min)`; `.page-head h1` `overflow-wrap: anywhere` on foods pages. Checked at 360 and 1280 px, light and dark, with the 191-character CIQUAL name; targets ≥ 48 px.
+
+## A1 — Text meal parsing (`/repas-texte`)
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-16-a1-text-meal-parsing.md`, « UI design ». In brief §6 / §7: no approval needed. No new dependency, script, colour, token or breakpoint; new file `pages/meal_text.css`. Every route is 404 without aiport settings (`app.state.llm` None), and the entry links are not rendered.
+
+### A1 — Entry points (`food_log_add.html`, `food_log_day.html`)
+
+- Meal add panel: secondary link-button « Décrire en texte » beside « Fermer » (`aria-label` « Décrire en texte : {meal} »), to `/repas-texte?date=&repas=`.
+- Day view: one secondary link-button « Décrire un repas en texte » between the day nav and the totals, to `/repas-texte?date=`. Neither on a future day. No header item.
+
+### A1 — Capture (`GET /repas-texte`, `POST /repas-texte`; `meal_text.html`, `meal_text_recent.html`)
+
+- h1 « Décrire un repas », intro, form `#texte-formulaire` (slot first): textarea « Ce que vous avez mangé » (`maxlength` 2000, `required`, autofocus, hint with an example), « Date » (`<input type="date">`, default today or `date`), « Repas » (four chips, preselected from `repas` or the local time), primary « Analyser le texte ». Long timeout on the request, `hx-disabled-elt` on button and textarea.
+- Loading: text « Analyse en cours. Cela peut prendre jusqu’à une minute. » shown by CSS under `.htmx-request`; the text stays in the field. Success redirects to the draft page whatever the outcome. Refusals: `text_required`, `text_too_long` under the textarea; date errors under the date; request failure: « Non enregistré, réessayer », text kept.
+- « Textes récents »: `ul.rows` of links to the draft page: « 16 déc. · Déjeuner », status tag (« En cours », « À valider », « Échec », « Ajouté »), the first 80 characters, « 2 éléments ». Empty: « Aucun texte pour l’instant. ».
+
+### A1 — Draft (`GET /repas-texte/{id}` parsed; `meal_text_draft.html`, `meal_text_row.html`, `meal_text_results.html`, `meal_text_estimate.html`)
+
+- Page: h1 « Vérifier le repas »; day and meal with `<details>` « Changer le jour ou le repas » (date, meal select); « Votre texte »; one form wrapping the rows and the commit bar.
+- One `fieldset.draft-row` per item, the legend « Vous avez écrit : « … » ». State tag by text: « Reconnu », « À vérifier », « À compléter », plus the reasons in words; `check` and `unresolved` also carry a 4 px left border. Food name with « Recette », « Estimé par l’IA » and « Confiance moyenne / faible » tags; include checkbox « Ajouter cette ligne » (checked unless unresolved, where it is disabled); portion chips and grams stepper (step 10) or servings stepper (step 0,5), as N3; kcal right. Every change is a `GET` re-render of the row plus the total out of band; nothing is written before the commit.
+- « Changer d’aliment » (`<details>`): « Autres propositions » (up to three, one tap), search field, results with portion chips. Unresolved rows: « Choisir un aliment ».
+- Dish not in the reference: its parts as nested rows with « Quantités estimées par l’IA, à vérifier. »; choosing a food for the dish replaces them.
+- « Retenir pour la prochaine fois » (checked by default; only on a corrected row) with one line per correction saying what is stored (alias, portion, portion rewritten; « Les entrées passées ne changent pas. » on a rewrite).
+- « Estimer avec l’IA » (unresolved rows only, POST, long timeout, « Estimation en cours. »): opens the N1 food form prefilled with the notice « Valeurs estimées par l’IA, approximatives : confiance faible. Vérifiez-les avant d’enregistrer. », « Enregistrer l’aliment » / « Annuler ». Saved: the row resolves to the new food, `check`.
+- Commit bar: « Total des lignes ajoutées » and primary « Ajouter au journal » (sticky at the bottom on the phone). Success: redirect to `/nutrition/{date}#repas-{meal}`. Refusal: the draft re-rendered `200`, message on the row, picks kept.
+- « Supprimer ce texte »: L2 in-place confirmation « Supprimer ce texte ? Les aliments déjà ajoutés restent dans le journal. ».
+
+### A1 — Failed, pending, empty, committed
+
+- `failed`: h1 « L’analyse a échoué », alert with the sentence for the stored code (`meal_text.error.*`), the kept text, primary « Réessayer », « Écrire un autre texte », « Supprimer ce texte ».
+- `pending`: h1 « Analyse non terminée », « Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. », same actions. No polling.
+- Parsed with no item: « Aucun aliment repéré dans ce texte. », « Réessayer », « Écrire un autre texte ».
+- `committed`: h1 « Repas ajouté », summary line, the text, link « Voir la journée »; read-only.
+
+### A1 — Style (`pages/meal_text.css`)
+
+`.draft-row` (`--check`, `--unresolved`), `.draft-row__change`, `.draft-row__dish`, `.commit-bar` (sticky below 64rem), `.loading`, `.row--raw`, `.when`; otherwise N3 / N1 classes. Checked at 360 and 1280 px, light and dark, targets ≥ 48 px, no horizontal scroll.
+
+### A1 — Strings (`web/locales/fr.json`, additive)
+
+Reused: `action.retry`, `action.cancel`, `error.not_saved`, `food_log.date_label`, `food_log.meal_label`, `food_log.search_label`, `food_log.search_hint`, `food_log.no_match`, `food_log.new_food`, `food_log.grams_label`, `food_log.servings_label`, `food_log.portion_legend`, `food_log.by_weight`, `food_log.more`, `food_log.less`, `food_log.partial`, `food_log.tag_recipe`, `meal.*`, `provenance.confidence.*`, `catalog.error.date_in_future`, `catalog.error.bad_date`, `nutrient.*`.
+
+| Key | Text |
+|---|---|
+| `meal_text.title` | Décrire un repas |
+| `meal_text.intro` | Écrivez ce que vous avez mangé, comme vous le diriez. Vous vérifiez avant que rien ne soit ajouté. |
+| `meal_text.entry_day` | Décrire un repas en texte |
+| `meal_text.entry_panel` | Décrire en texte |
+| `meal_text.entry_panel_aria` | Décrire en texte : {meal} |
+| `meal_text.text_label` | Ce que vous avez mangé |
+| `meal_text.text_hint` | Par ex. « une assiette de pâtes bolognaise et un yaourt ». Jusqu’à 2 000 caractères. |
+| `meal_text.submit` | Analyser le texte |
+| `meal_text.loading` | Analyse en cours. Cela peut prendre jusqu’à une minute. |
+| `meal_text.recent_heading` | Textes récents |
+| `meal_text.recent_empty` | Aucun texte pour l’instant. |
+| `meal_text.recent_line` | {date} · {meal} |
+| `meal_text.items_count.one` / `.other` | {count} élément / {count} éléments |
+| `meal_text.status.pending` / `.parsed` / `.failed` / `.committed` | En cours / À valider / Échec / Ajouté |
+| `meal_text.draft_title` | Vérifier le repas |
+| `meal_text.when` | {date} · {meal} |
+| `meal_text.change_when` | Changer le jour ou le repas |
+| `meal_text.your_text` | Votre texte |
+| `meal_text.draft_intro` | Vérifiez chaque ligne. Les lignes marquées demandent votre attention. |
+| `meal_text.said` | Vous avez écrit : « {text} » |
+| `meal_text.state.ok` / `.check` / `.unresolved` | Reconnu / À vérifier / À compléter |
+| `meal_text.reason.food_medium` | Plusieurs aliments possibles. |
+| `meal_text.reason.food_low` | Aliment proposé avec peu de certitude. |
+| `meal_text.reason.quantity_low` | Quantité estimée à partir du texte. |
+| `meal_text.reason.no_food` | Aucun aliment trouvé dans votre référence. |
+| `meal_text.reason.no_quantity` | Quantité à indiquer. |
+| `meal_text.include` | Ajouter cette ligne |
+| `meal_text.include_label` | Ajouter « {name} » au journal |
+| `meal_text.change_food` | Changer d’aliment |
+| `meal_text.change_food_aria` | Changer l’aliment de « {name} » |
+| `meal_text.choose_food` | Choisir un aliment |
+| `meal_text.alternatives` | Autres propositions |
+| `meal_text.pick_aria` | Choisir {food} pour « {name} » |
+| `meal_text.dish_unknown` | Ce plat n’est pas dans votre référence : ses ingrédients sont proposés ligne par ligne. |
+| `meal_text.parts_hint` | Quantités estimées par l’IA, à vérifier. |
+| `meal_text.remember` | Retenir pour la prochaine fois |
+| `meal_text.remember_alias` | « {alias} » désignera {food}. |
+| `meal_text.remember_portion` | « {label} » vaudra {grams} pour {food}. |
+| `meal_text.remember_portion_rewrite` | « {label} » passera de {old} à {new} pour {food}. |
+| `meal_text.remember_past` | Les entrées passées ne changent pas. |
+| `meal_text.estimate_button` | Estimer avec l’IA |
+| `meal_text.estimate_hint` | Dernier recours : l’IA estime les valeurs d’un aliment absent de votre référence. |
+| `meal_text.estimate_loading` | Estimation en cours. |
+| `meal_text.estimate_warning` | Valeurs estimées par l’IA, approximatives : confiance faible. Vérifiez-les avant d’enregistrer. |
+| `meal_text.estimate_save` | Enregistrer l’aliment |
+| `meal_text.estimate_tag` | Estimé par l’IA |
+| `meal_text.food_created` | Aliment créé : {food}. |
+| `meal_text.total` | Total des lignes ajoutées |
+| `meal_text.commit` | Ajouter au journal |
+| `meal_text.discard` | Supprimer ce texte |
+| `meal_text.discard_confirm` | Supprimer ce texte ? Les aliments déjà ajoutés restent dans le journal. |
+| `meal_text.discard_yes` | Supprimer le texte |
+| `meal_text.another` | Écrire un autre texte |
+| `meal_text.empty_result` | Aucun aliment repéré dans ce texte. |
+| `meal_text.failed_title` | L’analyse a échoué |
+| `meal_text.pending_title` | Analyse non terminée |
+| `meal_text.pending_text` | Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. |
+| `meal_text.committed_title` | Repas ajouté |
+| `meal_text.committed_text` | {count} éléments ajoutés le {date}, {meal}. |
+| `meal_text.view_day` | Voir la journée |
+| `meal_text.error.ai_unreachable` | Le serveur d’IA est injoignable. Vérifiez qu’il est démarré. |
+| `meal_text.error.ai_timeout` | Le serveur d’IA a mis trop de temps à répondre. |
+| `meal_text.error.ai_auth` | La clé du serveur d’IA est refusée. Vérifiez le réglage. |
+| `meal_text.error.ai_config` | Le modèle d’IA configuré n’est pas disponible. Vérifiez le réglage. |
+| `meal_text.error.ai_busy` | Le serveur d’IA est surchargé. Réessayez dans un instant. |
+| `meal_text.error.ai_unavailable` | Le fournisseur d’IA est indisponible. Réessayez plus tard. |
+| `meal_text.error.ai_refused` | Le serveur d’IA a refusé ce texte. |
+| `meal_text.error.ai_failed` | Le serveur d’IA a répondu de façon inattendue. |
+| `meal_text.error.invalid_answer` | La réponse de l’IA était illisible. Réessayez. |
+| `catalog.error.text_required` | Écrivez ce que vous avez mangé. |
+| `catalog.error.text_too_long` | Le texte ne dépasse pas 2 000 caractères. |
+| `catalog.error.raw_input_committed` | Ce texte est déjà ajouté au journal. |
+| `catalog.error.raw_input_not_parsed` | Ce texte n’est pas encore analysé. |
+| `catalog.error.dish_and_parts` | Un plat et ses ingrédients ne s’ajoutent pas ensemble. |
+| `catalog.error.nothing_to_commit` | Rien à ajouter : choisissez au moins une ligne. |
