@@ -1,0 +1,8 @@
+{# The N1 food form prefilled with the AI estimate (D-165), under its warning. Saving posts to the
+   row's `aliment` route and replaces the row. #}
+{% set rid = key | replace(".", "-") %}
+<div id="estimation-{{ rid }}" class="estimate">
+  <p class="notice">{{ t("meal_text.estimate_warning") }}</p>
+  {% include "food_form.html" %}
+  <button class="button" type="button" hx-get="/repas-texte/{{ raw_id }}/elements/{{ key }}?annuler=1" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML">{{ t("action.cancel") }}</button>
+</div>

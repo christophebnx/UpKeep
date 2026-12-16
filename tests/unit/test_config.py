@@ -271,3 +271,75 @@ def test_empty_optional_section_is_accepted(tmp_path: Path, section: str) -> Non
 def test_empty_required_section_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="storage must be a mapping"):
         load_settings(write(tmp_path, VALID.split("storage:", 1)[0] + "storage:\n  # data_dir: x\n"))
+
+
+AIPORT = (
+    VALID
+    + """
+aiport:
+  base_url: "http://nas.local:8080/"
+  model: "fast"
+"""
+)
+
+
+def with_secret(tmp_path: Path, text: str, secrets: str = "AIPORT_API_KEY=aip_k\n") -> Path:
+    (tmp_path / SECRETS_FILE_NAME).write_text(secrets, encoding="utf-8")
+    return write(tmp_path, text)
+
+
+def test_the_aiport_section_is_optional_and_may_be_empty(tmp_path: Path) -> None:
+    assert load_settings(write(tmp_path, VALID)).aiport is None
+    assert load_settings(write(tmp_path, VALID + "\naiport:\n  # base_url: x\n")).aiport is None
+
+
+def test_the_aiport_section_reads_its_key_from_the_secrets_file(tmp_path: Path) -> None:
+    found = load_settings(with_secret(tmp_path, AIPORT)).aiport
+    assert found is not None
+    assert (found.base_url, found.model, found.timeout_seconds, found.api_key) == (
+        "http://nas.local:8080",
+        "fast",
+        60,
+        "aip_k",
+    )
+    assert "aip_k" not in repr(found)
+
+
+def test_the_key_name_is_configurable(tmp_path: Path) -> None:
+    text = AIPORT + '  api_key_secret: "MY_KEY"\n  timeout_seconds: 5\n'
+    found = load_settings(with_secret(tmp_path, text, "MY_KEY=other\n")).aiport
+    assert found is not None and found.api_key == "other" and found.timeout_seconds == 5
+
+
+def aiport(**values: object) -> str:
+    base = {"base_url": '"http://nas.local:8080"', "model": '"fast"', **values}
+    lines = [f"  {key}: {value}" for key, value in base.items() if value is not None]
+    return VALID + "\naiport:\n" + "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"model": None}, "missing key aiport.model"),
+        ({"model": '"Fast Model"'}, "aiport.model must be an aiport model alias"),
+        ({"base_url": None}, "missing key aiport.base_url"),
+        ({"base_url": '"ftp://nas.local"'}, "aiport.base_url must be an http or https URL"),
+        ({"base_url": '"http://user:pw@nas.local"'}, "aiport.base_url must be an http or https URL"),
+        ({"base_url": '"http://nas.local/?q=1"'}, "aiport.base_url must be an http or https URL"),
+        ({"model": "4"}, "aiport.model must be of type str"),
+        ({"timeout_seconds": "4"}, "aiport.timeout_seconds must be between 5 and 300"),
+        ({"timeout_seconds": "301"}, "aiport.timeout_seconds must be between 5 and 300"),
+        ({"extra": "1"}, "unknown key aiport.extra"),
+    ],
+)
+def test_a_bad_aiport_section_is_refused(tmp_path: Path, values: dict[str, str | None], message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_settings(with_secret(tmp_path, aiport(**values)))
+
+
+def test_a_missing_key_names_the_secret_and_never_a_value(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="'AIPORT_API_KEY'") as caught:
+        load_settings(with_secret(tmp_path, AIPORT, "OTHER=aip_hidden\n"))
+    assert "aip_hidden" not in str(caught.value)
+    with pytest.raises(ConfigError, match="'AIPORT_API_KEY'"):
+        load_settings(with_secret(tmp_path, AIPORT, "AIPORT_API_KEY=\n"))

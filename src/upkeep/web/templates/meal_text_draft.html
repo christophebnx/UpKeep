@@ -1,0 +1,10 @@
+{# The draft of a parsed text (docs/ui-spec.md "A1 — Draft"). #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/foods.css"><link rel="stylesheet" href="/static/css/pages/meal_text.css">{% endblock %}
+{% block content %}
+<h1>{{ t("meal_text.draft_title") }}</h1>
+{% include "meal_text_commit_form.html" %}
+{% set confirming = false %}
+{% include "meal_text_discard.html" %}
+{% endblock %}

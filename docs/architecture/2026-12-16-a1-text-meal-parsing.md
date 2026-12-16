@@ -103,16 +103,20 @@ aiport:                       # optional: without it, text meal parsing is hidde
 **`domain/meal_text.py`** (new, pure; Pydantic models, `extra="forbid"`, frozen, strings stripped):
 
 ```python
-class ExtractedPart(BaseModel):          # a component of a composite dish
-    name: str                             # 1–120 characters, as written, singular
-    quantity: float | None                # > 0, <= 10 000; None when the text gives none
-    unit: str | None                      # 1–40 characters: "g", "kg", "ml", "cl", "l", or a word ("bol", "tranche"); None for a bare count
+class ExtractedPart(BaseModel):  # a component of a composite dish
+    name: str  # 1–120 characters, as written, singular
+    quantity: float | None  # > 0, <= 10 000; None when the text gives none
+    unit: (
+        str | None
+    )  # 1–40 characters: "g", "kg", "ml", "cl", "l", or a word ("bol", "tranche"); None for a bare count
+
 
 class ExtractedItem(ExtractedPart):
-    parts: list[ExtractedPart] | None     # 1–12 components, only for a composite dish; None otherwise
+    parts: list[ExtractedPart] | None  # 1–12 components, only for a composite dish; None otherwise
+
 
 class MealExtraction(BaseModel):
-    items: list[ExtractedItem]            # 0–30 items in text order
+    items: list[ExtractedItem]  # 0–30 items in text order
 ```
 
 - `PROMPT_VERSION = "meal-v1"`. `extraction_messages(text) -> list[tuple[role, content]]`: one system message, one user message. The prompt is English (invariant 12); the meal text is the user's French, passed verbatim between delimiters.

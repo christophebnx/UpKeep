@@ -32,13 +32,41 @@ class Candidate:
     aliases: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class Prepared:
+    """A candidate with its name and aliases already normalised: ranking many queries against the
+    same candidates (A1's resolution of a meal) normalises them once."""
+
+    candidate: Candidate
+    name: str
+    aliases: tuple[str, ...]
+
+
+def prepare(candidates: Iterable[Candidate]) -> list[Prepared]:
+    """`candidates` normalised once, for repeated `ranked` calls."""
+    return [
+        Prepared(c, normalise(c.name), tuple(normalise(alias) for alias in c.aliases)) for c in candidates
+    ]
+
+
 def rank(
     query: str, candidates: Iterable[Candidate], *, limit: int = LIMIT, recent: Sequence[int] = ()
 ) -> list[int]:
     """Ids of the candidates matching `query`, best first; an empty query lists every candidate."""
+    return [candidate_id for candidate_id, _ in ranked(query, candidates, limit=limit, recent=recent)]
+
+
+def ranked(
+    query: str, candidates: Iterable[Candidate | Prepared], *, limit: int = LIMIT, recent: Sequence[int] = ()
+) -> list[tuple[int, int]]:
+    """`(id, tier score)` of the candidates matching `query`, best first (the one ranking, `rank`
+    keeps the ids)."""
     q = normalise(query)
     order = {exercise_id: position for position, exercise_id in enumerate(recent)}
-    texts = [(c, normalise(c.name), [normalise(alias) for alias in c.aliases]) for c in candidates]
+    texts = [
+        (p.candidate, p.name, p.aliases)
+        for p in (c if isinstance(c, Prepared) else prepare((c,))[0] for c in candidates)
+    ]
     best = [
         1 if not q else max(score(q, t, fuzzy=False) for t in (name, *aliases)) for _, name, aliases in texts
     ]
@@ -54,8 +82,8 @@ def rank(
         if b > 0
     ]
     scored.sort()
-    ids = [entry[3] for entry in scored]
-    return ids if not q else ids[:limit]
+    found = [(entry[3], -entry[0]) for entry in scored]
+    return found if not q else found[:limit]
 
 
 def score(q: str, text: str, *, fuzzy: bool = True) -> int:

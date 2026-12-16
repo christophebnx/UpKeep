@@ -1,0 +1,206 @@
+"""Text meal parsing end to end (A1) through the TestClient and a scripted AI: capture, draft,
+estimate, commit, failure and the absence of the feature without an AI adapter."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from datetime import UTC, datetime
+
+import pytest
+import sqlalchemy as sa
+from fastapi.testclient import TestClient
+from request_status import triggers_without_slot
+from sqlalchemy.engine import Engine
+from support.fake_llm import FakeLlm
+
+from upkeep.config import Settings
+from upkeep.services import devices, foods, recipes
+from upkeep.services.foods import FoodForm
+from upkeep.services.llm import LlmError
+from upkeep.services.recipes import RecipeForm
+from upkeep.storage import schema
+from upkeep.web.app import CATALOG, create_app
+from upkeep.web.auth import COOKIE_NAME
+from upkeep.web.locale import load_catalog
+
+TEXT = load_catalog(CATALOG).text
+HTMX = {"hx-request": "true"}
+PAGE = {"accept": "text/html"}
+USER = 1
+NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
+EXTRACTION = {
+    "items": [
+        {"name": "yaourt", "quantity": 1, "unit": None, "parts": None},
+        {"name": "sauce pimentée", "quantity": 120, "unit": "g", "parts": None},
+    ]
+}
+ESTIMATE = {
+    "state": "as_sold",
+    "energy_kcal": 90,
+    "protein_g": 2.5,
+    "carbohydrate_g": 12,
+    "sugars_g": 8,
+    "fat_g": 3,
+    "saturated_fat_g": 1,
+    "fibre_g": None,
+    "salt_g": 1.2,
+}
+
+
+@pytest.fixture
+def llm() -> FakeLlm:
+    return FakeLlm(json.dumps(EXTRACTION))
+
+
+@pytest.fixture
+def ai_client(settings: Settings, migrated_engine: Engine, llm: FakeLlm) -> Iterator[TestClient]:
+    app = create_app(settings, migrated_engine, clock=lambda: NOW, run_scheduler=False, llm=llm)
+    with TestClient(app) as test_client:
+        test_client.cookies.set(COOKIE_NAME, pair(migrated_engine))
+        yield test_client
+
+
+def pair(engine: Engine) -> str:
+    token = devices.pair(engine, devices.add_device(engine, "test", NOW).code, NOW).token
+    assert token is not None
+    return token
+
+
+def yogurt(engine: Engine) -> int:
+    food = foods.create(engine, USER, FoodForm("Yaourt nature", "as_sold", None, {"energy": "60"}), NOW)
+    foods.add_portion(engine, USER, food, "pot", "125")
+    return food
+
+
+def capture(client: TestClient, text: str = "un yaourt et 120 g de sauce pimentée") -> str:
+    done = client.post(
+        "/repas-texte",
+        json={"text": text, "local_date": "2026-11-03", "meal": "lunch"},
+        headers=HTMX,
+    )
+    assert done.status_code == 204
+    return str(done.headers["HX-Redirect"])
+
+
+def test_without_an_ai_adapter_the_feature_is_absent(client: TestClient) -> None:
+    for path in ("/repas-texte", "/repas-texte/1", "/repas-texte/1/elements/0"):
+        assert client.get(path, headers=PAGE).status_code == 404
+    assert client.post("/repas-texte", json={}, headers=HTMX).status_code == 404
+    day = client.get("/nutrition", headers=PAGE).text
+    assert "repas-texte" not in day
+
+
+def test_with_an_ai_adapter_the_day_view_links_to_the_capture_page(
+    ai_client: TestClient, migrated_engine: Engine
+) -> None:
+    day = ai_client.get("/nutrition", headers=PAGE).text
+    assert "/repas-texte?date=2026-11-03" in day
+    panel = ai_client.get("/nutrition/2026-11-03/ajout?repas=lunch", headers=HTMX).text
+    assert "/repas-texte?date=2026-11-03&amp;repas=lunch" in panel
+    page = ai_client.get("/repas-texte", headers=PAGE)
+    assert page.status_code == 200 and TEXT("meal_text.submit") in page.text
+    assert triggers_without_slot(page.text) == []
+
+
+def test_a_refused_capture_form_is_rendered_again(ai_client: TestClient, llm: FakeLlm) -> None:
+    refused = ai_client.post(
+        "/repas-texte", json={"text": " ", "local_date": "2026-11-03", "meal": "lunch"}, headers=HTMX
+    )
+    assert refused.status_code == 200 and TEXT("catalog.error.text_required") in refused.text
+    assert llm.calls == []
+
+
+def test_capture_draft_estimate_and_commit(
+    ai_client: TestClient, migrated_engine: Engine, llm: FakeLlm
+) -> None:
+    yogurt_id = yogurt(migrated_engine)
+    url = capture(ai_client)
+    page = ai_client.get(url, headers=PAGE)
+    assert page.status_code == 200
+    assert "Yaourt nature" in page.text and TEXT("meal_text.state.unresolved") in page.text
+    assert TEXT("meal_text.estimate_button") in page.text
+    assert triggers_without_slot(page.text) == []
+    assert len(llm.calls) == 1
+
+    llm.push(json.dumps(ESTIMATE))
+    estimate = ai_client.post(f"{url}/elements/1/estimation", json={}, headers=HTMX)
+    assert estimate.status_code == 200 and "sauce pimentée" in estimate.text
+    assert TEXT("meal_text.estimate_warning") in estimate.text
+    form = {"name": "Sauce pimentée", "state": "as_sold", "confidence": "low", "energy": "90", "fat": "3"}
+    saved = ai_client.post(f"{url}/elements/1/aliment", json=form, headers=HTMX)
+    assert saved.status_code == 200 and "Sauce pimentée" in saved.text
+    with migrated_engine.connect() as connection:
+        row = connection.execute(
+            sa.select(schema.food.c.source, schema.food.c.confidence).where(
+                schema.food.c.name == "Sauce pimentée"
+            )
+        ).one()
+    assert tuple(row) == ("llm_estimate", "low")
+
+    sauce = foods.search(migrated_engine, USER, "Sauce pimentée")[0].id
+    body = {
+        "local_date": "2026-11-03",
+        "meal": "lunch",
+        "include": ["0", "1"],
+        "food_0": str(yogurt_id),
+        "grams_0": "125",
+        "food_1": str(sauce),
+        "grams_1": "120",
+    }
+    done = ai_client.post(f"{url}/validation", json=body, headers=HTMX)
+    assert done.status_code == 204 and done.headers["HX-Redirect"] == "/nutrition/2026-11-03#repas-lunch"
+    day = ai_client.get("/nutrition/2026-11-03", headers=PAGE).text
+    assert "Yaourt nature" in day and "Sauce pimentée" in day
+    with migrated_engine.connect() as connection:
+        precisions = set(connection.execute(sa.select(schema.food_entry.c.precision)).scalars())
+        status = connection.execute(sa.select(schema.raw_input.c.status)).scalar_one()
+    assert precisions == {"estimated"} and status == "committed"
+    assert TEXT("meal_text.committed_title") in ai_client.get(url, headers=PAGE).text
+    again = ai_client.post(f"{url}/validation", json=body, headers=HTMX)
+    assert again.status_code == 200 and TEXT("catalog.error.raw_input_committed") in again.text
+
+
+def test_a_row_re_render_keeps_the_total_out_of_band(ai_client: TestClient, migrated_engine: Engine) -> None:
+    yogurt_id = yogurt(migrated_engine)
+    url = capture(ai_client)
+    row = ai_client.get(f"{url}/elements/0?food_0={yogurt_id}&grams_0=125&pas=grams:up", headers=HTMX)
+    assert row.status_code == 200 and 'value="130"' in row.text and 'id="brouillon-total"' in row.text
+    assert ai_client.get(f"{url}/elements/9", headers=HTMX).status_code == 404
+    found = ai_client.get(f"{url}/elements/1/recherche?q=yaourt", headers=HTMX)
+    assert found.status_code == 200 and "Yaourt nature" in found.text
+
+
+def test_an_unavailable_ai_leaves_a_failed_text_that_can_be_retried(
+    ai_client: TestClient, llm: FakeLlm
+) -> None:
+    llm.script(LlmError("ai_unreachable"), json.dumps(EXTRACTION))  # the first call fails
+    url = capture(ai_client)
+    failed = ai_client.get(url, headers=PAGE)
+    assert TEXT("meal_text.error.ai_unreachable") in failed.text and TEXT("action.retry") in failed.text
+    assert triggers_without_slot(failed.text) == []
+    assert ai_client.post(f"{url}/analyse", json={}, headers=HTMX).status_code == 204
+    assert TEXT("meal_text.state.unresolved") in ai_client.get(url, headers=PAGE).text
+
+
+def test_a_recipe_matched_by_name_is_one_row_in_servings(
+    ai_client: TestClient, migrated_engine: Engine, llm: FakeLlm
+) -> None:
+    food = foods.create(migrated_engine, USER, FoodForm("Pâtes", "cooked", None, {"energy": "150"}), NOW)
+    recipe = recipes.create(migrated_engine, USER, RecipeForm("Bolognaise maison", "2", None), NOW)
+    recipes.add_item(migrated_engine, USER, recipe, food, "300")
+    llm.script(json.dumps({"items": [{"name": "bolognaise maison", "quantity": 1, "unit": "assiette"}]}))
+    url = capture(ai_client, "une assiette de bolognaise maison")
+    page = ai_client.get(url, headers=PAGE).text
+    assert ("Bolognaise maison" in page and TEXT("meal_text.state.check") in page) or TEXT(
+        "meal_text.state.ok"
+    ) in page
+    assert 'name="servings_0"' in page
+
+
+def test_discard_asks_then_removes(ai_client: TestClient) -> None:
+    url = capture(ai_client)
+    assert TEXT("meal_text.discard_confirm") in ai_client.get(f"{url}/suppression", headers=HTMX).text
+    gone = ai_client.request("DELETE", url, json={}, headers=HTMX)
+    assert gone.status_code == 204 and gone.headers["HX-Redirect"] == "/repas-texte"
+    assert ai_client.get(url, headers=PAGE).status_code == 404

@@ -37,6 +37,7 @@ from upkeep.ops.errors import OpsError
 from upkeep.ops.logs import utc_formatter
 from upkeep.services import backups, devices, export
 from upkeep.services import ciqual as ciqual_import
+from upkeep.services.aiport import AiportClient
 from upkeep.storage import db, files, migrate
 from upkeep.storage.errors import MigrationError, StorageError
 from upkeep.web.app import create_app
@@ -187,12 +188,20 @@ def _open_current_database(settings: Settings) -> Engine:
     return engine
 
 
+def _llm(settings: Settings) -> AiportClient | None:
+    """The aiport adapter when the settings hold an `aiport:` section, else None (A1 is absent)."""
+    aiport = settings.aiport
+    if aiport is None:
+        return None
+    return AiportClient(aiport.base_url, aiport.model, aiport.timeout_seconds, aiport.api_key)
+
+
 def run_serve(settings: Settings, args: argparse.Namespace) -> None:
     """Serve the web app on the configured host and port (one worker), once the database is current."""
     del args
     engine = _open_current_database(settings)
     configure_logging()
-    app = create_app(settings, engine, clock=_now)
+    app = create_app(settings, engine, clock=_now, llm=_llm(settings))
     uvicorn.run(
         app,
         host=settings.server.host,

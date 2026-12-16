@@ -1,0 +1,26 @@
+{# The failed and pending states of a raw input (docs/ui-spec.md "A1 — Failed, pending"): the kept
+   text and « Réessayer ». #}
+{% extends "base.html" %}
+{% from "_form_status.html" import form_status %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css">{% endblock %}
+{% block content %}
+<section data-request-scope>
+  {{ form_status(slot, "error" if slot else "") }}
+  {% if view.status == "pending" %}
+  <h1>{{ t("meal_text.pending_title") }}</h1>
+  <p>{{ t("meal_text.pending_text") }}</p>
+  {% elif view.status == "failed" %}
+  <h1>{{ t("meal_text.failed_title") }}</h1>
+  <div class="notice" role="alert"><p>{{ show.ai_error(view.error_code) }}</p></div>
+  {% endif %}
+  <h2>{{ t("meal_text.your_text") }}</h2>
+  <blockquote class="raw-text">{{ view.text }}</blockquote>
+  <p class="loading" role="status">{{ t("meal_text.loading") }}</p>
+  <div class="actions">
+    <button class="button button--primary" type="button" hx-post="/repas-texte/{{ view.id }}/analyse" hx-swap="none" hx-request='{"timeout": {{ timeout_ms }}}' hx-disabled-elt="this">{{ t("action.retry") }}</button>
+    <a class="button" href="/repas-texte?date={{ view.local_date }}&amp;repas={{ view.meal }}">{{ t("meal_text.another") }}</a>
+  </div>
+  {% include "meal_text_discard.html" %}
+</section>
+{% endblock %}

@@ -2,7 +2,7 @@
 {% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
 {% set editing = detail is not none and not copy_of %}
 {% set CONFIDENCE_KEYS = {"low": "provenance.confidence.low", "medium": "provenance.confidence.medium", "high": "provenance.confidence.high"} %}
-<form id="aliment-formulaire" class="form food-form" {% if editing %}hx-patch="/aliments/{{ detail.food.id }}"{% elif copy_of %}hx-post="/aliments/{{ copy_of.id }}/copie"{% else %}hx-post="/aliments"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#aliment-formulaire button">
+<form id="aliment-formulaire" class="form food-form" {% if editing %}hx-patch="/aliments/{{ detail.food.id }}"{% elif copy_of %}hx-post="/aliments/{{ copy_of.id }}/copie"{% elif form_action is defined %}hx-post="{{ form_action }}"{% else %}hx-post="/aliments"{% endif %} hx-target="{{ form_target if form_target is defined else 'this' }}" hx-swap="outerHTML" hx-disabled-elt="#aliment-formulaire button">
   {{ form_status(t("status.saved") if saved else "", "ok" if saved else "") }}
   <div class="field">
     <label class="field__label" for="aliment-nom">{{ t("food.name_label") }}</label>

@@ -91,3 +91,12 @@ def test_scanner_resolves_relative_imports(tmp_path: Path, monkeypatch: pytest.M
     module.write_text("from ..storage import files\nfrom . import errors\n", encoding="utf-8")
     monkeypatch.setattr(f"{__name__}.PACKAGE", root)
     assert _project_packages(module) == {"storage", "domain"}
+
+
+def test_httpx_is_imported_only_by_the_aiport_adapter() -> None:
+    importers = {
+        path.relative_to(PACKAGE).as_posix()
+        for path in PACKAGE.rglob("*.py")
+        if any(name.split(".")[0] == "httpx" for name in _imports(path))
+    }
+    assert importers == {"services/aiport.py"}

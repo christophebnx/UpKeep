@@ -1,0 +1,5 @@
+{% from "_form_status.html" import form_status %}
+{% set rid = key | replace(".", "-") %}
+<div id="estimation-{{ rid }}" class="estimate" data-request-scope>
+  {{ form_status(slot, "error") }}
+</div>

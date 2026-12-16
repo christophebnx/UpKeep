@@ -10,15 +10,18 @@ newline). Written through the services and the storage queries, like the app wri
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
 from support.catalog import build_catalog
+from support.fake_llm import FakeLlm
 from upkeep.domain.catalog import ValueInput
 from upkeep.domain.ciqual import CiqualFood
 from upkeep.domain.foods import Nutrients
+from upkeep.domain.meal_resolution import CommitBody, CommitItem
 from upkeep.domain.timestamps import to_text
 from upkeep.services import (
     body,
@@ -27,6 +30,7 @@ from upkeep.services import (
     food_log,
     foods,
     goals,
+    meal_text,
     profile,
     progress,
     recipes,
@@ -38,6 +42,7 @@ from upkeep.services.exercises import ExerciseForm
 from upkeep.services.food_log import EntryInput
 from upkeep.services.foods import FoodForm
 from upkeep.services.goals import GoalForm
+from upkeep.services.llm import LlmError
 from upkeep.services.profile import ProfileForm
 from upkeep.services.recipes import RecipeForm
 from upkeep.services.templates import TemplateForm
@@ -252,6 +257,22 @@ def _ciqual_food_and_copy(engine: Engine) -> None:
     foods.create_copy(engine, USER, original_id, form, NOW)
 
 
+def _raw_inputs(engine: Engine) -> None:
+    """Three raw inputs: a committed one (its entry on 1 November), a failed one and a discarded one."""
+    day = date(2026, 11, 1)
+    form = meal_text.CaptureForm("40 g de pain", day.isoformat(), "snack")
+    answer = '{"items": [{"name": "pain", "quantity": 40, "unit": "g"}]}'
+    committed = meal_text.submit(engine, FakeLlm(answer), USER, form, NOW, date(2026, 11, 3))
+    item = CommitItem("0", None)
+    pain = next(f.id for f in foods.list_foods(engine, USER) if f.name == "Pain")
+    body_ = CommitBody(day.isoformat(), "snack", (replace(item, food_id=pain, grams="40"),))
+    meal_text.commit(engine, USER, committed, body_, NOW, date(2026, 11, 3))
+    failed = FakeLlm(LlmError("ai_timeout", "provider_timeout"))
+    meal_text.submit(engine, failed, USER, form, NOW, date(2026, 11, 3))
+    dropped = meal_text.submit(engine, FakeLlm(answer), USER, form, NOW, date(2026, 11, 3))
+    meal_text.discard(engine, USER, dropped, NOW)
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
@@ -262,5 +283,6 @@ def populate(engine: Engine) -> None:
     _goals(engine, press)
     _body(engine)
     _foods(engine)
+    _raw_inputs(engine)
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)

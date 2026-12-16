@@ -267,18 +267,23 @@ def search(
 # --- aliases
 
 
+def add_alias_in(connection: sa.Connection, user_id: int, food_id: int, raw: str | None) -> str:
+    """`add_alias` on the caller's connection (A1 commits it with the entries)."""
+    row = _row(connection, user_id, food_id)
+    _writable(row)
+    existing = [alias.alias for alias in queries.aliases_of(connection, food_id)]
+    draft = catalog.alias_draft(raw, row.name, existing)
+    try:
+        queries.insert_alias(connection, food_id, draft)
+    except NameTakenError as error:
+        raise CatalogError([Problem("alias", "alias_taken")]) from error
+    return draft.alias
+
+
 def add_alias(engine: Engine, user_id: int, food_id: int, raw: str | None) -> str:
     """Add an alias to the food; returns it as stored."""
     with engine.begin() as connection:
-        row = _row(connection, user_id, food_id)
-        _writable(row)
-        existing = [alias.alias for alias in queries.aliases_of(connection, food_id)]
-        draft = catalog.alias_draft(raw, row.name, existing)
-        try:
-            queries.insert_alias(connection, food_id, draft)
-        except NameTakenError as error:
-            raise CatalogError([Problem("alias", "alias_taken")]) from error
-    return draft.alias
+        return add_alias_in(connection, user_id, food_id, raw)
 
 
 def remove_alias(engine: Engine, user_id: int, food_id: int, alias_id: int) -> str:
@@ -298,14 +303,21 @@ def _other_keys(connection: sa.Connection, food_id: int, except_id: int | None =
     return [p.label_key for p in queries.portions_of(connection, food_id) if p.id != except_id]
 
 
+def add_portion_in(
+    connection: sa.Connection, user_id: int, food_id: int, raw_label: str | None, raw_grams: str | None
+) -> int:
+    """`add_portion` on the caller's connection."""
+    _writable(_plain_row(connection, user_id, food_id))
+    draft = rules.portion_draft(raw_label, raw_grams, _other_keys(connection, food_id))
+    return queries.insert_portion(connection, food_id, draft)
+
+
 def add_portion(
     engine: Engine, user_id: int, food_id: int, raw_label: str | None, raw_grams: str | None
 ) -> int:
     """Add a portion (« un bol » = 200 g) and return its id."""
     with engine.begin() as connection:
-        _writable(_plain_row(connection, user_id, food_id))
-        draft = rules.portion_draft(raw_label, raw_grams, _other_keys(connection, food_id))
-        return queries.insert_portion(connection, food_id, draft)
+        return add_portion_in(connection, user_id, food_id, raw_label, raw_grams)
 
 
 def _portion(connection: sa.Connection, food_id: int, portion_id: int) -> sa.Row:
@@ -313,6 +325,21 @@ def _portion(connection: sa.Connection, food_id: int, portion_id: int) -> sa.Row
     if row is None:
         raise NotFoundError(f"no portion {portion_id} on food {food_id}")
     return row
+
+
+def update_portion_in(
+    connection: sa.Connection,
+    user_id: int,
+    food_id: int,
+    portion_id: int,
+    raw_label: str | None,
+    raw_grams: str | None,
+) -> None:
+    """`update_portion` on the caller's connection."""
+    _writable(_plain_row(connection, user_id, food_id))
+    _portion(connection, food_id, portion_id)
+    draft = rules.portion_draft(raw_label, raw_grams, _other_keys(connection, food_id, portion_id))
+    queries.update_portion(connection, portion_id, draft)
 
 
 def update_portion(
@@ -325,10 +352,7 @@ def update_portion(
 ) -> None:
     """Edit a portion; past entries keep the grams they stored (D-122)."""
     with engine.begin() as connection:
-        _writable(_plain_row(connection, user_id, food_id))
-        _portion(connection, food_id, portion_id)
-        draft = rules.portion_draft(raw_label, raw_grams, _other_keys(connection, food_id, portion_id))
-        queries.update_portion(connection, portion_id, draft)
+        update_portion_in(connection, user_id, food_id, portion_id, raw_label, raw_grams)
 
 
 def remove_portion(engine: Engine, user_id: int, food_id: int, portion_id: int, now: datetime) -> None:
