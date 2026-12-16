@@ -149,7 +149,7 @@ def upgrade() -> None:
         sa.Column(
             "required",
             sa.Boolean(create_constraint=True, name=op.f("ck_exercise_field_required")),
-            server_default=sa.text("0"),
+            server_default=sa.false(),
             nullable=False,
         ),
         sa.Column("increment", sa.Integer(), nullable=True),

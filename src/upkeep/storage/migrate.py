@@ -113,17 +113,25 @@ def check_known(revision: str, subject: str) -> None:
         )
 
 
-def pending(engine: Engine) -> bool:
-    """True when the database is not at the head revision (an empty one included). A database at an
-    unknown revision raises `MigrationError`: nothing must be written before that refusal."""
-    current = current_revision(engine)
+def _known_current_revision(engine: Engine) -> str | None:
+    """The database revision (None when empty), refused when this version does not ship it."""
+    current = current_revision(engine)  # its own connection: nothing left open afterwards
     if current is not None:
         check_known(current, "database")
-    return current != head_revision()
+    return current
+
+
+def pending(engine: Engine) -> bool:
+    """True when the database is not at the head revision (an empty one included). A database at an
+    unknown revision raises `MigrationError` (the D-082 refusal): nothing must be written before it.
+    For the callers that are about to write (`migrate`)."""
+    return _known_current_revision(engine) != head_revision()
 
 
 def is_up_to_date(engine: Engine) -> bool:
-    """True when the database is at the head revision."""
+    """True when the database is at the head revision. Never raises on an unknown revision (it is
+    simply not the head): the callers that read (serve, export, device) then say « run upkeep
+    migrate » instead of the D-082 refusal."""
     return current_revision(engine) == head_revision()
 
 
@@ -135,9 +143,7 @@ def upgrade_to_head(engine: Engine) -> str:
     A database that cannot be read or is at an unknown revision raises `MigrationError`, before
     anything is written.
     """
-    current = current_revision(engine)  # its own connection: nothing left open for the upgrade
-    if current is not None:
-        check_known(current, "database")
+    _known_current_revision(engine)
     with _as_migration_error(), engine.connect() as connection:
         driver = connection.connection.driver_connection
         driver.execute("PRAGMA foreign_keys = OFF")  # no effect inside a transaction: run it first
