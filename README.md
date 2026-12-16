@@ -27,10 +27,10 @@ Status: release 2.0.0 in progress (training module done in 1.0.0). Scope and mil
 On a Mac or a Linux machine (NAS included), `install.sh` installs uv, the clone on `main`, the dependencies, a settings file and the database; it can be run again safely:
 
 ```bash
-curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh | bash
+curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh | bash -s -- --service --pair iPhone
 ```
 
-or `./install.sh` from a clone. Then follow the guide for your machine in [`docs/deployment/`](docs/deployment/) (pairing, iPhone access, start at boot).
+or `./install.sh` from a clone. Options: `--service` (start at boot or login), `--pair NAME` (one-time pairing code), `--data-dir PATH`, and `UPKEEP_CIQUAL_FILE` (CIQUAL table to import); `./install.sh --help` lists them. Then follow the guide for your machine in [`docs/deployment/`](docs/deployment/) (pairing, iPhone access, start at boot).
 
 ## Development
 

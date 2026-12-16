@@ -4,6 +4,24 @@ Target: Synology DS224+ on DSM 7.2, the app reachable from the home network only
 
 Each step ends with a **Check**: a command and the output to expect. Commands run over SSH as the dedicated user unless stated otherwise. Paths below assume the volume `/volume1`; adapt if yours differs.
 
+## Quick install
+
+Do sections 1 and 2 first (dedicated user, SSH, Git: the script does not create users or install packages), then, over SSH as `upkeep`:
+
+```bash
+curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh \
+  | UPKEEP_DIR=/volume1/upkeep/upkeep UPKEEP_DATA_DIR=/volume1/upkeep/data bash -s -- --pair iPhone
+```
+
+It installs uv and Python, clones `main` into `UPKEEP_DIR`, runs `uv sync --frozen`, creates `config.yaml` from the example with `data_dir` set to `UPKEEP_DATA_DIR`, creates the database (`upkeep migrate`), and with `--pair iPhone` prints a one-time pairing code. It refuses to run as root, checks its inputs before writing anything, and never overwrites an existing `config.yaml`, data or service file, so running it again is safe. `./install.sh --help` lists the options.
+
+- Do **not** pass `--service`: DSM has no systemd user session or launchd, so the script prints the command to register instead (`cd /volume1/upkeep/upkeep && .venv/bin/upkeep supervise --config config.yaml`). Put it in a DSM Task Scheduler boot-up task as in section 7.
+- Optional CIQUAL table: `UPKEEP_CIQUAL_FILE=<folder, XML file or .7z>` imports it after the migration (see « Import the CIQUAL table »). A `.7z` needs `7zz`, `7z`, `7za` or `bsdtar` on the NAS; otherwise extract it yourself and give the folder.
+- `--data-dir PATH` is the same as `UPKEEP_DATA_DIR`, and wins over it. The data folder must be on a local volume.
+- Edit `config.yaml` afterwards for the LAN (`host: "0.0.0.0"`, `public_host`, section 5): the script does not.
+
+Then go on with section 7 (start at boot), 8 (firewall) and 9 (pair; skip it if you used `--pair`). The numbered sections below are what the script does, step by step; use them to check a step or to install by hand.
+
 ## 1. Dedicated user and SSH
 
 1. DSM → Control Panel → User & Group → Create: user `upkeep`, member of `users` only (not `administrators`), with a home folder (Control Panel → User & Group → Advanced → "Enable user home service").
@@ -37,7 +55,7 @@ git clone --branch main https://github.com/christophebnx/upkeep.git upkeep
 
 The clone lives on the local volume. The data folder must be on a local volume too, **never a mounted network share** (SQLite locking).
 
-`install.sh` does steps 3 to 6 in one go (`UPKEEP_DIR`, `UPKEEP_DATA_DIR` and `UPKEEP_REPO` change the clone folder, the data folder and the repository; it never overwrites an existing `config.yaml` or data); this guide shows each step.
+`install.sh` does steps 3 to 6 in one go (`UPKEEP_REPO` changes the repository); this guide shows each step.
 
 **Check**: `git -C /volume1/upkeep/upkeep rev-parse --abbrev-ref HEAD` → `main`.
 
@@ -114,7 +132,7 @@ Do **not** add any port forward on the router: the app is not exposed to the Int
 
 ## 9. Pair the iPhone
 
-On the NAS:
+Already done if you ran `install.sh --pair iPhone` (the code is valid 10 minutes: ask for another one if it expired). On the NAS:
 
 ```bash
 cd /volume1/upkeep/upkeep
@@ -155,7 +173,9 @@ It refuses to run unless the clone is on `main` with no local changes (`config.y
 
 Fills the food reference with the ANSES CIQUAL table (about 3 500 foods). Run it when you want the foods, and again for a newer release.
 
-1. Download the XML release from `https://ciqual.anses.fr/#/cms/telechargement/node/20` (`2025_11_03.7z`) and extract it: `7z x 2025_11_03.7z -o/volume1/upkeep/ciqual` (the folder must hold one `alim_*.xml` and one `compo_*.xml`; the `.7z`, `.xlsx` and `.xls` files are refused).
+With `install.sh`: set `UPKEEP_CIQUAL_FILE` to the extracted folder, the XML file or the `.7z` archive (it is extracted into a temporary folder, removed at the end), then run the script; it imports right after the migration, and a failed import fails the script. By hand:
+
+1. Download the XML release from `https://ciqual.anses.fr/#/cms/telechargement/node/20` (`2025_11_03.7z`) and extract it: `7z x 2025_11_03.7z -o/volume1/upkeep/ciqual` (the folder must hold one `alim_*.xml` and one `compo_*.xml`; the command itself refuses a `.7z`, `.xlsx` or `.xls` file).
 2. Import: `.venv/bin/upkeep food import-ciqual /volume1/upkeep/ciqual --config config.yaml` (the server may keep running). It takes a snapshot, then creates or updates the CIQUAL foods by code and prints one summary line. Nothing is written when the file or a value cannot be read.
 3. A newer release changes the values of CIQUAL foods, so totals computed from them change too; a personal copy keeps its values. Foods absent from a newer release are kept.
 
@@ -165,7 +185,7 @@ Attribution (Licence Ouverte / Etalab 2.0), shown by the app on CIQUAL foods and
 
 ## 12. Export the data
 
-A complete copy of every stored fact (archived and deleted items included), to keep or to open in another tool. It is not a backup: the app cannot be restored from it (section 13 restores a backup).
+A complete copy of every stored fact (archived and deleted items included), to keep or to open in another tool. The JSON file is `format_version` 2 and holds every table of release 2.0.0. It is not a backup: the app cannot be restored from it (section 13 restores a backup).
 
 - From a browser: « Réglages » (linked from « Progression ») → « Données » → « Exporter en JSON » (one lossless file) or « Exporter en CSV » (a zip with one table per kind of data, for Excel, Numbers or LibreOffice). Safari on the iPhone asks where to save the file (Files).
 - From the NAS, while the server runs:

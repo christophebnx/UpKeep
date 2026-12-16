@@ -29,6 +29,9 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 - GitHub CI paused: the workflow runs only on manual dispatch, checks run locally before pull requests (D-079, supersedes D-077).
 - Claude Code framework updated from `template_claude_core`: a model per agent, new `/fix` and `/audit` skills, decision supersede convention, stricter reviewer and tester on ignore comments and CI changes (D-078).
 - `install.sh`: one-command install on a Mac or Linux machine (uv, clone, dependencies, settings file, database), safe to run again.
+- `install.sh` completed (R2): `--help`, `--data-dir PATH`, `--service` (systemd user unit with lingering, or launchd agent `dev.upkeep` running `upkeep supervise`; on a host with neither, the command to register is printed), `--pair NAME` (one-time pairing code), `UPKEEP_CIQUAL_FILE` (folder, XML or `.7z`, imported after the migration), `UPKEEP_SERVICE_MANAGER`, `UPKEEP_NO_START`; inputs checked before any write, exit codes 0, 1, 2, never overwrites settings, data or a service file (D-192 to D-195). Tested from a copy of the clone with stubbed tools, and with `shellcheck` when installed (D-196).
+- Export `format_version` 2: the JSON export now announces version 2 and `read_json` reads versions 1 and 2; a test checks that the populated fixture gives every exported column a value, and the restore test asserts the 2.0 fact tables hold rows (D-190, D-191).
+- Deployment guides (`mac.md`, `nas.md`, `jelastic.md`, `migration.md`) start with « Quick install » built on `install.sh`; the numbered sections stay as what the script does (D-196).
 - Mac install guide `docs/deployment/mac.md` (iPhone access on the same Wi-Fi, start at login with launchd).
 - CI on pull requests and pushes to `main`: pytest, ruff and gitleaks in one Ubuntu job (D-077, supersedes D-012).
 

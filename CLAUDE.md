@@ -42,6 +42,7 @@ uv run upkeep serve --config config.example.yaml         # dev server on http://
 uv run upkeep device add NAME --config config.example.yaml     # print a one-time pairing code (also: list, revoke NAME)
 uv run upkeep supervise --config config.example.yaml     # run serve, restart on crash, logs in <data_dir>/logs/ (POSIX)
 uv run upkeep food import-ciqual PATH --config config.example.yaml   # import the extracted CIQUAL XML release (folder or file), idempotent, snapshot first (D-130, D-133)
+./install.sh --help                                      # first install on a host (D-192); tested by tests/integration/test_install_script.py, never run against this clone (it writes config.yaml)
 uv run upkeep update --config config.yaml                # deployed clone only: pull main, sync, migrate, restart (D-052)
 ```
 
