@@ -2,9 +2,9 @@
 
 Status: IMPLEMENTED (milestone C1, branch `claude/upkeep-c1`). Implements roadmap C1 and brief §4.1 / §5 as approved on 2026-12-16; new decisions D-100 to D-103. No decision is superseded, no released data format changes meaning (the export gains a table, announced by `schema_revision`, D-072), no data is at risk, and every user-visible behaviour is in the roadmap or the brief.
 
-**User validations pending (« default, to confirm »)**, both recorded in the decisions and easy to change:
-1. **Girths and height stored in millimetres** (D-101, D-102): shown and typed in cm with one decimal (« 95,5 cm », « 175,5 »). To confirm: that the tenth of a centimetre is the wanted precision.
-2. **Sedentary factor default 1,20, range 1,00–1,50** (D-102): read as 1,20 when absent; a value outside the range is refused (`sedentary_range`). To confirm: the default and the bounds (E1 multiplies the basal rate by it).
+**User validations (defaults confirmed by the user on 2026-12-16)**:
+1. **Girths and height stored in millimetres** (D-101, D-102): shown and typed in cm with one decimal (« 95,5 cm », « 175,5 »). Confirmed: the tenth of a centimetre is the wanted precision.
+2. **Sedentary factor default 1,20, range 1,00–1,50** (D-102): read as 1,20 when absent; a value outside the range is refused (`sedentary_range`). Confirmed: the default and the bounds (E1 multiplies the basal rate by it).
 
 **Deviations of the implementation from the text below** (the text keeps the original design; this list wins):
 - **Shared form helpers.** `domain/catalog.unit_input(problems, name, kind, raw, *, required, scale=None)` (a number typed in display units → canonical integer, unit code with the typed `value`) and `catalog.choice_input(..., required=True)` (`required=False`: empty → `None`, stripped) are the one parsers of every form; `provenance`, `profile`, `goals` and `progress` use them, no private copy.
@@ -194,7 +194,7 @@ New map rows: provenance value and draft (`domain/provenance`), provenance colum
 
 ## Impacts
 
-- Decisions: D-100 (provenance), D-101 (metric catalogue and new canonical units; girth / height in mm « default, to confirm »), D-102 (profile in `app_setting`; sedentary factor default 1,20 and range 1,00–1,50 « default, to confirm »), D-103 (goals). None superseded; D-101 refines D-020 / D-055 (new units, same integer rule; nutrient mg settled by brief §4.4), D-103 refines D-021 (goals soft-deleted).
+- Decisions: D-100 (provenance), D-101 (metric catalogue and new canonical units; girth / height in mm, a default confirmed by the user), D-102 (profile in `app_setting`; sedentary factor default 1,20 and range 1,00–1,50, a default confirmed by the user), D-103 (goals). None superseded; D-101 refines D-020 / D-055 (new units, same integer rule; nutrient mg settled by brief §4.4), D-103 refines D-021 (goals soft-deleted).
 - Migration `0002_goals.py`: creates `goal` and its indexes only; downgrade drops it. Postgres-compatible; `user_id` on the root table. `storage/migrate` head becomes `0002`; the restore of a `0001` snapshot now takes the real « older revision » path (D-075).
 - Export: `goal` appears in JSON and CSV automatically (`storage/export.exported_columns`); `format_version` stays 1 (D-072: a new table is announced by `schema_revision`); `tests/support/populated.py` adds one goal row (and the profile `app_setting` rows). The `settings.export_units` text must mention the new units (mg, mm, tenths of a percent, kcal).
 - Docs: `docs/architecture.md` (flows: goals, settings; responsibility map rows above; the settings-page row moves from `routes/progress`), package `CLAUDE.md` of `domain`, `storage`, `services`, `web`, `docs/ui-spec.md` (ui-designer), `CHANGELOG.md`.
