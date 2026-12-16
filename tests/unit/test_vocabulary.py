@@ -15,3 +15,9 @@ def test_values_are_unique_lowercase_keys(name: str) -> None:
 
 def test_session_locations_are_locations() -> None:
     assert set(vocabulary.SESSION_LOCATIONS) < set(vocabulary.LOCATIONS)
+
+
+def test_meal_and_precision_keys_are_stable() -> None:
+    """Stored by key and constrained by the 0005 migration: never rename, only append (D-143)."""
+    assert vocabulary.MEALS == ("breakfast", "lunch", "snack", "dinner")
+    assert vocabulary.ENTRY_PRECISIONS == ("weighed", "estimated")

@@ -1,0 +1,75 @@
+{# The quantity form of an entry (docs/ui-spec.md "N3 — Add entry"): add mode replaces the add
+   panel, edit mode sits in the entry's <details>. Reads `fctx` (kind "form": `form`, `errors`,
+   `prefix`, `meal` = the section's meal), `local_date`. A stepper tap or a portion change re-renders
+   it with a GET (nothing written). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint %}
+{% set f = fctx.form %}
+{% set errors = fctx.errors %}
+{% set fid = fctx.prefix ~ "-formulaire" %}
+{% set editing = f.entry_id is not none %}
+{% set servings_mode = f.is_recipe and f.grams is none %}
+{% set gid = fctx.prefix ~ "-grammes" %}
+{% set sid = fctx.prefix ~ "-portions" %}
+{% set step_url = "/nutrition/" ~ local_date ~ "/saisie?repas=" ~ fctx.meal ~ "&aliment=" ~ f.food_id ~ ("&entree=" ~ f.entry_id if editing else "") %}
+{% macro stepper(id, name, value, label_text, step_text, hint="") -%}
+<div class="stepper">
+  <label class="field__label" for="{{ id }}">{{ label_text }}</label>
+  <div class="stepper__row">
+    <button type="button" class="button stepper__button" id="{{ id }}-moins" name="pas" value="{{ name }}:down" hx-get="{{ step_url }}" hx-include="closest form" hx-target="#{{ fid }}" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#{{ fctx.prefix }}-confirmer" aria-label="{{ t('session.step_down', field=label_text, step=step_text) }}">−</button>
+    <input class="input stepper__input" id="{{ id }}" name="{{ name }}" type="text" inputmode="{{ 'decimal' if name == 'servings' else 'numeric' }}" value="{{ value or '' }}" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="done"{{ described(id, errors, hint=hint != "") }}>
+    <button type="button" class="button stepper__button" id="{{ id }}-plus" name="pas" value="{{ name }}:up" hx-get="{{ step_url }}" hx-include="closest form" hx-target="#{{ fid }}" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#{{ fctx.prefix }}-confirmer" aria-label="{{ t('session.step_up', field=label_text, step=step_text) }}">+</button>
+  </div>
+  {{ field_error(id, errors) }}
+  {% if hint %}{{ field_hint(id, hint) }}{% endif %}
+</div>
+{%- endmacro %}
+<form id="{{ fid }}" class="form entry-form" {% if editing %}hx-patch="/nutrition/entrees/{{ f.entry_id }}"{% else %}hx-post="/nutrition/{{ local_date }}/entrees"{% endif %} hx-target="#repas-{{ fctx.meal }}" hx-swap="outerHTML" hx-disabled-elt="#{{ fid }} button">
+  {{ form_status() }}
+  {% if not editing %}
+  <input type="hidden" name="food_id" value="{{ f.food_id }}">
+  <input type="hidden" name="meal" value="{{ fctx.meal }}">
+  {% endif %}
+  <h3 id="{{ fid }}-titre">{{ t("food_log.edit_heading") if editing else t("food_log.form_heading", food=f.name) }}</h3>
+  {{ field_error(fctx.prefix ~ "-general", errors) }}
+  {% if f.portions %}
+  <fieldset class="chips" id="{{ fctx.prefix }}-portion" hx-get="{{ step_url }}" hx-trigger="change" hx-include="closest form" hx-target="#{{ fid }}" hx-swap="outerHTML" hx-sync="closest form:replace">
+    <legend class="field__label">{{ t("food_log.portion_legend") }}</legend>
+    {% for p in f.portions %}
+    <label class="chip"><input class="chip__input" type="radio" name="portion_id" value="{{ p.id }}"{% if f.portion_id == p.id %} checked{% endif %}>{{ t("food_log.chip_text", portion=p.label, grams=show.value("grams", p.grams)) }}</label>
+    {% endfor %}
+    <label class="chip"><input class="chip__input" type="radio" name="portion_id" value=""{% if f.portion_id is none %} checked{% endif %}>{{ t("food_log.by_weight") }}</label>
+  </fieldset>
+  {% endif %}
+  {% if servings_mode %}
+  {{ stepper(sid, "servings", f.servings, t("food_log.servings_label"), show.servings(50), t("food_log.servings_hint")) }}
+  {% else %}
+  {{ stepper(gid, "grams", f.grams, t("food_log.grams_label"), show.value("grams", 10)) }}
+  {% endif %}
+  <fieldset class="chips chips--row" id="{{ fctx.prefix }}-precision">
+    <legend class="field__label">{{ t("food_log.precision_legend") }}</legend>
+    {% for key in ("weighed", "estimated") %}
+    <label class="chip"><input class="chip__input" type="radio" name="precision" value="{{ key }}"{% if f.precision == key %} checked{% endif %}>{{ show.precision(key) }}</label>
+    {% endfor %}
+    {{ field_error(fctx.prefix ~ "-precision", errors) }}
+  </fieldset>
+  {% if editing %}
+  <div class="field">
+    <label class="field__label" for="{{ fctx.prefix }}-repas">{{ t("food_log.meal_label") }}</label>
+    <select class="input" id="{{ fctx.prefix }}-repas" name="meal"{{ described(fctx.prefix ~ "-repas", errors, hint=false) }}>
+      {% for key in view.meals | map(attribute="key") %}
+      <option value="{{ key }}"{% if (f.meal or fctx.meal) == key %} selected{% endif %}>{{ show.meal(key) }}</option>
+      {% endfor %}
+    </select>
+    {{ field_error(fctx.prefix ~ "-repas", errors) }}
+  </div>
+  {% endif %}
+  <div class="actions">
+    <button class="button button--primary" type="submit" id="{{ fctx.prefix }}-confirmer">{{ t("action.save") if editing else t("action.add") }}</button>
+    {% if editing %}
+    <button class="button button--danger" type="button" hx-delete="/nutrition/entrees/{{ f.entry_id }}" hx-target="#repas-{{ fctx.meal }}" hx-swap="outerHTML" aria-label="{{ t('food_log.remove_label', food=f.name) }}">{{ t("action.remove") }}</button>
+    {% else %}
+    <button class="button" type="button" hx-get="/nutrition/{{ local_date }}/ajout?repas={{ fctx.meal }}" hx-target="#ajout-{{ fctx.meal }}" hx-swap="innerHTML">{{ t("food_log.back") }}</button>
+    {% endif %}
+  </div>
+</form>

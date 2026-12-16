@@ -1,0 +1,7 @@
+{# The panels beside the meals (docs/ui-spec.md "N3 — Day view"): one `section.panel` per entry of
+   `panels` (web.routes.food_log.day_panels); swapped out of band after every write. #}
+<div id="jour-panneaux" class="day-panels"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for panel in panels %}
+  {% include panel.template %}
+  {% endfor %}
+</div>

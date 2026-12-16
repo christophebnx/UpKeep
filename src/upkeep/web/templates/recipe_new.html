@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/recipes.css">{% endblock %}
+{% block content %}
+<h1>{{ t("recipe.new_title") }}</h1>
+{% include "recipe_form.html" %}
+{% endblock %}

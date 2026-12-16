@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/foods.css"><link rel="stylesheet" href="/static/css/pages/recipes.css">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t("recipes.title") }}</h1>
+  <a class="button button--primary" href="/recettes/nouvelle">{{ t("recipes.new") }}</a>
+</div>
+{% if recipes %}
+<ul class="rows">
+  {% for recipe in recipes %}
+  <li>
+    <a class="row row--recipe" href="/recettes/{{ recipe.id }}">
+      <span class="row__title">{{ recipe.name }}{% if recipe.archived %}<span class="tag">{{ t("tag.archived_f") }}</span>{% endif %}</span>
+      <span class="row__meta recipe__servings">{{ t("recipe.servings_count.one" if recipe.servings == 1 else "recipe.servings_count.other", count=recipe.servings) }}</span>
+      <span class="row__meta recipe__energy">{% if recipe.has_items and "energy" not in recipe.per_serving.incomplete %}{{ t("recipes.row_energy", energy=show.amount("energy", recipe.per_serving)) }}{% else %}{{ t("recipes.row_unknown") }}{% endif %}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% elif not archived %}
+<div class="empty">
+  <p class="empty__title">{{ t("recipes.empty_title") }}</p>
+  <p class="muted">{{ t("recipes.empty_text") }}</p>
+  <a class="button button--primary" href="/recettes/nouvelle">{{ t("recipes.new") }}</a>
+</div>
+{% else %}
+<p class="muted">{{ t("recipes.empty_title") }}</p>
+{% endif %}
+<p><a class="inline-link" href="{{ '/recettes' if archived else '/recettes?archives=1' }}">{{ t("recipes.show_active") if archived else t("recipes.show_archived") }}</a></p>
+{% endblock %}

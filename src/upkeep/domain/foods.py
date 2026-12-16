@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from fractions import Fraction
 
 from upkeep.domain import metrics, units
 from upkeep.domain.catalog import (
@@ -206,11 +207,12 @@ class Amounts:
     incomplete: frozenset[str]
 
 
-def amounts(parts: Iterable[tuple[Nutrients, int]]) -> Amounts:
+def amounts(parts: Iterable[tuple[Nutrients, int | Fraction]]) -> Amounts:
     """The nutrients of `parts` (per-100 g nutrients and grams), the one computation of a
-    quantity's nutrients (D-124): Σ value * grams / 100, rounded half up once at the end. A key
+    quantity's nutrients (D-124): Σ value * grams / 100, rounded half up once at the end. `grams` may
+    be an exact `Fraction` (a fraction of a recipe's ingredient, D-140). A key
     unknown in a part is `incomplete`; its value sums the known parts."""
-    sums = dict.fromkeys(metrics.NUTRIENTS, 0)
+    sums: dict[str, int | Fraction] = dict.fromkeys(metrics.NUTRIENTS, 0)
     unknown: set[str] = set()
     for nutrients, grams in parts:
         for key, value in nutrients.items():

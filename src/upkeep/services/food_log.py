@@ -1,0 +1,451 @@
+"""Food log operations (N3, D-142 to D-145): the day view, range totals, entries, recent foods
+and day completion; one transaction each, `user_id`, `now` and `today` passed in (never read
+here). Totals are computed on read from the stored entries, never stored (invariant 9). An
+unknown, foreign or deleted id raises `NotFoundError`; a refusal raises `CatalogError` with
+every problem at once.
+
+`day`, `day_totals` and `add_entries` are the API that N4 (targets), E1 (energy balance), G1
+(goals) and A1 (commit of a parsed meal) reuse.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+import sqlalchemy as sa
+from sqlalchemy.engine import Engine
+
+from upkeep.domain import food_log as rules
+from upkeep.domain import foods as food_rules
+from upkeep.domain import recipes as recipe_rules
+from upkeep.domain import units
+from upkeep.domain.catalog import CatalogError, Problem
+from upkeep.domain.errors import NotFoundError
+from upkeep.domain.food_log import EntryDraft, PortionRef, Source
+from upkeep.domain.foods import UNKNOWN, Amounts
+from upkeep.domain.recipes import Composition
+from upkeep.domain.text import normalise
+from upkeep.domain.timestamps import to_text
+from upkeep.domain.vocabulary import MEALS
+from upkeep.services import foods as food_service
+from upkeep.storage import food_log as queries
+from upkeep.storage import foods as food_queries
+
+RECENT_LIMIT = 8
+DEFAULT_GRAMS = "100"
+DEFAULT_SERVINGS = "1"
+
+
+@dataclass(frozen=True)
+class EntryInput:
+    """One entry as typed: raw texts and ids (a chip sends a portion id or `servings=100`)."""
+
+    meal: str | None
+    food_id: int
+    portion_id: int | None = None
+    grams: str | None = None
+    servings: str | None = None
+    precision: str | None = None
+
+
+@dataclass(frozen=True)
+class EntryView:
+    """An entry with the nutrients it holds."""
+
+    id: int
+    meal: str
+    food_id: int
+    name: str
+    is_recipe: bool
+    archived: bool
+    grams: int | None
+    servings: int | None
+    portion_label: str | None
+    precision: str
+    amounts: Amounts
+
+
+@dataclass(frozen=True)
+class MealView:
+    """A meal's entries and total."""
+
+    key: str
+    entries: tuple[EntryView, ...]
+    amounts: Amounts
+
+
+@dataclass(frozen=True)
+class DayView:
+    """A day: meals in `MEALS` order, the day total, completion and navigation."""
+
+    date: date
+    meals: tuple[MealView, ...]
+    totals: Amounts
+    complete: bool
+    is_today: bool
+    can_log: bool
+    previous: date
+    next: date
+
+
+@dataclass(frozen=True)
+class DayTotals:
+    """What one day holds, for range readers (E1, G1, N4)."""
+
+    amounts: Amounts
+    complete: bool
+    entry_count: int
+
+
+@dataclass(frozen=True)
+class EntryChange:
+    """What an entry write touched: its day, its meals before and after, its food's name."""
+
+    entry_id: int
+    date: date
+    previous_meal: str
+    meal: str
+    name: str
+
+
+@dataclass(frozen=True)
+class PortionChip:
+    """A portion offered as a one-tap quantity."""
+
+    id: int
+    label: str
+    grams: int
+
+
+@dataclass(frozen=True)
+class LoggableFood:
+    """A food or recipe offered by the add panel: energy per 100 g (a food) or per serving
+    (a recipe; None when unknown) and its portion chips (a recipe has none: one serving)."""
+
+    id: int
+    name: str
+    is_recipe: bool
+    energy: int | None
+    chips: tuple[PortionChip, ...]
+
+
+@dataclass(frozen=True)
+class EntryFormView:
+    """The quantity form of an entry (add, or edit when `entry_id` is set); texts as displayed."""
+
+    food_id: int
+    name: str
+    is_recipe: bool
+    archived: bool
+    entry_id: int | None
+    portions: tuple[PortionChip, ...]
+    portion_id: int | None
+    grams: str | None
+    servings: str | None
+    precision: str
+    meal: str | None
+
+
+# --- reading
+
+
+def _ids(rows: Sequence[sa.Row]) -> list[int]:
+    return list(dict.fromkeys(row.food_id for row in rows))
+
+
+def _entry_views(
+    connection: sa.Connection, user_id: int, rows: Sequence[sa.Row]
+) -> tuple[list[EntryView], dict[int, rules.Parts]]:
+    sources = food_service.sources(connection, user_id, _ids(rows))
+    labels = food_queries.portion_labels(connection, [r.portion_id for r in rows if r.portion_id])
+    views: list[EntryView] = []
+    parts: dict[int, rules.Parts] = {}
+    for row in rows:
+        parts[row.id] = rules.entry_parts(sources.get(row.food_id, UNKNOWN), row.grams, row.servings)
+        views.append(
+            EntryView(
+                row.id,
+                row.meal,
+                row.food_id,
+                row.name,
+                row.is_recipe,
+                row.archived_at is not None,
+                row.grams,
+                row.servings,
+                labels.get(row.portion_id) if row.portion_id else None,
+                row.precision,
+                food_rules.amounts(parts[row.id]),
+            )
+        )
+    return views, parts
+
+
+def day(engine: Engine, user_id: int, local_date: date, today: date) -> DayView:
+    """The day's meals (all four, in order), totals and completion: one read of the entries,
+    `sources` for their foods and the completion."""
+    key = local_date.isoformat()
+    with engine.begin() as connection:
+        rows = queries.entries_of_day(connection, user_id, key)
+        views, parts = _entry_views(connection, user_id, rows)
+        complete = key in queries.completed_days(connection, user_id, key, key)
+    meal_totals, total = rules.day_totals((view.meal, parts[view.id]) for view in views)
+    meals = tuple(
+        MealView(meal, tuple(v for v in views if v.meal == meal), meal_totals[meal]) for meal in MEALS
+    )
+    return DayView(
+        local_date,
+        meals,
+        total,
+        complete,
+        local_date == today,
+        local_date <= today,
+        local_date - timedelta(days=1),
+        local_date + timedelta(days=1),
+    )
+
+
+def day_totals(engine: Engine, user_id: int, first: date, last: date) -> dict[date, DayTotals]:
+    """The totals of every day from `first` to `last` (both included; days without an entry are
+    empty): one read of the range, each day rounded once (D-145)."""
+    with engine.begin() as connection:
+        rows = queries.entries_between(connection, user_id, first.isoformat(), last.isoformat())
+        sources = food_service.sources(connection, user_id, _ids(rows))
+        completed = queries.completed_days(connection, user_id, first.isoformat(), last.isoformat())
+    by_day: dict[str, list[rules.Parts]] = {}
+    for row in rows:
+        source = sources.get(row.food_id, UNKNOWN)
+        by_day.setdefault(row.local_date, []).append(rules.entry_parts(source, row.grams, row.servings))
+    found: dict[date, DayTotals] = {}
+    for offset in range((last - first).days + 1):
+        current = first + timedelta(days=offset)
+        key = current.isoformat()
+        lists = by_day.get(key, [])
+        found[current] = DayTotals(rules.total(lists), key in completed, len(lists))
+    return found
+
+
+# --- writing
+
+
+def _entry_draft(
+    connection: sa.Connection, user_id: int, local_date: date, today: date, item: EntryInput
+) -> EntryDraft:
+    row = food_queries.get(connection, user_id, item.food_id)
+    if row is None:
+        raise NotFoundError(f"no food {item.food_id}")
+    if row.archived_at is not None:
+        raise CatalogError([Problem("food", "food_unavailable")])
+    if row.is_recipe:
+        source = food_service.sources(connection, user_id, [row.id]).get(row.id)
+        if not isinstance(source, Composition) or source.total_grams <= 0 or not source.items:
+            raise CatalogError([Problem("food", "recipe_empty")])
+    portion = _portion(connection, item.food_id, item.portion_id, live=True)
+    return rules.entry_draft(
+        item.meal,
+        item.food_id,
+        item.grams,
+        item.servings,
+        item.precision,
+        is_recipe=row.is_recipe,
+        portion=portion,
+        local_date=local_date,
+        today=today,
+    )
+
+
+def _portion(
+    connection: sa.Connection, food_id: int, portion_id: int | None, *, live: bool
+) -> PortionRef | None:
+    if portion_id is None:
+        return None
+    row = food_queries.get_portion_any(connection, food_id, portion_id)
+    if row is None:
+        raise NotFoundError(f"no portion {portion_id} on food {food_id}")
+    if live and row.deleted_at is not None:
+        raise CatalogError([Problem("portion", "portion_unavailable")])
+    return PortionRef(row.id, row.grams)
+
+
+def add_entries(
+    engine: Engine,
+    user_id: int,
+    local_date: date,
+    inputs: Sequence[EntryInput],
+    now: datetime,
+    today: date,
+) -> list[int]:
+    """Log `inputs` on `local_date`, all or nothing; returns the new entry ids in order. A food
+    must be the user's, live and, for a recipe, not empty; a portion live and of this food."""
+    with engine.begin() as connection:
+        drafts = [_entry_draft(connection, user_id, local_date, today, item) for item in inputs]
+        return queries.insert_entries(connection, user_id, local_date.isoformat(), drafts, to_text(now))
+
+
+def _stored(connection: sa.Connection, user_id: int, entry_id: int) -> sa.Row:
+    row = queries.get_entry(connection, user_id, entry_id)
+    if row is None:
+        raise NotFoundError(f"no entry {entry_id}")
+    return row
+
+
+def _change(row: sa.Row, meal: str, name: str) -> EntryChange:
+    return EntryChange(row.id, date.fromisoformat(row.local_date), row.meal, meal, name)
+
+
+def update_entry(engine: Engine, user_id: int, entry_id: int, item: EntryInput, today: date) -> EntryChange:
+    """Change an entry's meal, quantity and precision (its food is fixed, even archived)."""
+    with engine.begin() as connection:
+        row = _stored(connection, user_id, entry_id)
+        food_row = food_queries.get(connection, user_id, row.food_id)
+        assert food_row is not None
+        picked = item.portion_id if item.portion_id is not None else row.portion_id
+        portion = _portion(connection, row.food_id, picked, live=False)
+        if item.portion_id is not None and portion is None:
+            raise NotFoundError(f"no portion {item.portion_id}")
+        draft = rules.edit_draft(
+            item.meal,
+            row.food_id,
+            item.grams,
+            item.servings,
+            item.precision,
+            is_recipe=food_row.is_recipe,
+            portion=portion,
+            today=today,
+        )
+        queries.update_entry(connection, entry_id, draft)
+    return _change(row, draft.meal, food_row.name)
+
+
+def entry_date(engine: Engine, user_id: int, entry_id: int) -> date:
+    """The local day of a live entry (the web layer re-renders its day after a refusal)."""
+    with engine.begin() as connection:
+        return date.fromisoformat(_stored(connection, user_id, entry_id).local_date)
+
+
+def delete_entry(engine: Engine, user_id: int, entry_id: int, now: datetime) -> EntryChange:
+    """Soft delete an entry."""
+    with engine.begin() as connection:
+        row = _stored(connection, user_id, entry_id)
+        food_row = food_queries.get(connection, user_id, row.food_id)
+        assert food_row is not None
+        queries.soft_delete_entry(connection, entry_id, to_text(now))
+    return _change(row, row.meal, food_row.name)
+
+
+def set_complete(
+    engine: Engine, user_id: int, local_date: date, complete: bool, now: datetime, today: date
+) -> None:
+    """Mark the day complete, or unmark it (the `food_day` row stays); a future day is refused."""
+    rules.check_completable(local_date, today)
+    with engine.begin() as connection:
+        queries.set_completed(connection, user_id, local_date.isoformat(), to_text(now) if complete else None)
+
+
+# --- the add panel
+
+
+def _energy_of(source: Source | None, summary_energy: int | None) -> int | None:
+    if isinstance(source, Composition):
+        serving = recipe_rules.per_serving(source)
+        return None if "energy" in serving.incomplete or not source.items else serving.values["energy"]
+    return summary_energy
+
+
+def _loggable(connection: sa.Connection, user_id: int, summaries: Sequence[sa.Row]) -> list[LoggableFood]:
+    ids = [row.id for row in summaries]
+    portions = food_queries.portions_for(connection, ids)
+    recipe_ids = [row.id for row in summaries if row.is_recipe]
+    sources = food_service.sources(connection, user_id, recipe_ids) if recipe_ids else {}
+    return [
+        LoggableFood(
+            row.id,
+            row.name,
+            row.is_recipe,
+            _energy_of(sources.get(row.id), row.energy),
+            tuple(PortionChip(p.id, p.label, p.grams) for p in portions.get(row.id, [])),
+        )
+        for row in summaries
+    ]
+
+
+def recent_foods(engine: Engine, user_id: int, meal: str, limit: int = RECENT_LIMIT) -> list[LoggableFood]:
+    """The foods most recently logged: that meal's own first, then the others (archived left out)."""
+    with engine.begin() as connection:
+        ids = queries.recent_food_ids(connection, user_id, meal, limit)
+        return _loggable(connection, user_id, food_queries.summaries(connection, user_id, ids))
+
+
+def search_foods(engine: Engine, user_id: int, query: str, meal: str) -> list[LoggableFood]:
+    """Foods and recipes matching `query`, recent ones first among equals; an empty query gives
+    the recent foods. Archived foods are never offered."""
+    if not normalise(query):
+        return recent_foods(engine, user_id, meal)
+    with engine.begin() as connection:
+        recent = queries.recent_food_ids(connection, user_id, meal, queries.RECENT_SCAN)
+    found = food_service.search(engine, user_id, query, recent=recent)
+    with engine.begin() as connection:
+        ids = [item.id for item in found]
+        return _loggable(connection, user_id, food_queries.summaries(connection, user_id, ids))
+
+
+# --- the quantity form
+
+
+def _initial(row: sa.Row | None) -> tuple[str | None, str | None]:
+    if row is None:
+        return None, None
+    grams = None if row.grams is None else units.input_text(units.GRAMS, row.grams)
+    servings = None if row.servings is None else units.input_text(units.DECIMAL, row.servings, scale=2)
+    return grams, servings
+
+
+def entry_form(
+    engine: Engine,
+    user_id: int,
+    food_id: int,
+    entry_id: int | None,
+    texts: Mapping[str, str | None],
+    step: str | None,
+    portion_id: int | None = None,
+) -> EntryFormView:
+    """The quantity form after a re-render (no write): a picked portion puts its grams in the
+    field, `step` (`grams:up`) moves a stepper (`domain/food_log.step_texts`), nothing typed starts
+    at 100 g or 1 serving (an edit at the stored quantity)."""
+    with engine.begin() as connection:
+        row = food_queries.get(connection, user_id, food_id)
+        if row is None:
+            raise NotFoundError(f"no food {food_id}")
+        stored = _stored(connection, user_id, entry_id) if entry_id is not None else None
+        if stored is not None and stored.food_id != food_id:
+            raise NotFoundError(f"no entry {entry_id} of food {food_id}")
+        portions = tuple(
+            PortionChip(p.id, p.label, p.grams)
+            for p in food_queries.portions_for(connection, [food_id]).get(food_id, [])
+        )
+    grams, servings = (texts.get("grams"), texts.get("servings"))
+    first = grams is None and servings is None
+    if first:
+        grams, servings = _initial(stored)
+    chosen = next((p for p in portions if p.id == portion_id), None)
+    if chosen is not None:
+        grams, servings = str(chosen.grams), None
+    elif first and stored is not None and stored.portion_id is not None:
+        chosen = next((p for p in portions if p.id == stored.portion_id), None)
+    if not (grams or servings):
+        grams, servings = (None, DEFAULT_SERVINGS) if row.is_recipe else (DEFAULT_GRAMS, None)
+    moved = rules.step_texts(grams, servings, step)
+    return EntryFormView(
+        food_id,
+        row.name,
+        row.is_recipe,
+        row.archived_at is not None,
+        entry_id,
+        portions,
+        chosen.id if chosen is not None else None,
+        moved["grams"],
+        moved["servings"],
+        texts.get("precision") or (stored.precision if stored is not None else rules.DEFAULT_PRECISION),
+        texts.get("meal") or (stored.meal if stored is not None else None),
+    )

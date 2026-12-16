@@ -215,7 +215,7 @@ def test_an_older_snapshot_is_migrated_and_keeps_its_data(
     assert restore(target, snapshot) == 0
     restored = load_settings(target).database_path
     assert capsys.readouterr().out == (
-        f"restored {snapshot} as {restored} at revision 0004\n"
+        f"restored {snapshot} as {restored} at revision 0005\n"
         f"database {restored} at revision {migrate.head_revision()}\n"
     )
     engine = db.create_engine(restored)
@@ -232,6 +232,42 @@ def test_an_older_snapshot_is_migrated_and_keeps_its_data(
                 connection.execute(sa.select(sa.func.count()).select_from(schema.exercise)).scalar_one()
                 == count
             )
+    finally:
+        engine.dispose()
+
+
+def test_a_0004_snapshot_is_migrated_to_the_food_log_and_keeps_its_foods(
+    tmp_path: Path, target: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Data written by the version before N3: no recipe or food log table yet (D-072)."""
+    old = tmp_path / "old.sqlite"
+    engine = db.create_engine(old)
+    try:
+        with engine.begin() as connection:
+            migrate.command.upgrade(migrate._config(connection), "0004")
+            connection.execute(
+                sa.insert(schema.food).values(
+                    user_id=1,
+                    name="Lentilles",
+                    created_at="2026-12-16T00:00:00Z",
+                    source="manual",
+                    energy=116,
+                )
+            )
+    finally:
+        engine.dispose()
+    snapshot = backup.take_snapshot(old, tmp_path / "snaps", NOW)
+    assert migrate.revision_of_file(snapshot) == "0004"
+    capsys.readouterr()
+    assert restore(target, snapshot) == 0
+    restored = load_settings(target).database_path
+    engine = db.create_engine(restored)
+    try:
+        assert migrate.is_up_to_date(engine)
+        with engine.connect() as connection:
+            for table in (schema.recipe, schema.recipe_item, schema.food_entry, schema.food_day):
+                assert connection.execute(sa.select(sa.func.count()).select_from(table)).scalar_one() == 0
+            assert connection.execute(sa.select(schema.food.c.name)).scalar_one() == "Lentilles"
     finally:
         engine.dispose()
 
@@ -418,8 +454,12 @@ def test_revision_of_file(snapshot: Path, tmp_path: Path) -> None:
 
 
 def test_revision_order() -> None:
-    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004"]
-    assert [migrate.revision_order(name) for name in ("0001", "0003", "0004", "0006", "x")] == [
+    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005"]
+    assert [
+        migrate.revision_order(name) for name in ("0001", "0002", "0003", "0004", "0005", "0006", "x")
+    ] == [
+        "older",
+        "older",
         "older",
         "older",
         "head",
@@ -448,6 +488,6 @@ def test_a_failed_migration_leaves_the_restored_revision(
     assert restore(target, snapshot) == 1
     assert capsys.readouterr().err == (
         "upkeep: error: migration failed: disk full; "
-        "the restored database is at revision 0004; run upkeep migrate\n"
+        "the restored database is at revision 0005; run upkeep migrate\n"
     )
-    assert migrate.revision_of_file(load_settings(target).database_path) == "0004"
+    assert migrate.revision_of_file(load_settings(target).database_path) == "0005"

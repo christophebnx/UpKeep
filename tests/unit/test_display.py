@@ -37,3 +37,45 @@ EN_DASH = "\u2013"
 )
 def test_target_text_edges(target: Target, text: str) -> None:
     assert Display(load_catalog(CATALOG)).target(target) == text
+
+
+# --- the food log (N3)
+
+
+@pytest.mark.parametrize(
+    ("hundredths", "text"),
+    [
+        (100, "1 portion"),
+        (150, "1,5 portion"),
+        (50, "0,5 portion"),
+        (200, "2 portions"),
+        (25, "0,25 portion"),
+    ],
+)
+def test_servings_text(hundredths: int, text: str) -> None:
+    assert Display(load_catalog(CATALOG)).servings(hundredths) == text
+
+
+def test_meal_precision_quantity_and_day_title() -> None:
+    from datetime import date
+
+    show = Display(load_catalog(CATALOG))
+    assert [show.meal(k) for k in ("breakfast", "lunch", "snack", "dinner")] == [
+        "Petit-déjeuner", "Déjeuner", "Collation", "Dîner",
+    ]  # fmt: skip
+    assert (show.precision("weighed"), show.precision("estimated")) == ("Pesé", "Estimé")
+    assert show.entry_quantity(200, None) == f"200{NBSP}g"
+    assert show.entry_quantity(None, 150) == "1,5 portion"
+    assert show.day_title(date(2026, 12, 16)) == "Mercredi 16 décembre 2026"
+    assert show.day_title(date(2026, 1, 1)) == "Jeudi 1 janvier 2026"
+
+
+def test_amount_and_energy_of_partial_totals() -> None:
+    from upkeep.domain.foods import UNKNOWN, Nutrients, amounts
+
+    show = Display(load_catalog(CATALOG))
+    known = amounts([(Nutrients.from_mapping({"energy": 116}), 200)])
+    assert show.amount("energy", known) == f"232{NBSP}kcal"
+    assert show.energy_of(known) == f"232{NBSP}kcal"
+    nothing = amounts([(UNKNOWN, 0)])
+    assert show.energy_of(nothing) == "inconnu"

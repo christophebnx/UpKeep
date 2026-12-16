@@ -162,3 +162,21 @@ def test_read_transaction_begins_deferred_and_writes_stay_immediate(migrated_eng
         with migrated_engine.begin() as writer:  # the reader holds no write lock
             writer.exec_driver_sql("INSERT INTO app_setting (user_id, key, value) VALUES (1, 'w', 'x')")
         assert reader.exec_driver_sql("SELECT count(*) FROM app_setting WHERE key = 'w'").scalar_one() == 0
+
+
+def test_the_food_log_tables_are_exported_with_their_removed_rows(populated: Engine) -> None:
+    """N3: recipe, recipe_item, food_entry and food_day, soft-deleted rows and the unmarked day included."""
+    meta, tables = rules.read_json(export.export(populated, "json", NOW, VERSION).data)
+    order = list(tables)
+    assert order.index("food") < order.index("recipe") < order.index("recipe_item")
+    assert order.index("food_portion") < order.index("food_entry")
+    assert len(tables["recipe"]) == 1 and tables["recipe"][0]["cooked_grams"] == 900
+    assert sorted(bool(row["deleted_at"]) for row in tables["recipe_item"]) == [False, False, True]
+    assert sum(bool(row["deleted_at"]) for row in tables["food_entry"]) == 1
+    assert {row["grams"] is None for row in tables["food_entry"]} == {
+        True,
+        False,
+    }  # servings and grams entries
+    assert any(row["portion_id"] for row in tables["food_entry"])
+    assert sorted(bool(row["completed_at"]) for row in tables["food_day"]) == [False, True]
+    assert meta.schema_revision == migrate.head_revision()

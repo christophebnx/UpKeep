@@ -466,10 +466,10 @@ Behaviour and strings are mirrored in `docs/ui-spec.md` « N3 — » (the exact 
 ### Header (decision; supersedes the N1 phone header layout)
 
 N1 left the phone header at four rows (193 px). Adding « Nutrition » and « Recettes » would make it six. The catalog is a desktop task (CLAUDE.md), the day log is a phone task.
-- Tracking list becomes « Historique », « Progression », « Nutrition », « Objectifs » (`section = "nutrition"`, `aria-current` on `/nutrition…`). At 360 px: row 1 « Historique · Progression · Nutrition » (80 + 16 + 95 + 16 + 70 = 277 of 328), row 2 « Objectifs ».
+- Tracking list becomes « Historique », « Progression », « Nutrition », « Objectifs » (`section = "nutrition"`, `aria-current` on `/nutrition…`); after the B1 merge it also holds « Corps » (five links). At 360 px: line 1 « Historique · Progression · Nutrition » (277 of 328), line 2 « Objectifs · Corps ». Five links cannot share one line (about 380 px of text), so B1's one-line tracking list is superseded: two lines on purpose, header still four rows (193 px).
 - Catalog list (« Exercices », « Variables », « Séances types », « Aliments », « Recettes ») is rendered twice in `_nav.html`: from 40rem as the plain `ul.site-nav__list`; below 40rem as `<details class="site-nav__more">` with `<summary class="site-nav__link">` « Catalogue » and the same `ul` inside. Each copy is `display: none` where it does not apply (so never in the tab order or the accessibility tree twice). Native, no script. The details closes on every navigation (new page).
 - Phone header: brand, 2 tracking rows, one « Catalogue » row = 4 rows, 193 px, same as N1. `.main--nav` home height unchanged. From 40rem: one row at 1280 px, the L2 wrap fallback below about 900 px. `aria-current="page"` on « Catalogue » summary is not set; the opened list marks the current link.
-- Tab order (phone): skip link, brand, Historique, Progression, Nutrition, Objectifs, Catalogue (then its five links once opened), main. Desktop: … Objectifs, Exercices, Variables, Séances types, Aliments, Recettes, main.
+- Tab order (phone): skip link, brand, Historique, Progression, Nutrition, Objectifs, Corps, Catalogue (then its five links once opened), main. Desktop: … Objectifs, Corps, Exercices, Variables, Séances types, Aliments, Recettes, main.
 
 ### Day view `/nutrition[/{date}]` (`food_log_day.html`)
 

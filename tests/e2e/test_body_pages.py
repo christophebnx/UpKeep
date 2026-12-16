@@ -75,14 +75,25 @@ def test_full_page_is_clean_flagged_and_drawn(watched: Watched, seeded: LiveApp)
         assert_clean(watched)
 
 
-def test_header_tracking_list_is_one_line_and_targets_are_large(watched: Watched, seeded: LiveApp) -> None:  # noqa: F811
+def test_header_tracking_list_fits_and_targets_are_large(watched: Watched, seeded: LiveApp) -> None:  # noqa: F811
     page = watched.page
     page.goto(seeded.url + "/corps")
     tops = page.evaluate(
         "() => [...document.querySelectorAll('.site-nav__list--tracking a')]"
         ".map((a) => Math.round(a.getBoundingClientRect().top))"
     )
-    assert len(set(tops)) == 1, tops
+    # N3 header (docs/ui-spec.md "N3 — Header"): five links; 360 px = three then two, 1280 px = one line
+    width = page.viewport_size["width"] if page.viewport_size else 0
+    if width < 640:
+        assert len(tops) == 5 and len(set(tops[:3])) == 1 and len(set(tops[3:])) == 1, tops
+        assert tops[3] > tops[0], tops
+    else:
+        assert len(set(tops)) == 1, tops
+    heights = page.evaluate(
+        "() => [...document.querySelectorAll('.site-nav__list--tracking a')]"
+        ".map((a) => a.getBoundingClientRect().height)"
+    )
+    assert min(heights) >= 48, heights
     for selector in ("#corps-poids-moins", "#corps-poids-plus", "#corps-enregistrer"):
         box = page.locator(selector).bounding_box()
         assert box is not None and box["height"] >= 48

@@ -1,0 +1,214 @@
+"""N3 day view and recipes in real browsers (docs/ui-spec.md "N3 — "; roadmap N3 « Done when »):
+« un bol de lentilles cuites » logged in two taps from the day view with the totals updated in
+place (no navigation, no keyboard) at 360 px, the search path, the recipe page and the ingredient
+form, clean render at 360 / 1280 px light and dark (no foreign request, no CSP error, no overflow,
+no inline script or style, 48 px targets). Skipped when the browser engine is not installed."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, date, datetime
+from itertools import count
+from zoneinfo import ZoneInfo
+
+import pytest
+from conftest import LiveApp, _served, pairing_code
+from playwright.sync_api import Browser, BrowserContext, Page, expect
+from sqlalchemy.engine import Engine
+from test_food_pages import check_page
+from test_pages import SCHEMES, WIDTHS, Watched
+from test_variables import WIDER_THAN_VIEWPORT, assert_clean  # noqa: F401
+
+from upkeep.services import devices, food_log, foods, recipes
+from upkeep.services.food_log import EntryInput
+from upkeep.services.foods import FoodForm
+from upkeep.services.recipes import RecipeForm
+from upkeep.web.app import CATALOG
+from upkeep.web.auth import COOKIE_NAME
+from upkeep.web.locale import load_catalog
+
+pytestmark = pytest.mark.browser
+TEXT = load_catalog(CATALOG).text
+USER = 1
+NBSP = "\N{NO-BREAK SPACE}"
+LENTILS = "Lentilles vertes, cuites"
+OTHER_DAY = "2020-06-15"
+_DEVICES = count()
+
+
+def today() -> date:
+    return datetime.now(ZoneInfo("Europe/Brussels")).date()
+
+
+def prepare(engine: Engine) -> None:
+    """Cooked lentils with « un bol » = 200 g, eggs eaten at breakfast today (the prior entry), a
+    recipe, and the lentils eaten on a past day."""
+    now = datetime.now(UTC)
+    lentils = foods.create(
+        engine, USER, FoodForm(LENTILS, "cooked", None, {"energy": "116", "protein": "8,9"}), now
+    )
+    foods.add_portion(engine, USER, lentils, "un bol", "200")
+    eggs = foods.create(
+        engine, USER, FoodForm("Oeufs durs", "cooked", None, {"energy": "155", "protein": "13"}), now
+    )
+    foods.add_portion(engine, USER, eggs, "un oeuf", "50")
+    food_log.add_entries(engine, USER, today(), [EntryInput("breakfast", eggs, grams="100")], now, today())
+    food_log.add_entries(
+        engine, USER, date.fromisoformat(OTHER_DAY), [EntryInput("lunch", lentils, grams="150")], now, today()
+    )
+    bolo = recipes.create(engine, USER, RecipeForm("Bolognaise maison", "4", None), now)
+    recipes.add_item(engine, USER, bolo, lentils, "400")
+    recipes.add_item(engine, USER, bolo, eggs, "100")
+
+
+@pytest.fixture(scope="module")
+def food_app(browser: Browser, tmp_path_factory: pytest.TempPathFactory) -> Iterator[LiveApp]:
+    """A live app with the N3 data, one per module and browser engine (the flows log entries)."""
+    del browser
+    yield from _served(tmp_path_factory.mktemp("foodlog"), prepare)
+
+
+def paired(browser: Browser, app: LiveApp, width: int, scheme: str = "light") -> BrowserContext:
+    token = devices.pair(app.engine, pairing_code(app, f"n3-{next(_DEVICES)}"), datetime.now(UTC)).token
+    assert token is not None
+    context = browser.new_context(viewport={"width": width, "height": 800}, color_scheme=scheme)  # type: ignore[arg-type]
+    cookie = {
+        "name": COOKIE_NAME,
+        "value": token,
+        "url": app.url + "/",
+        "httpOnly": True,
+        "sameSite": "Strict",
+    }
+    context.add_cookies([cookie])  # type: ignore[list-item]
+    return context
+
+
+@pytest.fixture(params=[(w, s) for w in WIDTHS for s in SCHEMES], ids=lambda p: f"{p[0]}px-{p[1]}")
+def watched(request: pytest.FixtureRequest, browser: Browser, food_app: LiveApp) -> Iterator[Watched]:
+    width, scheme = request.param
+    context = paired(browser, food_app, width, scheme)
+    yield Watched(context.new_page(), food_app.url, scheme)
+    context.close()
+
+
+@pytest.fixture
+def phone(browser: Browser, food_app: LiveApp) -> Iterator[Page]:
+    context = paired(browser, food_app, 360)
+    yield context.new_page()
+    context.close()
+
+
+def energy_total(page: Page) -> str:
+    return page.locator("dl.totals .totals__row--energy dd").inner_text().replace(NBSP, " ")
+
+
+MARK = "() => { window.__n3 = 'same document'; }"
+STILL_THERE = "() => window.__n3"
+ON_TEXT_FIELD = "() => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)"
+
+
+def test_the_lentil_bowl_is_two_taps_from_the_day_view_with_totals_in_place(
+    phone: Page, food_app: LiveApp
+) -> None:
+    phone.goto(food_app.url + "/nutrition")
+    phone.wait_for_load_state("load")  # htmx has processed the page before the first tap
+    assert energy_total(phone) == "155 kcal"  # the prior entry: 100 g of eggs
+    phone.evaluate(MARK)
+    phone.locator("#ajouter-lunch").click()  # tap 1
+    chip = phone.get_by_role("button", name=f"Ajouter {LENTILS}, un bol, déjeuner")
+    expect(chip).to_be_visible()
+    assert phone.evaluate(ON_TEXT_FIELD) is False  # no keyboard opens in the nominal case
+    chip.click()  # tap 2
+    expect(phone.locator("#repas-lunch")).to_contain_text("un bol · 200" + NBSP + "g")
+    expect(phone.locator("#repas-lunch")).to_contain_text("232" + NBSP + "kcal")
+    expect(phone.locator("dl.totals .totals__row--energy dd")).to_contain_text("387")  # 155 + 232, in place
+    assert phone.evaluate(STILL_THERE) == "same document"  # no navigation, no reload
+    expect(phone.locator("#annonce")).to_contain_text(LENTILS)
+    expect(phone.locator("#ajouter-lunch")).to_be_focused()  # the add button comes back with the focus
+    assert phone.evaluate(ON_TEXT_FIELD) is False
+
+
+def test_search_then_chip_and_the_quantity_form_are_within_three_taps(phone: Page, food_app: LiveApp) -> None:
+    phone.goto(food_app.url + "/nutrition")
+    phone.wait_for_load_state("load")
+    before = int(energy_total(phone).split()[0])
+    phone.evaluate(MARK)
+    phone.locator("#ajouter-snack").click()  # tap 1
+    phone.locator("#recherche-snack").fill("oeuf")  # typing is not a tap
+    chip = phone.get_by_role("button", name="Ajouter Oeufs durs, un oeuf, collation")
+    expect(chip).to_be_visible()
+    chip.click()  # tap 2
+    expect(phone.locator("#repas-snack")).to_contain_text("un oeuf · 50" + NBSP + "g")
+    expect(phone.locator("dl.totals .totals__row--energy dd")).to_contain_text(str(before + 78))
+    # name, stepper, « Ajouter »: 3 taps with one stepper tap more
+    phone.locator("#ajouter-dinner").click()
+    phone.get_by_role("button", name="Lentilles vertes, cuites").first.click()  # name opens the form
+    grams = phone.locator("#saisie-dinner-grammes")
+    expect(grams).to_have_value("100")
+    phone.locator("#saisie-dinner-grammes-plus").click()  # one stepper tap more: 110 g
+    expect(grams).to_have_value("110")
+    phone.locator("#saisie-dinner-formulaire").get_by_role("button", name=TEXT("action.add")).click()
+    expect(phone.locator("#repas-dinner")).to_contain_text("110" + NBSP + "g")
+    assert phone.evaluate(STILL_THERE) == "same document"
+
+
+def test_a_past_day_shows_its_entry_and_the_totals_follow_the_date(phone: Page, food_app: LiveApp) -> None:
+    phone.goto(food_app.url + f"/nutrition/{OTHER_DAY}")
+    expect(phone.locator("#repas-lunch")).to_contain_text(LENTILS)
+    assert energy_total(phone) == "174 kcal"  # 150 g at 116
+    assert phone.locator("#ajouter-lunch").count() == 1
+
+
+def test_the_day_view_renders_clean(watched: Watched, food_app: LiveApp) -> None:
+    page = watched.page
+    page.goto(food_app.url + "/nutrition")
+    page.wait_for_load_state("load")
+    check_page(watched)
+    page.locator("#ajouter-lunch").click()
+    expect(page.locator("#recherche-lunch")).to_be_visible()
+    check_page(watched)
+    page.locator("#recherche-lunch").fill("lent")
+    expect(page.get_by_role("button", name=f"Ajouter {LENTILS}, un bol, déjeuner")).to_be_visible()
+    check_page(watched)
+    page.locator("#fermer-lunch").click()
+    page.locator("#repas-breakfast summary.entry__summary").click()
+    expect(page.locator("#repas-breakfast form.entry-form")).to_be_visible()
+    check_page(watched)
+    page.goto(food_app.url + "/nutrition?repas=dinner")
+    check_page(watched)
+
+
+def test_recipe_pages_render_clean_and_ingredients_update_in_place(
+    watched: Watched, food_app: LiveApp
+) -> None:
+    page = watched.page
+    page.goto(food_app.url + "/recettes")
+    page.wait_for_load_state("load")
+    check_page(watched)
+    page.get_by_role("link", name="Bolognaise maison").first.click()
+    page.wait_for_load_state("load")
+    check_page(watched)
+    nutrients = page.locator("#recette-valeurs")
+    expect(nutrients).to_be_visible()
+    before = nutrients.inner_text()
+    extra = (
+        f"Pain complet {next(_DEVICES)}"  # one new ingredient per run: the app is shared by the four renders
+    )
+    foods.create(
+        food_app.engine,
+        USER,
+        FoodForm(extra, "as_sold", None, {"energy": "250", "protein": "9"}),
+        datetime.now(UTC),
+    )
+    page.evaluate(MARK)
+    page.locator("#ingredient-recherche").fill(extra)
+    form = page.locator("form.ingredient-form").first
+    expect(form).to_be_visible()
+    form.locator("input[name=grams]").fill("100")
+    form.get_by_role("button", name=TEXT("action.add")).click()
+    expect(page.locator("#recette-ingredients")).to_contain_text(extra)
+    assert page.evaluate(STILL_THERE) == "same document"
+    expect(nutrients).not_to_have_text(before)  # the values are refreshed out of band
+    check_page(watched)
+    page.goto(food_app.url + "/recettes/nouvelle")
+    check_page(watched)

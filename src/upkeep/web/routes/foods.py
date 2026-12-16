@@ -5,6 +5,7 @@ is a 404.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlencode
 
@@ -14,9 +15,10 @@ from pydantic import BaseModel, Field, create_model
 
 from upkeep.domain import metrics, units
 from upkeep.domain.catalog import CatalogError
+from upkeep.domain.errors import NotFoundError
 from upkeep.domain.foods import PART_OF, nutrient_kind
 from upkeep.domain.vocabulary import FOOD_STATES, PROVENANCE_CONFIDENCES
-from upkeep.services import foods
+from upkeep.services import foods, recipes
 from upkeep.services.foods import FoodDetail, FoodForm
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
@@ -206,9 +208,14 @@ def create_food(request: Request, body: FoodBody) -> Response:
 
 
 @router.get(LIST_PATH + "/{food_id}", response_class=HTMLResponse)
-def food_page(request: Request, food_id: RowId) -> HTMLResponse:
-    """The food page: values, portions, aliases, edit form, archive."""
-    detail = _detail(request, food_id)
+def food_page(request: Request, food_id: RowId) -> Response:
+    """The food page: values, portions, aliases, edit form, archive. A recipe's id goes to the
+    recipe page (D-140)."""
+    try:
+        detail = _detail(request, food_id)
+    except NotFoundError:
+        recipes.get(_engine(request), device_user(request), food_id)  # not a recipe either: 404
+        return RedirectResponse(f"/recettes/{food_id}", status_code=303)
     context = _context(request, detail, page_title=detail.food.name, section="foods")
     return render(request, "food.html", context)
 
@@ -256,6 +263,16 @@ def restore_food(request: Request, food_id: RowId) -> HTMLResponse:
 # --- aliases
 
 
+def _alias_owner(request: Request, food_id: int) -> Any:
+    """What the alias block reads (`food.id`, `food.archived`, `aliases`): the food's detail, or
+    a recipe's (a recipe takes aliases too, D-140)."""
+    try:
+        return _detail(request, food_id)
+    except NotFoundError:
+        view = recipes.get(_engine(request), device_user(request), food_id)
+        return SimpleNamespace(food=SimpleNamespace(id=view.id, archived=view.archived), aliases=view.aliases)
+
+
 def _aliases_response(
     request: Request,
     food_id: int,
@@ -266,12 +283,13 @@ def _aliases_response(
 ) -> HTMLResponse:
     context = _context(
         request,
-        _detail(request, food_id),
+        None,
         alias_errors=errors,
         alias_value=value,
         alias_focus=True,
         announce=announce,
     )
+    context["detail"] = _alias_owner(request, food_id)
     return render(request, "food_aliases.html", context)
 
 

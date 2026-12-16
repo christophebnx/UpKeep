@@ -419,6 +419,65 @@ food_portion = sa.Table(
     sa.Index(None, "food_id"),
 )
 
+recipe = sa.Table(
+    "recipe",
+    metadata,
+    _id(),
+    _fk("food_id", "food"),
+    sa.Column("servings", sa.Integer, nullable=False),
+    _int("cooked_grams"),
+    sa.CheckConstraint("servings BETWEEN 1 AND 100", name="servings"),
+    sa.CheckConstraint("cooked_grams > 0", name="cooked_grams"),
+    sa.UniqueConstraint("food_id"),
+)
+
+recipe_item = sa.Table(
+    "recipe_item",
+    metadata,
+    _id(),
+    _fk("recipe_id", "recipe"),
+    _fk("food_id", "food"),
+    _int("grams", nullable=False),
+    _position(),
+    _text("deleted_at", nullable=True),
+    sa.CheckConstraint("grams > 0", name="grams"),
+    sa.Index(None, "recipe_id"),
+)
+
+food_entry = sa.Table(
+    "food_entry",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("local_date"),
+    _text("meal"),
+    _fk("food_id", "food"),
+    _int("grams"),
+    _int("servings"),
+    _fk("portion_id", "food_portion", nullable=True),
+    _text("precision"),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    _one_of("meal", vocabulary.MEALS),
+    _one_of("precision", vocabulary.ENTRY_PRECISIONS),
+    sa.CheckConstraint("grams > 0", name="grams"),
+    sa.CheckConstraint("servings > 0", name="servings"),
+    _exactly_one("grams", "servings", "quantity"),
+    sa.CheckConstraint("portion_id IS NULL OR grams IS NOT NULL", name="portion_grams"),
+    sa.Index(None, "food_id"),
+    sa.Index(None, "user_id", "local_date"),
+)
+
+food_day = sa.Table(
+    "food_day",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("local_date"),
+    _text("completed_at", nullable=True),
+    sa.UniqueConstraint("user_id", "local_date"),
+)
+
 device = sa.Table(
     "device",
     metadata,

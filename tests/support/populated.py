@@ -10,7 +10,7 @@ services and the storage queries, like the app writes them."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
@@ -18,12 +18,26 @@ from sqlalchemy.engine import Engine
 from support.catalog import build_catalog
 from upkeep.domain.catalog import ValueInput
 from upkeep.domain.timestamps import to_text
-from upkeep.services import body, devices, exercises, foods, goals, profile, progress, templates, variables
+from upkeep.services import (
+    body,
+    devices,
+    exercises,
+    food_log,
+    foods,
+    goals,
+    profile,
+    progress,
+    recipes,
+    templates,
+    variables,
+)
 from upkeep.services.body import MeasurementForm
 from upkeep.services.exercises import ExerciseForm
+from upkeep.services.food_log import EntryInput
 from upkeep.services.foods import FoodForm
 from upkeep.services.goals import GoalForm
 from upkeep.services.profile import ProfileForm
+from upkeep.services.recipes import RecipeForm
 from upkeep.services.templates import TemplateForm
 from upkeep.services.variables import VariableForm
 from upkeep.storage import rm, schema
@@ -193,6 +207,33 @@ def _foods(engine: Engine) -> None:
     foods.create(engine, USER, FoodForm("Pain", "as_sold", None, {"energy": "265"}), NOW)
     old = foods.create(engine, USER, FoodForm("Ancien aliment", "raw", None, {"energy": "100"}), NOW)
     foods.set_archived(engine, USER, old, NOW)
+    _food_log(engine, lentils)
+
+
+def _food_log(engine: Engine, lentils: int) -> None:
+    """A recipe (two live ingredients, a removed one, a cooked weight), entries (grams with a
+    portion, a recipe in servings, a removed one, one of a food archived since) and two food days."""
+    pain = next(f.id for f in foods.list_foods(engine, USER) if f.name == "Pain")
+    spare = foods.create(engine, USER, FoodForm("Sel de table", "as_sold", None, {"energy": "1"}), NOW)
+    stale = foods.create(engine, USER, FoodForm("Biscuit", "as_sold", None, {"energy": "450"}), NOW)
+    recipe = recipes.create(engine, USER, RecipeForm("Bolognaise maison", "4", "900"), NOW)
+    recipes.add_item(engine, USER, recipe, lentils, "300")
+    recipes.add_item(engine, USER, recipe, pain, "100")
+    recipes.remove_item(engine, USER, recipe, recipes.add_item(engine, USER, recipe, spare, "20"), NOW)
+    day = today = date(2026, 11, 3)
+    bowl = next(p.id for p in foods.get_detail(engine, USER, lentils).portions)
+    inputs = [
+        EntryInput("lunch", lentils, portion_id=bowl),
+        EntryInput("dinner", recipe, servings="1", precision="weighed"),
+        EntryInput("snack", pain, grams="40"),
+        EntryInput("breakfast", stale, grams="30"),
+    ]
+    ids = food_log.add_entries(engine, USER, day, inputs, NOW, today)
+    food_log.delete_entry(engine, USER, ids[2], NOW)
+    foods.set_archived(engine, USER, stale, NOW)
+    food_log.set_complete(engine, USER, day, True, NOW, today)
+    food_log.set_complete(engine, USER, date(2026, 11, 2), True, NOW, today)
+    food_log.set_complete(engine, USER, date(2026, 11, 2), False, NOW, today)
 
 
 def populate(engine: Engine) -> None:

@@ -2221,8 +2221,8 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 
 ### N3 — Header (`templates/_nav.html`; supersedes the N1 phone header layout)
 
-- Tracking list: « Historique », « Progression », « Nutrition » (`/nutrition…`, `section = "nutrition"`), « Objectifs ». Phone: row 1 three links (277 of 328 px), row 2 « Objectifs ».
-- Catalog list: « Exercices », « Variables », « Séances types », « Aliments », « Recettes » (`/recettes…`, `section = "recipes"`). Below 40rem it is a native `<details class="site-nav__more">` whose `<summary class="site-nav__link">` reads « Catalogue » (one 48 px row); from 40rem the plain list. The `ul` is rendered twice and each copy hidden with `display: none` where it does not apply. Phone header stays at four rows (193 px); one row at 1280 px.
+- Tracking list: « Historique », « Progression », « Nutrition » (`/nutrition…`, `section = "nutrition"`), « Objectifs », « Corps » (B1). Merged design, superseding the B1 header where it differs (B1's one-line tracking list at 360 px no longer holds with five links, about 380 px of text for 328): below 40rem the tracking list is **two lines on purpose**, three links then two (`gap: 0 var(--space-2)`, `flex-wrap`, 277 px on line 1), never a horizontal scroll; from 40rem one line with the catalog list. The tab order is unchanged.
+- Catalog list: « Exercices », « Variables », « Séances types », « Aliments », « Recettes » (`/recettes…`, `section = "recipes"`). Below 40rem it is a native `<details class="site-nav__more">` whose `<summary class="site-nav__link">` reads « Catalogue » (one 48 px row); from 40rem the plain list. The `ul` is rendered twice and each copy hidden with `display: none` where it does not apply. Phone header: four 48 px rows (brand, two tracking lines, « Catalogue »), 193 px, not sticky; an open `<details>` adds its five rows below; one row at 1280 px.
 
 ### N3 — Day view (`GET /nutrition[/{date}]`, `GET /nutrition?date=`, `food_log_day.html`, `food_log_meal.html`, `food_log_totals.html`, `food_log_complete.html`)
 

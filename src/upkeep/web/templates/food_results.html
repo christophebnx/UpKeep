@@ -1,8 +1,8 @@
 {% from "_fields.html" import oob_announce %}
 {% macro row(food) -%}
 <li>
-  <a class="row row--food" href="/aliments/{{ food.id }}">
-    <span class="row__title">{{ food.name }}{% if food.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}{% if food.source and food.source != "manual" %}<span class="tag">{{ show.provenance_label("source", food.source) }}</span>{% endif %}</span>
+  <a class="row row--food" href="{{ '/recettes/' if food.is_recipe else '/aliments/' }}{{ food.id }}">
+    <span class="row__title">{{ food.name }}{% if food.is_recipe %}<span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}{% if food.archived %}<span class="tag">{{ t("tag.archived_f") if food.is_recipe else t("tag.archived_m") }}</span>{% endif %}{% if food.source and food.source != "manual" %}<span class="tag">{{ show.provenance_label("source", food.source) }}</span>{% endif %}</span>
     <span class="row__meta food__state">{{ show.food_state(food.state) }}</span>
     <span class="row__meta food__energy">{{ t("foods.row_energy", energy=show.nutrient("energy", food.energy)) }}</span>
   </a>

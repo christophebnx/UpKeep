@@ -140,7 +140,7 @@ def test_transactions_take_the_write_lock_up_front(migrated_engine: Engine, sett
         other.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0005", "0006", "0007", "9999"])
+@pytest.mark.parametrize("revision", ["0006", "0007", "0008", "9999"])
 def test_unknown_revision_is_refused_before_any_write(settings: Settings, revision: str) -> None:
     engine = db.create_engine(settings.database_path)
     try:
@@ -159,7 +159,7 @@ def test_unknown_revision_is_refused_before_any_write(settings: Settings, revisi
         engine.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0005", "0006", "9999"])
+@pytest.mark.parametrize("revision", ["0006", "0007", "9999"])
 def test_migrate_refuses_an_unknown_revision_without_snapshot(
     settings: Settings, settings_file: Path, revision: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -190,8 +190,8 @@ def test_pending_is_true_for_an_empty_database_and_false_at_the_head(settings: S
 
 def test_check_known_names_the_subject() -> None:
     migrate.check_known("0001", "snapshot")
-    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0005, unknown"):
-        migrate.check_known("0005", "snapshot")
+    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0006, unknown"):
+        migrate.check_known("0006", "snapshot")
 
 
 def test_non_database_file_is_a_migration_error(settings: Settings) -> None:
@@ -215,11 +215,17 @@ def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
         connection.execute(sa.insert(schema.template).values({**row, "position": 1}))
 
 
-def test_head_is_0004_and_the_squash_goals_body_and_foods_ship() -> None:
-    assert migrate.head_revision() == "0004"
-    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004"]
+def test_head_is_0005_and_the_squash_goals_body_foods_and_food_log_ship() -> None:
+    assert migrate.head_revision() == "0005"
+    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005"]
     shipped = sorted(path.name for path in (migrate.MIGRATIONS / "versions").glob("*.py"))
-    assert shipped == ["0001_initial_schema.py", "0002_goals.py", "0003_body_measurement.py", "0004_foods.py"]
+    assert shipped == [
+        "0001_initial_schema.py",
+        "0002_goals.py",
+        "0003_body_measurement.py",
+        "0004_foods.py",
+        "0005_food_log.py",
+    ]
 
 
 def _description(engine: Engine) -> dict[str, Any]:
@@ -294,7 +300,7 @@ def test_downgrade_to_base_then_upgrade_again(migrated_engine: Engine) -> None:
     assert migrate.current_revision(migrated_engine) is None
     assert _tables(migrated_engine) == {"alembic_version"}
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0004"
+    assert migrate.current_revision(migrated_engine) == "0005"
     assert _tables(migrated_engine) == set(schema.metadata.tables) | {"alembic_version"}
 
 
@@ -367,7 +373,7 @@ def test_a_0001_database_upgrades_to_0002_keeping_its_data(settings: Settings) -
             connection.execute(sa.insert(schema.exercise).values(row))
         assert migrate.pending(engine)
         migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0004" and "goal" in _tables(engine)
+        assert migrate.current_revision(engine) == "0005" and "goal" in _tables(engine)
         with engine.connect() as connection:
             assert connection.execute(sa.select(schema.exercise.c.name)).scalars().all() == ["Squat"]
     finally:
@@ -438,7 +444,7 @@ def test_a_0002_database_upgrades_to_the_head_keeping_its_goals(settings: Settin
         with engine.begin() as connection:
             connection.execute(sa.insert(schema.goal).values(row))
         migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0004" and "body_measurement" in _tables(engine)
+        assert migrate.current_revision(engine) == "0005" and "body_measurement" in _tables(engine)
         with engine.connect() as connection:
             assert connection.execute(sa.select(schema.goal.c.target_value)).scalars().all() == [85_000]
     finally:
@@ -554,3 +560,41 @@ def test_food_children_checks(migrated_engine: Engine) -> None:
         connection.execute(
             sa.insert(schema.food_portion).values(food_id=999, label="x", label_key="x", grams=1)
         )
+
+
+# --- 0005: recipes and the food log (N3, D-140, D-142, D-144)
+
+FOOD_LOG_TABLES = {"recipe", "recipe_item", "food_entry", "food_day"}
+
+
+def test_a_0004_database_upgrades_to_0005_keeping_its_foods(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_path)
+    try:
+        with engine.begin() as connection:
+            migrate.command.upgrade(migrate._config(connection), "0004")
+            connection.execute(sa.insert(schema.food).values(_food(name="Lentilles")))
+        assert FOOD_LOG_TABLES.isdisjoint(_tables(engine))
+        migrate.upgrade_to_head(engine)
+        assert _tables(engine) >= FOOD_LOG_TABLES
+        with engine.connect() as connection:
+            assert connection.execute(sa.select(sa.func.count()).select_from(schema.food)).scalar_one() == 1
+    finally:
+        engine.dispose()
+
+
+def test_0005_downgrades_to_0004_and_back(migrated_engine: Engine) -> None:
+    with migrated_engine.connect() as connection:
+        driver = connection.connection.driver_connection
+        driver.execute("PRAGMA foreign_keys = OFF")
+        try:
+            with connection.begin():
+                migrate.command.downgrade(migrate._config(connection), "0004")
+        finally:
+            driver.execute("PRAGMA foreign_keys = ON")
+    assert migrate.current_revision(migrated_engine) == "0004"
+    assert FOOD_LOG_TABLES.isdisjoint(_tables(migrated_engine)) and _tables(migrated_engine) >= FOOD_TABLES
+    migrate.upgrade_to_head(migrated_engine)
+    assert _tables(migrated_engine) >= FOOD_LOG_TABLES
+    with migrated_engine.connect() as connection:
+        indexes = {row[1] for row in connection.exec_driver_sql("PRAGMA index_list(food_entry)")}
+    assert {"ix_food_entry_user_id_local_date", "ix_food_entry_food_id", "ix_food_entry_user_id"} <= indexes

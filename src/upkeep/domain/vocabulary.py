@@ -50,3 +50,9 @@ FOOD_STATES: tuple[str, ...] = ("raw", "cooked", "as_sold")
 
 FOOD_SOURCES: tuple[str, ...] = ("manual", "ciqual", "llm_estimate")
 """The subset of `PROVENANCE_SOURCES` a food accepts (D-120)."""
+
+MEALS: tuple[str, ...] = ("breakfast", "lunch", "snack", "dinner")
+"""The meal slots of the food log, in display order (D-143)."""
+
+ENTRY_PRECISIONS: tuple[str, ...] = ("weighed", "estimated")
+"""How well a logged quantity is known (D-143)."""

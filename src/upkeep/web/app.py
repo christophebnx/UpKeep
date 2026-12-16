@@ -20,12 +20,14 @@ from upkeep.web.rendering import create_environment
 from upkeep.web.routes import (
     body,
     exercises,
+    food_log,
     foods,
     goals,
     history,
     home,
     pairing,
     progress,
+    recipes,
     session_templates,
     sessions,
     variables,
@@ -70,6 +72,8 @@ def create_app(
     app.include_router(variables.router)
     app.include_router(exercises.router)
     app.include_router(foods.router)
+    app.include_router(recipes.router)
+    app.include_router(food_log.router)
     app.include_router(session_templates.router)
     app.include_router(sessions.router)
     app.include_router(history.router)

@@ -18,7 +18,7 @@ from upkeep.domain.search import Candidate
 from upkeep.storage import provenance
 from upkeep.storage.db import guarded_write
 from upkeep.storage.errors import NameTakenError
-from upkeep.storage.schema import food, food_alias, food_portion
+from upkeep.storage.schema import food, food_alias, food_portion, recipe
 
 # --- row <-> domain
 
@@ -63,9 +63,22 @@ def update(connection: sa.Connection, food_id: int, draft: FoodDraft) -> None:
     connection.execute(sa.update(food).where(food.c.id == food_id).values(values))
 
 
+def _with_recipe() -> sa.FromClause:
+    return food.outerjoin(recipe, recipe.c.food_id == food.c.id)
+
+
+def _is_recipe() -> sa.ColumnElement[bool]:
+    return recipe.c.id.is_not(None).label("is_recipe")
+
+
 def get(connection: sa.Connection, user_id: int, food_id: int) -> sa.Row | None:
-    """The food `food_id` of `user_id`, archived included, or None."""
-    query = sa.select(food).where(food.c.id == food_id, food.c.user_id == user_id)
+    """The food `food_id` of `user_id`, archived included, or None; `is_recipe` tells whether a
+    `recipe` row belongs to it (N3)."""
+    query = (
+        sa.select(food, _is_recipe())
+        .select_from(_with_recipe())
+        .where(food.c.id == food_id, food.c.user_id == user_id)
+    )
     return connection.execute(query).first()
 
 
@@ -84,21 +97,32 @@ def personal_names(connection: sa.Connection, user_id: int, *, except_id: int | 
 def list_personal(
     connection: sa.Connection, user_id: int, *, archived: bool, both: bool = False
 ) -> list[sa.Row]:
-    """The user's personal foods by normalised name then id: the live ones, the archived ones
-    (`archived`) or both (`both`)."""
-    query = sa.select(food).where(_personal(user_id))
+    """The user's personal foods, recipes left out, by normalised name then id: the live ones,
+    the archived ones (`archived`) or both (`both`)."""
+    query = sa.select(food).select_from(_with_recipe()).where(_personal(user_id), recipe.c.id.is_(None))
     if not both:
         query = query.where(food.c.archived_at.is_not(None) if archived else food.c.archived_at.is_(None))
     return sorted(connection.execute(query), key=lambda row: (sort_key(row.name), row.id))
 
 
 def summaries(connection: sa.Connection, user_id: int, ids: Sequence[int]) -> list[sa.Row]:
-    """Name, state, source, energy and archive date of the given foods, in the given order."""
+    """Name, state, source, energy, archive date and `is_recipe` of the given foods, in the given
+    order."""
     if not ids:
         return []
-    query = sa.select(
-        food.c.id, food.c.name, food.c.state, food.c.source, food.c.energy, food.c.archived_at
-    ).where(food.c.user_id == user_id, food.c.id.in_(ids))
+    query = (
+        sa.select(
+            food.c.id,
+            food.c.name,
+            food.c.state,
+            food.c.source,
+            food.c.energy,
+            food.c.archived_at,
+            _is_recipe(),
+        )
+        .select_from(_with_recipe())
+        .where(food.c.user_id == user_id, food.c.id.in_(ids))
+    )
     rows = {row.id: row for row in connection.execute(query)}
     return [rows[food_id] for food_id in ids if food_id in rows]
 
@@ -108,14 +132,19 @@ def set_archived(connection: sa.Connection, food_id: int, archived_at: str | Non
     connection.execute(sa.update(food).where(food.c.id == food_id).values(archived_at=archived_at))
 
 
-def search_candidates(connection: sa.Connection, user_id: int, *, include_archived: bool) -> list[Candidate]:
-    """Every food of the user with its aliases (one query), for `domain.search.rank`."""
+def search_candidates(
+    connection: sa.Connection, user_id: int, *, include_archived: bool, include_recipes: bool = True
+) -> list[Candidate]:
+    """Every food of the user with its aliases (one query), for `domain.search.rank`; recipes
+    are foods too, left out with `include_recipes=False` (ingredient search)."""
     query = (
         sa.select(food.c.id, food.c.name, food_alias.c.alias)
-        .outerjoin(food_alias, food_alias.c.food_id == food.c.id)
+        .select_from(_with_recipe().outerjoin(food_alias, food_alias.c.food_id == food.c.id))
         .where(food.c.user_id == user_id)
         .order_by(food.c.id, food_alias.c.id)
     )
+    if not include_recipes:
+        query = query.where(recipe.c.id.is_(None))
     if not include_archived:
         query = query.where(food.c.archived_at.is_(None))
     found: dict[int, tuple[str, list[str]]] = {}
@@ -124,6 +153,31 @@ def search_candidates(connection: sa.Connection, user_id: int, *, include_archiv
         if row.alias is not None:
             aliases.append(row.alias)
     return [Candidate(key, name, tuple(aliases)) for key, (name, aliases) in found.items()]
+
+
+def insert_recipe_food(connection: sa.Connection, user_id: int, name: str, created_at: str) -> int:
+    """Insert the `food` row of a recipe (source `manual`; state, confidence and nutrients
+    `NULL`: they are computed from the ingredients, D-140) and return its id."""
+    values = {"user_id": user_id, "name": name, "source": "manual", "created_at": created_at}
+    return int(connection.execute(sa.insert(food).values(values)).inserted_primary_key[0])
+
+
+def rename(connection: sa.Connection, food_id: int, name: str) -> None:
+    """Rewrite a food's name only (a recipe's food row)."""
+    connection.execute(sa.update(food).where(food.c.id == food_id).values(name=name))
+
+
+def by_ids(connection: sa.Connection, user_id: int, ids: Sequence[int]) -> dict[int, sa.Row]:
+    """The foods of the user with their nutrient columns, archived included, and `is_recipe`,
+    by id (the day view's reader)."""
+    if not ids:
+        return {}
+    query = (
+        sa.select(food, _is_recipe())
+        .select_from(_with_recipe())
+        .where(food.c.user_id == user_id, food.c.id.in_(ids))
+    )
+    return {row.id: row for row in connection.execute(query)}
 
 
 # --- aliases
@@ -200,3 +254,32 @@ def soft_delete_portion(connection: sa.Connection, portion_id: int, deleted_at: 
     connection.execute(
         sa.update(food_portion).where(food_portion.c.id == portion_id).values(deleted_at=deleted_at)
     )
+
+
+def portions_for(connection: sa.Connection, food_ids: Sequence[int]) -> dict[int, list[sa.Row]]:
+    """The live portions of many foods in one query, by grams then id, by food id."""
+    found: dict[int, list[sa.Row]] = {}
+    if not food_ids:
+        return found
+    query = (
+        sa.select(food_portion)
+        .where(food_portion.c.food_id.in_(food_ids), food_portion.c.deleted_at.is_(None))
+        .order_by(food_portion.c.grams, food_portion.c.id)
+    )
+    for row in connection.execute(query):
+        found.setdefault(row.food_id, []).append(row)
+    return found
+
+
+def portion_labels(connection: sa.Connection, portion_ids: Sequence[int]) -> dict[int, str]:
+    """The labels of portions, soft-deleted included (an entry shows the portion it used)."""
+    if not portion_ids:
+        return {}
+    query = sa.select(food_portion.c.id, food_portion.c.label).where(food_portion.c.id.in_(portion_ids))
+    return {row.id: row.label for row in connection.execute(query)}
+
+
+def get_portion_any(connection: sa.Connection, food_id: int, portion_id: int) -> sa.Row | None:
+    """The portion of this food, soft-deleted included, or None (an entry's stored portion)."""
+    query = sa.select(food_portion).where(food_portion.c.id == portion_id, food_portion.c.food_id == food_id)
+    return connection.execute(query).first()

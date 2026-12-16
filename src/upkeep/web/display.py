@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from upkeep.domain import body, metrics, units
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
+from upkeep.domain.foods import Amounts
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
 from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.sessions import FieldValue, SetFacts
@@ -19,6 +20,8 @@ from upkeep.services.sessions import FieldInfo
 from upkeep.web.locale import Catalog
 
 VALUE_SEPARATOR = " · "
+SERVINGS_SCALE = 2
+SERVINGS_PLURAL_FROM = 200  # hundredths: « 1,5 portion », « 2 portions »
 TARGET_PART_SEPARATOR = " / "
 # core quantity -> its word (the one map, read only by `Display.quantity`)
 QUANTITY_KEYS = {
@@ -331,6 +334,57 @@ class Display:
     def food_state(self, state: str | None) -> str:
         """« Cru », « Cuit », « Tel que vendu »; empty when not stated."""
         return self._catalog.text(f"food.state.{state}") if state else ""
+
+    # --- recipes and the food log (N3, docs/ui-spec.md "N3 — Strings")
+
+    def meal(self, key: str) -> str:
+        """« Petit-déjeuner », « Déjeuner », « Collation », « Dîner »."""
+        return self._catalog.text(f"meal.{key}")
+
+    def add_heading(self, key: str) -> str:
+        """« Ajouter au déjeuner », « Ajouter à la collation » (the article differs)."""
+        return self._catalog.text(f"food_log.add_heading.{key}")
+
+    def precision(self, key: str) -> str:
+        """« Pesé » or « Estimé »."""
+        return self._catalog.text(f"precision.{key}")
+
+    def servings(self, hundredths: int) -> str:
+        """A quantity of servings given in hundredths: « 1 portion », « 1,5 portion », « 2 portions »."""
+        number = units.format(units.DECIMAL, hundredths, scale=SERVINGS_SCALE).number_text
+        if "," in number:
+            number = number.rstrip("0").rstrip(",")  # « 1,5 », « 2 »: the hundredths are not padded
+        plural = hundredths >= SERVINGS_PLURAL_FROM
+        return self._catalog.text(
+            "food_log.servings_other" if plural else "food_log.servings_one", number=number
+        )
+
+    def entry_quantity(self, grams: int | None, servings: int | None) -> str:
+        """The quantity of an entry: « 200 g » or « 1,5 portion »."""
+        if grams is not None:
+            return self.value(units.GRAMS, grams)
+        return self.servings(servings or 0)
+
+    def day_title(self, day: date) -> str:
+        """A local day as « Mardi 16 décembre 2026 »."""
+        return self._catalog.text(
+            "food_log.day_title",
+            weekday=self._catalog.text(f"date.weekday_long.{day.isoweekday()}"),
+            day=day.day,
+            month=self._catalog.text(MONTH_KEYS[day.month - 1]),
+            year=day.year,
+        )
+
+    def amount(self, key: str, amounts: Amounts) -> str:
+        """A nutrient of a total as shown (« 1 640 kcal », « 82 g »); « partiel » is the caller's
+        mark (`key in amounts.incomplete`)."""
+        return self.nutrient(key, amounts.values[key])
+
+    def energy_of(self, amounts: Amounts) -> str:
+        """The energy of an entry or a meal: « inconnu » when nothing known contributes."""
+        if "energy" in amounts.incomplete and amounts.values["energy"] == 0:
+            return self._catalog.text("nutrient.unknown")
+        return self.amount("energy", amounts)
 
     # --- goals (C1, docs/ui-spec.md "C1 — Objectifs list")
 

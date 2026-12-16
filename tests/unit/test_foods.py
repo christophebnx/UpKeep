@@ -220,3 +220,31 @@ def test_an_unknown_nutrient_in_a_part_is_incomplete_but_sums_the_known_ones() -
     result = foods.amounts(parts)
     assert result.values["energy"] == 200 and result.values["fat"] == 1000
     assert "fat" in result.incomplete and "energy" not in result.incomplete
+
+
+def test_amounts_with_fraction_grams_equal_the_integer_path_on_whole_values() -> None:
+    from fractions import Fraction
+
+    for grams in (0, 1, 49, 50, 99, 200, 5000):
+        assert foods.amounts([(nutrients(energy=1, fat=333), Fraction(grams))]) == foods.amounts(
+            [(nutrients(energy=1, fat=333), grams)]
+        )
+
+
+def test_amounts_round_a_fraction_half_up_once() -> None:
+    from fractions import Fraction
+
+    energy = nutrients(energy=100)
+    assert foods.amounts([(energy, Fraction(1, 2))]).values["energy"] == 1  # 0,5
+    assert foods.amounts([(energy, Fraction(149, 300))]).values["energy"] == 0  # 0,4966
+    assert (
+        foods.amounts([(energy, Fraction(1, 3)), (energy, Fraction(1, 6))]).values["energy"] == 1
+    )  # 0,5 total
+    assert foods.amounts([(energy, Fraction(1, 3)), (energy, Fraction(1, 3))]).values["energy"] == 1  # 0,667
+
+
+def test_fraction_grams_keep_incomplete_keys() -> None:
+    from fractions import Fraction
+
+    result = foods.amounts([(nutrients(energy=100, fat=1000), Fraction(1, 4)), (nutrients(energy=100), 1)])
+    assert "fat" in result.incomplete and result.values["fat"] == 3  # 1000 * 1/4 / 100 = 2,5

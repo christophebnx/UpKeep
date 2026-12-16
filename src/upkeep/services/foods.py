@@ -5,6 +5,7 @@ soft-deleted; an alias is deleted (invariant 8). An unknown or foreign id raises
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -16,12 +17,14 @@ from upkeep.domain import foods as rules
 from upkeep.domain import search as ranking
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.errors import NotFoundError
+from upkeep.domain.food_log import Source
 from upkeep.domain.foods import MANUAL, Amounts, Nutrients
 from upkeep.domain.provenance import Provenance
 from upkeep.domain.text import normalise
 from upkeep.domain.timestamps import to_text
 from upkeep.storage import foods as queries
 from upkeep.storage import provenance
+from upkeep.storage import recipes as recipe_queries
 from upkeep.storage.errors import NameTakenError
 
 
@@ -45,6 +48,7 @@ class FoodSummary:
     source: str | None
     energy: int | None
     archived: bool
+    is_recipe: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,8 +100,24 @@ def _row(connection: sa.Connection, user_id: int, food_id: int) -> sa.Row:
     return row
 
 
+def _plain_row(connection: sa.Connection, user_id: int, food_id: int) -> sa.Row:
+    """A food that is not a recipe: recipes are edited through `services/recipes` (D-140)."""
+    row = _row(connection, user_id, food_id)
+    if row.is_recipe:
+        raise NotFoundError(f"no food {food_id}")
+    return row
+
+
 def _summary(row: sa.Row) -> FoodSummary:
-    return FoodSummary(row.id, row.name, row.state, row.source, row.energy, row.archived_at is not None)
+    return FoodSummary(
+        row.id,
+        row.name,
+        row.state,
+        row.source,
+        row.energy,
+        row.archived_at is not None,
+        bool(row._mapping.get("is_recipe", False)),
+    )
 
 
 def _view(row: sa.Row) -> FoodView:
@@ -131,7 +151,7 @@ def update(engine: Engine, user_id: int, food_id: int, form: FoodForm) -> None:
     """Edit a personal food. Its source is kept (D-121): the draft is validated as a manual one,
     `storage.foods.update` never writes the source, and a correction may change the confidence."""
     with engine.begin() as connection:
-        row = _row(connection, user_id, food_id)
+        row = _plain_row(connection, user_id, food_id)
         rules.check_editable(row.source, row.archived_at is not None)
         draft = rules.food_draft(form.name, form.state, form.nutrients, form.confidence, source=MANUAL)
         rules.check_food_name(draft.name, queries.personal_names(connection, user_id, except_id=food_id))
@@ -148,7 +168,7 @@ def set_archived(engine: Engine, user_id: int, food_id: int, now: datetime | Non
 def get_detail(engine: Engine, user_id: int, food_id: int) -> FoodDetail:
     """The food page's data; an archived food is found."""
     with engine.begin() as connection:
-        row = _row(connection, user_id, food_id)
+        row = _plain_row(connection, user_id, food_id)
         view = _view(row)
         aliases = tuple(AliasView(a.id, a.alias) for a in queries.aliases_of(connection, food_id))
         portions = tuple(
@@ -168,6 +188,15 @@ def list_foods(
     return [_summary(row) for row in rows]
 
 
+def summary(engine: Engine, user_id: int, food_id: int) -> FoodSummary:
+    """One food or recipe as a result row (archived included); `NotFoundError` when unknown."""
+    with engine.begin() as connection:
+        rows = queries.summaries(connection, user_id, [food_id])
+    if not rows:
+        raise NotFoundError(f"no food {food_id}")
+    return _summary(rows[0])
+
+
 def search(
     engine: Engine,
     user_id: int,
@@ -175,14 +204,19 @@ def search(
     *,
     include_archived: bool = False,
     limit: int = ranking.LIMIT,
+    recent: Sequence[int] = (),
+    include_recipes: bool = True,
 ) -> list[FoodSummary]:
-    """Foods matching `query` by name or alias, best first (D-056, D-123); an empty query finds
-    nothing (the page lists the personal foods instead)."""
+    """Foods and recipes matching `query` by name or alias, best first (D-056, D-123); `recent`
+    ids rank first among equals; an empty query finds nothing (the page lists the personal
+    foods instead)."""
     if not normalise(query):
         return []
     with engine.begin() as connection:
-        candidates = queries.search_candidates(connection, user_id, include_archived=include_archived)
-        ids = ranking.rank(query, candidates, limit=limit)
+        candidates = queries.search_candidates(
+            connection, user_id, include_archived=include_archived, include_recipes=include_recipes
+        )
+        ids = ranking.rank(query, candidates, limit=limit, recent=recent)
         return [_summary(row) for row in queries.summaries(connection, user_id, ids)]
 
 
@@ -225,7 +259,7 @@ def add_portion(
 ) -> int:
     """Add a portion (« un bol » = 200 g) and return its id."""
     with engine.begin() as connection:
-        _writable(_row(connection, user_id, food_id))
+        _writable(_plain_row(connection, user_id, food_id))
         draft = rules.portion_draft(raw_label, raw_grams, _other_keys(connection, food_id))
         return queries.insert_portion(connection, food_id, draft)
 
@@ -247,7 +281,7 @@ def update_portion(
 ) -> None:
     """Edit a portion; past entries keep the grams they stored (D-122)."""
     with engine.begin() as connection:
-        _writable(_row(connection, user_id, food_id))
+        _writable(_plain_row(connection, user_id, food_id))
         _portion(connection, food_id, portion_id)
         draft = rules.portion_draft(raw_label, raw_grams, _other_keys(connection, food_id, portion_id))
         queries.update_portion(connection, portion_id, draft)
@@ -256,6 +290,22 @@ def update_portion(
 def remove_portion(engine: Engine, user_id: int, food_id: int, portion_id: int, now: datetime) -> None:
     """Soft delete a portion: its label becomes reusable."""
     with engine.begin() as connection:
-        _writable(_row(connection, user_id, food_id))
+        _writable(_plain_row(connection, user_id, food_id))
         _portion(connection, food_id, portion_id)
         queries.soft_delete_portion(connection, portion_id, to_text(now))
+
+
+# --- what a food id contains
+
+
+def sources(connection: sa.Connection, user_id: int, food_ids: Sequence[int]) -> dict[int, Source]:
+    """What each food id of the user contains, archived included, in two queries: the nutrients
+    per 100 g of a food, the composition of a recipe (the one place that tells, D-140). An
+    unknown or foreign id is left out."""
+    rows = queries.by_ids(connection, user_id, list(dict.fromkeys(food_ids)))
+    compositions = recipe_queries.compositions(connection, [i for i, row in rows.items() if row.is_recipe])
+    return {
+        food_id: compositions[food_id] if row.is_recipe else queries.nutrients_of(row)
+        for food_id, row in rows.items()
+        if not row.is_recipe or food_id in compositions
+    }

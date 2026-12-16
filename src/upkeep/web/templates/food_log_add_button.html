@@ -1,0 +1,2 @@
+{# The closed state of a meal's add area: the « Ajouter un aliment » button. #}
+<button class="button" type="button" id="ajouter-{{ meal.key }}" hx-get="/nutrition/{{ local_date }}/ajout?repas={{ meal.key }}" hx-target="#ajout-{{ meal.key }}" hx-swap="innerHTML" hx-disabled-elt="this" aria-label="{{ t('food_log.add_label', meal=show.meal(meal.key)) }}"{% if focus == "ajout-" ~ meal.key %} autofocus{% endif %}>{{ t("food_log.add") }}</button>

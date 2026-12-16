@@ -1,0 +1,56 @@
+/* Recipes (docs/ui-spec.md, N3 — Recipes): tokens only. */
+.row--recipe .recipe__energy {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 40rem) {
+  .row--recipe {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--space-4);
+    align-items: baseline;
+  }
+
+  .row--recipe .recipe__energy {
+    text-align: right;
+  }
+}
+
+.recipe-layout,
+.recipe-form {
+  max-width: var(--text-max);
+}
+
+.recipe-whole {
+  display: none;
+}
+
+@media (min-width: 40rem) {
+  .recipe-whole {
+    display: table-cell;
+  }
+}
+
+.recipe-values .partial {
+  font-size: var(--text-sm);
+}
+
+.ingredient-form__line {
+  display: flex;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.ingredient-form__line .field {
+  flex: 0 1 6rem;
+}
+
+.ingredient-form__line .button {
+  min-height: var(--target-min);
+}
+
+@media (min-width: 64rem) {
+  .recipe-layout {
+    max-width: none;
+  }
+}

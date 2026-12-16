@@ -54,9 +54,9 @@ def fresh_template(live_app: LiveApp) -> tuple[int, int, int]:
     return created, fixed, menu
 
 
-def test_header_takes_three_rows_on_the_phone_without_overflow(watched: Watched, live_app: LiveApp) -> None:
-    """L5 header (docs/ui-spec.md "L5 — Tokens, components and header", replacing the L3 phone
-    layout): brand, then the tracking links, then the catalog links on the phone; one row wide."""
+def test_header_takes_four_rows_on_the_phone_without_overflow(watched: Watched, live_app: LiveApp) -> None:
+    """N3 header (docs/ui-spec.md "N3 — Header", superseding L5 / B1 / N1): phone = brand, tracking
+    links on two lines (3 + 2), then the « Catalogue » summary; one row wide with the catalog list."""
     page = watched.page
     created, _, _ = fresh_template(live_app)
     for path in ("/seances-types", "/seances-types/nouvelle", f"/seances-types/{created}", "/exercices"):
@@ -65,21 +65,23 @@ def test_header_takes_three_rows_on_the_phone_without_overflow(watched: Watched,
         nav = page.locator(".site-nav").bounding_box()
         assert brand is not None and nav is not None
         width = page.viewport_size["width"] if page.viewport_size else 0
+        links = page.locator(".site-nav__list--tracking a")
+        tops = {round(links.nth(i).bounding_box()["y"]) for i in range(links.count())}  # type: ignore[index]
+        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), path
         if width < 640:
             assert nav["y"] >= brand["y"] + brand["height"] - 1, path
             assert nav["x"] + nav["width"] <= width, path
+            assert len(tops) == 2, path
+            summary = page.locator(".site-nav__more > summary")
+            assert summary.is_visible() and not page.locator(".site-nav__list--catalog").is_visible(), path
+            box = summary.bounding_box()
+            assert box is not None and box["height"] >= 48 and box["y"] > max(tops), path
         else:
             assert abs(nav["y"] - brand["y"]) < brand["height"], path  # one row
-        lists = page.locator(".site-nav__list")
-        rows = []
-        for index in range(lists.count()):
-            links = lists.nth(index).locator("a")
-            tops = {round(links.nth(i).bounding_box()["y"]) for i in range(links.count())}  # type: ignore[index]
-            # the tracking links share one line; on the phone the catalog row, now with « Aliments »
-            # (N1, docs/ui-spec.md "N1 — Header"), wraps to a second line
-            assert len(tops) <= (2 if index == 1 and width < 640 else 1), path
-            rows.append(tops.pop())
-        assert (rows[0] < rows[1]) if width < 640 else (rows[0] == rows[1]), path
+            catalog = page.locator(".site-nav__list--catalog a")
+            assert not page.locator(".site-nav__more").is_visible(), path
+            catalog_tops = {round(catalog.nth(i).bounding_box()["y"]) for i in range(catalog.count())}  # type: ignore[index]
+            assert len(tops) == 1 and catalog_tops == tops, path
         assert_clean(watched)
 
 
