@@ -95,7 +95,10 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Position of a row appended at the end of an ordered list (fields, templates, slots, options) | `storage/positions.next_position` |
 | Variable queries | `storage/variables` |
 | Exercise, field and alias queries | `storage/exercises` |
-| Per-user settings (`app_setting`) | `storage/app_settings` |
+| Per-user settings (`app_setting`; `get`, `get_many`, `put`, `delete`) | `storage/app_settings` |
+| Profile rules (height, birth date, sex, activity factor; D-102) | `domain/profile` |
+| Profile operations (the only reader / writer of the `profile.*` settings) | `services/profile` |
+| Settings page and its routes (profile, 1RM formula, export links) | `web/routes/settings` |
 | An id from a request within the database integer range (path, body), else 404 | `web/forms.RowId`, `row_id`, `select_id` (text from a select or button) |
 | Unique-constraint guard of a write (savepoint) | `storage/db.guarded_write` |
 | Unknown or foreign row | `domain/errors.NotFoundError` |

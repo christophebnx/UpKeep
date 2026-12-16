@@ -595,5 +595,19 @@
   "provenance.confidence.low": "Confiance faible",
   "provenance.confidence.medium": "Confiance moyenne",
   "provenance.confidence.high": "Confiance élevée",
-  "provenance.separator": " · "
+  "provenance.separator": " · ",
+  "settings.profile_heading": "Profil",
+  "settings.profile_intro": "Sert à estimer votre dépense d’énergie. Tout est facultatif.",
+  "profile.height_label": "Taille (cm)",
+  "profile.birth_date_label": "Date de naissance",
+  "profile.sex_legend": "Sexe",
+  "profile.sex.female": "Femme",
+  "profile.sex.male": "Homme",
+  "profile.sex_unset": "Non précisé",
+  "profile.sedentary_label": "Facteur d’activité",
+  "profile.sedentary_hint": "Entre 1,00 et 1,50 ; 1,20 pour un travail de bureau. Vide : 1,20.",
+  "profile.saved": "Profil enregistré.",
+  "catalog.error.height_range": "La taille doit être comprise entre 100 et 250 cm.",
+  "catalog.error.age_range": "L’âge doit être compris entre 10 et 120 ans.",
+  "catalog.error.sedentary_range": "Le facteur doit être compris entre 1,00 et 1,50."
 }

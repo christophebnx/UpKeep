@@ -27,6 +27,7 @@ from upkeep.web.routes import (
     sessions,
     variables,
 )
+from upkeep.web.routes import settings as settings_routes
 from upkeep.web.security import SecurityMiddleware
 
 WEB = Path(__file__).resolve().parent
@@ -69,6 +70,7 @@ def create_app(
     app.include_router(sessions.router)
     app.include_router(history.router)
     app.include_router(progress.router)
+    app.include_router(settings_routes.router)
     # Starlette: the last middleware added is the outermost
     app.add_middleware(DeviceAuthMiddleware, engine=engine, clock=clock, https=settings.server.https)
     errors.install(app)

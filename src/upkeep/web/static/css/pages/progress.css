@@ -342,3 +342,8 @@
     margin-top: 0;
   }
 }
+
+/* Settings: the profile form (C1). */
+.settings-profile .input {
+  max-width: var(--text-max);
+}

@@ -1,9 +1,8 @@
-"""Progress pages (docs/ui-spec.md "L5 — Progress index", "L5 — Progress of an exercise", "L5 —
-Settings", "L6 — Settings: export"; D-068 to D-070, D-074): the progression index, an
-exercise's progress page and the JSON of its chart, the measured RM entries, the 1RM formula
-setting and the data export download. Thin: request →
-`services.progress` → page, fragment or JSON. Refused input re-renders the section `200` (D-050);
-unknown or foreign ids are 404."""
+"""Progress pages (docs/ui-spec.md "L5 — Progress index", "L5 — Progress of an exercise", "L6 —
+Settings: export"; D-068 to D-070, D-074): the progression index, an exercise's progress page and
+the JSON of its chart, the measured RM entries and the data export download (the settings page
+is `routes/settings`). Thin: request → `services.progress` → page, fragment or JSON. Refused
+input re-renders the section `200` (D-050); unknown or foreign ids are 404."""
 
 from __future__ import annotations
 
@@ -16,7 +15,7 @@ from pydantic import BaseModel, Field
 from upkeep import __version__
 from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError
-from upkeep.domain.indicators import DEFAULT_FORMULA, RM_FORMULAS, Series
+from upkeep.domain.indicators import Series
 from upkeep.services import export, progress
 from upkeep.services.progress import ChartData, RmView
 from upkeep.web.auth import device_user
@@ -30,7 +29,6 @@ router = APIRouter()
 SECTION = "progress"
 TEXT_MAX = 200
 RM_FORM_IDS = {"n": "rm-n", "weight": "rm-weight", "date": "rm-date"}
-FORMULA_ID = "reglages-formule"
 # main series key → (axis key, unit key or None); a duration axis and tooltip read m:ss (D-029)
 AXES = {
     "e1rm": ("progress.axis.weight", "unit.kg"),
@@ -50,12 +48,6 @@ class RmBody(BaseModel):
     n: str | None = Field(default=None, max_length=TEXT_MAX)
     weight: str | None = Field(default=None, max_length=TEXT_MAX)
     date: str | None = Field(default=None, max_length=TEXT_MAX)
-
-
-class FormulaBody(BaseModel):
-    """The formula radio of the settings page."""
-
-    rm_formula: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
 def _engine(request: Request) -> Any:
@@ -248,44 +240,7 @@ def delete_measured_rm(request: Request, measured_id: RowId) -> HTMLResponse:
     )
 
 
-# --- settings
-
-
-def _settings_context(chosen: str, **extra: Any) -> dict[str, Any]:
-    context: dict[str, Any] = {
-        "formulas": RM_FORMULAS,
-        "default_formula": DEFAULT_FORMULA,
-        "chosen": chosen,
-        "formula_errors": NO_ERRORS,
-        "saved": None,
-        "announce": None,
-        "focus": None,
-    }
-    context.update(extra)
-    return context
-
-
-@router.get("/reglages", response_class=HTMLResponse)
-def settings_page(request: Request) -> HTMLResponse:
-    """The settings page: the 1RM formula."""
-    chosen = progress.formula(_engine(request), device_user(request))
-    return render(request, "settings.html", _settings_context(chosen, title_key="settings.title"))
-
-
-@router.patch("/reglages", response_class=HTMLResponse)
-def save_settings_page(request: Request, body: FormulaBody) -> HTMLResponse:
-    """Save the formula (sent on change) → the formula form with its saved state."""
-    user = device_user(request)
-    try:
-        chosen = progress.set_formula(_engine(request), user, body.rm_formula)
-    except CatalogError as error:
-        errors = form_errors(request.app.state.catalog, error, {}, FORMULA_ID)
-        current = progress.formula(_engine(request), user)
-        context = _settings_context(current, formula_errors=errors, announce=errors.first_message)
-        return render(request, "settings_formula.html", context)
-    saved = _text(request, "settings.formula_saved", formula=_show(request).formula(chosen))
-    context = _settings_context(chosen, saved=saved, announce=saved, focus=f"formule-{chosen}")
-    return render(request, "settings_formula.html", context)
+# --- export
 
 
 @router.get("/api/export")
