@@ -122,6 +122,20 @@ def test_every_mg_and_kcal_value_round_trips_through_its_input_text() -> None:
         assert units.parse(units.ENERGY, units.input_text(units.ENERGY, kcal)) == kcal
 
 
+def test_every_mg_and_kcal_value_round_trips_through_nutrients_draft() -> None:
+    for value in range(foods.MASS_MAX_MG + 1):
+        text = units.input_text(units.NUTRIENT, value)
+        problems: list[foods.Problem] = []
+        got = foods.nutrients_draft(problems, {"energy": "1", "fat": text}, energy_required=True)
+        assert problems == [] and got.of("fat") == value
+    for kcal in range(foods.ENERGY_MAX_KCAL + 1):
+        problems = []
+        got = foods.nutrients_draft(
+            problems, {"energy": units.input_text(units.ENERGY, kcal)}, energy_required=True
+        )
+        assert problems == [] and got.of("energy") == kcal
+
+
 def test_spellings_of_a_nutrient_are_accepted() -> None:
     for text in ("0,5", "0.5", ",5", "0,500"):
         assert draft(raw_nutrients={"energy": "1", "fat": text}).nutrients.of("fat") == 500
