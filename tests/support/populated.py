@@ -3,9 +3,10 @@ catalog, variables of each kind (enum with a retired key, decimal, setting, text
 exercise, variable and template, a removed slot, closed, open and soft-deleted sessions with
 settings, set values and a soft-deleted set, live and deleted measured RMs, goals (live, reached,
 soft-deleted), foods (one with every nutrient, two aliases, a live and a removed portion; one with
-unknown nutrients; one archived), app settings (formula, profile), a paired device, a revoked one and
-their pairing codes, and text that CSV must quote (`;`, quotes, a newline). Written through the
-services and the storage queries, like the app writes them."""
+unknown nutrients; one archived; a CIQUAL food and its personal copy), app settings (formula,
+profile), a paired device, a revoked one and their pairing codes, and text that CSV must quote
+(`;`, quotes, a newline). Written through the services and the storage queries, like the app
+writes them."""
 
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ from sqlalchemy.engine import Engine
 
 from support.catalog import build_catalog
 from upkeep.domain.catalog import ValueInput
+from upkeep.domain.ciqual import CiqualFood
+from upkeep.domain.foods import Nutrients
 from upkeep.domain.timestamps import to_text
 from upkeep.services import devices, exercises, foods, goals, profile, progress, templates, variables
 from upkeep.services.exercises import ExerciseForm
@@ -24,6 +27,7 @@ from upkeep.services.goals import GoalForm
 from upkeep.services.profile import ProfileForm
 from upkeep.services.templates import TemplateForm
 from upkeep.services.variables import VariableForm
+from upkeep.storage import foods as food_queries
 from upkeep.storage import rm, schema
 from upkeep.storage import sessions as queries
 
@@ -178,6 +182,19 @@ def _foods(engine: Engine) -> None:
     foods.create(engine, USER, FoodForm("Pain", "as_sold", None, {"energy": "265"}), NOW)
     old = foods.create(engine, USER, FoodForm("Ancien aliment", "raw", None, {"energy": "100"}), NOW)
     foods.set_archived(engine, USER, old, NOW)
+    _ciqual_food_and_copy(engine)
+
+
+def _ciqual_food_and_copy(engine: Engine) -> None:
+    """A CIQUAL food with a portion and a personal copy of it (the `copied_from_id` link)."""
+    item = CiqualFood("20502", "Pois chiches, cuits", Nutrients.from_mapping({"energy": 139, "fat": 2600}))
+    with engine.begin() as connection:
+        food_queries.insert_ciqual(connection, USER, [item], to_text(NOW))
+        original = connection.execute(sa.select(schema.food.c.id).where(schema.food.c.ciqual_code == "20502"))
+        original_id = int(original.scalar_one())
+    foods.add_portion(engine, USER, original_id, "une louche", "120")
+    form = FoodForm("Mes pois chiches", "cooked", None, {"energy": "140"})
+    foods.create_copy(engine, USER, original_id, form, NOW)
 
 
 def populate(engine: Engine) -> None:

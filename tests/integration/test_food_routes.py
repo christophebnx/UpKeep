@@ -3,6 +3,7 @@ success and refusal fragments, forged ids, the CIQUAL and archived variants."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -168,3 +169,122 @@ def test_list_search_states(client: TestClient, migrated_engine: Engine) -> None
     hit = client.get("/aliments/recherche?q=lentille", headers=HTMX)
     assert TEXT("foods.results", count=1) in hit.text
     assert client.get("/aliments?q=lentille", headers=PAGE).text.count("row--food") == 1
+
+
+# --- personal copy of a CIQUAL food (N2, D-134, D-135)
+
+ATTRIBUTION = "Etalab 2.0"
+COPY_BODY = {"name": "Ma version", "state": "cooked", "confidence": "", "energy": "120", "protein": "9"}
+
+
+def make_ciqual(engine: Engine, name: str = "Pain CIQUAL", user: int = USER, **more: object) -> int:
+    row = {"user_id": user, "name": name, "state": None, "energy": None, "protein": 8000, "source": "ciqual",
+           "ciqual_code": "7001", "created_at": "2026-12-16T00:00:00Z", **more}  # fmt: skip
+    with engine.begin() as connection:
+        return int(connection.execute(sa.insert(schema.food).values(row)).inserted_primary_key[0])
+
+
+def set_release(engine: Engine, value: str) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            sa.insert(schema.app_setting).values(user_id=USER, key="ciqual.release_date", value=value)
+        )
+
+
+def test_the_ciqual_page_offers_the_copy_and_the_attribution(
+    client: TestClient, migrated_engine: Engine
+) -> None:
+    food_id = make_ciqual(migrated_engine)
+    set_release(migrated_engine, "2025-11-03")
+    page = client.get(f"/aliments/{food_id}", headers=PAGE).text
+    assert f'href="/aliments/{food_id}/copie"' in page and 'id="aliment-copier"' in page
+    assert f"/aliments/{food_id}/copie" in page and TEXT("food.copy_action") in page
+    assert ATTRIBUTION in page and "03/11/2025" in page
+
+
+def test_the_attribution_without_a_release_date_and_the_archived_page(
+    client: TestClient, migrated_engine: Engine
+) -> None:
+    food_id = make_ciqual(migrated_engine)
+    page = client.get(f"/aliments/{food_id}", headers=PAGE).text
+    assert ATTRIBUTION in page and "version du" not in page
+    foods.set_archived(migrated_engine, USER, food_id, NOW)
+    archived = client.get(f"/aliments/{food_id}", headers=PAGE).text
+    assert "/copie" not in archived and 'id="aliment-copier"' not in archived
+
+
+def test_a_personal_food_has_no_attribution_and_no_copy_action(
+    client: TestClient, migrated_engine: Engine
+) -> None:
+    page = client.get(f"/aliments/{make(migrated_engine)}", headers=PAGE).text
+    assert ATTRIBUTION not in page and "/copie" not in page
+
+
+def test_the_copy_page_is_prefilled_and_carries_the_attribution(
+    client: TestClient, migrated_engine: Engine
+) -> None:
+    food_id = make_ciqual(migrated_engine, "Pain CIQUAL")
+    response = client.get(f"/aliments/{food_id}/copie", headers=PAGE)
+    assert_secure_page(response, 200)
+    text = response.text
+    assert TEXT("food.copy_title", name="Pain CIQUAL") in text and 'value="Pain CIQUAL"' in text
+    assert f'hx-post="/aliments/{food_id}/copie"' in text and f'href="/aliments/{food_id}"' in text
+    assert 'value="8"' in text and ATTRIBUTION in text and "autofocus" in text
+    assert not re.search(r'id="aliment-etat-[a-z_]+"[^>]*checked', text)
+
+
+def test_the_copy_page_of_a_long_name_is_prefilled_whole(client: TestClient, migrated_engine: Engine) -> None:
+    name = "Très long " * 19 + "x"
+    food_id = make_ciqual(migrated_engine, name)
+    assert f'value="{name}"' in client.get(f"/aliments/{food_id}/copie", headers=PAGE).text
+    refused = send(client, "POST", f"/aliments/{food_id}/copie", {**COPY_BODY, "name": name})
+    assert refused.status_code == 200 and TEXT("catalog.error.too_long", max=160) in refused.text
+    assert f'value="{name}"' in refused.text and "hx-redirect" not in refused.headers
+
+
+def test_a_copy_is_created_and_redirected(client: TestClient, migrated_engine: Engine) -> None:
+    food_id = make_ciqual(migrated_engine)
+    done = send(client, "POST", f"/aliments/{food_id}/copie", COPY_BODY)
+    assert done.status_code == 204
+    copy_id = int(done.headers["hx-redirect"].rsplit("/", 1)[1])
+    assert done.headers["hx-redirect"] == f"/aliments/{copy_id}" and copy_id != food_id
+    page = client.get(f"/aliments/{copy_id}", headers=PAGE).text
+    assert 'id="aliment-origine"' in page and f'href="/aliments/{food_id}"' in page
+    assert TEXT("food.copied_from") in page and "Pain CIQUAL" in page and ATTRIBUTION in page
+    assert "/copie" not in page and "aliment-formulaire" in page
+
+
+def test_a_refused_copy_writes_nothing_and_keeps_the_texts(
+    client: TestClient, migrated_engine: Engine
+) -> None:
+    food_id = make_ciqual(migrated_engine)
+    refused = send(client, "POST", f"/aliments/{food_id}/copie", {**COPY_BODY, "state": "", "energy": ""})
+    assert refused.status_code == 200 and "hx-redirect" not in refused.headers
+    assert TEXT("catalog.error.required") in refused.text and 'value="Ma version"' in refused.text
+    assert f'hx-post="/aliments/{food_id}/copie"' in refused.text
+    with migrated_engine.connect() as connection:
+        assert connection.execute(sa.select(sa.func.count()).select_from(schema.food)).scalar() == 1
+    assert send(client, "POST", f"/aliments/{food_id}/copie", COPY_BODY).status_code == 204
+    taken = send(client, "POST", f"/aliments/{food_id}/copie", COPY_BODY)
+    assert taken.status_code == 200 and TEXT("catalog.error.food_name_taken") in taken.text
+
+
+def test_the_original_is_unchanged_by_a_copy(client: TestClient, migrated_engine: Engine) -> None:
+    food_id = make_ciqual(migrated_engine)
+    foods.add_portion(migrated_engine, USER, food_id, "une tranche", "30")
+    before = foods.get_detail(migrated_engine, USER, food_id)
+    send(client, "POST", f"/aliments/{food_id}/copie", COPY_BODY)
+    assert foods.get_detail(migrated_engine, USER, food_id) == before
+
+
+@pytest.mark.parametrize("kind", ["personal", "archived", "foreign", "missing"])
+def test_no_copy_page_for_other_foods(client: TestClient, migrated_engine: Engine, kind: str) -> None:
+    ids = {
+        "personal": make(migrated_engine),
+        "archived": make_ciqual(migrated_engine, archived_at="2026-12-16T00:00:00Z"),
+        "foreign": make_ciqual(migrated_engine, "Autre", user=2, ciqual_code="8"),
+        "missing": 99999,
+    }
+    path = f"/aliments/{ids[kind]}/copie"
+    assert client.get(path, headers=PAGE).status_code == 404
+    assert send(client, "POST", path, COPY_BODY).status_code == 404
