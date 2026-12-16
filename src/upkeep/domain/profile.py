@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from upkeep.domain import units
-from upkeep.domain.catalog import Problem, choice_input, raise_if, unit_input
+from upkeep.domain.catalog import Problem, choice_input, date_input, raise_if, unit_input
 from upkeep.domain.text import is_digits
 from upkeep.domain.timestamps import parse_day
 
@@ -63,17 +63,10 @@ def age_on(birth: date, day: date) -> int:
 
 
 def _birth_date(problems: list[Problem], raw: str | None, today: str) -> date | None:
-    text = (raw or "").strip()
-    if not text:
+    value = date_input(problems, "birth_date", raw, today, required=False)
+    if value is None:
         return None
-    day = parse_day(text)
-    if day is None:
-        problems.append(Problem("birth_date", "bad_date"))
-        return None
-    now = date.fromisoformat(today)
-    if day > now:
-        problems.append(Problem("birth_date", "date_in_future"))
-        return None
+    day, now = date.fromisoformat(value), date.fromisoformat(today)
     if not AGE_RANGE[0] <= age_on(day, now) <= AGE_RANGE[1]:
         problems.append(Problem("birth_date", "age_range"))
         return None

@@ -9,13 +9,19 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
-from datetime import date
 from typing import Protocol
 
 from upkeep.domain import metrics, units
-from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if, text_input, unit_input
+from upkeep.domain.catalog import (
+    CatalogError,
+    Problem,
+    choice_input,
+    date_input,
+    raise_if,
+    text_input,
+    unit_input,
+)
 from upkeep.domain.metrics import MetricDefinition
-from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import GOAL_STATUSES
 
 NAME_MAX = 60
@@ -86,17 +92,13 @@ def _min_distance(problems: list[Problem], metric: MetricDefinition, raw: str | 
 
 
 def _deadline(problems: list[Problem], raw: str | None, today: str, previous: str | None) -> str | None:
-    text = (raw or "").strip()
-    if not text:
+    value = date_input(problems, "deadline", raw, required=False)
+    if value is None:
         return None
-    day = parse_day(text)
-    if day is None:
-        problems.append(Problem("deadline", "bad_date"))
-        return None
-    if day < date.fromisoformat(today) and text != previous:
+    if value < today and (raw or "").strip() != previous:
         problems.append(Problem("deadline", "deadline_past"))
         return None
-    return day.isoformat()
+    return value
 
 
 def goal_draft(
