@@ -113,6 +113,7 @@ def search(page: Page, meal: str, text: str, food: str) -> None:
     settled(page.locator(f"#recherche-{meal}"))
     expect(page.locator(f"#ajout-{meal}-titre")).to_be_focused()
     page.locator(f"#recherche-{meal}").fill(text)
+    expect(page.locator(f"#resultats-{meal} .add-panel__recent")).to_have_count(0)  # the search ran
     settled(
         page.locator(f"#resultats-{meal}").get_by_role(
             "button", name=re.compile(f"Ajouter {re.escape(food)}")

@@ -192,8 +192,9 @@ def settled(swapped: Locator) -> None:
     binds the content's `hx-*` triggers in the settle step, 20 ms later (`defaultSettleDelay`).
     The browser's own `autofocus` and Playwright's actionability checks do not wait for that
     step: text typed before it fires no request, and a submit clicked before it is a native
-    form post. `swapped` being visible proves the swap happened; no element left in either
-    state then proves every trigger is bound.
+    form post. `swapped` must be new content: once it is visible, the swap has happened, and no
+    element left in either state proves every trigger is bound. When an older element of the
+    same name can still be on the page, first wait for something only the new content shows.
     """
     expect(swapped).to_be_visible()
     expect(swapped.page.locator(".htmx-added, .htmx-settling")).to_have_count(0)

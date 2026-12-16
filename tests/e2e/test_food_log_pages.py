@@ -136,6 +136,7 @@ def test_search_then_chip_and_the_quantity_form_are_within_three_taps(phone: Pag
     phone.locator("#ajouter-snack").click()  # tap 1
     settled(phone.locator("#recherche-snack"))
     phone.locator("#recherche-snack").fill("oeuf")  # typing is not a tap
+    expect(phone.locator("#resultats-snack .add-panel__recent")).to_have_count(0)  # the search ran
     chip = phone.get_by_role("button", name="Ajouter Oeufs durs, un oeuf, collation")
     settled(chip)
     chip.click()  # tap 2
@@ -173,7 +174,8 @@ def test_the_day_view_renders_clean(watched: Watched, food_app: LiveApp) -> None
     settled(page.locator("#recherche-lunch"))
     check_page(watched)
     page.locator("#recherche-lunch").fill("lent")
-    expect(page.get_by_role("button", name=f"Ajouter {LENTILS}, un bol, déjeuner")).to_be_visible()
+    expect(page.locator("#resultats-lunch .add-panel__recent")).to_have_count(0)  # the search ran
+    settled(page.get_by_role("button", name=f"Ajouter {LENTILS}, un bol, déjeuner"))
     check_page(watched)
     page.locator("#fermer-lunch").click()
     page.locator("#repas-breakfast summary.entry__summary").click()
