@@ -63,7 +63,6 @@ None.
 
 Release 2.0.0:
 - C1: create the four C1 goals on the iPhone.
-- F0: in `.claude/settings.json` (only the user edits it), replace `Bash(uv run rack:*)` with `Bash(uv run upkeep:*)` and add `Read(./config.yaml)` and `Edit(./config.yaml)` to `deny` (the hook already protects `config.yaml`).
 
 
 Release 1.0.0 (still open; the NAS ones are replaced by the R2 install of 2.0.0, nothing of 1.0.0 is installed):
