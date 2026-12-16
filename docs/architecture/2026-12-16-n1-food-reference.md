@@ -400,3 +400,5 @@ Focus: after an add, `autofocus` on the empty « Portion » input (portions come
 
 **Needs approval.** None: every behaviour is in roadmap N1 and brief §4.4. Two defaults of the architect stand (energy required, source never edited); the form states both. `catalog.error.alias_taken` and `alias_is_name` mention « exercice » today: rewording them to neutral text (below) is a string change to existing keys, flagged here because the architect wrote « no existing string is changed ».
 
+
+**Review (N1) — accepted deviations.** Extra fragments `food_meta.html`, `food_values.html`, `food_edit.html`, refreshed out of band after a save or an archive (the page stays one document, ids unchanged); the portion form lives inline in `food_portions.html` (no `food_portion_form.html`); `?archives=1` lists active and archived foods together (the archived carry the tag); `part_exceeds_total` is a per-field message under « dont sucres » / « dont acides gras saturés ». Checked in Chromium at 360 and 1280 px, light and dark: no horizontal scroll, no target under 48 px, focus per the rules above except after a food edit save (focus falls to `body`).
