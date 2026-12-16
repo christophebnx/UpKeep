@@ -158,6 +158,13 @@ def check_editable(source: str | None, archived: bool) -> None:
     check_not_archived(archived)
 
 
+def check_copyable(source: str | None, archived: bool) -> None:
+    """Only a live CIQUAL food can be copied (`food_not_ciqual`, `food_archived`; D-134)."""
+    if source != CIQUAL:
+        raise CatalogError([Problem("name", "food_not_ciqual")])
+    check_not_archived(archived)
+
+
 def check_not_archived(archived: bool) -> None:
     """An archived food cannot change (`food_archived`); used alone for aliases and portions,
     which a CIQUAL food accepts (D-121)."""

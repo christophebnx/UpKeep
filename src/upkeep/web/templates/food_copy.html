@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/foods.css">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t("food.copy_title", name=copy_of.name) }}</h1>
+</div>
+<p class="muted">{{ t("food.copy_intro") }}</p>
+{% include "food_form.html" %}
+{% include "food_attribution.html" %}
+{% endblock %}

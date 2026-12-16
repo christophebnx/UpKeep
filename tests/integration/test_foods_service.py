@@ -261,3 +261,94 @@ def test_every_value_survives_create_display_update(migrated_engine: Engine) -> 
 def _row(engine: Engine, food_id: int) -> tuple[object, ...]:
     with engine.connect() as connection:
         return tuple(connection.execute(sa.select(schema.food).where(schema.food.c.id == food_id)).one())
+
+
+# --- personal copy of a CIQUAL food (N2, D-134)
+
+COPY = FoodForm("Ma version", "cooked", None, {"energy": "120", "protein": "9"})
+
+
+def test_copy_form_is_the_detail_of_a_ciqual_food(migrated_engine: Engine) -> None:
+    food_id = ciqual(migrated_engine)
+    assert foods.copy_form(migrated_engine, USER, food_id) == foods.get_detail(migrated_engine, USER, food_id)
+
+
+def test_copy_creates_a_manual_linked_food_with_portions_and_no_alias(migrated_engine: Engine) -> None:
+    original = ciqual(migrated_engine)
+    foods.add_alias(migrated_engine, USER, original, "lentilles")
+    foods.add_portion(migrated_engine, USER, original, "un bol", "200")
+    gone = foods.add_portion(migrated_engine, USER, original, "une louche", "80")
+    foods.remove_portion(migrated_engine, USER, original, gone, NOW)
+    before = foods.get_detail(migrated_engine, USER, original)
+    copy_id = foods.create_copy(migrated_engine, USER, original, COPY, NOW)
+    copy = foods.get_detail(migrated_engine, USER, copy_id)
+    assert (copy.food.provenance.source, copy.food.ciqual_code, copy.food.editable) == ("manual", None, True)
+    assert (copy.food.copied_from_id, copy.food.copied_from_name) == (original, before.food.name)
+    assert [(p.label, p.grams) for p in copy.portions] == [("un bol", 200)]
+    assert copy.aliases == ()
+    assert copy.food.nutrients.of("protein") == 9000
+    assert foods.get_detail(migrated_engine, USER, original) == before
+
+
+def test_several_copies_with_different_names_and_a_taken_name(migrated_engine: Engine) -> None:
+    original = ciqual(migrated_engine)
+    foods.create_copy(migrated_engine, USER, original, COPY, NOW)
+    foods.create_copy(migrated_engine, USER, original, FoodForm("Autre", "raw", None, {"energy": "1"}), NOW)
+    assert codes(lambda: foods.create_copy(migrated_engine, USER, original, COPY, NOW)) == {
+        "name": "food_name_taken"
+    }
+
+
+def test_a_long_ciqual_name_is_refused_as_too_long_in_the_copy(migrated_engine: Engine) -> None:
+    original = ciqual(migrated_engine, "x" * 191)
+    form = FoodForm("x" * 191, "raw", None, {"energy": "100"})
+    assert codes(lambda: foods.create_copy(migrated_engine, USER, original, form, NOW)) == {
+        "name": "too_long"
+    }
+    assert foods.create_copy(
+        migrated_engine, USER, original, FoodForm("x" * 160, "raw", None, {"energy": "1"}), NOW
+    )
+
+
+def test_the_copy_requires_an_energy_and_a_state(migrated_engine: Engine) -> None:
+    original = ciqual(migrated_engine)
+    found = codes(
+        lambda: foods.create_copy(migrated_engine, USER, original, FoodForm("Z", None, None, {}), NOW)
+    )
+    assert found == {"state": "required", "energy": "required"}
+    with migrated_engine.connect() as connection:
+        assert connection.execute(sa.select(sa.func.count()).select_from(schema.food)).scalar() == 1
+
+
+def test_only_a_live_ciqual_food_has_a_copy_page(migrated_engine: Engine) -> None:
+    personal = foods.create(migrated_engine, USER, LENTILS, NOW)
+    archived = ciqual(migrated_engine)
+    foods.set_archived(migrated_engine, USER, archived, NOW)
+    for food_id in (personal, archived, 9999):
+        with pytest.raises(NotFoundError):
+            foods.copy_form(migrated_engine, USER, food_id)
+        with pytest.raises(NotFoundError):
+            foods.create_copy(migrated_engine, USER, food_id, COPY, NOW)
+    with pytest.raises(NotFoundError):
+        foods.copy_form(migrated_engine, OTHER, archived)
+
+
+def test_a_foreign_ciqual_food_cannot_be_copied(migrated_engine: Engine) -> None:
+    original = ciqual(migrated_engine)
+    with pytest.raises(NotFoundError):
+        foods.create_copy(migrated_engine, OTHER, original, COPY, NOW)
+
+
+def test_ciqual_release_is_read_for_ciqual_foods_and_copies_only(migrated_engine: Engine) -> None:
+    original = ciqual(migrated_engine)
+    personal = foods.create(migrated_engine, USER, LENTILS, NOW)
+    copy = foods.create_copy(migrated_engine, USER, original, COPY, NOW)
+    assert foods.get_detail(migrated_engine, USER, original).ciqual_release is None
+    with migrated_engine.begin() as connection:
+        connection.execute(
+            sa.insert(schema.app_setting).values(user_id=USER, key="ciqual.release_date", value="2025-11-03")
+        )
+    assert foods.get_detail(migrated_engine, USER, original).ciqual_release == "2025-11-03"
+    assert foods.get_detail(migrated_engine, USER, copy).ciqual_release == "2025-11-03"
+    detail = foods.get_detail(migrated_engine, USER, personal)
+    assert detail.ciqual_release is None and detail.food.copied_from_id is None

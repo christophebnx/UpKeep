@@ -149,6 +149,18 @@ It refuses to run unless the clone is on `main` with no local changes (`config.y
 
 **Check**: the last line is `restart requested (supervisor pid N)`; `grep 'supervisor started' /volume1/upkeep/data/logs/upkeep.log | tail -n 1` shows a fresh timestamp after an update.
 
+## Import the CIQUAL table (optional)
+
+Fills the food reference with the ANSES CIQUAL table (about 3 500 foods). Run it when you want the foods, and again for a newer release.
+
+1. Download the XML release from `https://ciqual.anses.fr/#/cms/telechargement/node/20` (`2025_11_03.7z`) and extract it: `7z x 2025_11_03.7z -o/volume1/upkeep/ciqual` (the folder must hold one `alim_*.xml` and one `compo_*.xml`; the `.7z`, `.xlsx` and `.xls` files are refused).
+2. Import: `.venv/bin/upkeep food import-ciqual /volume1/upkeep/ciqual --config config.yaml` (the server may keep running). It takes a snapshot, then creates or updates the CIQUAL foods by code and prints one summary line. Nothing is written when the file or a value cannot be read.
+3. A newer release changes the values of CIQUAL foods, so totals computed from them change too; a personal copy keeps its values. Foods absent from a newer release are kept.
+
+Attribution (Licence Ouverte / Etalab 2.0), shown by the app on CIQUAL foods and their copies: « Source: Ciqual food composition table, ANSES, release of <date>. Licence Ouverte / Etalab 2.0. » (D-135).
+
+**Check**: the last line starts with `CIQUAL 2025-11-03 from …: 3484 foods read`.
+
 ## 12. Export the data
 
 A complete copy of every stored fact (archived and deleted items included), to keep or to open in another tool. It is not a backup: the app cannot be restored from it (section 13 restores a backup).

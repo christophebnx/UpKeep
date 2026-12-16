@@ -13,6 +13,7 @@ import sqlalchemy as sa
 
 from upkeep.domain import metrics
 from upkeep.domain.catalog import AliasDraft, sort_key
+from upkeep.domain.ciqual import CiqualFood
 from upkeep.domain.foods import CIQUAL, FoodDraft, Nutrients, PortionDraft
 from upkeep.domain.search import Candidate
 from upkeep.storage import provenance
@@ -46,9 +47,21 @@ def _values(draft: FoodDraft) -> dict[str, Any]:
 # --- foods
 
 
-def insert(connection: sa.Connection, user_id: int, draft: FoodDraft, created_at: str) -> int:
-    """Insert a food and return its id."""
-    values = {"user_id": user_id, "created_at": created_at, **_values(draft)}
+def insert(
+    connection: sa.Connection,
+    user_id: int,
+    draft: FoodDraft,
+    created_at: str,
+    *,
+    copied_from_id: int | None = None,
+) -> int:
+    """Insert a food and return its id; `copied_from_id` links a personal copy of a CIQUAL food."""
+    values = {
+        "user_id": user_id,
+        "created_at": created_at,
+        "copied_from_id": copied_from_id,
+        **_values(draft),
+    }
     return int(connection.execute(sa.insert(food).values(values)).inserted_primary_key[0])
 
 
@@ -69,6 +82,52 @@ def _with_recipe() -> sa.FromClause:
 
 def _is_recipe() -> sa.ColumnElement[bool]:
     return recipe.c.id.is_not(None).label("is_recipe")
+
+
+def ciqual_foods(connection: sa.Connection, user_id: int) -> dict[str, tuple[int, str, Nutrients]]:
+    """The user's CIQUAL foods by code, archived included: `(id, name, nutrients)`, one query."""
+    query = sa.select(food).where(food.c.user_id == user_id, food.c.ciqual_code.is_not(None))
+    return {row.ciqual_code: (row.id, row.name, nutrients_of(row)) for row in connection.execute(query)}
+
+
+def insert_ciqual(
+    connection: sa.Connection, user_id: int, foods: Sequence[CiqualFood], created_at: str
+) -> None:
+    """Insert CIQUAL foods (`source = 'ciqual'`, no state, no confidence) in one statement."""
+    if not foods:
+        return
+    rows = [
+        {
+            "user_id": user_id,
+            "created_at": created_at,
+            "source": CIQUAL,
+            "ciqual_code": item.code,
+            "name": item.name,
+            **nutrient_values(item.nutrients),
+        }
+        for item in foods
+    ]
+    connection.execute(sa.insert(food), rows)
+
+
+def update_ciqual(connection: sa.Connection, changes: Sequence[tuple[int, CiqualFood]]) -> None:
+    """Rewrite the name and nutrients of CIQUAL foods (nothing else), in one statement."""
+    if not changes:
+        return
+    statement = (
+        sa.update(food)
+        .where(food.c.id == sa.bindparam("food_id"))
+        .values(name=sa.bindparam("new_name"), **{k: sa.bindparam(f"new_{k}") for k in metrics.NUTRIENTS})
+    )
+    rows = [
+        {
+            "food_id": food_id,
+            "new_name": item.name,
+            **{f"new_{key}": value for key, value in nutrient_values(item.nutrients).items()},
+        }
+        for food_id, item in changes
+    ]
+    connection.execute(statement, rows)
 
 
 def get(connection: sa.Connection, user_id: int, food_id: int) -> sa.Row | None:

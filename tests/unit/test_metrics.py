@@ -59,13 +59,11 @@ def test_performance_metrics_allow_by_fields(quantities: frozenset[str]) -> None
 @pytest.mark.parametrize(
     ("key", "value", "code"),
     [
-        ("body.weight", 0, "must_be_positive"),
-        ("body.weight", 1, None),
-        ("body.weight", units.MAX_VALUE, None),
-        ("body.weight", units.MAX_VALUE + 1, "too_large"),
-        ("body.body_fat", 1000, None),
-        ("body.body_fat", 1001, "percent_too_large"),
-        ("body.waist", -5, "must_be_positive"),
+        ("performance.e1rm", 0, "must_be_positive"),
+        ("performance.e1rm", 1, None),
+        ("performance.e1rm", units.MAX_VALUE, None),
+        ("performance.e1rm", units.MAX_VALUE + 1, "too_large"),
+        ("performance.best_distance", -5, "must_be_positive"),
     ],
 )
 def test_check_value_bounds(key: str, value: int, code: str | None) -> None:
@@ -76,3 +74,46 @@ def test_check_value_bounds(key: str, value: int, code: str | None) -> None:
     with pytest.raises(metrics.MetricError) as error:
         metrics.check_value(metric, value)
     assert error.value.code == code
+
+
+def test_percent_without_range_is_capped_at_100() -> None:
+    unbounded = metrics.MetricDefinition("body.other", metrics.BODY, units.PERCENT, metrics.BOTH)
+    metrics.check_value(unbounded, 1000)
+    with pytest.raises(metrics.MetricError) as error:
+        metrics.check_value(unbounded, 1001)
+    assert error.value.code == "percent_too_large"
+
+
+@pytest.mark.parametrize(
+    ("key", "low", "high", "texts"),
+    [
+        ("body.weight", 20_000, 400_000, ("20", "400")),
+        ("body.body_fat", 20, 750, ("2", "75")),
+        *(
+            (f"body.{name}", 200, 2500, ("20", "250"))
+            for name in ("waist", "hips", "chest", "neck", "arm", "thigh")
+        ),
+    ],
+)
+def test_body_metrics_have_a_plausible_range(key: str, low: int, high: int, texts: tuple[str, str]) -> None:
+    metric = metrics.get(key)
+    assert metric.value_range == (low, high)
+    for value in (low, high):
+        metrics.check_value(metric, value)
+    for value in (low - 1, high + 1, 0, -1, units.MAX_VALUE + 1):
+        with pytest.raises(metrics.MetricError) as error:
+            metrics.check_value(metric, value)
+        assert error.value.code == f"out_of_range_{metric.kind}"
+        assert error.value.params == {"min": texts[0], "max": texts[1]}
+
+
+def test_only_body_metrics_have_a_range() -> None:
+    assert {metric.key for metric in metrics.METRICS if metric.value_range} == {
+        metric.key for metric in metrics.of_family(metrics.BODY)
+    }
+
+
+@pytest.mark.parametrize("kind", [units.WEIGHT, units.PERCENT, units.LENGTH])
+def test_out_of_range_messages_exist(kind: str) -> None:
+    text = load_catalog(CATALOG).text(f"catalog.error.out_of_range_{kind}", min="1", max="2")
+    assert "1" in text and "2" in text

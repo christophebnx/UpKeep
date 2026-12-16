@@ -2207,6 +2207,9 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 | `catalog.error.exercise_not_allowed` | Cet exercice n’enregistre pas les mesures nécessaires : {needs}. |
 | `catalog.error.deadline_past` | L’échéance ne peut pas être dans le passé. |
 | `catalog.error.percent_too_large` | Le pourcentage ne peut pas dépasser 100. |
+| `catalog.error.out_of_range_weight` | Le poids doit être compris entre {min} et {max} kg. (D-114) |
+| `catalog.error.out_of_range_percent` | La valeur doit être comprise entre {min} et {max} %. (D-114) |
+| `catalog.error.out_of_range_length` | La mesure doit être comprise entre {min} et {max} cm. (D-114) |
 | `catalog.error.height_range` | La taille doit être comprise entre 100 et 250 cm. |
 | `catalog.error.age_range` | L’âge doit être compris entre 10 et 120 ans. |
 | `catalog.error.sedentary_range` | Le facteur doit être compris entre 1,00 et 1,50. |
@@ -2406,7 +2409,7 @@ Tokens only. Right-aligned tabular numbers on `.body-latest__value`, composition
 
 ### B1 — Strings (`web/locales/fr.json`, additive)
 
-Typographic apostrophes (’); no-break space before « : » and between a value and its unit. Reused: `action.save`, `action.cancel`, `status.saved`, `form.optional`, `unit.hint.weight` / `percent` / `length`, `metric.body.*`, `provenance.*` (method and confidence labels, `provenance.unknown`), `goal.change_metric` not reused (own key below), `catalog.error.*` (`required`, unit codes, `must_be_positive`, `percent_too_large`, `too_large`, `bad_date`, `date_in_future`, `invalid_choice`, `too_long`, `unknown_metric`).
+Typographic apostrophes (’); no-break space before « : » and between a value and its unit. Reused: `action.save`, `action.cancel`, `status.saved`, `form.optional`, `unit.hint.weight` / `percent` / `length`, `metric.body.*`, `provenance.*` (method and confidence labels, `provenance.unknown`), `goal.change_metric` not reused (own key below), `catalog.error.*` (`required`, unit codes, `out_of_range_weight` / `_percent` / `_length` (D-114), `bad_date`, `date_in_future`, `invalid_choice`, `too_long`, `unknown_metric`).
 
 | Key | Text |
 |---|---|
@@ -2604,3 +2607,39 @@ Additive. Reused: `action.add`, `action.cancel`, `action.save`, `action.edit`, `
 | `catalog.error.not_a_number.grams` | Nombre entier de grammes attendu, par ex. 200. |
 
 `part_exceeds_total` has one key per part (`.sugars`, `.saturated_fat`, a per-field override of `forms.form_errors`), no parameter. Existing strings to reword neutrally, because foods share the code: `catalog.error.alias_taken` « Cet alias existe déjà. », `catalog.error.alias_is_name` « L’alias est identique au nom. ». A nutrient value typed with more than three decimals reuses `too_many_decimals` (`unit.hint.decimal` is not used here: the form hint already states the format).
+
+## N2 — CIQUAL import: personal copy and attribution
+
+Design reasons and wireframes: design note `docs/architecture/2026-12-16-n2-ciqual-import.md`, « UI design ». Roadmap N2, D-088, D-134, D-135: no approval needed. No new dependency, script, colour, token or breakpoint; only a few rules in `pages/foods.css`. The import itself is a CLI command: no screen.
+
+### N2 — CIQUAL food page (`templates/food_edit.html`, `food_values.html`)
+
+- `section#aliment-edition`, CIQUAL (not archived) branch: muted `food.ciqual_note`, muted `food.copy_hint`, then `a.button#aliment-copier` « Créer ma version » → `GET /aliments/{id}/copie`. Same place as « Modifier l’aliment » on a personal food. Archived: unchanged (`food.archived_notice`, no link).
+- Attribution: `p.muted.food-attribution` at the end of `section#aliment-valeurs` when the source is `ciqual` or the food is a copy: `food.ciqual_attribution` (`{date}` = `show.local_date(release)`) or `food.ciqual_attribution_undated`. Text only, no link.
+
+### N2 — Copy page (`GET /aliments/{id}/copie`, `templates/food_copy.html`; `POST` same path)
+
+- h1 `food.copy_title`, muted `food.copy_intro`, `food_form.html` with `copy_of` (post to `/aliments/{id}/copie`, primary « Créer ma version », « Annuler » → `/aliments/{id}`), the attribution after the form. Prefilled from the CIQUAL food: name as published, nutrients (unknown = empty), state none selected, confidence « Non précisée ». Autofocus « Nom »; first invalid field after a refusal.
+- Success `204` + `HX-Redirect: /aliments/{copy_id}`. Refusal `200` with the N1 messages (`too_long` for a CIQUAL name over 160 characters, `required` for state and unknown energy, `food_name_taken`). Failure: D-053 slot. 404 for a personal, archived or foreign food.
+- Tab order: name, state, eight inputs, confidence, « Créer ma version », « Annuler ».
+
+### N2 — A copy's page (`templates/food_meta.html`)
+
+When `copied_from_id` is set: second muted line `p#aliment-origine`: « Copie de » + link to the original (`min-height: var(--target-min)`), after the source line (which stays « Saisi à la main »). The attribution closes the values section. The copy is a personal food: editable, same page as N1.
+
+### N2 — Strings (additive)
+
+| Key | Text |
+|---|---|
+| `food.copy_action` | Créer ma version |
+| `food.copy_hint` | Pour corriger ces valeurs, créez votre version : l’original reste inchangé, ses portions sont copiées, pas ses alias. |
+| `food.copy_title` | Copie de {name} |
+| `food.copy_intro` | Corrigez les valeurs, choisissez l’état, puis enregistrez : l’aliment CIQUAL reste tel que publié. |
+| `food.copied_from` | Copie de |
+| `food.ciqual_attribution` | Source : table de composition nutritionnelle Ciqual de l’Anses, version du {date}. Licence Ouverte / Etalab 2.0. |
+| `food.ciqual_attribution_undated` | Source : table de composition nutritionnelle Ciqual de l’Anses. Licence Ouverte / Etalab 2.0. |
+| `catalog.error.food_not_ciqual` | Seul un aliment CIQUAL peut être copié. |
+
+### N2 — Style (`foods.css`)
+
+`.food-attribution` max width `--text-max`; `.food-origin a` inline-flex, `min-height: var(--target-min)`; `.page-head h1` `overflow-wrap: anywhere` on foods pages. Checked at 360 and 1280 px, light and dark, with the 191-character CIQUAL name; targets ≥ 48 px.

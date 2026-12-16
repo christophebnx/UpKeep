@@ -36,6 +36,16 @@ def typed(metric: metrics.MetricDefinition, value: int) -> str:
     return units.input_text(metric.kind, value)
 
 
+def valid(metric: metrics.MetricDefinition, value: int = 100) -> int:
+    """`value`, or the lower bound of the metric's plausible range when it is below it (D-114)."""
+    return max(value, metric.value_range[0]) if metric.value_range else value
+
+
+def refusal(metric: metrics.MetricDefinition, code: str) -> str:
+    """The code of a value out of bounds: the range code when the metric has a range (D-114)."""
+    return f"out_of_range_{metric.kind}" if metric.value_range else code
+
+
 def problems(metric: metrics.MetricDefinition, target: str | None, **raw: object) -> set[tuple[str, str]]:
     with pytest.raises(CatalogError) as error:
         make(metric, target, **raw)
@@ -44,9 +54,9 @@ def problems(metric: metrics.MetricDefinition, target: str | None, **raw: object
 
 @EVERY
 def test_every_metric_accepts_a_valid_goal_in_its_canonical_unit(metric: metrics.MetricDefinition) -> None:
-    typed = units.input_text(metric.kind, 120)
-    draft = make(metric, typed)
-    assert draft.target_value == 120
+    value = valid(metric, 120)
+    draft = make(metric, units.input_text(metric.kind, value))
+    assert draft.target_value == value
     assert draft.comparator == metric.comparators[0]
     assert draft.metric_key == metric.key
     assert (draft.min_distance_m is not None) == metric.needs_min_distance
@@ -71,13 +81,15 @@ def test_every_metric_refuses_bad_targets(
     field, got = next(iter(found))
     assert field == "target"
     if code:
-        assert got == code
+        assert got == (refusal(metric, code) if target == "zero" else code)
 
 
 @EVERY
 def test_every_metric_refuses_a_target_above_the_maximum(metric: metrics.MetricDefinition) -> None:
     too_big = units.input_text(metric.kind, units.MAX_VALUE)
-    if metric.kind == units.PERCENT:
+    if metric.value_range:
+        assert problems(metric, too_big) == {("target", refusal(metric, "too_large"))}
+    elif metric.kind == units.PERCENT:
         assert problems(metric, too_big) == {("target", "percent_too_large")}
     else:
         assert make(metric, too_big).target_value == units.MAX_VALUE
@@ -89,13 +101,15 @@ def test_every_metric_refuses_a_comparator_it_does_not_allow(metric: metrics.Met
     for comparator in metrics.BOTH:
         if len(metric.comparators) == 1:
             assert (
-                make(metric, typed(metric, 100), raw_comparator=comparator).comparator
+                make(metric, typed(metric, valid(metric)), raw_comparator=comparator).comparator
                 == metric.comparators[0]
             )
         elif comparator in metric.comparators:
-            assert make(metric, typed(metric, 100), raw_comparator=comparator).comparator == comparator
+            assert (
+                make(metric, typed(metric, valid(metric)), raw_comparator=comparator).comparator == comparator
+            )
     if len(metric.comparators) > 1:
-        assert problems(metric, typed(metric, 100), raw_comparator="equal") == {
+        assert problems(metric, typed(metric, valid(metric)), raw_comparator="equal") == {
             ("comparator", "invalid_choice")
         }
 
@@ -104,16 +118,22 @@ def test_every_metric_refuses_a_comparator_it_does_not_allow(metric: metrics.Met
 def test_exercise_and_minimum_distance_belong_to_the_right_metrics(metric: metrics.MetricDefinition) -> None:
     performance = metric.family == metrics.PERFORMANCE
     if performance:
-        assert ("exercise", "exercise_required") in problems(metric, typed(metric, 100), exercise_id=None)
+        assert ("exercise", "exercise_required") in problems(
+            metric, typed(metric, valid(metric)), exercise_id=None
+        )
     if not performance:
-        assert problems(metric, typed(metric, 100), exercise_id=3) == {("exercise", "invalid_choice")}
+        assert problems(metric, typed(metric, valid(metric)), exercise_id=3) == {
+            ("exercise", "invalid_choice")
+        }
     if metric.needs_min_distance:
-        assert problems(metric, typed(metric, 100), raw_min_distance=None) == {("min_distance", "required")}
-        assert problems(metric, typed(metric, 100), raw_min_distance="0") == {
+        assert problems(metric, typed(metric, valid(metric)), raw_min_distance=None) == {
+            ("min_distance", "required")
+        }
+        assert problems(metric, typed(metric, valid(metric)), raw_min_distance="0") == {
             ("min_distance", "must_be_positive")
         }
     else:
-        assert problems(metric, typed(metric, 100), raw_min_distance="10") == {
+        assert problems(metric, typed(metric, valid(metric)), raw_min_distance="10") == {
             ("min_distance", "invalid_choice")
         }
 

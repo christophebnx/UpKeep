@@ -85,7 +85,7 @@ def _value(problems: list[Problem], metric: MetricDefinition, raw: str | None) -
     try:
         metrics.check_value(metric, value)
     except MetricError as error:
-        problems.append(Problem("value", error.code))
+        problems.append(Problem("value", error.code, error.params))
         return None
     return value
 

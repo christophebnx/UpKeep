@@ -6,13 +6,14 @@ soft-deleted; an alias is deleted (invariant 8). An unknown or foreign id raises
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
 from upkeep.domain import catalog
+from upkeep.domain import ciqual as ciqual_rules
 from upkeep.domain import foods as rules
 from upkeep.domain import search as ranking
 from upkeep.domain.catalog import CatalogError, Problem
@@ -22,8 +23,8 @@ from upkeep.domain.foods import MANUAL, Amounts, Nutrients
 from upkeep.domain.provenance import Provenance
 from upkeep.domain.text import normalise
 from upkeep.domain.timestamps import to_text
+from upkeep.storage import app_settings, provenance
 from upkeep.storage import foods as queries
-from upkeep.storage import provenance
 from upkeep.storage import recipes as recipe_queries
 from upkeep.storage.errors import NameTakenError
 
@@ -64,6 +65,8 @@ class FoodView:
     ciqual_code: str | None
     archived: bool
     editable: bool
+    copied_from_id: int | None = None
+    copied_from_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,8 @@ class FoodDetail:
     food: FoodView
     aliases: tuple[AliasView, ...]
     portions: tuple[PortionView, ...]
+    ciqual_release: str | None = None
+    """The CIQUAL release date (`YYYY-MM-DD`) of a CIQUAL food or a copy of one, else None."""
 
 
 def _row(connection: sa.Connection, user_id: int, food_id: int) -> sa.Row:
@@ -131,6 +136,7 @@ def _view(row: sa.Row) -> FoodView:
         row.ciqual_code,
         archived,
         row.source != rules.CIQUAL and not archived,
+        row.copied_from_id,
     )
 
 
@@ -145,6 +151,38 @@ def create(engine: Engine, user_id: int, form: FoodForm, now: datetime, *, sourc
     with engine.begin() as connection:
         rules.check_food_name(draft.name, queries.personal_names(connection, user_id))
         return queries.insert(connection, user_id, draft, to_text(now))
+
+
+def _copy_source(connection: sa.Connection, user_id: int, food_id: int) -> sa.Row:
+    """The CIQUAL food to copy; any other food has no copy page (`NotFoundError`)."""
+    row = _row(connection, user_id, food_id)
+    try:
+        rules.check_copyable(row.source, row.archived_at is not None)
+    except CatalogError as error:
+        raise NotFoundError(f"food {food_id} cannot be copied") from error
+    return row
+
+
+def copy_form(engine: Engine, user_id: int, food_id: int) -> FoodDetail:
+    """The data of the copy page of a CIQUAL food (D-134); `NotFoundError` for any other food."""
+    with engine.begin() as connection:
+        _copy_source(connection, user_id, food_id)
+    return get_detail(engine, user_id, food_id)
+
+
+def create_copy(engine: Engine, user_id: int, food_id: int, form: FoodForm, now: datetime) -> int:
+    """Create the personal copy of a CIQUAL food from the form and return its id: a `manual` food
+    linked to the original, with its live portions and no alias; the original is untouched."""
+    with engine.begin() as connection:
+        source = _copy_source(connection, user_id, food_id)
+        draft = rules.food_draft(form.name, form.state, form.nutrients, form.confidence, source=MANUAL)
+        rules.check_food_name(draft.name, queries.personal_names(connection, user_id))
+        copy_id = queries.insert(connection, user_id, draft, to_text(now), copied_from_id=source.id)
+        for portion in queries.portions_of(connection, source.id):
+            queries.insert_portion(
+                connection, copy_id, rules.PortionDraft(portion.label, portion.label_key, portion.grams)
+            )
+        return copy_id
 
 
 def update(engine: Engine, user_id: int, food_id: int, form: FoodForm) -> None:
@@ -170,12 +208,18 @@ def get_detail(engine: Engine, user_id: int, food_id: int) -> FoodDetail:
     with engine.begin() as connection:
         row = _plain_row(connection, user_id, food_id)
         view = _view(row)
+        if row.copied_from_id is not None:
+            origin = queries.get(connection, user_id, row.copied_from_id)
+            view = replace(view, copied_from_name=origin.name if origin is not None else None)
+        release = None
+        if row.source == rules.CIQUAL or row.copied_from_id is not None:
+            release = app_settings.get(connection, user_id, ciqual_rules.RELEASE_SETTING)
         aliases = tuple(AliasView(a.id, a.alias) for a in queries.aliases_of(connection, food_id))
         portions = tuple(
             PortionView(p.id, p.label, p.grams, rules.amounts([(view.nutrients, p.grams)]))
             for p in queries.portions_of(connection, food_id)
         )
-    return FoodDetail(view, aliases, portions)
+    return FoodDetail(view, aliases, portions, release)
 
 
 def list_foods(

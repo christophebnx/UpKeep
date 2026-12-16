@@ -111,3 +111,17 @@
 #aliment-archivage > .actions--inline {
   margin-top: var(--space-4);
 }
+
+.page-head h1 {
+  overflow-wrap: anywhere;
+}
+
+.food-attribution {
+  max-width: var(--text-max);
+}
+
+.food-origin a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+}

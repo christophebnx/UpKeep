@@ -58,6 +58,13 @@ def test_quick_log_refusal_returns_the_quick_form(client: TestClient, migrated_e
     assert rows(migrated_engine) == []
 
 
+def test_implausible_weight_is_refused_with_the_range(client: TestClient, migrated_engine: Engine) -> None:
+    response = post(client, metric_key="body.weight", value="999999")
+    assert response.status_code == 200 and 'id="corps-poids-erreur"' in response.text
+    assert "entre 20 et 400\N{NO-BREAK SPACE}kg" in response.text
+    assert rows(migrated_engine) == []
+
+
 def test_full_form_refusal_and_redirect(client: TestClient, migrated_engine: Engine) -> None:
     refused = post(client, metric_key="body.body_fat", value="31", method="tape", retour="/corps/mesures")
     assert refused.status_code == 200 and 'id="mesure-methode-inconnue-erreur"' in refused.text

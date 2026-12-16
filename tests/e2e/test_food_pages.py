@@ -7,12 +7,17 @@ from datetime import UTC, datetime
 from itertools import count
 
 import pytest
+import sqlalchemy as sa
 from conftest import LiveApp, pairing_code
 from playwright.sync_api import Browser, Page, expect
 from test_pages import Watched
 from test_variables import WIDER_THAN_VIEWPORT, assert_clean, watched  # noqa: F401
 
+from upkeep.domain.ciqual import CiqualFood
+from upkeep.domain.foods import Nutrients
 from upkeep.services import devices
+from upkeep.storage import foods as food_queries
+from upkeep.storage import schema
 from upkeep.web.app import CATALOG
 from upkeep.web.auth import COOKIE_NAME
 from upkeep.web.locale import load_catalog
@@ -102,3 +107,47 @@ def test_the_detail_page_renders_clean_and_lists_the_food(watched: Watched, live
     page.goto(live_server + "/aliments")
     expect(page.get_by_role("link", name=name)).to_be_visible()
     check_page(watched)
+
+
+def seed_ciqual(live_app: LiveApp, name: str) -> int:
+    """A CIQUAL food with unknown energy straight into the live database (the import is a CLI)."""
+    code = str(500000 + next(_COUNTER))
+    item = CiqualFood(code, name, Nutrients.from_mapping({"protein": 8900}))
+    with live_app.engine.begin() as connection:
+        food_queries.insert_ciqual(connection, 1, [item], "2026-12-16T00:00:00Z")
+        return int(
+            connection.execute(
+                sa.select(schema.food.c.id).where(schema.food.c.ciqual_code == code)
+            ).scalar_one()
+        )
+
+
+def test_the_ciqual_copy_flow_renders_clean(watched: Watched, live_app: LiveApp) -> None:  # noqa: F811
+    """CIQUAL page, copy page (191-character name refused as too long, then shortened) and the copy's page."""
+    page = watched.page
+    width = page.viewport_size["width"] if page.viewport_size else 0
+    long_name = f"Lentilles CIQUAL {next(_COUNTER)} {watched.scheme} {width} " + "très long " * 17
+    food_id = seed_ciqual(live_app, long_name[:191])
+    page.goto(f"{live_app.url}/aliments/{food_id}")
+    expect(page.locator("#aliment-copier")).to_be_visible()
+    assert "Etalab 2.0" in page.locator("main").inner_text()
+    check_page(watched)
+    page.locator("#aliment-copier").click()
+    expect(page).to_have_url(f"{live_app.url}/aliments/{food_id}/copie")
+    expect(page.locator("#aliment-nom")).to_be_focused()
+    check_page(watched)
+    page.locator("#aliment-etat-cooked").check()
+    page.locator("#aliment-nutriment-energy").fill("116")
+    page.get_by_role("button", name=TEXT("food.copy_action")).click()
+    expect(page.locator("#aliment-formulaire")).to_contain_text(TEXT("catalog.error.too_long", max=160))
+    expect(page.locator("#aliment-nom")).to_be_focused()
+    check_page(watched)
+    short = f"Ma copie {next(_COUNTER)} {watched.scheme} {width}"
+    page.locator("#aliment-nom").fill(short)
+    page.get_by_role("button", name=TEXT("food.copy_action")).click()
+    expect(page.locator("#aliment-titre")).to_have_text(short)
+    expect(page.locator("#aliment-origine")).to_contain_text(TEXT("food.copied_from"))
+    page.wait_for_load_state()
+    check_page(watched)
+    page.locator("#aliment-origine a").click()
+    expect(page.locator("#aliment-copier")).to_be_visible()

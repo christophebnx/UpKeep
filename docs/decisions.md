@@ -348,7 +348,7 @@ Architect decision, 2026-12-16. Refines D-021 and brief §4.1. Columns: `user_id
 
 ### Body (B1, design note `docs/architecture/2026-12-16-b1-body.md`)
 
-**D-110 — Body measurements: one `body_measurement` table (revision 0003) holding a body metric key, a canonical positive value, a local date, optional method and confidence, an optional note, soft delete; the metric is fixed after creation; a day's value is the mean of its live readings.**
+**D-110 — Body measurements: one `body_measurement` table (revision 0003) holding a body metric key, a canonical positive value, a local date, optional method and confidence, an optional note, soft delete; the metric is fixed after creation; a day's value is the mean of its live readings. (value bounds amended by D-114)**
 Architect decision, 2026-12-16; the daily mean is a default, to confirm. Refines D-021, D-085, D-100 and D-101. Columns: `user_id`, `metric_key` (family `body`, no `CHECK`, D-101), `value` (> 0, `metrics.check_value`), `measured_on` (local date `YYYY-MM-DD`, D-065; not after today), `method` (the union of the body metrics' methods in the column check; the form narrows it to `MetricDefinition.methods`), `confidence` (all keys), `note` (1–200), `created_at`, `deleted_at`. No `source` column (manual entry only, D-084). Several readings of one metric on one day are kept; readers use their mean, rounded half up to the canonical unit. Rejected: one row per day (a second reading overwritten or refused), a `measured_at` timestamp (everything works per local day), a `source` column with no use.
 
 **D-111 — The trend of weight and body fat is a time-aware exponential moving average over daily values, daily factor α = 0,10, a documented constant; computed on read, never stored.**
@@ -359,6 +359,9 @@ Architect decision, 2026-12-16; the 0,5 kg per month rate and the 3 % tolerance 
 
 **D-113 — « Corps » page at `/corps` in the tracking navigation: quick weight log prefilled from the last weight with server steppers (0,1 kg, 0,1 %, 0,5 cm), latest values with trend and provenance, composition, coherence and a Chart.js chart of readings and trend; measurements listed at `/corps/mesures`; the chart JSON builder is shared in `web/charts`.**
 Architect decision, 2026-12-16; the stepper increments are a default, to confirm. Refines D-063, D-067 and D-068. The quick log saves with `POST /corps/mesures` and `HX-Redirect` to `/corps` (unchanged weight 1 tap, ±0,1 kg 2 taps, ±0,2 kg 3 taps). The list is newest first, keyset pages of 50 grouped by month, filterable by metric; edit and soft delete after confirmation. `GET /api/corps/graphique?metrique=` (weight and body fat) reuses `progress-chart.js` unchanged: readings as points, trend as a line; `units.chart_number` gains percent and centimetres. Rejected: a second chart or stepper script, a fragment swap after a quick save (the chart would not redraw), a chart for girths in 2.0.
+
+**D-114 — Every body metric has a plausible range, both bounds included, held in its `domain/metrics` definition (`MetricDefinition.value_range`, canonical units): weight 20–400 kg (20 000–400 000 g), body fat 2–75 % (20–750 tenths), every girth 20–250 cm (200–2 500 mm); `check_value` refuses a value outside it, for measurements and body goal targets alike.**
+User decision, 2026-12-16. Amends D-110 (« a canonical positive value ») and refines D-101 and D-103. Found when 999 999 kg was accepted: C1's `check_value` only required a positive value under `units.MAX_VALUE`. The range is the one check for a metric that has one (it replaces the positive, 100 % and `MAX_VALUE` checks there); the code is `out_of_range_<kind>` (`out_of_range_weight`, `out_of_range_percent`, `out_of_range_length`) with `min` and `max` as display numbers (`units.format`), shown as « Le poids doit être compris entre 20 et 400 kg. » under the field, the form re-rendered with 200 (D-050). Body goals reuse `check_value`, so a target outside the range is refused the same way: a goal cannot aim where no measurement can go. Performance and nutrition metrics keep the old rule (positive, at most `MAX_VALUE`). `percent_too_large` is kept for a future percent metric without a range; no current metric reaches it. Rows stored before the range stay as they are; editing one asks for a value in range. Rejected: a separate check in `domain/body` (a second validation of the same value), bounds in the string catalogue only (numbers copied in two places), a database `CHECK` (D-101: metric rules live in code), different bounds for goals.
 
 ### Food reference (N1, design note `docs/architecture/2026-12-16-n1-food-reference.md`)
 
@@ -403,6 +406,54 @@ Architect decision, 2026-12-16.
 - Used by N1 (nutrients of a portion), N3 (recipes, entries, day totals) and A1 (drafts).
 - Nothing it computes is stored (invariant 9).
 Rejected: rounding per entry before summing (a drift of up to 0,5 unit per entry), treating an unknown as zero silently.
+
+### CIQUAL import (N2, design note `docs/architecture/2026-12-16-n2-ciqual-import.md`)
+
+**D-130 — The CIQUAL import reads the extracted official XML release (`alim_*.xml` and `compo_*.xml`) with the standard library; the path is their folder or one of the two files; the 7z and spreadsheet files are refused; the real release is never committed.**
+Architect decision, 2026-12-16. Refines D-088 and brief §10.
+- Release used at design time: CIQUAL 2025 (ANSES, 2025-11-03, Licence Ouverte / Etalab 2.0), from `https://ciqual.anses.fr/#/cms/telechargement/node/20`.
+- The folder must hold exactly one `alim_*.xml` (not `alim_grp_*`) and one `compo_*.xml`; `const`, `alim_grp` and `sources` are not read. Both files are read by `xml.etree.ElementTree.iterparse` (`storage/ciqual`), compo rows filtered to the mapped constituents.
+- The release date comes from the `alim` file name (`alim_YYYY_MM_DD.xml`), else none.
+- Tests use a synthetic fixture in the same layout (`tests/fixtures/ciqual-release*`) and a generated file of the real size; a developer may extract the real release under `.local/dev-data/ciqual/`.
+Rejected: `py7zr` or `openpyxl` (new dependencies without a measured need), committing the 72 MB file, requiring the unused files.
+
+**D-131 — CIQUAL constituents map to Upkeep nutrients by fixed codes; `-`, `traces`, `< x` and empty values are unknown (`NULL`); numbers (decimal comma) are rounded half up to whole kcal or mg; any other text, or a value above the per-100 g limits, fails the whole import.**
+Architect decision, 2026-12-16. The strict failure is a default, to confirm.
+- `domain/ciqual.CONSTITUENTS`: energy 328 (kcal, EU 1169/2011), protein 25000 (N x Jones factor, CIQUAL's reference), carbohydrate 31000, sugars 32000, fat 40000, saturated fat 40302, fibre 34100, salt 10004. Its keys equal `metrics.NUTRIENTS` (tested).
+- A mapped constituent missing for one food is unknown; a mapped constituent absent from the whole file, a duplicate code or pair, a value for an unknown food or an empty name fails the import.
+- Limits are `domain/foods.ENERGY_MAX_KCAL` and `MASS_MAX_MG`; the form rule « part ≤ total » is not applied (published data is stored as published).
+Rejected: `< x` read as x or x/2, traces as 0, an unreadable value stored as unknown (a format change would pass silently), reusing `units.parse` (lossless user input refuses six decimals by design).
+
+**D-132 — The import upserts by `(user_id, ciqual_code)` in one transaction: new codes are created with `source = 'ciqual'` and no state or confidence; known codes get their name and nutrients rewritten only; personal foods, aliases, portions, archive dates and foods absent from the file are never touched.**
+Architect decision, 2026-12-16. `state = NULL` and `confidence = NULL` are defaults, to confirm.
+- The upsert rule is `domain/ciqual.plan` (create, update, unchanged, absent); `storage/foods.insert_ciqual` / `update_ciqual` execute it. Personal foods, copies included, have no code (`ck_food_ciqual_code`), so they cannot match.
+- An archived CIQUAL food is updated and stays archived; a food absent from a newer release is kept as it is (N3 entries may point to it, invariant 8).
+- Names are stored as published, whatever their length: the 1–160 rule is a form rule (D-121).
+- A re-import changes the values past day totals are computed from (invariant 9); a snapshot is taken before the write (D-133), and a personal copy freezes values.
+Rejected: inferring the state from the name, a food-level confidence aggregated from per-value codes, deleting or archiving absent foods, truncating long names.
+
+**D-133 — `upkeep food import-ciqual PATH --config …`: current database required, the whole release read and checked before anything is written, then a snapshot, then one transaction for the single user; one English summary line; exit 0, 1 or 2.**
+Architect decision, 2026-12-16. Refines D-004 and D-017.
+- `food` is a command with nested actions, like `device` (`--config` after the action). The user is `domain/users.SINGLE_USER_ID`, as in `services/devices`.
+- Output: `backup <path>`, then `CIQUAL <date> from <folder>: N foods read; N created, N updated, N unchanged; N kept absent from this release`. No « skipped » count: a record is imported or the whole import fails.
+- Exit 1 with `upkeep: error: …` for a bad path, a malformed file or value (`storage.errors.CiqualFileError`, `domain.ciqual.CiqualError`), a database not at the head, a failed snapshot; nothing written in each case. Exit 2 for usage.
+- The release date is stored as the `app_setting` `ciqual.release_date` for the attribution (D-135).
+- Safe while the server runs (one short write transaction under WAL).
+- An undated release (no date in the file name) keeps the previously stored `ciqual.release_date`, so the attribution may show the older date; deliberate, tested by `test_an_undated_release_keeps_the_stored_date`.
+Rejected: no snapshot (the import rewrites values history is computed from), a snapshot only when something changes (a second read for a cheap file pruned by retention), import at `migrate` or from the web (D-083, D-088).
+
+**D-134 — A CIQUAL food is corrected through a personal copy: `GET /aliments/{id}/copie` shows the food form prefilled with its values, `POST /aliments/{id}/copie` creates a `manual` food with `copied_from_id`, the live portions copied and no alias; the original is not modified.**
+Architect decision, 2026-12-16. Copying portions but not aliases is a default, to confirm. Refines D-088 and D-121.
+- Nothing is written before the user saves. The copy goes through every form rule (`food_draft`: name 1–160, state and energy required, ranges, parts; `check_food_name` among personal foods), so a long CIQUAL name or an unknown CIQUAL energy is fixed by the user, never truncated or invented.
+- Only a CIQUAL, non-archived food can be copied (`domain/foods.check_copyable`: `food_not_ciqual`, `food_archived`); its copy page is 404 otherwise. Several copies are allowed; the original stays in search.
+- `FoodView` carries `copied_from_id` / `copied_from_name`; a copy's page shows « Copie de … ».
+Rejected: creating the copy on the first tap then redirecting to its edit form (a stray tap leaves a duplicate), copying aliases (A1's alias lookup would become ambiguous), archiving the original.
+
+**D-135 — CIQUAL attribution: « Source : table de composition nutritionnelle Ciqual de l’Anses, version du {date}. Licence Ouverte / Etalab 2.0. » on a CIQUAL food's page, the copy page and a copy's page, without an external link; the same in `README.md` and the NAS guide.**
+Architect decision, 2026-12-16. Refines D-088. Keys `food.ciqual_attribution` and `food.ciqual_attribution_undated` (no release date stored); the date is `ciqual.release_date`. The ui-designer places it. Rejected: an external link (web rule: no external URL), attribution on every page.
+
+**D-136 — The « full import in < 60 s » criterion is checked in the default suite by importing a generated release of the real size (3 500 foods × 74 constituents, real layout) twice.**
+Architect decision, 2026-12-16. Refines the roadmap criterion: the real file is not in the repository (D-130). `tests/integration/test_ciqual_import_performance.py` (`real_fsync`) times `read_release` + `import_release` on an empty database and on a second, unchanged run; a measure on the real file stays the user validation on the NAS. Rejected: a test that reads the real file when present (tests use `tests/fixtures/` and `tmp_path` only).
 
 ### Recipes and food log (N3, design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`)
 
