@@ -326,4 +326,77 @@ Branch `claude/upkeep-n1`, footer `Milestone: N1`, each commit green.
 3. `feat(nutrition): add food reference pages`: `services/foods`, `web/routes/foods`, templates, CSS, nav, strings, display, `populated.py`, integration, performance and e2e tests, `services` / `web` `CLAUDE.md`.
 4. `docs(docs): close milestone N1`: `docs/architecture.md`, `CHANGELOG.md`.
 
-<!-- ui-designer adds a "UI design" section here. -->
+## UI design
+
+Task: find a food by a word and read its values per 100 g (frequent, desktop or phone); create a food the reference lacks (rare: eight typed numbers, no keyboard shortcut possible, so the form must be short and forgiving); give it the portions used when logging (« un bol » = 200 g). Decision: which food, and are its numbers right. Information: name, state, kcal per 100 g in the list; every nutrient, unknown or not, provenance, portions with their kcal on the detail page. Nothing here is on the session path (no tap-count budget); the 48 px target rule still holds. Full strings, ids and states are in `docs/ui-spec.md`, « N1 — » sections.
+
+**Navigation.** « Aliments » joins the catalog list (after « Séances types »): it is reference data managed like exercises, not tracking. Phone check: the catalog row is 302 px of 328 with three links, so a fourth (≈ 75 + 16) cannot fit: it wraps to a fourth 48 px row (header 193 px, not sticky). Accepted for N1 (deterministic: widths are fixed by the labels), rejected: shortened label, horizontal scroll, a `<details>` menu (one more tap on every navigation, a new widget). Suggestion for the main session: N3 (journal) and B1 add more links; at that point replace the phone header by one `<details>` menu in a single decision. From 40rem the row is ≈ 806 px, so below ≈ 850 px the L2 fallback wraps the whole nav under the brand; checked at 1280 px only. The edit to `_nav.html` is one `<li>`.
+
+**Layout, `/aliments` (360 and 1280 px; one column, `--text-max` for forms, full width for rows).**
+
+```
+360 px                               1280 px
++------------------------------+     +----------------------------------------------------+
+| Aliments                     |     | Aliments                          [Nouvel aliment] |
+| [      Nouvel aliment      ] |     | Rechercher un aliment                              |
+| Rechercher un aliment        |     | [ lentille                                  ]      |
+| [ lentille               ]   |     | Nom ou alias, par ex. ...                          |
+| Nom ou alias, par ex. ...    |     | [ ] Afficher les archivés                          |
+| [ ] Afficher les archivés    |     | Lentilles vertes, cuites   Cuit    116 kcal / 100 g|
+| Lentilles vertes, cuites     |     | Lentilles vertes, sèches   Cru     353 kcal / 100 g|
+| Cuit · 116 kcal pour 100 g   |     +----------------------------------------------------+
+| Lentilles vertes, sèches     |
+| Cru · 353 kcal pour 100 g    |
++------------------------------+
+```
+
+**Layout, `/aliments/{id}` (one column, max `--text-max`).**
+
+```
+Lentilles vertes, cuites  [Archivé]
+Cuit · Saisi à la main · Confiance moyenne
+Pour 100 g
+ Énergie ............ 116 kcal
+ Protéines .......... 8,9 g
+ Glucides ........... 20,1 g
+   dont sucres ...... inconnu
+ Lipides ............ 0,4 g
+   dont acides gras saturés  0,1 g
+ Fibres ............. inconnu
+ Sel ................ 0,01 g
+Portions
+ un bol            200 g · 232 kcal   [Modifier] [Retirer]
+ Portion [ une tasse     ]  Poids (g) [ 150 ]  [Ajouter]
+Alias            chips + « Nouvel alias » form (as exercises)
+Modifier l'aliment   (<details>: the form; only for an editable food)
+Archivage            [Archiver]
+```
+
+DOM and tab order: h1, values table, portions (row actions, add form), aliases, edit `<details>` summary, archive. Reason: reading first, then the frequent addition (portions), the rare edit near the end. A CIQUAL food replaces the edit `<details>` by the muted note; an archived food replaces it by the archived notice and shows no add / edit / remove control for portions and aliases (the lists stay readable).
+
+**Components reused.** `.page-head`, `.search` form and its htmx trigger (copy of `exercises.html`, ids `q`, `resultats`), `.rows` / `.row` / `.tag`, `.empty`, `.form`, `.field`, `.choices` / `.choice`, `.data-table` (`<caption>` visible as the h2, `th scope=row`, `.num`), `.field-row` / `.field-row__edit` (`<details>` with a « Modifier » `<summary class="button">`) for portion rows, `.aliases` / `.alias` / `.alias-form` (loaded through `catalog.css`; foods pages link `catalog.css` then `foods.css`), `_form_status`, `_fields` macros, the archive block of `exercise_archive.html`, `oob_announce`, `Display.provenance`. Only new CSS: `static/css/pages/foods.css` (below). No new JS, dependency, colour, token or breakpoint.
+
+**Food form** (`food_form.html`, create on `/aliments/nouveau`, edit inside the detail `<details>`): `<form id="aliment-formulaire" class="form food-form">`, slot first, then:
+1. « Nom » (`aliment-nom`, `maxlength="160"`, `autocapitalize="sentences"`, `autofocus` on the create page only).
+2. « État » `fieldset.choices.choices--row` (`aliment-etat`), radios `name="state"`: « Cru », « Cuit », « Tel que vendu », none preselected, `required` on the first (native). Three labels fit one row at 360 px only partly, so `.choices--row` wraps; each label is a 48 px target.
+3. `fieldset.food-nutrients` legend « Valeurs pour 100 g », described by one hint (`aliment-valeurs-aide`): « Énergie en kcal (nombre entier), le reste en g, par ex. 12,5 ou 0,01. L’énergie est obligatoire. » and a second line « Laisser vide si inconnu (≠ 0) ». One row per nutrient in `NUTRIENTS` order: label « Énergie (kcal) », « Protéines (g) », « Glucides (g) », « dont sucres (g) » (sub-line), « Lipides (g) », « dont acides gras saturés (g) » (sub-line), « Fibres (g) », « Sel (g) ». Row = label left, input right (about 8 rem), so eight rows stay compact; sub-lines are indented under their parent with a left border. Inputs `type="text"`, `inputmode="numeric"` for energy and `decimal` for the others (iOS decimal pad has the comma), `autocomplete="off"`, `spellcheck="false"`, `maxlength="9"`, `enterkeyhint="next"`; the last one `done`. Only energy is `required`; the seven others carry no « facultatif » tag (seven tags would be noise; the hint says it once).
+4. « Confiance dans ces valeurs » + « facultatif » tag, `fieldset.choices.choices--row` radios `name="confidence"`: « Confiance faible / moyenne / élevée » (`provenance.confidence.*`), « Non précisée » checked when nothing is stored.
+5. Edit mode only: muted `food.source_fixed`; the source is never an input.
+6. Actions: create « Créer l’aliment » (primary) + « Annuler » (→ `/aliments`); edit « Enregistrer ». Create success is `HX-Redirect: /aliments/{id}` (the next step is a portion). Edit success: slot « Modifications enregistrées. » (`kind="ok"`), `#annonce`, `<details open>` stays open.
+Refusal: `200`, message under the field (`field_error`, `aria-invalid`), first invalid field `autofocus`; the nutrient fields are opened with the user's text kept. Error ids: `name` → `aliment-nom`, `state` → `aliment-etat-raw`, nutrient `k` → `aliment-nutriment-{k}`, `confidence` → `aliment-confiance-low`. `part_exceeds_total` is shown under the part (« dont sucres »).
+
+**Portions.** `portions_form` in `food_portions.html`, one `[data-request-scope]` section, slot first. Row (`li.field-row#portion-{id}`): name « un bol » (weight 600), muted line `200 g · 232 kcal` (`show.value(GRAMS)`, energy from `PortionView.amounts`; unknown energy reads « énergie inconnue »; numbers tabular), then `.actions--inline`: `<details class="field-row__edit">` (summary « Modifier » + hidden label) holding label and grams inputs and « Enregistrer »; and « Retirer » (`hx-delete`, no confirmation: the portion is soft-deleted and re-creatable in ten seconds; `aria-label` « Retirer la portion {label} »). Add form below: « Portion » (hint « Par ex. « un bol » ou « une cuillère à soupe ». ») and « Poids (g) » (`inputmode="numeric"`, hint `unit.hint.grams`), button « Ajouter ». Phone: stacked, full width; from 40rem label and grams on one line with the button.
+Focus: after an add, `autofocus` on the empty « Portion » input (portions come in twos) and announcement; after a remove, the same input; after an edit, the row's `portion-{id}-modifier` summary, `<details>` closed; refusal: the row's `<details open>` or the add form, first invalid field focused. Refusals: `portion_taken`, `portion_too_large`, `must_be_positive`, `too_many_decimals` (grams), `required`, `too_long`.
+
+**Aliases** copy `exercise_aliases.html` (ids `aliment-alias`, `alias-nouveau`), URLs `/aliments/{id}/alias`; strings food-specific. Allowed on a CIQUAL food, hidden on an archived one.
+
+**Read-only CIQUAL.** Table, provenance (« CIQUAL », code line `Code CIQUAL : 20502`), portions and aliases as for any food; no edit `<details>`: the muted `food.ciqual_note` takes its place. Archiving stays available. No disabled input is rendered (a disabled form is noise).
+
+**States.** List: empty (no food: title + text + « Nouvel aliment »), search without result (message + hint + « Nouvel aliment » link-button), results (announced « Résultats : 2 » in `#annonce`), request failure (D-053 slot, `error.search_failed`). Detail: loaded, archived (tag, notice, restore), CIQUAL, nutrients all unknown (table shows « inconnu » on every cell but never an error), no portion, no alias, refusals per fragment, failure per scope slot. Unknown or foreign id: the 404 page.
+
+**Style (`foods.css`, tokens only).** `.row--food` grid from 40rem `minmax(0, 1fr) auto auto` (title, state, energy right-aligned tabular), phone: title line then one muted line « Cuit · 116 kcal pour 100 g »; `.food-values` (the data table at `--text-md`, `th` weight regular, sub-line `th` padded `--space-4`, « inconnu » in `--color-muted`, never colour alone since the word says it); `.food-nutrients` (fieldset reset, `.nutrient` rows as grid `minmax(0, 1fr) 8rem`, `.nutrient--sub` indented with a 2 px `--color-divider` left border); `.food-form`, `.food-values`, `.portions` max-width `--text-max`; `.food-edit > summary` as `.button`. Light and dark come from the tokens; no new colour (muted text is the existing `--color-muted`, already ≥ 4.5:1). No inline style or script.
+
+**Checks for review mode.** 360 and 1280 px, light and dark: no horizontal scroll on `/aliments`, `/aliments/nouveau` and the detail page (the longest label « dont acides gras saturés (g) » must wrap, not overflow); every button, radio label, summary and link ≥ 48 px; the table keeps `th scope`; focus per the rules above.
+
+**Needs approval.** None: every behaviour is in roadmap N1 and brief §4.4. Two defaults of the architect stand (energy required, source never edited); the form states both. `catalog.error.alias_taken` and `alias_is_name` mention « exercice » today: rewording them to neutral text (below) is a string change to existing keys, flagged here because the architect wrote « no existing string is changed ».
+
