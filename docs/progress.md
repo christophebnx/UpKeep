@@ -62,7 +62,6 @@ None.
 ## User validations pending
 
 Release 2.0.0:
-- F0 (D-090, default to confirm): the export format becomes `upkeep-export` and keeps `format_version` 1 (no 1.0.0 export exists in the wild).
 - C1 (defaults to confirm): girths and height stored in millimetres; sedentary factor default 1,20 within 1,00–1,50.
 - C1: create the four C1 goals on the iPhone.
 - F0: in `.claude/settings.json` (only the user edits it), replace `Bash(uv run rack:*)` with `Bash(uv run upkeep:*)` and add `Read(./config.yaml)` and `Edit(./config.yaml)` to `deny` (the hook already protects `config.yaml`).
