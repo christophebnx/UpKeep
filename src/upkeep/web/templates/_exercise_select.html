@@ -4,7 +4,7 @@
 {% for group in groups %}
 <optgroup label="{{ group.movement_pattern or t('template.no_pattern_group') }}">
   {% for exercise in group.exercises %}
-  <option value="{{ exercise.id }}"{% if selected == exercise.id | string %} selected{% endif %}>{{ exercise.name }}</option>
+  <option value="{{ exercise.id }}"{% if selected == exercise.id | string %} selected{% endif %}>{% if exercise.archived %}{{ t('goal.exercise_archived', name=exercise.name) }}{% else %}{{ exercise.name }}{% endif %}</option>
   {% endfor %}
 </optgroup>
 {% endfor %}

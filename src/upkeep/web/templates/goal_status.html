@@ -1,0 +1,22 @@
+{# The status of a goal (docs/ui-spec.md "C1 — Goal form"): the current status and the buttons
+   that change it, no confirmation (reversible). Context: status_goal, status_saved,
+   status_announce. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import oob_announce %}
+{% set goal_id = status_goal.id %}
+{% macro status_button(id, status, label, first) -%}
+<button type="button" class="button" id="{{ id }}" hx-patch="/objectifs/{{ goal_id }}/statut" hx-vals='{"status": "{{ status }}"}' hx-target="#objectif-statut" hx-swap="outerHTML" hx-disabled-elt="#objectif-statut button"{% if first and status_saved %} autofocus{% endif %}>{{ label }}</button>
+{%- endmacro %}
+<div id="objectif-statut" class="goal-status" data-request-scope>
+  {{ form_status(status_saved or "", "ok" if status_saved else "") }}
+  <p><span class="tag goal-status__tag">{{ show.goal_status(status_goal.status) }}</span></p>
+  <div class="actions actions--inline">
+    {% if status_goal.status == "active" %}
+    {{ status_button("objectif-atteint", "reached", t("goal.mark_reached"), true) }}
+    {{ status_button("objectif-abandonne", "abandoned", t("goal.mark_abandoned"), false) }}
+    {% else %}
+    {{ status_button("objectif-rouvrir", "active", t("goal.reopen"), true) }}
+    {% endif %}
+  </div>
+</div>
+{{ oob_announce(status_announce) }}

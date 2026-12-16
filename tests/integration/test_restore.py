@@ -215,7 +215,7 @@ def test_an_older_snapshot_is_migrated_and_keeps_its_data(
     assert restore(target, snapshot) == 0
     restored = load_settings(target).database_path
     assert capsys.readouterr().out == (
-        f"restored {snapshot} as {restored} at revision 0001\n"
+        f"restored {snapshot} as {restored} at revision 0002\n"
         f"database {restored} at revision {migrate.head_revision()}\n"
     )
     engine = db.create_engine(restored)
@@ -418,10 +418,10 @@ def test_revision_of_file(snapshot: Path, tmp_path: Path) -> None:
 
 
 def test_revision_order() -> None:
-    assert migrate.known_revisions() == ["0001"]
+    assert migrate.known_revisions() == ["0001", "0002"]
     assert [migrate.revision_order(name) for name in ("0001", "0002", "0004", "x")] == [
+        "older",
         "head",
-        "unknown",
         "unknown",
         "unknown",
     ]
@@ -447,6 +447,6 @@ def test_a_failed_migration_leaves_the_restored_revision(
     assert restore(target, snapshot) == 1
     assert capsys.readouterr().err == (
         "upkeep: error: migration failed: disk full; "
-        "the restored database is at revision 0001; run upkeep migrate\n"
+        "the restored database is at revision 0002; run upkeep migrate\n"
     )
-    assert migrate.revision_of_file(load_settings(target).database_path) == "0001"
+    assert migrate.revision_of_file(load_settings(target).database_path) == "0002"

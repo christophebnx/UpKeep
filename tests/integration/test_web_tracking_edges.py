@@ -29,6 +29,7 @@ from upkeep.web.forms import MAX_ID
 from upkeep.web.locale import load_catalog
 from upkeep.web.routes import history as history_routes
 from upkeep.web.routes import progress as progress_routes
+from upkeep.web.routes import settings as settings_routes
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}
@@ -134,7 +135,7 @@ def announced(html: str) -> str:
 def test_the_lists_cover_every_l5_route() -> None:
     found = {
         (method, route.path)
-        for router in (history_routes.router, progress_routes.router)
+        for router in (history_routes.router, progress_routes.router, settings_routes.router)
         for route in router.routes
         if isinstance(route, APIRoute)
         for method in route.methods
@@ -150,6 +151,7 @@ def test_the_lists_cover_every_l5_route() -> None:
     listed |= {("GET", real(path)) for path in PAGES + FRAGMENTS}
     listed |= {("GET", "/api/progression/{exercise_id}")}
     listed |= {("GET", "/api/export")}  # L6 route of the same router: tests/integration/test_web_export.py
+    listed |= {("PATCH", "/reglages/profil")}  # C1: tests/integration/test_profile_settings.py
     assert found == listed
 
 

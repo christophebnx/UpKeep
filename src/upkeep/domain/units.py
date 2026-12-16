@@ -23,12 +23,22 @@ NUMERIC_KINDS: tuple[str, ...] = (INT, DECIMAL, WEIGHT, DURATION, DISTANCE)
 PACE = "pace"
 SPEED = "speed"
 DENSITY = "density"
-"""Display kinds of computed values (L5): seconds per km, metres per hour, reps per hour."""
+"""Display kinds of computed values (L5): seconds per km, metres per hour, reps per hour. `PACE`
+is also typed (a goal target, C1): m:ss per km, read like a duration."""
+PERCENT = "percent"
+LENGTH = "length"
+ENERGY = "energy"
+NUTRIENT = "nutrient"
+"""Kinds of the metric catalogue (C1, D-101): tenths of a percent, millimetres (typed in cm),
+whole kcal, milligrams (typed in g)."""
 
 MAX_VALUE = 10**9
 WEIGHT_DECIMALS = 3
 DISTANCE_DECIMALS = 3
 KILO = 1000
+PERCENT_DECIMALS = 1
+LENGTH_DECIMALS = 1
+NUTRIENT_DECIMALS = 3
 
 UNIT_KG = "unit.kg"
 UNIT_KM = "unit.km"
@@ -37,7 +47,11 @@ UNIT_DURATION = "unit.duration"
 UNIT_PACE = "unit.pace"
 UNIT_SPEED = "unit.speed"
 UNIT_DENSITY = "unit.density"
-"""Keys of computed values: texts holding the number (« {value} /km »), not unit words."""
+UNIT_PERCENT = "unit.percent"
+"""Keys of computed values: texts holding the number (« {value} /km », « {value} % »), not unit words."""
+UNIT_CM = "unit.cm"
+UNIT_KCAL = "unit.kcal"
+UNIT_G = "unit.g"
 
 _NUMBER = re.compile(r"(\d*)(?:[.,](\d*))?", re.ASCII)
 _DISTANCE = re.compile(r"(.*?)\s*(km|m)?", re.IGNORECASE | re.DOTALL)
@@ -69,7 +83,15 @@ def kind_of_quantity(core_quantity: str) -> str:
 
 def input_unit_key(kind: str) -> str | None:
     """Unit key shown in an input label: kg, km, m:ss; None for kinds with a free or no unit."""
-    return {WEIGHT: UNIT_KG, DISTANCE: UNIT_KM, DURATION: UNIT_DURATION}.get(kind)
+    return {
+        WEIGHT: UNIT_KG,
+        DISTANCE: UNIT_KM,
+        DURATION: UNIT_DURATION,
+        PACE: UNIT_DURATION,
+        LENGTH: UNIT_CM,
+        ENERGY: UNIT_KCAL,
+        NUTRIENT: UNIT_G,
+    }.get(kind)
 
 
 def parse(kind: str, raw: str, *, scale: int | None = None) -> int:
@@ -77,7 +99,9 @@ def parse(kind: str, raw: str, *, scale: int | None = None) -> int:
     text = raw.strip()
     if text.startswith("-"):
         raise UnitError("negative")
-    if kind == DURATION:
+    if kind == PACE and ":" not in text:
+        raise UnitError("bad_pace")
+    if kind in (DURATION, PACE):
         value = _parse_duration(text)
     elif kind == DISTANCE:
         value = _parse_distance(text)
@@ -85,6 +109,10 @@ def parse(kind: str, raw: str, *, scale: int | None = None) -> int:
         value = _scaled(text, WEIGHT_DECIMALS)
     elif kind == DECIMAL:
         value = _scaled(text, scale if scale is not None else 0)
+    elif kind in (PERCENT, LENGTH):
+        value = _scaled(text, PERCENT_DECIMALS if kind == PERCENT else LENGTH_DECIMALS)
+    elif kind == NUTRIENT:
+        value = _scaled(text, NUTRIENT_DECIMALS)
     else:
         value = _scaled(text, 0)
     if value > MAX_VALUE:
@@ -146,6 +174,14 @@ def format(kind: str, value: int, *, scale: int | None = None) -> Display:
         return Display(_decimal_text(value, scale or 0, keep_zeros=True), None)
     if kind == PACE:
         return Display(_duration_text(value), UNIT_PACE)
+    if kind == PERCENT:
+        return Display(_decimal_text(value, PERCENT_DECIMALS), UNIT_PERCENT)
+    if kind == LENGTH:
+        return Display(_decimal_text(value, LENGTH_DECIMALS), UNIT_CM)
+    if kind == ENERGY:
+        return Display(str(value), UNIT_KCAL)
+    if kind == NUTRIENT:
+        return Display(_decimal_text(value, NUTRIENT_DECIMALS), UNIT_G)
     if kind == SPEED:
         return Display(_one_decimal(value, KILO), UNIT_SPEED)
     if kind == DENSITY:

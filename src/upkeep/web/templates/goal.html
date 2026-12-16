@@ -1,0 +1,17 @@
+{# Edit page of a goal (docs/ui-spec.md "C1 — Goal form"): the form, the status, the delete. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/goals.css">{% endblock %}
+{% block content %}
+<h1>{{ t("goal.edit_title") }}</h1>
+{% include "goal_form.html" %}
+<section class="section" aria-labelledby="objectif-statut-titre">
+  <h2 id="objectif-statut-titre">{{ t("goal.status_heading") }}</h2>
+  {% include "goal_status.html" %}
+</section>
+<section class="section" aria-labelledby="objectif-suppression-titre">
+  <h2 id="objectif-suppression-titre">{{ t("goal.delete_heading") }}</h2>
+  {% set goal_id = goal.id %}
+  {% include "goal_delete.html" %}
+</section>
+{% endblock %}

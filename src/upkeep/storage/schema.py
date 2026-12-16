@@ -13,6 +13,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from upkeep.domain import vocabulary
+from upkeep.domain.provenance import PARTS
 
 NAMING_CONVENTION = {
     "pk": "pk_%(table_name)s",
@@ -66,6 +67,23 @@ def _values() -> list[sa.SchemaItem]:
         _text("value_text", nullable=True),
         _exactly_one("value_int", "value_text", "one_value"),
     ]
+
+
+def provenance_columns(
+    *,
+    sources: Sequence[str] | None = None,
+    methods: Sequence[str] | None = None,
+    confidences: Sequence[str] | None = None,
+) -> list[sa.SchemaItem]:
+    """The provenance parts (D-100) a table embeds: for each subset given (keys of
+    `vocabulary.PROVENANCE_*`), a nullable `source` / `method` / `confidence` column and its
+    `CHECK`. `NULL` is « unknown » and passes the check. Names never vary, so one mapper
+    (`storage/provenance`) serves every table."""
+    items: list[sa.SchemaItem] = []
+    for name, subset in zip(PARTS, (sources, methods, confidences), strict=True):
+        if subset is not None:
+            items += [_text(name, nullable=True), _one_of(name, subset)]
+    return items
 
 
 variable = sa.Table(
@@ -291,6 +309,35 @@ rm_measured = sa.Table(
     _text("deleted_at", nullable=True),
     sa.CheckConstraint("n >= 1", name="n"),
     sa.CheckConstraint("weight_g > 0", name="weight_g"),
+)
+
+goal = sa.Table(
+    "goal",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("metric_key"),
+    _text("comparator"),
+    _int("target_value", nullable=False),
+    _fk("exercise_id", "exercise", nullable=True),
+    _int("min_distance_m"),
+    _text("deadline", nullable=True),
+    _text("name", nullable=True),
+    sa.Column("status", sa.Text, nullable=False, server_default="active"),
+    _text("created_at"),
+    _text("status_changed_at", nullable=True),
+    _text("deleted_at", nullable=True),
+    _one_of("comparator", vocabulary.COMPARATORS),
+    _one_of("status", vocabulary.GOAL_STATUSES),
+    sa.CheckConstraint("target_value > 0", name="target_value"),
+    sa.CheckConstraint("min_distance_m > 0", name="min_distance_m"),
+    sa.CheckConstraint("min_distance_m IS NULL OR exercise_id IS NOT NULL", name="min_distance_exercise"),
+    sa.CheckConstraint(
+        "(status = 'active' AND status_changed_at IS NULL) OR "
+        "(status <> 'active' AND status_changed_at IS NOT NULL)",
+        name="status_changed_at",
+    ),
+    sa.Index("ix_goal_exercise_id", "exercise_id"),
 )
 
 device = sa.Table(

@@ -25,6 +25,7 @@ from upkeep.domain.catalog import (
     Problem,
     choice_input,
     raise_if,
+    unit_input,
 )
 from upkeep.domain.errors import DomainError
 from upkeep.domain.templates import Target
@@ -318,18 +319,16 @@ def stepped(params: FieldParams, value: int | None, direction: str) -> int | Non
 
 def _parsed(problems: list[Problem], item: SessionField, raw: str | None) -> FieldValue | None:
     """The canonical value of one input, None when empty; a refusal is added to `problems`."""
+    kind = item.kind
+    if kind.numeric:
+        return unit_input(
+            problems, item.name, kind.kind, raw, required=item.params.required, scale=kind.scale
+        )
     text = (raw or "").strip()
     if not text:
         if item.params.required:
             problems.append(Problem(item.name, "required"))
         return None
-    kind = item.kind
-    if kind.numeric:
-        try:
-            return units.parse(kind.kind, text, scale=kind.scale)
-        except units.UnitError as error:
-            problems.append(Problem(item.name, error.code, {"value": text}))
-            return None
     if kind.kind == BOOL:
         return _choice(problems, item.name, BOOL_VALUES.get(text))
     if kind.kind == ENUM:

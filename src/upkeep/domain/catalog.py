@@ -87,15 +87,45 @@ def text_input(
     return value
 
 
-def choice_input(problems: list[Problem], name: str, raw: str | None, allowed: Sequence[str]) -> str | None:
-    """`raw` when it is one of `allowed`; missing → `required`, anything else → `invalid_choice`."""
-    if not raw:
-        problems.append(Problem(name, "required"))
+def choice_input(
+    problems: list[Problem], name: str, raw: str | None, allowed: Sequence[str], *, required: bool = True
+) -> str | None:
+    """`raw` when it is one of `allowed` (stripped when optional); empty → None (or `required`),
+    anything else → `invalid_choice`. The one choice parser of every form (profile, provenance,
+    goals, progress)."""
+    value = (raw or "") if required else (raw or "").strip()
+    if not value:
+        if required:
+            problems.append(Problem(name, "required"))
         return None
-    if raw not in allowed:
+    if value not in allowed:
         problems.append(Problem(name, "invalid_choice"))
         return None
-    return raw
+    return value
+
+
+def unit_input(
+    problems: list[Problem],
+    name: str,
+    kind: str,
+    raw: str | None,
+    *,
+    required: bool,
+    scale: int | None = None,
+) -> int | None:
+    """`raw` typed in display units for `kind` as a canonical integer (`units.parse`); empty →
+    None (or `required`), a refusal → its unit code with the typed `value`. The one unit-field
+    parser of every form: range checks stay with the caller."""
+    text = (raw or "").strip()
+    if not text:
+        if required:
+            problems.append(Problem(name, "required"))
+        return None
+    try:
+        return units.parse(kind, text, scale=scale)
+    except units.UnitError as error:
+        problems.append(Problem(name, error.code, {"value": text}))
+        return None
 
 
 # --- variables ---------------------------------------------------------------------------------
@@ -420,17 +450,11 @@ def field_params(
 
 
 def _parse_number(problems: list[Problem], name: str, kind: FieldKind, raw: str | None) -> int | None:
-    text = (raw or "").strip()
-    if not text:
-        return None
     if not kind.numeric:
-        problems.append(Problem(name, "invalid_choice"))
+        if (raw or "").strip():
+            problems.append(Problem(name, "invalid_choice"))
         return None
-    try:
-        return units.parse(kind.kind, text, scale=kind.scale)
-    except units.UnitError as error:
-        problems.append(Problem(name, error.code, {"value": text}))
-        return None
+    return unit_input(problems, name, kind.kind, raw, required=False, scale=kind.scale)
 
 
 def _parse_values(problems: list[Problem], kind: FieldKind, raw: str | None) -> tuple[int, ...] | None:

@@ -29,6 +29,8 @@ Main flows:
 - **Session logging**: home (`GET /`) resumes the open session or starts one (`POST /seances` → `HX-Redirect`) → session page (`GET /seances/{id}`, whole state read from the database) → « − » / « + » are GETs re-rendering the set form (no write) → ✓ (`POST /seances/{id}/series`) writes the set and missing settings in one transaction, then returns the block with ⭐ and the next prefill, both recomputed from stored facts → close (`POST …/cloture`) → summary. Rules: `domain/sessions`, `domain/indicators`; design note `docs/architecture/2026-11-03-l4-session-logging.md` (D-061 to D-066).
 - **History**: `GET /historique` (sessions per week, then month groups of 20 sessions by keyset, « Plus anciennes » appends the next page) → a closed `GET /seances/{id}` is the detail: sets and settings corrected through the L4 paths with `require_open=False`, answer the exercise section and the totals out of band; `DELETE /seances/{id}` sets `session.deleted_at` only, every reader filters it out (D-067, D-070).
 - **Progress**: `GET /progression` (exercises with history) → `GET /progression/{id}` (last performance, RM table for strength, chart caption and data table, records) → `progress-chart.js` fetches `GET /api/progression/{id}` (display numbers and French labels from the server) and draws it with vendored Chart.js; `POST /rm/{id}` and `DELETE /rm/mesures/{id}` re-render the RM section; `PATCH /reglages` stores the 1RM formula (`app_setting` `rm.formula`). Every indicator is recomputed from stored facts on each request (D-068, D-069). Design note `docs/architecture/2026-11-03-l5-tracking.md`.
+- **Goals** (C1): `GET /objectifs` (goals by family, active then reached / abandoned) → `GET /objectifs/nouveau` (choose a metric of `domain/metrics`, then `?metrique=` the form) → `POST /objectifs` (`HX-Redirect`) → `GET` / `PATCH /objectifs/{id}` (edit; the metric never changes), `PATCH …/statut` (reached, abandoned, reopened), `DELETE` (soft). A performance goal's exercise must record what the metric needs (`storage/exercises.core_quantities`).
+- **Settings** (C1): `GET /reglages` (Profil, 1RM formula, Données) → `PATCH /reglages/profil` (saved with a button, an emptied field is cleared), `PATCH /reglages` (formula, on change), plain links to `GET /api/export`.
 - **Pairing**: `upkeep device add NAME` prints a one-time code → the browser posts it to `/appairage` → hashed token stored, `upkeep_device` cookie set (D-040, D-049).
 - **Operations**: `upkeep migrate` (upgrade only, no seed data; an unknown revision is refused before any snapshot or write, D-082, D-083), `upkeep backup`, `upkeep export` (JSON or CSV to a new file, one read transaction; the same bytes as the « Réglages » download `GET /api/export`, D-074), `upkeep restore` (server stopped: supervisor lock and port probe; the current database kept aside, an older snapshot migrated, D-075), `upkeep device …`, `upkeep serve` (CLI calls the same services and storage); `upkeep supervise` runs `upkeep serve` as a child; `upkeep update` pulls `main`, syncs, migrates in a new process, then sends SIGHUP to the supervisor, which re-executes itself (D-051, D-052); on Jelastic, systemd runs `upkeep serve` instead of `upkeep supervise` (D-076). Install guides: `docs/deployment/nas.md`, `docs/deployment/jelastic.md`; moving between them: `docs/deployment/migration.md`.
 
@@ -58,6 +60,8 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Load settings and secrets | `config.load_settings` |
 | Time zone of session local dates and times | `config.Settings.calendar` (`[calendar] time_zone`, D-065) |
 | Allowed values of enumerated columns | `domain/vocabulary` |
+| Parse a form field into `Problem`s: free text, a choice among allowed keys, a number typed in display units (optional or `required=`) | `domain/catalog.text_input`, `choice_input`, `unit_input`; never a private copy in a module |
+| A metric's needed core quantities, in canonical order | `domain/metrics.MetricDefinition.needed_quantities` |
 | Open the database with the project pragmas | `storage/db.create_engine` |
 | A transaction that only reads (deferred: never blocks a writer) | `storage/db.read_transaction` |
 | Database schema | `storage/schema.metadata` |
@@ -69,6 +73,13 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Log line format (UTC) of the server and the supervisor | `ops/logs.utc_formatter` |
 | `upkeep <command> --config <path>` run by a given Python in a new process | `ops/commands.self_command` |
 | Database timestamp text (UTC `YYYY-MM-DDTHH:MM:SSZ`) | `domain/timestamps` |
+| Local date text `YYYY-MM-DD` → date (RM entry, goals, profile) | `domain/timestamps.parse_day` |
+| Provenance of a fact (value, draft; D-100) | `domain/provenance` |
+| Provenance columns of a table (`source`, `method`, `confidence` and their checks) | `storage/schema.provenance_columns` |
+| Provenance row ↔ value mapping | `storage/provenance` (`values`, `of`) |
+| Provenance text (« origine inconnue », labels joined by « · ») | `web/display.Display.provenance` |
+| Metric catalogue (goal and measurement targets, canonical units, comparators; D-101) | `domain/metrics` |
+| A metric's value in display units | `web/display.Display.metric_value` |
 | The V1 user id | `domain/users.SINGLE_USER_ID` |
 | Device, pairing code and token rules | `domain/devices` |
 | Text normalisation (search, aliases, name uniqueness, codes) | `domain/text` |
@@ -88,7 +99,17 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Position of a row appended at the end of an ordered list (fields, templates, slots, options) | `storage/positions.next_position` |
 | Variable queries | `storage/variables` |
 | Exercise, field and alias queries | `storage/exercises` |
-| Per-user settings (`app_setting`) | `storage/app_settings` |
+| Per-user settings (`app_setting`; `get`, `get_many`, `put`, `delete`) | `storage/app_settings` |
+| Profile rules (height, birth date, sex, activity factor; D-102) | `domain/profile` |
+| Profile operations (the only reader / writer of the `profile.*` settings) | `services/profile` |
+| Settings page and its routes (profile, 1RM formula, export links) | `web/routes/settings` |
+| Goal rules (draft, exercise eligibility, status, grouping; D-103) | `domain/goals` |
+| Goal queries (soft delete, one goal or the live list with the exercise) | `storage/goals` |
+| Core quantities each exercise records (decides the performance metrics it allows) | `storage/exercises.core_quantities` |
+| Goal operations (page, form choices, create, edit, status, delete) | `services/goals` |
+| Goal routes (list, chooser, form, status, delete) | `web/routes/goals` |
+| Goal target, title, subject, status; metric label, family, comparator and target hint texts | `web/display.Display.goal_target`, `goal_title`, `goal_subject`, `goal_status`, `metric_label`, `family`, `comparator`, `target_hint` |
+| Core quantity keys of a problem as words (`needs` parameter) | `web/display.needs_text` (through `web/forms.problem_text`) |
 | An id from a request within the database integer range (path, body), else 404 | `web/forms.RowId`, `row_id`, `select_id` (text from a select or button) |
 | Unique-constraint guard of a write (savepoint) | `storage/db.guarded_write` |
 | Unknown or foreign row | `domain/errors.NotFoundError` |

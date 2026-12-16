@@ -2094,3 +2094,123 @@ Typographic apostrophes (’); a no-break space (U+00A0) before « : ».
 | `settings.export_not_backup` | Cet export ne sert pas à restaurer l’application : les sauvegardes quotidiennes du serveur s’en chargent. |
 
 Reused: `settings.title`, `progress.link`, and on the error page `error.title.internal`, `error.internal`, `error.status`, `error.invalid_request`, `action.retry`, `action.home`.
+
+## C1 — Shared core (profile and goals)
+
+Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-c1-shared-core.md`, « UI design ». Everything here is in roadmap C1 and brief §4.1 / §5: no approval needed. No new dependency, script, colour or breakpoint.
+
+### C1 — Header (`templates/_nav.html`)
+
+Tracking list gains « Objectifs » → `/objectifs` (`section = "goals"`, `aria-current="page"` on every `/objectifs…` page), after « Progression ». Phone row 2 is about 279 px of 328: one line. Tab order: skip link, brand, Historique, Progression, Objectifs, Exercices, Variables, Séances types, main.
+
+### C1 — Settings: Profil (`GET /reglages`, `PATCH /reglages/profil`, `templates/settings.html`, `templates/settings_profile.html`)
+
+- Section order: Profil, Estimation du 1RM, Données, « Voir la progression ». `<section class="section settings" aria-labelledby="profil-titre">`.
+- `<form class="form settings-profile" id="reglages-profil" hx-patch="/reglages/profil" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#reglages-profil button">`: slot first, muted `.section__intro`, four optional fields (each with the `optional()` tag), one primary « Enregistrer » (an explicit button, not save-on-change: two typed fields).
+- Fields: `profil-taille` (`name="height"`, text, `inputmode="decimal"`, cm with one decimal, hint `unit.hint.length`); `profil-naissance` (`name="birth_date"`, `type="date"`, `max` today, native picker); sex `fieldset.choices.choices--row` `#profil-sexe` with radios `name="sex"`: `female`, `male`, `""` « Non précisé » (the way to clear it; checked when nothing stored), ids `profil-sexe-female`, `profil-sexe-male`, `profil-sexe-aucun`; `profil-facteur` (`name="sedentary_factor"`, text, `inputmode="decimal"`, « 1,20 » shown only when stored). All `autocomplete="off"`, `spellcheck="false"`.
+- An emptied field clears its value; everything empty is valid. Refused: `200`, messages under the fields, focus and announcement on the first invalid one (D-050). Saved: slot « Profil enregistré. » + `#annonce`. Failure: D-053.
+- Tab order: height, birth date, sex (one stop), factor, « Enregistrer », formula group, export links, « Voir la progression ».
+
+### C1 — Objectifs list (`GET /objectifs`, `templates/goals.html`)
+
+- h1 « Objectifs »; `.page-head` primary link-button « Ajouter un objectif » → `/objectifs/nouveau`. `?supprime=1`: `<p class="form-status" data-kind="ok" role="status">` « Objectif supprimé. ».
+- One section per family (h2: Corps, Performance, Nutrition), `<ul class="rows">`: active goals by deadline (none last), then h3 « Atteints et abandonnés » and the closed goals (muted, status `.tag`). A family without goal: « Aucun objectif. ». No goal at all: no sections, `.empty` « Aucun objectif. » + hint text + the add button. No progress value (G1).
+- Row: `<a class="row row--goal" href="/objectifs/{id}">` (whole row one 48 px target; edit, status and delete are on the goal page). Title (`Display.goal_title`: the name, else « Poids » or « 1RM · Développé couché »), target (`Display.goal_target`: « ≤ 85 kg », « ≤ 20 % », « ≤ 6:00 /km sur ≥ 10 km », « ≥ 100 kg »), deadline « Échéance : 30/06/2027 » or « Sans échéance »; with a name, a further muted line with `Display.goal_subject` (« Meilleure allure · Course »); an archived exercise adds the « Archivé » tag. From 40rem a grid: title | target | deadline, last two right-aligned, tabular.
+- Tab order: header, « Ajouter un objectif », rows in page order.
+
+### C1 — Choose the metric (`GET /objectifs/nouveau`, `templates/goal_new.html`)
+
+h1 « Nouvel objectif », muted « Que voulez-vous atteindre ? ». Per family an h2 and a `ul.rows` of `<a class="row" href="/objectifs/nouveau?metrique={key}">` (metric label, one tap). « Annuler » `.button` → `/objectifs`. An unknown `metrique` shows this page.
+
+### C1 — Goal form (`GET /objectifs/nouveau?metrique=…`, `GET /objectifs/{id}`; `templates/goal_new.html`, `goal.html`, `goal_form.html`)
+
+- `<form id="objectif-formulaire" class="form goal-form" hx-post="/objectifs"` (create) / `hx-patch="/objectifs/{id}"` (edit) `hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#objectif-formulaire button">`, slot first. Create: hidden `metric_key`; edit: no hidden field.
+- Order: metric as text (create: `.inline-link` « Changer » to the chooser; edit: muted `goal.metric_fixed`, the metric never changes); « Exercice » (performance only; `select#objectif-exercice` `name="exercise_id"` `required`, placeholder « Choisir… », `_exercise_select` groups, only allowed non-archived exercises, edit keeps the current one even archived, suffixed « (archivé) »; none allowed: the form shows only the muted explanation with link « Voir les exercices » and « Annuler »; comparator, target, minimum distance, deadline, name and submit are hidden); « Sens » (`fieldset.choices.choices--row`, radios `name="comparator"` « Au plus » / « Au moins », the metric's first checked; a single allowed comparator: no field, the target label becomes « Cible (au moins) »); « Cible » (`#objectif-cible`, `name="target"`, text, `inputmode="decimal"`, `text` for pace, `required`, `maxlength="12"`, hint by kind); « Distance minimale » (`best_pace` only, `#objectif-distance-min`, `name="min_distance"`, `inputmode="text"`, required, « 10 » km or « 500 m »); « Échéance » (`type="date"` `#objectif-echeance`, optional, `min` today on create or when the stored deadline is not past, otherwise no `min`); « Nom » (`#objectif-nom`, `maxlength="60"`, optional).
+- Hints (`unit.hint.*`): percent, length, energy, nutrient, pace new; weight and distance reused. Nominal path: one tap on a metric, one typed number, one tap on « Créer l’objectif ».
+- Error ids: `comparator` → `objectif-sens-at_most`, `target` → `objectif-cible`, `exercise` → `objectif-exercice`, `min_distance` → `objectif-distance-min`, `deadline` → `objectif-echeance`, `name` → `objectif-nom`. Refused: `200`, message under the field, first invalid focused.
+- Create: primary « Créer l’objectif » and « Annuler » (→ `/objectifs`); success `HX-Redirect: /objectifs`. Edit: primary « Enregistrer », success slot « Modifications enregistrées. » + announce.
+- Edit sections after the form: « Statut » (`goal_status.html`, `#objectif-statut`, `data-request-scope`): slot, the current status `.tag`, active → « Marquer comme atteint » `#objectif-atteint` and « Abandonner l’objectif » `#objectif-abandonne`; otherwise « Rouvrir l’objectif » `#objectif-rouvrir`; `hx-patch="/objectifs/{id}/statut"` with `hx-vals='{"status": "reached"}'` (`abandoned`, `active`), `hx-target="#objectif-statut"`, `hx-swap="outerHTML"`, `hx-disabled-elt="#objectif-statut button"`; saved: slot « Statut enregistré : Atteint. », announced, `autofocus` on the first button of the new state; no confirmation (reversible). « Suppression » (`goal_delete.html` / `goal_delete_confirm.html`, `#objectif-suppression`, `session_delete*.html` pattern): `.button--danger` « Supprimer l’objectif » → `.confirm` (« Annuler » autofocus, danger « Supprimer ») → `DELETE` → `HX-Redirect: /objectifs?supprime=1`.
+- Tab order: exercise, comparator group, target, minimum distance, deadline, name, primary, then status buttons, delete.
+- 404 error page for an unknown, deleted or foreign goal. Every button ≥ 48 px, 8 px apart; no horizontal scroll at 360 px.
+
+### C1 — Style (`pages/goals.css`)
+
+Tokens only. `.row--goal` grid from 40rem `minmax(0, 1fr) auto auto`, `column-gap: var(--space-4)`, `align-items: baseline`; `.goal__target`, `.goal__deadline` right-aligned, tabular; `.goals-closed .row__title` regular weight; `.goal-metric` semibold; `.settings-profile .input` max width `--text-max`. All else reuses `.field`, `.choices`, `.rows`, `.row`, `.tag`, `.confirm`, `.empty`, `.actions`, `.inline-link`, `.form-status`.
+
+### C1 — Strings (`web/locales/fr.json`)
+
+Typographic apostrophes (’); no-break space before « : » and between a value and its unit. Reused: `settings.title`, `action.save`, `action.cancel`, `status.saved`, `form.optional`, `form.choose`, `tag.archived_m`, `unit.hint.weight`, `unit.hint.distance`, `catalog.error.required`, `invalid_choice`, `too_long`, `must_be_positive`, `bad_date`, `date_in_future`, `exercise_unavailable`, the unit-parse codes, `nav.*`.
+
+| Key | Text |
+|---|---|
+| `nav.goals` | Objectifs |
+| `goals.title` | Objectifs |
+| `goals.add` | Ajouter un objectif |
+| `goals.family.body` / `.performance` / `.nutrition` | Corps / Performance / Nutrition |
+| `goals.family_empty` | Aucun objectif. |
+| `goals.empty_title` | Aucun objectif. |
+| `goals.empty_text` | Fixez une cible, par exemple 85 kg ou un 1RM de 100 kg : elle apparaît ici avec son échéance. |
+| `goals.closed_heading` | Atteints et abandonnés |
+| `goals.deadline` | Échéance : {date} |
+| `goals.no_deadline` | Sans échéance |
+| `goals.deleted_notice` | Objectif supprimé. |
+| `goals.status.active` / `.reached` / `.abandoned` | En cours / Atteint / Abandonné |
+| `goal.new_title` | Nouvel objectif |
+| `goal.choose_metric` | Que voulez-vous atteindre ? |
+| `goal.edit_title` | Modifier l’objectif |
+| `goal.change_metric` | Changer |
+| `goal.metric_fixed` | La mesure ne change pas : supprimez l’objectif pour en créer un autre. |
+| `goal.exercise_label` | Exercice |
+| `goal.exercise_archived` | {name} (archivé) |
+| `goal.no_exercise_allowed` | Aucun exercice n’enregistre ce qu’il faut : {needs}. |
+| `goal.no_exercise_link` | Voir les exercices |
+| `goal.comparator_legend` | Sens |
+| `comparator.at_most` / `.at_least` | Au plus / Au moins |
+| `comparator.at_most_symbol` / `.at_least_symbol` | ≤ / ≥ |
+| `goal.target_label` | Cible |
+| `goal.target_label_with` | Cible ({comparator}) |
+| `goal.min_distance_label` | Distance minimale |
+| `goal.min_distance_hint` | Seules les séries d’au moins cette distance comptent, par ex. 10 km. |
+| `goal.deadline_label` | Échéance |
+| `goal.name_label` | Nom |
+| `goal.name_hint` | Sinon le nom est déduit de la mesure. |
+| `goal.create` | Créer l’objectif |
+| `goal.target_text` | {comparator} {value} |
+| `goal.pace_target_text` | {comparator} {pace} sur ≥ {distance} |
+| `goal.subject` | {metric} · {exercise} |
+| `goal.status_heading` | Statut |
+| `goal.mark_reached` | Marquer comme atteint |
+| `goal.mark_abandoned` | Abandonner l’objectif |
+| `goal.reopen` | Rouvrir l’objectif |
+| `goal.status_saved` | Statut enregistré : {status}. |
+| `goal.delete_heading` | Suppression |
+| `goal.delete` | Supprimer l’objectif |
+| `goal.delete_confirm_title` | Supprimer cet objectif ? |
+| `goal.delete_confirm_text` | Il disparaîtra de la liste. La suppression ne peut pas être annulée. |
+| `goal.delete_confirm` | Supprimer |
+| `unit.hint.percent` | En %, par ex. 20 ou 20,5. |
+| `unit.hint.length` | En cm, par ex. 95,5. |
+| `unit.hint.energy` | En kcal par jour, par ex. 2200. |
+| `unit.hint.nutrient` | En g par jour, par ex. 50 ou 0,5. |
+| `unit.hint.pace` | En m:ss par km, par ex. 6:00. |
+| `settings.profile_heading` | Profil |
+| `settings.profile_intro` | Sert à estimer votre dépense d’énergie. Tout est facultatif. |
+| `profile.height_label` | Taille (cm) |
+| `profile.birth_date_label` | Date de naissance |
+| `profile.sex_legend` | Sexe |
+| `profile.sex.female` / `.male` / `profile.sex_unset` | Femme / Homme / Non précisé |
+| `profile.sedentary_label` | Facteur d’activité |
+| `profile.sedentary_hint` | Entre 1,00 et 1,50 ; 1,20 pour un travail de bureau. Vide : 1,20. |
+| `profile.saved` | Profil enregistré. |
+| `catalog.error.unknown_metric` | Mesure inconnue. |
+| `catalog.error.exercise_required` | Choisissez un exercice. |
+| `catalog.error.exercise_not_allowed` | Cet exercice n’enregistre pas les mesures nécessaires : {needs}. |
+| `catalog.error.deadline_past` | L’échéance ne peut pas être dans le passé. |
+| `catalog.error.percent_too_large` | Le pourcentage ne peut pas dépasser 100. |
+| `catalog.error.height_range` | La taille doit être comprise entre 100 et 250 cm. |
+| `catalog.error.age_range` | L’âge doit être compris entre 10 et 120 ans. |
+| `catalog.error.sedentary_range` | Le facteur doit être compris entre 1,00 et 1,50. |
+
+A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` under the target. A per-field text `catalog.error.<code>.<field>` overrides `catalog.error.<code>` when it exists (`catalog.error.not_a_number.height`: « Nombre attendu en cm, par ex. 175,5. »).
+
+`{needs}` = the quantity words (`quantity.*`) joined by « , » (« poids, répétitions »), given as the `Problem` parameter by the service. Dropped from the design note's list: `goals.intro`, `goals.add_family`, `goals.progress_later`, `goal.save`, `goal.saved`, `goal.delete_cancel`.

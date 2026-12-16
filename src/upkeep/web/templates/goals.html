@@ -1,0 +1,47 @@
+{# The Objectifs list (docs/ui-spec.md "C1 — Objectifs list"): goals by family, active then closed.
+   Context: groups (domain.goals.GoalGroup of services.goals.GoalView), any_goal, deleted. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/goals.css">{% endblock %}
+{% macro goal_row(goal, closed) -%}
+<li>
+  <a class="row row--goal" href="/objectifs/{{ goal.id }}">
+    <span class="goal__main">
+      <span class="row__title">{{ show.goal_title(goal) }}{% if closed %}<span class="tag">{{ show.goal_status(goal.status) }}</span>{% endif %}{% if goal.exercise_archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span>
+      {% if goal.name %}<span class="row__meta">{{ show.goal_subject(goal) }}</span>{% endif %}
+    </span>
+    <span class="row__meta goal__target">{{ show.goal_target(goal) }}</span>
+    <span class="row__meta goal__deadline">{% if goal.deadline %}{{ t("goals.deadline", date=show.local_date(goal.deadline)) }}{% else %}{{ t("goals.no_deadline") }}{% endif %}</span>
+  </a>
+</li>
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t("goals.title") }}</h1>
+  <a class="button button--primary" href="/objectifs/nouveau">{{ t("goals.add") }}</a>
+</div>
+{% if deleted %}<p class="form-status" data-kind="ok" role="status">{{ t("goals.deleted_notice") }}</p>{% endif %}
+{% if any_goal %}
+{% for group in groups %}
+<section class="section" aria-labelledby="objectifs-{{ group.family }}">
+  <h2 id="objectifs-{{ group.family }}">{{ show.family(group.family) }}</h2>
+  {% if group.is_empty %}
+  <p class="muted">{{ t("goals.family_empty") }}</p>
+  {% else %}
+  {% if group.active %}
+  <ul class="rows">{% for goal in group.active %}{{ goal_row(goal, false) }}{% endfor %}</ul>
+  {% endif %}
+  {% if group.closed %}
+  <h3 id="objectifs-{{ group.family }}-clos">{{ t("goals.closed_heading") }}</h3>
+  <ul class="rows goals-closed" aria-labelledby="objectifs-{{ group.family }}-clos">{% for goal in group.closed %}{{ goal_row(goal, true) }}{% endfor %}</ul>
+  {% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+{% else %}
+<div class="empty">
+  <p class="empty__title">{{ t("goals.empty_title") }}</p>
+  <p class="muted">{{ t("goals.empty_text") }}</p>
+</div>
+{% endif %}
+{% endblock %}

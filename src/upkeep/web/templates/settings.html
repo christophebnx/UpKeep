@@ -1,10 +1,14 @@
-{# Settings (docs/ui-spec.md "L5 — Settings", "L6 — Settings: export"): the 1RM formula and the
-   data export (plain links: no htmx, no script, no `download` attribute, D-074). #}
+{# Settings (docs/ui-spec.md "L5 — Settings", "L6 — Settings: export", "C1 — Settings: Profil"): the
+   profile, the 1RM formula and the data export (plain links: no htmx, no script, no `download` attribute, D-074). #}
 {% extends "base.html" %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/progress.css">{% endblock %}
 {% block content %}
 <h1>{{ t("settings.title") }}</h1>
+<section class="section settings" aria-labelledby="profil-titre">
+  <h2 id="profil-titre">{{ t("settings.profile_heading") }}</h2>
+  {% include "settings_profile.html" %}
+</section>
 <section class="section settings" aria-labelledby="formule-titre">
   <h2 id="formule-titre">{{ t("settings.formula_heading") }}</h2>
   {% include "settings_formula.html" %}

@@ -1,9 +1,10 @@
 """A small database holding a row in every table (L6 export and restore tests): the test
 catalog, variables of each kind (enum with a retired key, decimal, setting, text), an archived
 exercise, variable and template, a removed slot, closed, open and soft-deleted sessions with
-settings, set values and a soft-deleted set, live and deleted measured RMs, app settings, a paired
-device, a revoked one and their pairing codes, and text that CSV must quote (`;`, quotes, a
-newline). Written through the services and the storage queries, like the app writes them."""
+settings, set values and a soft-deleted set, live and deleted measured RMs, goals (live, reached,
+soft-deleted), app settings (formula, profile), a paired device, a revoked one and their pairing
+codes, and text that CSV must quote (`;`, quotes, a newline). Written through the services and the
+storage queries, like the app writes them."""
 
 from __future__ import annotations
 
@@ -15,8 +16,10 @@ from sqlalchemy.engine import Engine
 from support.catalog import build_catalog
 from upkeep.domain.catalog import ValueInput
 from upkeep.domain.timestamps import to_text
-from upkeep.services import devices, exercises, progress, templates, variables
+from upkeep.services import devices, exercises, goals, profile, progress, templates, variables
 from upkeep.services.exercises import ExerciseForm
+from upkeep.services.goals import GoalForm
+from upkeep.services.profile import ProfileForm
 from upkeep.services.templates import TemplateForm
 from upkeep.services.variables import VariableForm
 from upkeep.storage import rm, schema
@@ -137,6 +140,16 @@ def _devices(engine: Engine) -> None:
     devices.revoke_device(engine, "Ancien", NOW)
 
 
+def _goals(engine: Engine, press: int) -> None:
+    today = "2026-11-03"
+    goals.create(engine, USER, "body.weight", GoalForm(target="85", deadline="2027-06-30"), today, NOW)
+    lift = GoalForm(target="100", exercise_id=press, name='Développé; "100"')
+    reached = goals.create(engine, USER, "performance.e1rm", lift, today, NOW)
+    goals.set_status(engine, USER, reached, "reached", NOW)
+    gone = goals.create(engine, USER, "body.body_fat", GoalForm(target="20,5"), today, NOW)
+    goals.delete(engine, USER, gone, NOW)
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
@@ -144,4 +157,6 @@ def populate(engine: Engine) -> None:
     press = _catalog(engine, ids)
     _history(engine, press, ids)
     progress.set_formula(engine, USER, "brzycki")
+    _goals(engine, press)
+    profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)

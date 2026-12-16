@@ -139,7 +139,7 @@ def test_transactions_take_the_write_lock_up_front(migrated_engine: Engine, sett
         other.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0002", "0003", "0004", "9999"])
+@pytest.mark.parametrize("revision", ["0003", "0004", "0005", "9999"])
 def test_unknown_revision_is_refused_before_any_write(settings: Settings, revision: str) -> None:
     engine = db.create_engine(settings.database_path)
     try:
@@ -158,7 +158,7 @@ def test_unknown_revision_is_refused_before_any_write(settings: Settings, revisi
         engine.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0002", "0004", "9999"])
+@pytest.mark.parametrize("revision", ["0003", "0004", "9999"])
 def test_migrate_refuses_an_unknown_revision_without_snapshot(
     settings: Settings, settings_file: Path, revision: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -214,11 +214,11 @@ def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
         connection.execute(sa.insert(schema.template).values({**row, "position": 1}))
 
 
-def test_head_is_0001_and_only_the_squashed_revision_ships() -> None:
-    assert migrate.head_revision() == "0001"
-    assert migrate.known_revisions() == ["0001"]
+def test_head_is_0002_and_the_squash_plus_goals_ship() -> None:
+    assert migrate.head_revision() == "0002"
+    assert migrate.known_revisions() == ["0001", "0002"]
     shipped = sorted(path.name for path in (migrate.MIGRATIONS / "versions").glob("*.py"))
-    assert shipped == ["0001_initial_schema.py"]
+    assert shipped == ["0001_initial_schema.py", "0002_goals.py"]
 
 
 def _description(engine: Engine) -> dict[str, Any]:
@@ -293,10 +293,90 @@ def test_downgrade_to_base_then_upgrade_again(migrated_engine: Engine) -> None:
     assert migrate.current_revision(migrated_engine) is None
     assert _tables(migrated_engine) == {"alembic_version"}
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0001"
+    assert migrate.current_revision(migrated_engine) == "0002"
     assert _tables(migrated_engine) == set(schema.metadata.tables) | {"alembic_version"}
 
 
 def test_the_schema_has_no_seed_key(migrated_engine: Engine) -> None:
     columns = {column["name"] for column in sa.inspect(migrated_engine).get_columns("exercise")}
     assert "seed_key" not in columns
+
+
+# --- 0002: goals (C1, D-103)
+
+
+def _goal(**values: object) -> dict[str, object]:
+    base = {
+        "user_id": 1,
+        "metric_key": "body.weight",
+        "comparator": "at_most",
+        "target_value": 85000,
+        "status": "active",
+        "created_at": "2026-11-03T18:04:05Z",
+    }
+    return {**base, **values}
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"status": "reached"},
+        {"status": "active", "status_changed_at": "2026-11-04T00:00:00Z"},
+        {"target_value": 0},
+        {"comparator": "equal"},
+        {"status": "done", "status_changed_at": "2026-11-04T00:00:00Z"},
+        {"min_distance_m": 10000},
+        {"exercise_id": 1, "min_distance_m": 0},
+    ],
+)
+def test_goal_checks_refuse_invalid_rows(migrated_engine: Engine, values: dict[str, object]) -> None:
+    exercise = {"user_id": 1, "name": "Course", "category": "cardio", "location": "gym"}
+    with migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.exercise).values(exercise))
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.goal).values(_goal(**values)))
+
+
+def test_goal_accepts_valid_rows(migrated_engine: Engine) -> None:
+    exercise = {"user_id": 1, "name": "Course", "category": "cardio", "location": "gym"}
+    with migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.exercise).values(exercise))
+        connection.execute(sa.insert(schema.goal).values(_goal()))
+        connection.execute(
+            sa.insert(schema.goal).values(
+                _goal(
+                    status="reached",
+                    status_changed_at="2026-11-04T00:00:00Z",
+                    exercise_id=1,
+                    min_distance_m=10000,
+                )
+            )
+        )
+        assert connection.execute(sa.select(sa.func.count()).select_from(schema.goal)).scalar_one() == 2
+
+
+def test_a_0001_database_upgrades_to_0002_keeping_its_data(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_path)
+    try:
+        with engine.begin() as connection:
+            migrate.command.upgrade(migrate._config(connection), "0001")
+        assert migrate.current_revision(engine) == "0001" and "goal" not in _tables(engine)
+        row = {"user_id": 1, "name": "Squat", "category": "strength", "location": "gym"}
+        with engine.begin() as connection:
+            connection.execute(sa.insert(schema.exercise).values(row))
+        assert migrate.pending(engine)
+        migrate.upgrade_to_head(engine)
+        assert migrate.current_revision(engine) == "0002" and "goal" in _tables(engine)
+        with engine.connect() as connection:
+            assert connection.execute(sa.select(schema.exercise.c.name)).scalars().all() == ["Squat"]
+    finally:
+        engine.dispose()
+
+
+def test_downgrade_to_0001_drops_goals_and_up_again_restores_them(migrated_engine: Engine) -> None:
+    with migrated_engine.connect() as connection, connection.begin():
+        migrate.command.downgrade(migrate._config(connection), "0001")
+    assert migrate.current_revision(migrated_engine) == "0001"
+    assert "goal" not in _tables(migrated_engine)
+    migrate.upgrade_to_head(migrated_engine)
+    assert "goal" in _tables(migrated_engine)

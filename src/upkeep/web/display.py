@@ -7,12 +7,14 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import units
+from upkeep.domain import metrics, units
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
+from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
+from upkeep.services.goals import GoalView
 from upkeep.services.sessions import FieldInfo
 from upkeep.web.locale import Catalog
 
@@ -55,7 +57,35 @@ SUM_SERIES = frozenset({"duration"})
 """Series whose points are a day's sum of durations, shown compact (« 30 min »)."""
 # data-table column kind → the unit key its header carries (cells then hold the number only)
 COLUMN_UNIT_KEYS = {units.WEIGHT: "unit.kg", units.DISTANCE: "unit.km", units.PACE: "progress.col.unit_pace"}
+COMPARATOR_KEYS = {"at_most": "comparator.at_most", "at_least": "comparator.at_least"}
+COMPARATOR_SYMBOL_KEYS = {"at_most": "comparator.at_most_symbol", "at_least": "comparator.at_least_symbol"}
+GOAL_STATUS_KEYS = {
+    "active": "goals.status.active",
+    "reached": "goals.status.reached",
+    "abandoned": "goals.status.abandoned",
+}
+FAMILY_KEYS = {
+    metrics.BODY: "goals.family.body",
+    metrics.PERFORMANCE: "goals.family.performance",
+    metrics.NUTRITION: "goals.family.nutrition",
+}
+TARGET_HINT_KEYS = {
+    units.WEIGHT: "unit.hint.weight",
+    units.DISTANCE: "unit.hint.distance",
+    units.PERCENT: "unit.hint.percent",
+    units.LENGTH: "unit.hint.length",
+    units.ENERGY: "unit.hint.energy",
+    units.NUTRIENT: "unit.hint.nutrient",
+    units.PACE: "unit.hint.pace",
+}
+"""Metric kind → the hint under a target input."""
+NEEDS_SEPARATOR = ", "
 TYPED_UNIT_KEYS = {"weight": units.UNIT_KG, "distance": units.UNIT_KM, "duration": units.UNIT_DURATION}
+
+
+def needs_text(catalog: Catalog, quantities: Sequence[str]) -> str:
+    """Core quantity keys as words, « charge, répétitions »: what a metric needs of an exercise."""
+    return NEEDS_SEPARATOR.join(catalog.text(QUANTITY_KEYS[quantity]).lower() for quantity in quantities)
 
 
 class Display:
@@ -255,6 +285,71 @@ class Display:
         if not field.field.params.required:
             items.insert(0, ("", self._catalog.text("session.no_value")))
         return items
+
+    # --- shared core (C1, docs/ui-spec.md "C1 — Strings")
+
+    def metric_value(self, key: str, value: int) -> str:
+        """A canonical value of the metric `key` as shown: « 85 kg », « 20,5 % », « 95,5 cm »,
+        « 6:00 /km », « 2200 kcal » (the kind is the metric's, `domain.metrics`)."""
+        kind = metrics.get(key).kind
+        if kind in (units.PACE, units.PERCENT):
+            return self.rate(kind, value)
+        return self.value(kind, value)
+
+    def provenance(self, provenance: Provenance) -> str:
+        """« origine inconnue », or the labels of the known parts joined by « · »."""
+        if provenance.is_unknown:
+            return self._catalog.text("provenance.unknown")
+        parts = zip(PARTS, (provenance.source, provenance.method, provenance.confidence), strict=True)
+        labels = [self._catalog.text(f"provenance.{name}.{key}") for name, key in parts if key]
+        return self._catalog.text("provenance.separator").join(labels)
+
+    # --- goals (C1, docs/ui-spec.md "C1 — Objectifs list")
+
+    def metric_label(self, key: str) -> str:
+        """The name of a metric: « Poids », « 1RM »."""
+        return self._catalog.text(f"metric.{key}")
+
+    def family(self, family: str) -> str:
+        """The heading of a goal family: « Corps »."""
+        return self._catalog.text(FAMILY_KEYS[family])
+
+    def comparator(self, comparator: str, *, lower: bool = False) -> str:
+        """« Au plus » / « Au moins » (lowercase inside a sentence)."""
+        word = self._catalog.text(COMPARATOR_KEYS[comparator])
+        return word.lower() if lower else word
+
+    def goal_status(self, status: str) -> str:
+        """« En cours », « Atteint », « Abandonné »."""
+        return self._catalog.text(GOAL_STATUS_KEYS[status])
+
+    def target_hint(self, kind: str) -> str:
+        """The hint under a target input of a metric kind (`TARGET_HINT_KEYS`)."""
+        return self._catalog.text(TARGET_HINT_KEYS[kind])
+
+    def needs(self, quantities: Sequence[str]) -> str:
+        """What a metric needs of an exercise as words: « charge, répétitions »."""
+        return needs_text(self._catalog, quantities)
+
+    def goal_target(self, goal: GoalView) -> str:
+        """The target of a goal: « ≤ 85 kg », « ≥ 100 kg », « ≤ 6:00 /km sur ≥ 10 km »."""
+        symbol = self._catalog.text(COMPARATOR_SYMBOL_KEYS[goal.comparator])
+        value = self.metric_value(goal.metric_key, goal.target_value)
+        if goal.min_distance_m is None:
+            return self._catalog.text("goal.target_text", comparator=symbol, value=value)
+        distance = self.value(units.DISTANCE, goal.min_distance_m)
+        return self._catalog.text("goal.pace_target_text", comparator=symbol, pace=value, distance=distance)
+
+    def goal_subject(self, goal: GoalView) -> str:
+        """What a goal measures: « Poids », « 1RM · Développé couché »."""
+        label = self.metric_label(goal.metric_key)
+        if goal.exercise_name is None:
+            return label
+        return self._catalog.text("goal.subject", metric=label, exercise=goal.exercise_name)
+
+    def goal_title(self, goal: GoalView) -> str:
+        """The name of a goal, else what it measures."""
+        return goal.name or self.goal_subject(goal)
 
     # --- tracking (L5, docs/ui-spec.md "L5 — Progress of an exercise", "L5 — Units of computed values")
 

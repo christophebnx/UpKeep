@@ -1,0 +1,13 @@
+{# In-place confirmation of a goal delete (docs/ui-spec.md "C1 — Goal form"). #}
+{% from "_form_status.html" import form_status %}
+<div id="objectif-suppression" class="goal-delete" data-request-scope>
+  {{ form_status() }}
+  <div class="confirm" role="group" aria-labelledby="objectif-suppression-titre-confirm">
+    <p class="confirm__title" id="objectif-suppression-titre-confirm">{{ t("goal.delete_confirm_title") }}</p>
+    <p>{{ t("goal.delete_confirm_text") }}</p>
+    <div class="actions actions--inline">
+      <button type="button" class="button" id="objectif-suppression-annuler" hx-get="/objectifs/{{ goal_id }}/suppression?annuler=1" hx-target="#objectif-suppression" hx-swap="outerHTML" hx-disabled-elt="#objectif-suppression button" autofocus>{{ t("action.cancel") }}</button>
+      <button type="button" class="button button--danger" id="objectif-supprimer-confirmer" hx-delete="/objectifs/{{ goal_id }}" hx-disabled-elt="#objectif-suppression button">{{ t("goal.delete_confirm") }}</button>
+    </div>
+  </div>
+</div>

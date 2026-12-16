@@ -3,17 +3,16 @@ grouping of the history. Refusals are `catalog.CatalogError` problems, like ever
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import date
 
 from upkeep.domain import units
-from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if
+from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if, unit_input
 from upkeep.domain.indicators import MAX_ESTIMATION_REPS, RM_FORMULAS, STRENGTH
 from upkeep.domain.text import is_digits
+from upkeep.domain.timestamps import parse_day
 
 RM_NOT_STRENGTH = "rm_not_strength"
-_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -37,29 +36,11 @@ def _reps(problems: list[Problem], raw: str | None) -> int | None:
 
 
 def _weight(problems: list[Problem], raw: str | None) -> int | None:
-    text = (raw or "").strip()
-    if not text:
-        problems.append(Problem("weight", "required"))
-        return None
-    try:
-        value = units.parse(units.WEIGHT, text)
-    except units.UnitError as error:
-        problems.append(Problem("weight", error.code))
-        return None
-    if value <= 0:
+    value = unit_input(problems, "weight", units.WEIGHT, raw, required=True)
+    if value is not None and value <= 0:
         problems.append(Problem("weight", "must_be_positive"))
         return None
     return value
-
-
-def _iso_day(text: str) -> date | None:
-    """The date of `YYYY-MM-DD` text (ASCII digits, no other ISO form), else None."""
-    if not _ISO_DATE.fullmatch(text):
-        return None
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        return None
 
 
 def _date(problems: list[Problem], raw: str | None, today: str) -> str | None:
@@ -67,7 +48,7 @@ def _date(problems: list[Problem], raw: str | None, today: str) -> str | None:
     if not text:
         problems.append(Problem("date", "required"))
         return None
-    day = _iso_day(text)
+    day = parse_day(text)
     if day is None:
         problems.append(Problem("date", "bad_date"))
         return None

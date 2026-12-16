@@ -1,0 +1,38 @@
+{# The profile form (docs/ui-spec.md "C1 — Settings: Profil"), saved with « Enregistrer ». Context:
+   profile_texts, sexes, today, profile_errors, profile_saved, profile_announce. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
+{% set SEX_KEYS = {"female": "profile.sex.female", "male": "profile.sex.male"} %}
+<form class="form settings-profile" id="reglages-profil" hx-patch="/reglages/profil" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#reglages-profil button">
+  {{ form_status(profile_saved or "", "ok" if profile_saved else "") }}
+  <p class="muted section__intro">{{ t("settings.profile_intro") }}</p>
+  <div class="field">
+    <label class="field__label" for="profil-taille">{{ t("profile.height_label") }}{{ optional() }}</label>
+    <input class="input" id="profil-taille" name="height" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="next" maxlength="6" value="{{ profile_texts.height }}"{{ described("profil-taille", profile_errors) }}>
+    {{ field_error("profil-taille", profile_errors) }}
+    {{ field_hint("profil-taille", t("unit.hint.length")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="profil-naissance">{{ t("profile.birth_date_label") }}{{ optional() }}</label>
+    <input class="input" id="profil-naissance" name="birth_date" type="date" max="{{ today }}" value="{{ profile_texts.birth_date }}" autocomplete="off"{{ described("profil-naissance", profile_errors, hint=false) }}>
+    {{ field_error("profil-naissance", profile_errors) }}
+  </div>
+  <fieldset class="choices choices--row" id="profil-sexe">
+    <legend class="field__label">{{ t("profile.sex_legend") }}{{ optional() }}</legend>
+    {% for key in sexes %}
+    <label class="choice"><input type="radio" id="profil-sexe-{{ key }}" name="sex" value="{{ key }}"{% if profile_texts.sex == key %} checked{% endif %}{% if loop.first and profile_errors.first_id == "profil-sexe-female" %} autofocus{% endif %}> {{ t(SEX_KEYS[key]) }}</label>
+    {% endfor %}
+    <label class="choice"><input type="radio" id="profil-sexe-aucun" name="sex" value=""{% if not profile_texts.sex %} checked{% endif %}> {{ t("profile.sex_unset") }}</label>
+    {{ field_error("profil-sexe-female", profile_errors) }}
+  </fieldset>
+  <div class="field">
+    <label class="field__label" for="profil-facteur">{{ t("profile.sedentary_label") }}{{ optional() }}</label>
+    <input class="input" id="profil-facteur" name="sedentary_factor" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" maxlength="5" value="{{ profile_texts.sedentary_factor }}"{{ described("profil-facteur", profile_errors) }}>
+    {{ field_error("profil-facteur", profile_errors) }}
+    {{ field_hint("profil-facteur", t("profile.sedentary_hint")) }}
+  </div>
+  <div class="actions">
+    <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+  </div>
+</form>
+{{ oob_announce(profile_announce) }}
