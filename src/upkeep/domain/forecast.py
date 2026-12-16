@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from fractions import Fraction
 
 from upkeep.domain.goal_progress import gap
-from upkeep.domain.indicators import rounded_ratio
+from upkeep.domain.indicators import half_up, rounded_ratio
 from upkeep.domain.metrics import AT_MOST
 
 KCAL_PER_KG = 7700
@@ -112,10 +112,6 @@ def _ceil(value: Fraction) -> int:
     return -((-value.numerator) // value.denominator)
 
 
-def _half_up(value: Fraction) -> int:
-    return rounded_ratio(value.numerator, value.denominator)
-
-
 def _state(eta: Eta, state: str) -> Eta:
     return Eta(state, eta.remaining_g, eta.kcal_needed, eta.rate, None, None, None, None, None)
 
@@ -125,7 +121,7 @@ def _deadline_balance(
 ) -> int | None:
     if deadline is None or deadline <= today or latest <= deadline:
         return None
-    needed = _half_up(kcal / (deadline - today).days)
+    needed = half_up(kcal / (deadline - today).days)
     return -needed if comparator == AT_MOST else needed
 
 
@@ -144,7 +140,7 @@ def eta(
         return Eta(NO_VALUE, 0, 0, rate_, None, None, None, None, None)
     remaining = gap(comparator, current_g, target_g).amount
     kcal = Fraction(remaining * KCAL_PER_KG, 1000)
-    base = Eta(RANGE, remaining, _half_up(kcal), rate_, None, None, None, None, None)
+    base = Eta(RANGE, remaining, half_up(kcal), rate_, None, None, None, None, None)
     if remaining == 0:
         return _state(base, REACHED)
     if rate_ is None:

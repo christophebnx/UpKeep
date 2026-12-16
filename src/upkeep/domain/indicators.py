@@ -12,6 +12,7 @@ import math
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from fractions import Fraction
 
 RECORD_TYPES: tuple[str, ...] = ("work", "rm_test")
 """Set types counted by records and volume."""
@@ -131,6 +132,11 @@ def round_count(sets: Iterable[LoggedSet]) -> int:
 def rounded_ratio(numerator: int, denominator: int) -> int:
     """`numerator / denominator` rounded half up, in integers (no float drift)."""
     return (numerator * 2 + denominator) // (denominator * 2)
+
+
+def half_up(value: Fraction) -> int:
+    """`value` rounded half up to an integer: the one rounding of an exact fraction."""
+    return rounded_ratio(value.numerator, value.denominator)
 
 
 # --- RM estimation (D-069)

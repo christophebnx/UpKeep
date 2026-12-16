@@ -9,7 +9,6 @@ Nothing here is stored but the per-exercise method and MET and a session's measu
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -17,6 +16,7 @@ from fractions import Fraction
 
 from upkeep.domain import body, units
 from upkeep.domain.catalog import Problem, choice_input, raise_if, unit_input
+from upkeep.domain.indicators import half_up
 from upkeep.domain.profile import Profile, age_on
 from upkeep.domain.provenance import Provenance, provenance_draft
 from upkeep.domain.timestamps import from_text
@@ -53,8 +53,8 @@ MISSING_SEX = "sex"
 
 
 def round_kcal(value: Fraction) -> int:
-    """`value` rounded half up to a whole number."""
-    return math.floor(value + Fraction(1, 2))
+    """`value` rounded half up to a whole number of kcal."""
+    return half_up(value)
 
 
 # --- exercise setting (form rule) -----------------------------------------------------------------

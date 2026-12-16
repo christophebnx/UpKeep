@@ -22,6 +22,7 @@ from upkeep.domain.catalog import (
     text_input,
     unit_input,
 )
+from upkeep.domain.indicators import half_up
 from upkeep.domain.provenance import Provenance, provenance_draft
 from upkeep.domain.search import STOP_WORDS
 from upkeep.domain.text import normalise
@@ -227,4 +228,4 @@ def amounts(parts: Iterable[tuple[Nutrients, int | Fraction]]) -> Amounts:
                 unknown.add(key)
             else:
                 sums[key] += value * grams
-    return Amounts({key: (total + 50) // 100 for key, total in sums.items()}, frozenset(unknown))
+    return Amounts({key: half_up(Fraction(total, 100)) for key, total in sums.items()}, frozenset(unknown))

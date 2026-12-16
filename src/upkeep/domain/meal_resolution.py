@@ -14,6 +14,7 @@ from upkeep.domain import search
 from upkeep.domain.catalog import CatalogError, Problem, choice_input, date_input, raise_if
 from upkeep.domain.food_log import ENTRY_MAX_G, SERVINGS_MAX
 from upkeep.domain.foods import PORTION_MAX_G, portion_key
+from upkeep.domain.indicators import half_up
 from upkeep.domain.meal_text import MASS_UNITS, VOLUME_UNITS, ExtractedPart, MealExtraction
 from upkeep.domain.text import normalise
 from upkeep.domain.vocabulary import MEALS
@@ -86,11 +87,6 @@ class Row:
     def state(self) -> str:
         """`ok`, `check` or `unresolved`."""
         return state_of(self.food, self.quantity)
-
-
-def half_up(value: Fraction) -> int:
-    """`value` rounded half up to an integer."""
-    return (2 * value.numerator + value.denominator) // (2 * value.denominator)
 
 
 def _fraction(number: float) -> Fraction:
