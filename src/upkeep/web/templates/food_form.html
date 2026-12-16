@@ -38,7 +38,7 @@
     {{ field_error("aliment-confiance-low", errors) }}
   </fieldset>
   {% if editing %}
-  <p class="muted">{{ t("food.source_fixed", source=show.provenance_part("source", detail.food.provenance.source) if detail.food.provenance.source else t("provenance.unknown")) }}</p>
+  <p class="muted">{{ t("food.source_fixed", source=show.provenance_label("source", detail.food.provenance.source) if detail.food.provenance.source else t("provenance.unknown")) }}</p>
   {% endif %}
   <div class="actions">
     {% if editing %}

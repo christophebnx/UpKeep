@@ -350,6 +350,29 @@ goal = sa.Table(
     sa.Index("ix_goal_exercise_id", "exercise_id"),
 )
 
+body_measurement = sa.Table(
+    "body_measurement",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("metric_key"),
+    _int("value", nullable=False),
+    _text("measured_on"),
+    *provenance_columns(
+        methods=tuple(
+            method
+            for method in vocabulary.PROVENANCE_METHODS
+            if any(method in metric.methods for metric in metrics.of_family(metrics.BODY))
+        ),
+        confidences=vocabulary.PROVENANCE_CONFIDENCES,
+    ),
+    _text("note", nullable=True),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    sa.CheckConstraint("value > 0", name="value_positive"),
+    sa.Index("ix_body_measurement_user_id_metric_key_measured_on", "user_id", "metric_key", "measured_on"),
+)
+
 food = sa.Table(
     "food",
     metadata,

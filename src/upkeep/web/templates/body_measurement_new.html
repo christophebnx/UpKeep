@@ -1,0 +1,20 @@
+{# New measurement (docs/ui-spec.md "B1 — Measurement form"): the metric chooser, or the form of
+   `metric`. Context: metric (None: chooser), metrics, retour, plus the form's context. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/body.css">{% endblock %}
+{% block content %}
+<h1>{{ t("measurement.new_title") }}</h1>
+{% if metric %}
+{% set measurement = none %}
+{% include "body_measurement_form.html" %}
+{% else %}
+<p class="muted">{{ t("measurement.choose_metric") }}</p>
+<ul class="rows">
+  {% for item in metrics %}
+  <li><a class="row" href="/corps/mesures/nouvelle?metrique={{ item.key }}&amp;retour={{ retour }}"><span class="row__title">{{ show.metric_label(item.key) }}</span></a></li>
+  {% endfor %}
+</ul>
+<div class="actions"><a class="button" href="{{ retour }}">{{ t("action.cancel") }}</a></div>
+{% endif %}
+{% endblock %}

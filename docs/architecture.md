@@ -30,6 +30,7 @@ Main flows:
 - **History**: `GET /historique` (sessions per week, then month groups of 20 sessions by keyset, « Plus anciennes » appends the next page) → a closed `GET /seances/{id}` is the detail: sets and settings corrected through the L4 paths with `require_open=False`, answer the exercise section and the totals out of band; `DELETE /seances/{id}` sets `session.deleted_at` only, every reader filters it out (D-067, D-070).
 - **Progress**: `GET /progression` (exercises with history) → `GET /progression/{id}` (last performance, RM table for strength, chart caption and data table, records) → `progress-chart.js` fetches `GET /api/progression/{id}` (display numbers and French labels from the server) and draws it with vendored Chart.js; `POST /rm/{id}` and `DELETE /rm/mesures/{id}` re-render the RM section; `PATCH /reglages` stores the 1RM formula (`app_setting` `rm.formula`). Every indicator is recomputed from stored facts on each request (D-068, D-069). Design note `docs/architecture/2026-11-03-l5-tracking.md`.
 - **Goals** (C1): `GET /objectifs` (goals by family, active then reached / abandoned) → `GET /objectifs/nouveau` (choose a metric of `domain/metrics`, then `?metrique=` the form) → `POST /objectifs` (`HX-Redirect`) → `GET` / `PATCH /objectifs/{id}` (edit; the metric never changes), `PATCH …/statut` (reached, abandoned, reopened), `DELETE` (soft). A performance goal's exercise must record what the metric needs (`storage/exercises.core_quantities`).
+- **Body** (B1): `GET /corps` (quick weight form prefilled with the last weight, latest values with trend and provenance, composition, goal coherence, chart) → « − » / « + » are `GET /corps/saisie` (no write) → `POST /corps/mesures` writes one reading (`HX-Redirect` to `/corps`, so the page and the chart are re-read) → `GET /corps/mesures` (list by date, keyset pages grouped by month, metric filter), `GET /corps/mesures/nouvelle` (full form), `GET` / `PATCH /corps/mesures/{id}` (the metric never changes), `DELETE` (soft) → `progress-chart.js` fetches `GET /api/corps/graphique` (weight and body fat: readings as points, trend as a line). Trend, lean mass and coherence are computed on each read from the stored readings, never stored (D-085, D-110 to D-113). Design note `docs/architecture/2026-12-16-b1-body.md`.
 - **Foods** (N1): `GET /aliments` (personal foods by name, or ranked results for `?q=`; `?archives=1` lists active and archived) → `GET /aliments/recherche?q=` (results fragment) → `GET /aliments/nouveau` → `POST /aliments` (`HX-Redirect`) → `GET` / `PATCH /aliments/{id}` (a CIQUAL or archived food is not editable), `POST` / `DELETE …/archive`, aliases `…/alias`, portions `…/portions` (soft delete). Per-100 g nutrients are integers, `NULL` is unknown. Design note `docs/architecture/2026-12-16-n1-food-reference.md` (D-120 to D-124).
 - **Settings** (C1): `GET /reglages` (Profil, 1RM formula, Données) → `PATCH /reglages/profil` (saved with a button, an emptied field is cleared), `PATCH /reglages` (formula, on change), plain links to `GET /api/export`.
 - **Pairing**: `upkeep device add NAME` prints a one-time code → the browser posts it to `/appairage` → hashed token stored, `upkeep_device` cookie set (D-040, D-049).
@@ -101,7 +102,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Session logging rules: start plan, plan order and current item, set prefill, steppers, set and settings validation | `domain/sessions` |
 | Records (⭐) and volume, computed from set facts (the only place; counted set types `RECORD_TYPES`, read by storage) | `domain/indicators` |
 | e1RM, RM table and formula, records by category, chart series, pace / speed / density, sessions per week (computed from facts, D-068 to D-070) | `domain/indicators` |
-| RM entry and formula form rules, month grouping of the history | `domain/progress` |
+| RM entry and formula form rules, month grouping of keyset lists (history, body measurements) | `domain/progress` |
 | Reorder a list by « Monter » / « Descendre » (fields, templates, slots, options) | `domain/ordering.moved` + `storage/positions.set_positions` |
 | Position of a row appended at the end of an ordered list (fields, templates, slots, options) | `storage/positions.next_position` |
 | Variable queries | `storage/variables` |
@@ -116,6 +117,15 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Goal operations (page, form choices, create, edit, status, delete) | `services/goals` |
 | Goal routes (list, chooser, form, status, delete) | `web/routes/goals` |
 | Goal target, title, subject, status; metric label, family, comparator and target hint texts | `web/display.Display.goal_target`, `goal_title`, `goal_subject`, `goal_status`, `metric_label`, `family`, `comparator`, `target_hint` |
+| Body measurement rules: draft, daily mean, trend EMA, display-step rounding `rounded_to_step`, steppers `stepped_value` / `step_text`, lean mass, `composition`, goal `coherence` (B1, D-110 to D-113) | `domain/body` |
+| A required ISO date not after today in a form | `domain/catalog.date_input` |
+| Integer division rounded half up | `domain/indicators.rounded_ratio` |
+| Body measurement schema (`body_measurement`, revision `0003`) | `storage/schema.body_measurement`, `storage/migrations/versions/0003_body_measurement.py` |
+| Body measurement queries (soft delete, latest per metric, keyset page) | `storage/body` |
+| Active goals of given metrics, in goal order | `services/goals.active_goals` (`active_goals_in` on a caller's connection) |
+| Body operations (page, quick form, create, edit, delete, list, chart data) | `services/body` |
+| Body routes (page, stepper, list, form, delete, chart JSON) | `web/routes/body` |
+| Derived values (lean mass, trend) at their display step; coherence reason text; lean-mass formula text | `web/display.Display.mass`, `derived_metric_value`, `derived_cell`, `coherence_text`, `lean_formula` |
 | Core quantity keys of a problem as words (`needs` parameter) | `web/display.needs_text` (through `web/forms.problem_text`) |
 | An id from a request within the database integer range (path, body), else 404 | `web/forms.RowId`, `row_id`, `select_id` (text from a select or button) |
 | Unique-constraint guard of a write (savepoint) | `storage/db.guarded_write` |
@@ -174,7 +184,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Refused catalog input → messages per input | `web/forms.form_errors` |
 | Show a failed htmx request (« Non enregistré, réessayer », focus back) | `web/static/js/request-errors.js` + `web/templates/_form_status.html` |
 | Draw a progress chart from its JSON (no text, no rule, no conversion) | `web/static/js/progress-chart.js` (Chart.js vendored) |
-| Chart JSON shape (labels, display numbers, French labels) | `web/routes/progress.chart_json` |
+| Chart JSON shape (labels, display numbers, French labels), shared by progress and body | `web/charts.chart_json` |
 | Computed values, table cells, formula names, series labels, RM origin text (L5) | `web/display.Display.rate`, `cell`, `formula`, `series_label`, `rm_origin` |
 | Today's local date in a route | `web/routes/history.local_today` (through `domain/sessions.local_start`) |
 | HTTP error → error page or JSON code; « Réessayer » link of a 5xx page (path and query kept) | `web/errors` (`_retry_path`) |

@@ -18,7 +18,7 @@ from upkeep.domain.indicators import (
     sessions_per_week,
     volume,
 )
-from upkeep.domain.progress import month_key
+from upkeep.domain.progress import MonthGroup, continues_month, group_by_month
 from upkeep.services.sessions import logged_set
 from upkeep.storage import sessions as queries
 
@@ -43,19 +43,11 @@ class HistoryItem:
 
 
 @dataclass(frozen=True)
-class MonthGroup:
-    """The sessions of one month (`YYYY-MM`), newest first."""
-
-    key: str
-    items: tuple[HistoryItem, ...]
-
-
-@dataclass(frozen=True)
 class HistoryPage:
     """One page of history: month groups, whether its first month continues the previous page's
     last one, the id to load the next page after (None on the last page)."""
 
-    months: tuple[MonthGroup, ...]
+    months: tuple[MonthGroup[HistoryItem], ...]
     continues_month: bool
     next_before: int | None
 
@@ -104,13 +96,6 @@ def _item(row: sa.Row, sets: Sequence[sa.Row]) -> HistoryItem:
     )
 
 
-def _months(items: Sequence[HistoryItem]) -> tuple[MonthGroup, ...]:
-    groups: dict[str, list[HistoryItem]] = {}
-    for item in items:
-        groups.setdefault(month_key(item.local_date), []).append(item)
-    return tuple(MonthGroup(key, tuple(found)) for key, found in groups.items())
-
-
 def history_page(engine: Engine, user_id: int, before_id: int | None = None) -> HistoryPage:
     """The non-deleted sessions newest first, `PAGE_SIZE` per page after `before_id` (D-067)."""
     with engine.begin() as connection:
@@ -121,8 +106,8 @@ def history_page(engine: Engine, user_id: int, before_id: int | None = None) -> 
             by_session[entry.session_id].append(entry)
         anchor = queries.get_session(connection, user_id, before_id) if before_id is not None else None
     items = [_item(row, by_session[row.id]) for row in shown]
-    months = _months(items)
-    continues = anchor is not None and bool(months) and months[0].key == month_key(anchor.local_date)
+    months = group_by_month(items, lambda item: item.local_date)
+    continues = continues_month(months, anchor.local_date if anchor else None)
     return HistoryPage(months, continues, shown[-1].id if len(rows) > PAGE_SIZE else None)
 
 

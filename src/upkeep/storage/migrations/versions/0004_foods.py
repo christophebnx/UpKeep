@@ -1,7 +1,7 @@
 """Foods: the `food`, `food_alias` and `food_portion` tables (N1, D-120, D-122).
 
 Revision ID: 0004
-Revises: 0002
+Revises: 0003
 Create Date: 2026-12-16
 
 Frozen once committed: never edit, add a new revision instead (D-046).
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0004"
-down_revision: str | None = "0002"
+down_revision: str | None = "0003"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

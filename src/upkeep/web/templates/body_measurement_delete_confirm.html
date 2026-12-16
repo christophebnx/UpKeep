@@ -1,0 +1,13 @@
+{# In-place confirmation of a measurement delete (docs/ui-spec.md "B1 — Measurement form"). #}
+{% from "_form_status.html" import form_status %}
+<div id="mesure-suppression" class="measurement-delete" data-request-scope>
+  {{ form_status() }}
+  <div class="confirm" role="group" aria-labelledby="mesure-suppression-titre-confirm">
+    <p class="confirm__title" id="mesure-suppression-titre-confirm">{{ t("measurement.delete_confirm_title") }}</p>
+    <p>{{ t("measurement.delete_confirm_text") }}</p>
+    <div class="actions actions--inline">
+      <button type="button" class="button" id="mesure-suppression-annuler" hx-get="/corps/mesures/{{ measurement_id }}/suppression?annuler=1" hx-target="#mesure-suppression" hx-swap="outerHTML" hx-disabled-elt="#mesure-suppression button" autofocus>{{ t("action.cancel") }}</button>
+      <button type="button" class="button button--danger" id="mesure-supprimer-confirmer" hx-delete="/corps/mesures/{{ measurement_id }}" hx-disabled-elt="#mesure-suppression button">{{ t("measurement.delete_confirm") }}</button>
+    </div>
+  </div>
+</div>

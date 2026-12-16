@@ -140,7 +140,7 @@ def test_transactions_take_the_write_lock_up_front(migrated_engine: Engine, sett
         other.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0003", "0005", "0006", "9999"])
+@pytest.mark.parametrize("revision", ["0005", "0006", "0007", "9999"])
 def test_unknown_revision_is_refused_before_any_write(settings: Settings, revision: str) -> None:
     engine = db.create_engine(settings.database_path)
     try:
@@ -159,7 +159,7 @@ def test_unknown_revision_is_refused_before_any_write(settings: Settings, revisi
         engine.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0003", "0005", "9999"])
+@pytest.mark.parametrize("revision", ["0005", "0006", "9999"])
 def test_migrate_refuses_an_unknown_revision_without_snapshot(
     settings: Settings, settings_file: Path, revision: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -215,11 +215,11 @@ def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
         connection.execute(sa.insert(schema.template).values({**row, "position": 1}))
 
 
-def test_head_is_0004_and_the_squash_goals_and_foods_ship() -> None:
+def test_head_is_0004_and_the_squash_goals_body_and_foods_ship() -> None:
     assert migrate.head_revision() == "0004"
-    assert migrate.known_revisions() == ["0001", "0002", "0004"]
+    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004"]
     shipped = sorted(path.name for path in (migrate.MIGRATIONS / "versions").glob("*.py"))
-    assert shipped == ["0001_initial_schema.py", "0002_goals.py", "0004_foods.py"]
+    assert shipped == ["0001_initial_schema.py", "0002_goals.py", "0003_body_measurement.py", "0004_foods.py"]
 
 
 def _description(engine: Engine) -> dict[str, Any]:
@@ -383,6 +383,79 @@ def test_downgrade_to_0001_drops_goals_and_up_again_restores_them(migrated_engin
     assert "goal" in _tables(migrated_engine)
 
 
+# --- 0003: body measurements (B1, D-110)
+
+
+def _measurement(**values: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "user_id": 1,
+        "metric_key": "body.weight",
+        "value": 99_400,
+        "measured_on": "2026-12-15",
+        "created_at": "2026-12-16T08:00:00Z",
+    }
+    return {**row, **values}
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"value": 0}, {"value": -1}, {"method": "scale_x"}, {"confidence": "sure"}, {"value": None}],
+)
+def test_body_measurement_checks_refuse_invalid_rows(
+    migrated_engine: Engine, values: dict[str, object]
+) -> None:
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.body_measurement).values(_measurement(**values)))
+
+
+def test_body_measurement_accepts_unknown_and_known_provenance(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.body_measurement).values(_measurement()))
+        connection.execute(
+            sa.insert(schema.body_measurement).values(
+                _measurement(method="tape", confidence="high", note="x")
+            )
+        )
+        count = connection.execute(
+            sa.select(sa.func.count()).select_from(schema.body_measurement)
+        ).scalar_one()
+    assert count == 2
+
+
+def test_a_0002_database_upgrades_to_the_head_keeping_its_goals(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_path)
+    try:
+        with engine.begin() as connection:
+            migrate.command.upgrade(migrate._config(connection), "0002")
+        assert "body_measurement" not in _tables(engine)
+        row = {
+            "user_id": 1,
+            "metric_key": "body.weight",
+            "comparator": "at_most",
+            "target_value": 85_000,
+            "created_at": "2026-12-16T08:00:00Z",
+        }
+        with engine.begin() as connection:
+            connection.execute(sa.insert(schema.goal).values(row))
+        migrate.upgrade_to_head(engine)
+        assert migrate.current_revision(engine) == "0004" and "body_measurement" in _tables(engine)
+        with engine.connect() as connection:
+            assert connection.execute(sa.select(schema.goal.c.target_value)).scalars().all() == [85_000]
+    finally:
+        engine.dispose()
+
+
+def test_downgrade_to_0002_drops_body_measurements_and_up_again_restores_them(
+    migrated_engine: Engine,
+) -> None:
+    with migrated_engine.connect() as connection, connection.begin():
+        migrate.command.downgrade(migrate._config(connection), "0002")
+    assert migrate.current_revision(migrated_engine) == "0002"
+    assert "body_measurement" not in _tables(migrated_engine)
+    migrate.upgrade_to_head(migrated_engine)
+    assert "body_measurement" in _tables(migrated_engine)
+
+
 # --- 0004: foods (N1, D-120, D-122)
 
 FOOD_TABLES = {"food", "food_alias", "food_portion"}
@@ -412,17 +485,17 @@ def test_a_0002_database_upgrades_to_0004_keeping_its_goals(settings: Settings) 
         engine.dispose()
 
 
-def test_0004_downgrades_to_0002_and_back(migrated_engine: Engine) -> None:
+def test_0004_downgrades_to_0003_and_back(migrated_engine: Engine) -> None:
     with migrated_engine.connect() as connection:
         driver = connection.connection.driver_connection
         driver.execute("PRAGMA foreign_keys = OFF")
         try:
             with connection.begin():
-                migrate.command.downgrade(migrate._config(connection), "0002")
+                migrate.command.downgrade(migrate._config(connection), "0003")
         finally:
             driver.execute("PRAGMA foreign_keys = ON")
-    assert migrate.current_revision(migrated_engine) == "0002"
-    assert FOOD_TABLES.isdisjoint(_tables(migrated_engine)) and "goal" in _tables(migrated_engine)
+    assert migrate.current_revision(migrated_engine) == "0003"
+    assert FOOD_TABLES.isdisjoint(_tables(migrated_engine)) and "body_measurement" in _tables(migrated_engine)
     migrate.upgrade_to_head(migrated_engine)
     assert _tables(migrated_engine) >= FOOD_TABLES
 
