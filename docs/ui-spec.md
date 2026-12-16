@@ -2899,8 +2899,32 @@ Design reasons, wireframes at 360 and 1280 px, every state, focus order and the 
 
 ### E1 — Home
 
-- `/` unchanged (default, to confirm): « Nutrition » is already in the header; G1 adds the goal summary.
+- `/` unchanged by E1; G1 adds the goal summary below the start / resume block (see « G1 — Home summary »).
 
 ### E1 — Strings
 
 Additive keys `energy.*`, `energy_formula.*`, `energy_method.*`, `catalog.error.met_range`; the table is in the design note, « UI design » §5.
+
+## G1 — Goal progress and forecast
+
+Design reasons, wireframes at 360 and 1280 px, states and the full string table: design note `docs/architecture/2026-12-16-g1-goal-progress.md`, « UI design ». Roadmap G1, brief §1, §4.3, §4.6, §8, D-185: no approval needed. No new dependency, script, chart, colour, token, breakpoint or stylesheet (rules added to `pages/goals.css` and `pages/home.css`). Read-only: no new route, no non-GET request.
+
+### G1 — Objectifs rows (`goals.html`)
+
+- Active goals gain a line `.goal__progress`: current value with its basis (« 100,0 kg (tendance) »), « reste 15,0 kg » or the tag « Cible atteinte »; weight goals add the ETA range (« entre le 3 mars et le 20 avril 2027 ») or its state, and the tag « peu fiable » when unreliable. Under the h1: « 9 jours complets sur 14 » (minimum 7 in the hint). The plan row of « Nutrition » gains « Énergie : 4 jours sur 5 · Sucres : 3 jours sur 5 ». Closed goals keep the C1 row. The row stays one 48 px link.
+
+### G1 — Goal page « Progression » (`goal_progress.html`, before the form in `goal.html`)
+
+- `h2` « Progression », then `dl.goal-facts`: current value (large), origin (trend vs latest reading with dates; measured 1RM with date, estimate with formula and source set, the flag « estimation au-dessus du dernier test », link « Voir la progression »; qualifying set and minimum distance; legacy nutrition average), « Reste », « Cible atteinte » with its hint, the ETA range with « peu fiable » and the reliability, the deadline requirement when the latest date is after it. `<details>` « Comment c’est calculé »: remaining × 7 700 kcal/kg, rate and its source (plan or recent average), band ± 25 %, reliability rule, links to `/nutrition` and `/plans`. Missing data is a muted state, never an error.
+
+### G1 — Home summary (`home_summary.html`, `GET /`)
+
+- Below the start / resume block, three `h2` sections: « Mes objectifs » (active body and performance goals: title, current, gap; link « Tous les objectifs »), « Aujourd’hui » (Mangé with « partiel », Dépensé, Cible, Reste; link « Ouvrir le journal »; no plan: « Aucun plan pour aujourd’hui. » and « Définir un plan »), « À ce rythme » (first weight goal's ETA and reliability; else « Aucun objectif de poids. »). One column up to 64 rem, three columns from 64 rem. No request, no live region.
+
+### G1 — Style (`pages/goals.css`, `pages/home.css`; tokens only)
+
+`.goal__progress`, `.goal-facts`, `.goal-flag`, `.goal-how`, `.summary`. `home.html` also loads `goals.css`. Checked at 360 and 1280 px, light and dark: no horizontal scroll, targets ≥ 48 px, focus ring visible, no state by colour alone.
+
+### G1 — Strings
+
+Additive keys `goal.progress.*`, `goal.basis.*`, `goal.how`, `forecast.*`, `reliability.*`, `adherence.*`, `home.summary.*`; the table is in the design note, « UI design » §7.
