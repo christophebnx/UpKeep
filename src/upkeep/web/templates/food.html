@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/foods.css">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1><span id="aliment-titre">{{ detail.food.name }}</span><span id="aliment-etat">{% if detail.food.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span></h1>
+</div>
+{% include "food_meta.html" %}
+{% include "food_values.html" %}
+{% include "food_portions.html" %}
+{% include "food_aliases.html" %}
+{% include "food_edit.html" %}
+{% include "food_archive.html" %}
+{% endblock %}

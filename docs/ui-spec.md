@@ -793,8 +793,8 @@ Typographic apostrophes (’); a no-break space (U+00A0) before « : », « ? »
 | `catalog.error.last_measure` | Un exercice garde au moins une mesure : ce champ ne peut pas être retiré. |
 | `catalog.error.variable_last_measure` | Cette variable est la seule mesure de : {exercises}. Ajoutez-leur d’abord une autre mesure. |
 | `catalog.error.already_linked` | Ce champ est déjà dans l’exercice. |
-| `catalog.error.alias_taken` | Cet alias existe déjà pour cet exercice. |
-| `catalog.error.alias_is_name` | L’alias est identique au nom de l’exercice. |
+| `catalog.error.alias_taken` | Cet alias existe déjà. |
+| `catalog.error.alias_is_name` | L’alias est identique au nom. |
 | `catalog.error.variable_in_use` | Des valeurs sont enregistrées : la variable ne peut être qu’archivée. |
 
 Problem codes are the domain's (`domain/catalog`, `domain/units`): the developer uses exactly these codes; a code without a key renders the key (D-036), and the "every `t()` key exists" test covers templates. Tab titles: `exercises.title`, `exercise.new_title`, `variables.title`, `variable.new_title`; detail pages use the exercise name / variable label as `{page}` (base template accepts a ready text as well as a key).
@@ -2214,3 +2214,129 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` under the target. A per-field text `catalog.error.<code>.<field>` overrides `catalog.error.<code>` when it exists (`catalog.error.not_a_number.height`: « Nombre attendu en cm, par ex. 175,5. »).
 
 `{needs}` = the quantity words (`quantity.*`) joined by « , » (« poids, répétitions »), given as the `Problem` parameter by the service. Dropped from the design note's list: `goals.intro`, `goals.add_family`, `goals.progress_later`, `goal.save`, `goal.saved`, `goal.delete_cancel`.
+
+## N1 — Food reference and portions
+
+Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-n1-food-reference.md`, « UI design ». Everything here is in roadmap N1 and brief §4.4 / §5: no approval needed. No new dependency, script, colour, token or breakpoint. Foods pages link `catalog.css` then `pages/foods.css` (the new file); only `foods.css` is new.
+
+### N1 — Header (`templates/_nav.html`)
+
+The catalog list gains « Aliments » → `/aliments` (`section = "foods"`, `aria-current="page"` on every `/aliments…` page), after « Séances types ». At 360 px the catalog row (302 px of 328) cannot take a fourth link: it wraps to a fourth 48 px row (header 193 px, not sticky; L5 `flex-wrap` rule, deterministic). From 40rem about 806 px: one row at 1280 px; below about 850 px the L2 fallback wraps the nav under the brand. Tab order: skip link, brand, Historique, Progression, Objectifs, Exercices, Variables, Séances types, Aliments, main.
+
+### N1 — Food list and search (`GET /aliments`, `GET /aliments/recherche`, `templates/foods.html`, `food_results.html`)
+
+- Same structure as the exercise list: `.page-head` (h1 « Aliments », primary link-button « Nouvel aliment » → `/aliments/nouveau`), `form[role=search].search` (label « Rechercher un aliment », `input#q type=search name=q`, hint « Nom ou alias, par ex. « lentille » ou « poulet ». », checkbox `archives` « Afficher les archivés »; trigger `input changed delay:200ms`, `search`, `change`, `submit`; slot with `data-message` `error.search_failed`), `div#resultats`.
+- No query: personal foods by name in one `ul.rows` (no category groups). With a query: ranked results (CIQUAL foods appear from N2).
+- Row `a.row.row--food` (the whole row is the 48 px target): title (name, « Archivé » tag), state (`show.food_state`, « Cru » / « Cuit » / « Tel que vendu », absent when not stated), energy « 116 kcal pour 100 g » (`foods.row_energy`; « inconnu pour 100 g » when null), a `.tag` with the source label when not manual (`provenance.source.*`: « CIQUAL », « Estimation par IA »). Phone: title, then one muted line « Cuit · 116 kcal pour 100 g ». From 40rem: grid title | state | energy (right, tabular).
+- States: empty (`.empty`: « Aucun aliment. » + text + the add button), no match (« Aucun aliment ne correspond à « {query} ». », hint, link-button « Nouvel aliment »), results announced in `#annonce` (« Résultats : 2 »), request failure in the slot (D-053). Tab order: « Nouvel aliment », search, checkbox, rows.
+
+### N1 — New food (`GET /aliments/nouveau`, `templates/food_new.html` including `food_form.html`)
+
+h1 « Nouvel aliment », then the form. `POST /aliments` (JSON); success `HX-Redirect: /aliments/{id}`; refusal `200` (D-050).
+
+- `<form id="aliment-formulaire" class="form food-form" hx-post="/aliments" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#aliment-formulaire button">`, slot first (edit: `hx-patch="/aliments/{id}"`).
+- « Nom » `aliment-nom` (`name="name"`, `maxlength="160"`, `autocomplete="off"`, `autocapitalize="sentences"`, `required`; `autofocus` on create), hint « Par ex. « Lentilles vertes, cuites ». ».
+- « État » `fieldset.choices.choices--row#aliment-etat`, radios `name="state"` ids `aliment-etat-raw` / `-cooked` / `-as_sold`, none checked on create, first `required`.
+- `fieldset.food-nutrients` legend « Valeurs pour 100 g », `aria-describedby="aliment-valeurs-aide"`: `<p id="aliment-valeurs-aide" class="field__hint">` with `food.nutrients_hint` then `food.unknown_hint`. Rows (`div.nutrient`, `div.nutrient--sub` for the two sub-lines) in `metrics.NUTRIENTS` order, each `label.field__label` + `input.input#aliment-nutriment-{key}` `name="{key}"` (the JSON key is the nutrient key), `type="text"`, `autocomplete="off"`, `spellcheck="false"`, `maxlength="9"`, `inputmode="numeric"` for energy (whole kcal) and `decimal` for the seven others, `enterkeyhint="next"` (last: `done`); only energy `required`. The error sits under its row (`field_error`).
+- « Confiance dans ces valeurs » + `optional()`, `fieldset.choices.choices--row#aliment-confiance`, radios `name="confidence"` ids `aliment-confiance-low|medium|high|none` (`none` value `""`, « Non précisée », checked when empty).
+- Edit only: muted `food.source_fixed` (« Origine : Saisi à la main. Elle ne change pas quand vous corrigez les valeurs. »).
+- Actions: create primary « Créer l’aliment » and « Annuler » → `/aliments`; edit primary « Enregistrer ». Saved (edit): slot « Modifications enregistrées. », `#annonce`, focus on « Enregistrer » (`aliment-enregistrer`, `autofocus` on the saved response).
+- Refused: message under the field, `aria-invalid`, first invalid field `autofocus`, every typed text kept. Error id map: `name` → `aliment-nom`, `state` → `aliment-etat-raw`, nutrient → `aliment-nutriment-{key}`, `confidence` → `aliment-confiance-low`. `part_exceeds_total` is shown under the part. The spellings « 0,5 », « 0.5 », « ,5 », « 12 » are accepted (D-055).
+- Tab order: name, state (one stop), the eight inputs, confidence (one stop), primary, « Annuler ».
+
+### N1 — Food detail (`GET /aliments/{id}`, `templates/food.html`)
+
+Order in the DOM and on screen, one column of at most `--text-max`: h1 (name) with `<span id="aliment-etat">` holding the « Archivé » tag; muted line « Cuit · Saisi à la main · Confiance moyenne » (`show.food_state`, `show.provenance`; « origine inconnue » when null) and, for CIQUAL, « Code CIQUAL : {code} »; « Pour 100 g »; « Portions »; « Alias »; « Modifier l’aliment »; « Archivage ».
+
+- **Values** (`section`, h2 « Pour 100 g »): `table.data-table.food-values` with a visually hidden `<caption>` « Valeurs nutritionnelles pour 100 g », no `thead` (the h2 is the visible caption, no repeated « Pour 100 g »), eight `tbody` rows in `NUTRIENTS` order: `th scope="row"` (`nutrient.<key>`; the two sub-lines indented), `td.num` `show.nutrient(key, value)` (« 116 kcal », « 8,9 g », or muted « inconnu »). An unknown value is never shown as 0.
+- **Portions** (`food_portions.html`, `section#aliment-portions[data-request-scope]`, slot first): h2, intro « Vos mesures habituelles, pour saisir sans peser. », `ul.fields` of `li.field-row#portion-{id}` (name, muted line « 200 g · 232 kcal », or « 200 g · énergie inconnue »; `.actions--inline`: `details.field-row__edit` with `summary.button#portion-{id}-modifier` « Modifier » + hidden label and a form `hx-patch="/aliments/{id}/portions/{pid}"` with « Portion » and « Poids (g) » and « Enregistrer »; button « Retirer » `hx-delete`, `aria-label` « Retirer la portion {label} », no confirmation: soft delete, easy to recreate). Empty: muted « Aucune portion. » + « Ajoutez par ex. « un bol », 200 g. ». Add form (`#portion-formulaire`, `hx-post="/aliments/{id}/portions"`, `hx-target="#aliment-portions"`, `hx-swap="outerHTML"`): « Portion » (`#portion-nouvelle`, `name="label"`, `maxlength="40"`, hint « Par ex. « un bol » ou « une cuillère à soupe ». ») and « Poids (g) » (`#portion-grammes`, `name="grams"`, `inputmode="numeric"`, hint `unit.hint.grams`), button « Ajouter ». Phone: stacked; from 40rem one line.
+- Focus and announcements: added → `autofocus` on `#portion-nouvelle` (emptied), « Portion ajoutée : un bol, 200 g. »; edited → `autofocus` on `portion-{id}-modifier`, `<details>` closed, « Portion modifiée : un bol. »; removed → `autofocus` on `#portion-nouvelle`, « Portion retirée : un bol. »; refused → the row `<details open>` or the add form, first invalid field focused.
+- **Alias** (`food_aliases.html`, `section#aliment-alias`): copy of the exercise alias block with `/aliments/{id}/alias`, intro « Autres noms pour la recherche. », hint « Par ex. « lentilles » ou « pdt ». », empty « Aucun alias. », « Alias ajouté : {alias}. » (focus the emptied input) and « Alias retiré : {alias}. ».
+- **Modifier l’aliment** (editable food only): `<details class="food-edit" id="aliment-modifier">`, `<summary class="button">` « Modifier l’aliment », the form of N1 — New food in edit mode prefilled; `open` after a refusal or a save. CIQUAL food: no `<details>`, muted `food.ciqual_note`. Archived food: muted `food.archived_notice`; no form, and no add, edit or remove control in Portions and Alias (the lists stay readable).
+- **Archivage** (`food_archive.html`, `section#aliment-archivage`, exercise pattern): active → « Un aliment archivé disparaît de la recherche ; ses entrées passées restent lisibles. » + secondary « Archiver » (`hx-post …/archive`); archived → « Aliment archivé : il n’apparaît plus dans la recherche. Ses entrées passées restent lisibles. » + primary « Restaurer » (`hx-delete …/archive`). Updates `#aliment-etat` out of band, `autofocus` on the new button, announces « Aliment archivé. » / « Aliment restauré. ». No confirmation (reversible).
+- States: loaded, archived, CIQUAL, all nutrients unknown, no portion, no alias, unknown or foreign id (404 page), each action's failure in its scope slot (D-053).
+
+### N1 — Style (`static/css/pages/foods.css`, new)
+
+Tokens only. `.row--food` (grid from 40rem `minmax(0, 1fr) auto auto`, `column-gap: var(--space-4)`, `align-items: baseline`; `.food__energy` right-aligned, tabular); `.food-values` (`max-width: var(--text-max)`, sub-line `th` padded `--space-4`, `.food-unknown` in `--color-muted`); `.food-form`, `.portions`, `.food-edit` max width `--text-max`; `.food-nutrients` (fieldset reset; `.nutrient` grid `minmax(0, 1fr) 8rem` with `align-items: center`, `.nutrient--sub` padded `--space-4` with a 2 px `--color-divider` left border; labels wrap, inputs `min-width: 0`); `.food-edit > summary` reuses `.button`. Everything else reuses `.field`, `.choices`, `.rows`, `.row`, `.tag`, `.empty`, `.actions`, `.data-table`, `.field-row`, `.aliases`, `.alias-form`, `.form-status`. Light and dark by tokens; checked at 360 and 1280 px, targets ≥ 48 px, no horizontal scroll, no inline script or style.
+
+### N1 — Strings (`web/locales/fr.json`)
+
+Additive. Reused: `action.add`, `action.cancel`, `action.save`, `action.edit`, `action.remove`, `action.archive`, `action.restore`, `status.saved`, `form.optional`, `tag.archived_m`, `error.search_failed`, `provenance.*`, `catalog.error.required`, `too_long`, `invalid_choice`, `must_be_positive`, `not_a_number`, `too_many_decimals`.
+
+| Key | Text |
+|---|---|
+| `nav.foods` | Aliments |
+| `foods.title` | Aliments |
+| `foods.new` | Nouvel aliment |
+| `foods.search_label` | Rechercher un aliment |
+| `foods.search_hint` | Nom ou alias, par ex. « lentille » ou « poulet ». |
+| `foods.show_archived` | Afficher les archivés |
+| `foods.results` | Résultats : {count} |
+| `foods.no_match` | Aucun aliment ne correspond à « {query} ». |
+| `foods.no_match_hint` | Essayez un autre mot ou un alias, ou créez cet aliment. |
+| `foods.empty_title` | Aucun aliment. |
+| `foods.empty_text` | Créez votre premier aliment avec « Nouvel aliment » : ses valeurs pour 100 g, puis vos portions. |
+| `foods.row_energy` | {energy} pour 100 g |
+| `food.new_title` | Nouvel aliment |
+| `food.name_label` | Nom |
+| `food.name_hint` | Par ex. « Lentilles vertes, cuites ». |
+| `food.state_legend` | État |
+| `food.state.raw` / `.cooked` / `.as_sold` | Cru / Cuit / Tel que vendu |
+| `food.nutrients_legend` | Valeurs pour 100 g |
+| `food.nutrients_hint` | Énergie en kcal (nombre entier), le reste en g, par ex. 12,5 ou 0,01. L’énergie est obligatoire. |
+| `food.unknown_hint` | Laisser vide si inconnu (≠ 0) |
+| `food.label_kcal` | {nutrient} (kcal) |
+| `food.label_g` | {nutrient} (g) |
+| `food.confidence_legend` | Confiance dans ces valeurs |
+| `food.confidence_none` | Non précisée |
+| `food.source_fixed` | Origine : {source}. Elle ne change pas quand vous corrigez les valeurs. |
+| `food.create` | Créer l’aliment |
+| `food.edit_heading` | Modifier l’aliment |
+| `food.ciqual_note` | Valeurs CIQUAL en lecture seule. Vos alias et vos portions restent modifiables. |
+| `food.archived_notice` | Aliment archivé : restaurez-le pour le modifier. |
+| `food.ciqual_code` | Code CIQUAL : {code} |
+| `food.values_heading` | Pour 100 g |
+| `food.values_caption` | Valeurs nutritionnelles pour 100 g |
+| `nutrient.energy` / `.protein` / `.carbohydrate` / `.sugars` / `.fat` / `.saturated_fat` / `.fibre` / `.salt` | Énergie / Protéines / Glucides / dont sucres / Lipides / dont acides gras saturés / Fibres / Sel |
+| `nutrient.unknown` | inconnu |
+| `food.section_portions` | Portions |
+| `food.portions_intro` | Vos mesures habituelles, pour saisir sans peser. |
+| `food.no_portion` | Aucune portion. |
+| `food.no_portion_hint` | Ajoutez par ex. « un bol », 200 g. |
+| `food.portion_line` | {grams} · {energy} |
+| `food.portion_energy_unknown` | énergie inconnue |
+| `food.portion_label` | Portion |
+| `food.portion_label_hint` | Par ex. « un bol » ou « une cuillère à soupe ». |
+| `food.portion_grams_label` | Poids (g) |
+| `unit.hint.grams` | En g, nombre entier, par ex. 200. |
+| `food.portion_remove` | Retirer la portion {label} |
+| `food.portion_added` | Portion ajoutée : {label}, {grams}. |
+| `food.portion_saved` | Portion modifiée : {label}. |
+| `food.portion_removed` | Portion retirée : {label}. |
+| `food.section_aliases` | Alias |
+| `food.aliases_intro` | Autres noms pour la recherche. |
+| `food.no_alias` | Aucun alias. |
+| `food.alias_label` | Nouvel alias |
+| `food.alias_hint` | Par ex. « lentilles » ou « pdt ». |
+| `food.alias_remove` | Retirer l’alias {alias} |
+| `food.alias_added` | Alias ajouté : {alias}. |
+| `food.alias_removed` | Alias retiré : {alias}. |
+| `food.section_archive` | Archivage |
+| `food.archive_text` | Un aliment archivé disparaît de la recherche ; ses entrées passées restent lisibles. |
+| `food.archived_text` | Aliment archivé : il n’apparaît plus dans la recherche. Ses entrées passées restent lisibles. |
+| `food.archived_announce` / `food.restored_announce` | Aliment archivé. / Aliment restauré. |
+| `catalog.error.food_name_taken` | Vous avez déjà un aliment de ce nom. |
+| `catalog.error.food_read_only` | Un aliment CIQUAL ne se modifie pas. |
+| `catalog.error.food_archived` | Aliment archivé : restaurez-le d’abord. |
+| `catalog.error.energy_too_high` | L’énergie ne peut pas dépasser 900 kcal pour 100 g. |
+| `catalog.error.nutrient_above_100g` | Pas plus de 100 g pour 100 g. |
+| `catalog.error.part_exceeds_total.sugars` | Les sucres ne peuvent pas dépasser les glucides. |
+| `catalog.error.part_exceeds_total.saturated_fat` | Les acides gras saturés ne peuvent pas dépasser les lipides. |
+| `catalog.error.portion_taken` | Cette portion existe déjà. |
+| `catalog.error.portion_too_large` | Une portion ne dépasse pas 5 000 g. |
+| `catalog.error.too_many_decimals.energy` | Nombre entier de kcal attendu, par ex. 116. |
+| `catalog.error.too_many_decimals.grams` | Nombre entier de grammes attendu, par ex. 200. |
+| `catalog.error.not_a_number.grams` | Nombre entier de grammes attendu, par ex. 200. |
+
+`part_exceeds_total` has one key per part (`.sugars`, `.saturated_fat`, a per-field override of `forms.form_errors`), no parameter. Existing strings to reword neutrally, because foods share the code: `catalog.error.alias_taken` « Cet alias existe déjà. », `catalog.error.alias_is_name` « L’alias est identique au nom. ». A nutrient value typed with more than three decimals reuses `too_many_decimals` (`unit.hint.decimal` is not used here: the form hint already states the format).

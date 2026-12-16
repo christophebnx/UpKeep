@@ -2,9 +2,10 @@
 catalog, variables of each kind (enum with a retired key, decimal, setting, text), an archived
 exercise, variable and template, a removed slot, closed, open and soft-deleted sessions with
 settings, set values and a soft-deleted set, live and deleted measured RMs, goals (live, reached,
-soft-deleted), app settings (formula, profile), a paired device, a revoked one and their pairing
-codes, and text that CSV must quote (`;`, quotes, a newline). Written through the services and the
-storage queries, like the app writes them."""
+soft-deleted), foods (one with every nutrient, two aliases, a live and a removed portion; one with
+unknown nutrients; one archived), app settings (formula, profile), a paired device, a revoked one and
+their pairing codes, and text that CSV must quote (`;`, quotes, a newline). Written through the
+services and the storage queries, like the app writes them."""
 
 from __future__ import annotations
 
@@ -16,8 +17,9 @@ from sqlalchemy.engine import Engine
 from support.catalog import build_catalog
 from upkeep.domain.catalog import ValueInput
 from upkeep.domain.timestamps import to_text
-from upkeep.services import devices, exercises, goals, profile, progress, templates, variables
+from upkeep.services import devices, exercises, foods, goals, profile, progress, templates, variables
 from upkeep.services.exercises import ExerciseForm
+from upkeep.services.foods import FoodForm
 from upkeep.services.goals import GoalForm
 from upkeep.services.profile import ProfileForm
 from upkeep.services.templates import TemplateForm
@@ -150,6 +152,34 @@ def _goals(engine: Engine, press: int) -> None:
     goals.delete(engine, USER, gone, NOW)
 
 
+def _foods(engine: Engine) -> None:
+    """A food with every nutrient, aliases and portions; one with unknown nutrients; an archived one."""
+    full = FoodForm(
+        'Lentilles vertes; "cuites"',
+        "cooked",
+        "medium",
+        {
+            "energy": "116",
+            "protein": "8,9",
+            "carbohydrate": "20,1",
+            "sugars": "1,8",
+            "fat": "0,4",
+            "saturated_fat": "0,1",
+            "fibre": "7,9",
+            "salt": "0,01",
+        },
+    )
+    lentils = foods.create(engine, USER, full, NOW)
+    foods.add_alias(engine, USER, lentils, "lentilles")
+    foods.add_alias(engine, USER, lentils, "pdt\nsuite")
+    foods.add_portion(engine, USER, lentils, "un bol", "200")
+    removed = foods.add_portion(engine, USER, lentils, "une louche", "80")
+    foods.remove_portion(engine, USER, lentils, removed, NOW)
+    foods.create(engine, USER, FoodForm("Pain", "as_sold", None, {"energy": "265"}), NOW)
+    old = foods.create(engine, USER, FoodForm("Ancien aliment", "raw", None, {"energy": "100"}), NOW)
+    foods.set_archived(engine, USER, old, NOW)
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
@@ -158,5 +188,6 @@ def populate(engine: Engine) -> None:
     _history(engine, press, ids)
     progress.set_formula(engine, USER, "brzycki")
     _goals(engine, press)
+    _foods(engine)
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)

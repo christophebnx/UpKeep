@@ -31,6 +31,9 @@ ENERGY = "energy"
 NUTRIENT = "nutrient"
 """Kinds of the metric catalogue (C1, D-101): tenths of a percent, millimetres (typed in cm),
 whole kcal, milligrams (typed in g)."""
+GRAMS = "grams"
+"""Whole grams of food typed and shown in g (N1, D-122): a portion, later a logged quantity.
+`WEIGHT` is grams shown in kg and `NUTRIENT` is mg, so neither fits."""
 
 MAX_VALUE = 10**9
 WEIGHT_DECIMALS = 3
@@ -91,6 +94,7 @@ def input_unit_key(kind: str) -> str | None:
         LENGTH: UNIT_CM,
         ENERGY: UNIT_KCAL,
         NUTRIENT: UNIT_G,
+        GRAMS: UNIT_G,
     }.get(kind)
 
 
@@ -182,6 +186,8 @@ def format(kind: str, value: int, *, scale: int | None = None) -> Display:
         return Display(str(value), UNIT_KCAL)
     if kind == NUTRIENT:
         return Display(_decimal_text(value, NUTRIENT_DECIMALS), UNIT_G)
+    if kind == GRAMS:
+        return Display(str(value), UNIT_G)
     if kind == SPEED:
         return Display(_one_decimal(value, KILO), UNIT_SPEED)
     if kind == DENSITY:

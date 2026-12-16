@@ -12,7 +12,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 
-from upkeep.domain import vocabulary
+from upkeep.domain import metrics, vocabulary
 from upkeep.domain.provenance import PARTS
 
 NAMING_CONVENTION = {
@@ -83,6 +83,16 @@ def provenance_columns(
     for name, subset in zip(PARTS, (sources, methods, confidences), strict=True):
         if subset is not None:
             items += [_text(name, nullable=True), _one_of(name, subset)]
+    return items
+
+
+def nutrient_columns() -> list[sa.SchemaItem]:
+    """One nullable integer column per key of `metrics.NUTRIENTS`, each `CHECK >= 0` (N1, D-120):
+    the amount per 100 g in the canonical unit of the metric `nutrition.<key>` (kcal or mg).
+    `NULL` is unknown, never zero."""
+    items: list[sa.SchemaItem] = []
+    for key in metrics.NUTRIENTS:
+        items += [_int(key), sa.CheckConstraint(f"{key} >= 0", name=key)]
     return items
 
 
@@ -338,6 +348,52 @@ goal = sa.Table(
         name="status_changed_at",
     ),
     sa.Index("ix_goal_exercise_id", "exercise_id"),
+)
+
+food = sa.Table(
+    "food",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("name"),
+    _text("state", nullable=True),
+    *nutrient_columns(),
+    *provenance_columns(sources=vocabulary.FOOD_SOURCES, confidences=vocabulary.PROVENANCE_CONFIDENCES),
+    _text("ciqual_code", nullable=True),
+    _fk("copied_from_id", "food", nullable=True),
+    _text("created_at"),
+    _text("archived_at", nullable=True),
+    _one_of("state", vocabulary.FOOD_STATES),
+    sa.CheckConstraint(
+        "(ciqual_code IS NOT NULL AND source = 'ciqual') OR "
+        "(ciqual_code IS NULL AND (source IS NULL OR source <> 'ciqual'))",
+        name="ciqual_code",
+    ),
+    sa.Index("uq_food_user_id_ciqual_code", "user_id", "ciqual_code", unique=True),
+)
+
+food_alias = sa.Table(
+    "food_alias",
+    metadata,
+    _id(),
+    _fk("food_id", "food"),
+    _text("alias"),
+    _text("alias_normalised", nullable=False),
+    sa.UniqueConstraint("food_id", "alias_normalised"),
+    sa.Index(None, "alias_normalised"),
+)
+
+food_portion = sa.Table(
+    "food_portion",
+    metadata,
+    _id(),
+    _fk("food_id", "food"),
+    _text("label"),
+    _text("label_key"),
+    _int("grams", nullable=False),
+    _text("deleted_at", nullable=True),
+    sa.CheckConstraint("grams > 0", name="grams"),
+    sa.Index(None, "food_id"),
 )
 
 device = sa.Table(

@@ -1,0 +1,36 @@
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+<section id="aliment-alias" class="section" aria-labelledby="aliment-alias-titre" data-request-scope{% if oob %} hx-swap-oob="true"{% endif %}>
+  {{ form_status() }}
+  <h2 id="aliment-alias-titre">{{ t("food.section_aliases") }}</h2>
+  <p class="muted section__intro">{{ t("food.aliases_intro") }}</p>
+  {% if detail.aliases %}
+  <ul class="aliases">
+    {% for alias in detail.aliases %}
+    <li class="alias">
+      <span class="alias__text">{{ alias.alias }}</span>
+      {% if not detail.food.archived %}
+      <button class="button" type="button" hx-delete="/aliments/{{ detail.food.id }}/alias/{{ alias.id }}" hx-target="#aliment-alias" hx-swap="outerHTML" aria-label="{{ t('food.alias_remove', alias=alias.alias) }}">{{ t("action.remove") }}</button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted aliases-empty">{{ t("food.no_alias") }}</p>
+  {% endif %}
+  {% if not detail.food.archived %}
+  <form id="alias-formulaire" class="alias-form" hx-post="/aliments/{{ detail.food.id }}/alias" hx-target="#aliment-alias" hx-swap="outerHTML" hx-disabled-elt="#alias-formulaire button">
+    {{ form_status() }}
+    <div class="field">
+      <label class="field__label" for="alias-nouveau">{{ t("food.alias_label") }}</label>
+      <div class="alias-form__line">
+        <input class="input" id="alias-nouveau" name="alias" type="text" value="{{ alias_value }}" maxlength="60" autocomplete="off" autocapitalize="off" enterkeyhint="done"{{ described("alias-nouveau", alias_errors) }}{% if alias_focus and not alias_errors %} autofocus{% endif %}>
+        <button class="button" type="submit">{{ t("action.add") }}</button>
+      </div>
+      {{ field_error("alias-nouveau", alias_errors) }}
+      {{ field_hint("alias-nouveau", t("food.alias_hint")) }}
+    </div>
+  </form>
+  {% endif %}
+</section>
+{{ oob_announce(announce) if not oob else "" }}

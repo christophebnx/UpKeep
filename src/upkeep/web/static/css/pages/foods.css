@@ -1,0 +1,113 @@
+/* Foods (docs/ui-spec.md, N1 — Style): list rows, values table, nutrient form, portions. */
+.row--food .food__energy {
+  font-variant-numeric: tabular-nums;
+}
+
+.row--food .food__state:empty {
+  display: none;
+}
+
+@media (min-width: 40rem) {
+  .row--food {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--space-4);
+    align-items: baseline;
+  }
+
+  .row--food .food__state:empty {
+    display: block;
+  }
+
+  .row--food .food__energy {
+    text-align: right;
+  }
+}
+
+.food-values,
+.food-form,
+.portions,
+.food-edit {
+  max-width: var(--text-max);
+}
+
+.food-values .data-table {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+
+.food-values__sub {
+  padding-left: var(--space-4);
+}
+
+.food-unknown {
+  color: var(--color-muted);
+}
+
+.food-nutrients {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.nutrient {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.nutrient > .field__error {
+  grid-column: 1 / -1;
+}
+
+.nutrient > .input {
+  min-width: 0;
+}
+
+.nutrient--sub {
+  margin-left: var(--space-4);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-divider);
+}
+
+.food-edit > summary {
+  list-style: none;
+  width: fit-content;
+}
+
+.food-edit > summary::-webkit-details-marker {
+  display: none;
+}
+
+.food-edit .food-form {
+  margin-top: var(--space-3);
+}
+
+.portion-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .portion-form--add {
+    flex-direction: row;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .portion-form--add > .field {
+    flex: 1 1 12rem;
+  }
+}
+
+/* Archive block: space between the explanation and the button. */
+#aliment-archivage > .actions--inline {
+  margin-top: var(--space-4);
+}

@@ -301,8 +301,29 @@ class Display:
         if provenance.is_unknown:
             return self._catalog.text("provenance.unknown")
         parts = zip(PARTS, (provenance.source, provenance.method, provenance.confidence), strict=True)
-        labels = [self._catalog.text(f"provenance.{name}.{key}") for name, key in parts if key]
+        labels = [self.provenance_part(name, key) for name, key in parts if key]
         return self._catalog.text("provenance.separator").join(labels)
+
+    def provenance_part(self, part: str, key: str) -> str:
+        """The label of one provenance part (`part` in `PARTS`): « CIQUAL », « Basse »."""
+        return self._catalog.text(f"provenance.{part}.{key}")
+
+    # --- foods (N1, docs/ui-spec.md "N1 — Strings")
+
+    def nutrient(self, key: str, value: int | None) -> str:
+        """A nutrient per 100 g as shown (« 116 kcal », « 11,5 g »), or « inconnu » for None: the
+        value goes through `metric_value` of `nutrition.<key>`, there is no second formatter."""
+        if value is None:
+            return self._catalog.text("nutrient.unknown")
+        return self.metric_value(f"{metrics.NUTRITION}.{key}", value)
+
+    def nutrient_label(self, key: str) -> str:
+        """The per-100 g name of a nutrient: « Énergie », « dont sucres »."""
+        return self._catalog.text(f"nutrient.{key}")
+
+    def food_state(self, state: str | None) -> str:
+        """« Cru », « Cuit », « Tel que vendu »; empty when not stated."""
+        return self._catalog.text(f"food.state.{state}") if state else ""
 
     # --- goals (C1, docs/ui-spec.md "C1 — Objectifs list")
 
