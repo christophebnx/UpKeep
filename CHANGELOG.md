@@ -2,8 +2,11 @@
 
 All notable changes are listed here, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow semantic versioning.
 
-## [Unreleased] (2.0.0)
+## [Unreleased]
 
+## [2.0.0] - 2026-12-16
+
+- Pre-release audit (R2, `docs/architecture/2026-12-16-audit.md`): one half-up rounding of an exact fraction (`indicators.half_up`) instead of four, goal deadlines and birth dates parsed through `catalog.date_input`, and tests asserting a time limit (`timing` marker) skipped inside parallel workers and run alone (D-197), so the parallel run no longer fails on a busy machine.
 - Goal progress and forecast (G1): every active goal on « Objectifs » shows its current value and how it was obtained (weight and body fat by trend, 1RM measured or estimated with the formula, best qualifying run, longest set), what remains or « Cible atteinte », and, for weight goals, an ETA as a date range from the 7 700 kcal per kg rule (plan deficit, or the mean balance of the complete days when there are at least 7 of the last 14) with « peu fiable » when days are missing. The plan row shows the days on target (± 10 %). The goal page gains a « Progression » section with the calculation, refreshed after an edit or a status change; `/` gains a summary of goals, today and the weight ETA below the session block. Nothing is stored, no migration (D-180 to D-185).
 - Browser tests of the food search no longer flake (about one run in two on a busy machine): they typed into a freshly opened add panel once the browser had autofocused its heading, which can happen before htmx binds the search trigger in its settle step, so the search request never left. A shared `settled` helper in `tests/e2e/conftest.py` now waits for the swap to settle before typing or tapping in swapped content (N4).
 
