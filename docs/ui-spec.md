@@ -2759,3 +2759,30 @@ Reused: `action.save`, `action.cancel`, `action.remove`, `action.add`, `status.s
 | `catalog.error.exclusion_taken` | Déjà dans la liste. |
 | `catalog.error.out_of_range_energy` | Entre {min} et {max} kcal. |
 | `catalog.error.out_of_range_nutrient` | Entre {min} et {max} g. |
+
+## E1 — Energy and daily balance
+
+Design reasons, wireframes at 360 and 1280 px, every state, focus order and the full string table: design note `docs/architecture/2026-12-16-e1-energy.md`, « UI design ». Roadmap E1 and brief §4.5 / §4.6: no approval needed. No new dependency, script, colour, token, breakpoint or stylesheet (`.energy-*` rules in `components.css`). Choices marked « default, to confirm » are reversible.
+
+### E1 — Day energy panel (`food_log_energy.html`, `section.panel#jour-energie`, via `web/routes/food_log.day_panels`)
+
+- Second panel of `#jour-panneaux`, re-rendered out of band by every day write. Large figure « Reste » (« Dépassé de » when over), then `dl.totals` rows « Objectif », « Mangé », « Dépensé à l’exercice », « Dépense totale », « Bilan » (« déficit de … » / « excédent de … » / « à l’équilibre »).
+- « Séances »: one 48 px link row per session of the day (gross, net, « estimée » or « mesurée · Appareil »). `<details>` « Comment c’est calculé »: basal formula (Katch-McArdle with lean mass, weight date and body-fat date, or Mifflin-St Jeor with its inputs), sedentary factor, per exercise the kcal line, rest share, measured override with its source.
+- States: no plan (no target, no remaining), no session, no weight (« sans l’exercice », link « Saisir un poids »), incomplete profile (link « Compléter le profil »), `per_km` without distance. Missing data is a muted note, never an error.
+
+### E1 — Session « Énergie » section (`session_energy.html`, closed session page; `PATCH /seances/{id}/energie`)
+
+- After the exercise blocks: estimate (« 800 kcal brut · 707 net · estimée »), or measured with source and « Estimation remplacée ». `<details>` « Saisir la mesure d’une montre » / « Modifier la mesure »: « Calories mesurées (kcal) » (numeric keyboard), chips « Appareil » (preselected) / « Saisie manuelle », « Enregistrer », « Effacer la mesure » (no confirmation, reversible). Closed sessions only (default, to confirm).
+- Saved or cleared: section re-rendered, focus on its summary, announced. Refused: `200`, field message (`catalog.error.out_of_range_energy`), `<details open>`.
+
+### E1 — Exercise form (`exercise_form.html`)
+
+- « Méthode énergétique » select (« Selon la catégorie », « Course : 1 kcal par kg et par km », « MET », « Non compté ») and « Valeur MET » shown only for « MET » (CSS `:has()`). Hint lists the category defaults from `domain/energy`. Detail page: one muted « Énergie : … » line.
+
+### E1 — Home
+
+- `/` unchanged (default, to confirm): « Nutrition » is already in the header; G1 adds the goal summary.
+
+### E1 — Strings
+
+Additive keys `energy.*`, `energy_formula.*`, `energy_method.*`, `catalog.error.met_range`; the table is in the design note, « UI design » §5.
