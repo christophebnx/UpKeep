@@ -40,7 +40,7 @@ Rules for sub-sessions:
 | N4 Nutrition goals and plans | done | de88a84 | Built in sub-session (branch `claude/upkeep-n4`): nutrition plans over a period without overlap, a past day judged against the plan active that day (D-150); plan targets are the nutrition goals (D-151, partly supersedes D-103 for the nutrition family); a fixed role per nutrient (target, cap, minimum) and plausible ranges (D-152); refused and limited food exclusions, warning only (D-153, D-154); plan panel in the day view; revision 0006 (down 0005). E1 API: `domain/nutrition_plans.judge(..., energy=)`, `services/nutrition_plans.day_plan` / `active_on`.<br>Tests: 4172 passed, 287 skipped (WebKit); ruff clean; duplicate-code 10/10. One flaky failure under `-n auto` on the parent run (passes on rerun; `test_food_search_performance` is known to flake in parallel).<br>Open: WebKit run pending; numbers ≥ 1000 shown without thousands separator (app-wide, a decision if wanted). |
 | E1 Energy and daily balance | in progress | | |
 | G1 Goal progress and forecast | todo | | |
-| A1 Text meal parsing | in progress | | |
+| A1 Text meal parsing | done | 210fd10 | Built in sub-session (branch `claude/upkeep-a1`): raw input stored (D-160); optional `aiport` settings section, no provider (D-161); `LlmPort` and the httpx `AiportClient` on `POST /api/runs` (D-162, httpx now a runtime dependency); meal-v1 schema validated with one retry, resolution recomputed on read (D-163, D-164); `llm_estimate` foods through a second on-demand call prefilling the N1 form (D-165); « /repas-texte » draft and commit (D-166, D-167); revision 0007 (down 0006).<br>Tests: 4314 passed, 296 skipped (WebKit); ruff clean; duplicate-code 10/10; draft page median ≈ 220 ms at CIQUAL size.<br>Open: WebKit run pending; design-note body still says 0006 (deviations section current); per-CHECK migration tests of the note's plan not written. |
 | R2 Operations and release 2.0.0 | todo | | |
 
 ## Release 1.0.0
@@ -73,6 +73,8 @@ Release 2.0.0:
 - N3: log a real day on the iPhone.
 - N4 (D-150–D-154, defaults to confirm): plan targets replace standalone nutrition goals; a fixed role per nutrient; a new plan closes the open-ended plan it starts inside (the day before); plausible ranges for nutrition targets; editing a plan re-judges past days; exclusion terms match by word prefix, recipe ingredients included; refused outranks limited; no new header link (plans and exclusions reached from « Objectifs », the day panel and the food pages).
 - N4: create a real plan and a refused food on the iPhone and check the day panel.
+- A1 (D-160–D-167, defaults to confirm): volumes read as grams 1:1 at low confidence; a bare count uses the food's single portion; « Retenir » checked by default and it rewrites the grams of an existing portion; low-confidence rows can be committed; entries stored as `estimated`; the `llm_estimate` call runs only on demand; the meal preselected from the local time; 60 s timeout and 2 000-character text; no link from an entry to its raw input.
+- A1: parse a real meal through your aiport (live test reads the `UPKEEP_LIVE_AIPORT_*` variables).
 
 
 Release 1.0.0 (still open; the NAS ones are replaced by the R2 install of 2.0.0, nothing of 1.0.0 is installed):
