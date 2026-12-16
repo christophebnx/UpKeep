@@ -11,14 +11,14 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.catalog import CatalogError, ValueInput
-from rack_overflow.domain.errors import NotFoundError
-from rack_overflow.services import exercises, variables
-from rack_overflow.services.exercises import ExerciseForm, FieldForm
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.storage import db
-from rack_overflow.storage import schema as s
-from rack_overflow.storage.errors import NameTakenError
+from upkeep.domain.catalog import CatalogError, ValueInput
+from upkeep.domain.errors import NotFoundError
+from upkeep.services import exercises, variables
+from upkeep.services.exercises import ExerciseForm, FieldForm
+from upkeep.services.variables import VariableForm
+from upkeep.storage import db
+from upkeep.storage import schema as s
+from upkeep.storage.errors import NameTakenError
 
 USER = 1
 OTHER = 2
@@ -409,7 +409,7 @@ def test_concurrent_creation_of_the_same_name_keeps_one(migrated_engine: Engine,
 def test_field_values_round_trip_through_display_units(
     migrated_engine: Engine, quantity: str, category: str, typed: str, stored: int, shown_again: str
 ) -> None:
-    from rack_overflow.domain import units
+    from upkeep.domain import units
 
     exercise_id = new_exercise(migrated_engine, "Test", category)
     field = next(

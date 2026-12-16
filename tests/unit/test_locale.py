@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from rack_overflow.web.locale import Catalog, LocaleError, load_catalog
+from upkeep.web.locale import Catalog, LocaleError, load_catalog
 
 
 def test_placeholders_are_filled() -> None:

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
-from rack_overflow.web.security import (
+from upkeep.web.security import (
     COMMON_HEADERS,
     HSTS,
     MAX_BODY_BYTES,
@@ -41,7 +41,7 @@ def _scope(
     method: str = "GET",
     path: str = "/",
     headers: list[tuple[bytes, bytes]] | None = None,
-    host: bytes = b"rack",
+    host: bytes = b"upkeep",
 ) -> Scope:
     return {
         "type": "http",
@@ -55,7 +55,7 @@ def _call(
     scope: Scope, chunks: list[Message] | None = None, *, https: bool = False
 ) -> tuple[FakeApp, list[Message]]:
     app = FakeApp()
-    middleware = SecurityMiddleware(app, public_host="Rack", https=https)
+    middleware = SecurityMiddleware(app, public_host="Upkeep", https=https)
     incoming = list(chunks or [{"type": "http.request", "body": b"", "more_body": False}])
     sent: list[Message] = []
 
@@ -86,9 +86,9 @@ def _error(sent: list[Message]) -> Any:
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        ("rack", "rack"),
-        ("RACK:8765", "rack"),
-        (" rack ", "rack"),
+        ("upkeep", "upkeep"),
+        ("UPKEEP:8765", "upkeep"),
+        (" upkeep ", "upkeep"),
         ("[::1]", "[::1]"),
         ("[::1]:8765", "[::1]"),
         ("[::1", "[::1"),
@@ -101,12 +101,12 @@ def test_hostname(value: str, expected: str) -> None:
 
 
 def test_public_host_is_compared_case_insensitively() -> None:
-    app, sent = _call(_scope(host=b"RACK:8765"))
+    app, sent = _call(_scope(host=b"UPKEEP:8765"))
     assert _status(sent) == 200
     assert len(app.calls) == 1
 
 
-@pytest.mark.parametrize("host", [b"[::1", b"rack.", b"evil", b"127.0.0.1.evil", b"rack@evil"])
+@pytest.mark.parametrize("host", [b"[::1", b"upkeep.", b"evil", b"127.0.0.1.evil", b"upkeep@evil"])
 def test_unknown_hosts_are_refused_before_the_app(host: bytes) -> None:
     app, sent = _call(_scope(host=host))
     assert (_status(sent), _error(sent)) == (400, {"error": "invalid_host"})
@@ -186,8 +186,8 @@ def test_client_disconnect_while_reading_is_passed_on() -> None:
     "headers",
     [
         [(b"origin", b"http://evil")],
-        [(b"origin", b"https://rack")],  # scheme differs from the configured one
-        [(b"origin", b"http://rack:9999")],
+        [(b"origin", b"https://upkeep")],  # scheme differs from the configured one
+        [(b"origin", b"http://upkeep:9999")],
         [(b"sec-fetch-site", b"same-site")],
         [(b"sec-fetch-site", b"cross-site")],
     ],
@@ -201,15 +201,15 @@ def test_foreign_origin_is_refused_on_unsafe_methods(headers: list[tuple[bytes, 
 @pytest.mark.parametrize("site", [b"same-origin", b"none", b"SAME-ORIGIN"])
 def test_same_origin_fetch_sites_pass(site: bytes) -> None:
     _, sent = _call(
-        _scope("POST", headers=[JSON_TYPE, (b"sec-fetch-site", site), (b"origin", b"HTTP://RACK")])
+        _scope("POST", headers=[JSON_TYPE, (b"sec-fetch-site", site), (b"origin", b"HTTP://UPKEEP")])
     )
     assert _status(sent) == 200
 
 
 def test_origin_check_follows_https() -> None:
-    _, sent = _call(_scope("POST", headers=[JSON_TYPE, (b"origin", b"https://rack")]), https=True)
+    _, sent = _call(_scope("POST", headers=[JSON_TYPE, (b"origin", b"https://upkeep")]), https=True)
     assert _status(sent) == 200
-    _, sent = _call(_scope("POST", headers=[JSON_TYPE, (b"origin", b"http://rack")]), https=True)
+    _, sent = _call(_scope("POST", headers=[JSON_TYPE, (b"origin", b"http://upkeep")]), https=True)
     assert _status(sent) == 403
 
 

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from rack_overflow.domain import templates
-from rack_overflow.domain.catalog import CatalogError
-from rack_overflow.domain.templates import Target
+from upkeep.domain import templates
+from upkeep.domain.catalog import CatalogError
+from upkeep.domain.templates import Target
 
 
 def codes(error: pytest.ExceptionInfo[CatalogError]) -> list[tuple[str, str]]:

@@ -2,10 +2,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from rack_overflow.domain import devices
-from rack_overflow.domain.devices import DeviceError, DeviceState, PairingOutcome
-from rack_overflow.domain.errors import DomainError
-from rack_overflow.domain.users import SINGLE_USER_ID
+from upkeep.domain import devices
+from upkeep.domain.devices import DeviceError, DeviceState, PairingOutcome
+from upkeep.domain.errors import DomainError
+from upkeep.domain.users import SINGLE_USER_ID
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 LATER = NOW + devices.CODE_TTL

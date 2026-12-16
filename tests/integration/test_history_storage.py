@@ -10,12 +10,12 @@ from datetime import UTC, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.timestamps import to_text
-from rack_overflow.services import exercises
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.storage import rm
-from rack_overflow.storage import schema as s
-from rack_overflow.storage import sessions as queries
+from upkeep.domain.timestamps import to_text
+from upkeep.services import exercises
+from upkeep.services.exercises import ExerciseForm
+from upkeep.storage import rm
+from upkeep.storage import schema as s
+from upkeep.storage import sessions as queries
 
 USER = 1
 OTHER = 2

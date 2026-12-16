@@ -11,22 +11,22 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import Settings, load_settings
-from rack_overflow.services import devices
-from rack_overflow.storage import db, migrate
-from rack_overflow.web.app import create_app
-from rack_overflow.web.auth import COOKIE_NAME
+from upkeep.config import Settings, load_settings
+from upkeep.services import devices
+from upkeep.storage import db, migrate
+from upkeep.web.app import create_app
+from upkeep.web.auth import COOKIE_NAME
 
 FIXED_NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 
 SETTINGS_TEMPLATE = """\
-[server]
-host = "127.0.0.1"
-port = 8765
-public_host = "testserver"
+server:
+  host: "127.0.0.1"
+  port: 8765
+  public_host: "testserver"
 
-[storage]
-data_dir = "data"
+storage:
+  data_dir: "data"
 """
 
 
@@ -69,7 +69,7 @@ def _skip_sqlite_flush(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
 @pytest.fixture
 def settings_file(tmp_path: Path) -> Path:
     """A valid settings file in `tmp_path` (data folder `tmp_path/data`, host `testserver`)."""
-    path = tmp_path / "settings.toml"
+    path = tmp_path / "settings.yaml"
     path.write_text(SETTINGS_TEMPLATE, encoding="utf-8")
     return path
 

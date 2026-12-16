@@ -19,16 +19,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from test_web_pages import assert_secure_page
 
-from rack_overflow.services import exercises, history, progress, sessions
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.sessions import SummaryView
-from rack_overflow.storage import schema as s
-from rack_overflow.web import app as web_app
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.forms import MAX_ID
-from rack_overflow.web.locale import load_catalog
-from rack_overflow.web.routes import history as history_routes
-from rack_overflow.web.routes import progress as progress_routes
+from upkeep.services import exercises, history, progress, sessions
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.sessions import SummaryView
+from upkeep.storage import schema as s
+from upkeep.web import app as web_app
+from upkeep.web.app import CATALOG
+from upkeep.web.forms import MAX_ID
+from upkeep.web.locale import load_catalog
+from upkeep.web.routes import history as history_routes
+from upkeep.web.routes import progress as progress_routes
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}

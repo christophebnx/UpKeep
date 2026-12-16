@@ -1,4 +1,4 @@
-"""A small database holding a row in every table (L6 export and restore tests): the seeded
+"""A small database holding a row in every table (L6 export and restore tests): the test
 catalog, variables of each kind (enum with a retired key, decimal, setting, text), an archived
 exercise, variable and template, a removed slot, closed, open and soft-deleted sessions with
 settings, set values and a soft-deleted set, live and deleted measured RMs, app settings, a paired
@@ -12,14 +12,15 @@ from datetime import UTC, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.catalog import ValueInput
-from rack_overflow.domain.timestamps import to_text
-from rack_overflow.services import devices, exercises, progress, seed, templates, variables
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.templates import TemplateForm
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.storage import rm, schema
-from rack_overflow.storage import sessions as queries
+from support.catalog import build_catalog
+from upkeep.domain.catalog import ValueInput
+from upkeep.domain.timestamps import to_text
+from upkeep.services import devices, exercises, progress, templates, variables
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.templates import TemplateForm
+from upkeep.services.variables import VariableForm
+from upkeep.storage import rm, schema
+from upkeep.storage import sessions as queries
 
 USER = 1
 NOW = datetime(2026, 11, 3, 18, 42, tzinfo=UTC)
@@ -138,7 +139,7 @@ def _devices(engine: Engine) -> None:
 
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
-    seed.seed_catalog(engine, USER)
+    build_catalog(engine)
     ids = _variables(engine)
     press = _catalog(engine, ids)
     _history(engine, press, ids)

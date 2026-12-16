@@ -84,14 +84,14 @@ Spacing (4 px base): `--space-1` 0.25rem, `--space-2` 0.5rem, `--space-3` 0.75re
 ```
 360 px                               1280 px
 +----------------------------+       +--------------------------------------------------------+
-| Rack Overflow   {nav, L2+} | 56px  | Rack Overflow                         {nav, L2+}       |
+| Upkeep   {nav, L2+} | 56px  | Upkeep                         {nav, L2+}       |
 +----------------------------+       +--------------------------------------------------------+
 | main, padding 16 px        |       |      main, max 72rem centred, padding 24 px            |
 +----------------------------+       +--------------------------------------------------------+
 ```
 
 - Skip link first in the body, visually hidden until focused, then shown top-left over the header; target `<main id="contenu" tabindex="-1">`.
-- Header on `--color-surface`, bottom `--color-divider` line; the brand « Rack Overflow » is a link to `/` (text `--text-lg`, weight 700, text colour, no underline, ≥ 48 px high), `aria-current="page"` on home. No navigation in L1a: the `nav` block is empty and the `<nav>` element is rendered only when a page fills it.
+- Header on `--color-surface`, bottom `--color-divider` line; the brand « Upkeep » is a link to `/` (text `--text-lg`, weight 700, text colour, no underline, ≥ 48 px high), `aria-current="page"` on home. No navigation in L1a: the `nav` block is empty and the `<nav>` element is rendered only when a page fills it.
 - Permanent live region at the end of the body: `<div id="annonce" role="status" aria-live="polite" aria-atomic="true">`, visually hidden, empty on load, filled by the server with `hx-swap-oob` (from L2).
 - Page title in the tab: `layout.title`.
 - Focus ring 3 px `--color-focus`, offset 2 px, on `:focus-visible` of interactive elements only; `<main>`, focused by the skip link, gets no ring. Links in text are underlined.
@@ -105,7 +105,7 @@ Task: check the app answers. No business data before L2–L4. **Replaced in L4**
 ```
 360 px                               1280 px
 +----------------------------+       +--------------------------------------------------------+
-| Rack Overflow              |       | Rack Overflow                                          |
+| Upkeep              |       | Upkeep                                          |
 +----------------------------+       +--------------------------------------------------------+
 | Accueil                    |       |      Accueil                                           |
 | Rien à afficher pour       |       |      Rien à afficher pour l’instant.                   |
@@ -125,7 +125,7 @@ Shown for a browser navigation only; requests refused by the security middleware
 ```
 360 px (500 shown)                   1280 px (500 shown)
 +----------------------------+       +--------------------------------------------------------+
-| Rack Overflow              |       | Rack Overflow                                          |
+| Upkeep              |       | Upkeep                                          |
 +----------------------------+       +--------------------------------------------------------+
 | Erreur du serveur          |       |      Erreur du serveur                                 |
 | Une erreur inattendue      |       |      Une erreur inattendue s’est produite.             |
@@ -156,8 +156,8 @@ Apostrophes are typographic (’, U+2019).
 
 | Key | Text |
 |---|---|
-| `app.name` | Rack Overflow |
-| `layout.title` | {page} · Rack Overflow |
+| `app.name` | Upkeep |
+| `layout.title` | {page} · Upkeep |
 | `layout.skip_to_content` | Aller au contenu |
 | `layout.nav_label` | Navigation principale |
 | `home.title` | Accueil |
@@ -183,17 +183,17 @@ In `error.forbidden_origin` the space before « : » is a no-break space (U+00A0
 
 ### L1b — Pairing (`GET` / `POST /appairage`, `templates/pairing.html`, `templates/pairing_form.html`)
 
-Task: make this browser a trusted device, once per device, by typing the code `rack device add` printed on the server. Decision: none beyond "type the code and send". Information needed: what to type, where it comes from, whether it worked, and what to do when it did not. Seen on the iPhone (one hand, numeric keypad) and occasionally on the desktop. Public page (D-049): reached by typing the URL printed by the CLI, by a `303` from any protected page when unpaired, or by `HX-Redirect` when an htmx request of a revoked device fails (`401 not_paired`). The page does not say why the user landed here (no `next` parameter, no state): the intro covers first pairing and re-pairing alike.
+Task: make this browser a trusted device, once per device, by typing the code `upkeep device add` printed on the server. Decision: none beyond "type the code and send". Information needed: what to type, where it comes from, whether it worked, and what to do when it did not. Seen on the iPhone (one hand, numeric keypad) and occasionally on the desktop. Public page (D-049): reached by typing the URL printed by the CLI, by a `303` from any protected page when unpaired, or by `HX-Redirect` when an htmx request of a revoked device fails (`401 not_paired`). The page does not say why the user landed here (no `next` parameter, no state): the intro covers first pairing and re-pairing alike.
 
 ```
 360 px, unpaired                      1280 px, unpaired
 +----------------------------+        +--------------------------------------------------------+
-| Rack Overflow              |        | Rack Overflow                                          |
+| Upkeep              |        | Upkeep                                          |
 +----------------------------+        +--------------------------------------------------------+
 | Appairer cet appareil      |        |      Appairer cet appareil                             |
-| Pour utiliser Rack Overflow|        |      Pour utiliser Rack Overflow ici, saisissez le     |
-| ici, saisissez le code à 8 |        |      code à 8 chiffres donné par « rack device add »   |
-| chiffres donné par « rack  |        |      sur le serveur.        (text column max 40rem)    |
+| Pour utiliser Upkeep|        |      Pour utiliser Upkeep ici, saisissez le     |
+| ici, saisissez le code à 8 |        |      code à 8 chiffres donné par « upkeep device add »   |
+| chiffres donné par « upkeep |        |      sur le serveur.        (text column max 40rem)    |
 | device add » sur le        |        |                                                        |
 | serveur.                   |        |      Code d’appairage                                  |
 |                            |        |      +----------------------+                          |
@@ -209,7 +209,7 @@ Task: make this browser a trusted device, once per device, by typing the code `r
 
 360 px, wrong code                    360 px, already paired (GET with a valid cookie)
 +----------------------------+        +----------------------------+
-| ...intro...                |        | Rack Overflow              |
+| ...intro...                |        | Upkeep              |
 | Code d’appairage           |        +----------------------------+
 | +========================+ | 2px    | Appairer cet appareil      |
 | |                        | | danger | Cet appareil est déjà      |
@@ -266,7 +266,7 @@ Strings (`web/locales/fr.json`; typographic apostrophes; a no-break space U+00A0
 | Key | Text |
 |---|---|
 | `pairing.title` | Appairer cet appareil |
-| `pairing.intro` | Pour utiliser Rack Overflow ici, saisissez le code à 8 chiffres donné par « rack device add » sur le serveur. |
+| `pairing.intro` | Pour utiliser Upkeep ici, saisissez le code à 8 chiffres donné par « upkeep device add » sur le serveur. |
 | `pairing.code_label` | Code d’appairage |
 | `pairing.code_hint` | 8 chiffres, valable 10 minutes. |
 | `pairing.submit` | Appairer |
@@ -288,7 +288,7 @@ Task: reach the two catalog sections from any page, and know where one is. Decis
 ```
 360 px                                1280 px
 +------------------------------+      +--------------------------------------------------------------+
-| Rack Overflow Exercices Var. |      |    Rack Overflow                      Exercices   Variables    |
+| Upkeep Exercices Var. |      |    Upkeep                      Exercices   Variables    |
 |               ~~~~~~~~~      |      |                                       ~~~~~~~~~                |
 +------------------------------+      +--------------------------------------------------------------+
 | main                         |      |    main (brand and h1 start at the same x)                     |
@@ -369,7 +369,7 @@ Task: find an exercise to edit it, or check it exists before creating it. Decisi
 ```
 360 px, q empty (grouped)             1280 px, q = « dc » (ranked, flat)
 +------------------------------+      +--------------------------------------------------------------+
-| Rack Overflow Exercices Var. |      |    Rack Overflow                      Exercices   Variables    |
+| Upkeep Exercices Var. |      |    Upkeep                      Exercices   Variables    |
 +------------------------------+      +--------------------------------------------------------------+
 | Exercices                    |      |    Exercices                               [ Nouvel exercice ] |
 | [      Nouvel exercice     ] |      |                                                              |
@@ -806,7 +806,7 @@ Task: reach the three management sections from any page. (Phone layout replaced 
 ```
 360 px (below 40rem: two rows)        1280 px (one row, unchanged)
 +------------------------------+      +--------------------------------------------------------------+
-| Rack Overflow                | 48   |    Rack Overflow          Exercices  Variables  Séances types |
+| Upkeep                | 48   |    Upkeep          Exercices  Variables  Séances types |
 | Exercices  Variables  Séances| 48   |                                                ~~~~~~~~~~~~~ |
 | types  (one line, see below) |      +--------------------------------------------------------------+
 |                      ~~~~~~~ |
@@ -860,7 +860,7 @@ Task: see the templates in the order the session start (L4) will offer them, ope
 ```
 360 px                                1280 px
 +------------------------------+      +--------------------------------------------------------------+
-| Rack Overflow                |      |    Rack Overflow          Exercices  Variables  Séances types |
+| Upkeep                |      |    Upkeep          Exercices  Variables  Séances types |
 | Exercices Variables Séances t|      +--------------------------------------------------------------+
 +------------------------------+      |    Séances types                     [ Nouvelle séance type ] |
 | Séances types                |      |    Proposées dans cet ordre au démarrage d’une séance.       |
@@ -1162,7 +1162,7 @@ Task: start the right session in one tap, or return to the one running. Decision
 ```
 360 px, no open session                  1280 px, no open session
 +------------------------------+         +--------------------------------------------------------------+
-| Rack Overflow                |         |    Rack Overflow          Exercices  Variables  Séances types |
+| Upkeep                |         |    Upkeep          Exercices  Variables  Séances types |
 | Exercices Variables Séances t|         +--------------------------------------------------------------+
 +------------------------------+         |    Nouvelle séance                    (column max 40rem)      |
 | Nouvelle séance              |         |    Lieu                                                      |
@@ -1528,7 +1528,7 @@ Series *i* always pairs colour `--chart-{i}` with a shape (Chart.js `pointStyle`
 ```
 360 px (below 40rem: three rows)       1280 px (one row)
 +------------------------------+       +--------------------------------------------------------------------------+
-| Rack Overflow                | 48    |  Rack Overflow     Historique  Progression    Exercices  Variables  Séances types |
+| Upkeep                | 48    |  Upkeep     Historique  Progression    Exercices  Variables  Séances types |
 | Historique  Progression      | 48    |                    ~~~~~~~~~~                                              |
 | ~~~~~~~~~~                   |       +--------------------------------------------------------------------------+
 | Exercices  Variables  Séances| 48
@@ -2035,7 +2035,7 @@ Task: take a complete copy of the data out of the app, to keep it or to open it 
   - Plain links (D-074): no htmx, no script, **no `download` attribute**. The server's `Content-Disposition: attachment` makes the browser save the file and stay on « Réglages »; without `download`, a failure is an ordinary navigation that shows the error page instead of a broken download (Chromium reports a `download` failure only in its download bar, with no explanation), and an unpaired browser follows the `303` to pairing.
   - Secondary buttons (no accent): nothing here is the page's main action.
 - Then two `<p class="muted export__note">`: the units sentence and the restore sentence.
-- Files: `rack-overflow-<UTC YYYYMMDDTHHMMSSZ>.json` (`application/json; charset=utf-8`) and `rack-overflow-<UTC YYYYMMDDTHHMMSSZ>-csv.zip` (`application/zip`); content D-072 / D-073. The names are not shown on the page (the browser shows them).
+- Files: `upkeep-<UTC YYYYMMDDTHHMMSSZ>.json` (`application/json; charset=utf-8`) and `upkeep-<UTC YYYYMMDDTHHMMSSZ>-csv.zip` (`application/zip`); content D-072 / D-073. The names are not shown on the page (the browser shows them).
 
 States:
 

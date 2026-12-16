@@ -16,14 +16,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from starlette.routing import Mount
 
-from rack_overflow.config import Settings
-from rack_overflow.domain import devices as rules
-from rack_overflow.services import devices
-from rack_overflow.storage import schema
-from rack_overflow.web.app import CATALOG, create_app
-from rack_overflow.web.auth import COOKIE_NAME, PUBLIC_PATHS, cleared_cookie, device_cookie
-from rack_overflow.web.locale import load_catalog
-from rack_overflow.web.security import CONTENT_SECURITY_POLICY
+from upkeep.config import Settings
+from upkeep.domain import devices as rules
+from upkeep.services import devices
+from upkeep.storage import schema
+from upkeep.web.app import CATALOG, create_app
+from upkeep.web.auth import COOKIE_NAME, PUBLIC_PATHS, cleared_cookie, device_cookie
+from upkeep.web.locale import load_catalog
+from upkeep.web.security import CONTENT_SECURITY_POLICY
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 PAGE = {"accept": "text/html,application/xhtml+xml"}
@@ -189,7 +189,7 @@ def test_database_failure_during_the_check_is_the_500_page(
 def test_pairing_page_renders_the_form(web: TestClient) -> None:
     response = web.get("/appairage", headers=PAGE)
     html = response.text
-    assert f"<title>{TEXT('pairing.title')} · Rack Overflow</title>" in html
+    assert f"<title>{TEXT('pairing.title')} · Upkeep</title>" in html
     assert 'hx-post="/appairage"' in html
     assert 'autocomplete="one-time-code"' in html
     assert 'aria-describedby="code-aide"' in html
@@ -205,7 +205,7 @@ def test_pairing_sets_the_cookie_and_redirects_htmx_home(web: TestClient, migrat
     assert TEXT("pairing.paired") in response.text
     [cookie] = _set_cookies(response)
     token = web.cookies[COOKIE_NAME]
-    assert cookie == f"rack_device={token}; Path=/; Max-Age={MAX_AGE}; HttpOnly; SameSite=Strict"
+    assert cookie == f"upkeep_device={token}; Path=/; Max-Age={MAX_AGE}; HttpOnly; SameSite=Strict"
     assert "Secure" not in cookie and "Domain" not in cookie
     assert web.get("/", headers=PAGE).status_code == 200
 
@@ -222,9 +222,9 @@ def test_secure_cookie_with_https(settings: Settings, migrated_engine: Engine, c
 def test_cookie_values() -> None:
     assert (
         device_cookie("t", True)
-        == f"rack_device=t; Path=/; Max-Age={MAX_AGE}; HttpOnly; SameSite=Strict; Secure"
+        == f"upkeep_device=t; Path=/; Max-Age={MAX_AGE}; HttpOnly; SameSite=Strict; Secure"
     )
-    assert cleared_cookie(False) == "rack_device=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
+    assert cleared_cookie(False) == "upkeep_device=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
 
 
 def _refusal(response: object, message: str) -> None:

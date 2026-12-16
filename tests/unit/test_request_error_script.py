@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import re
 
-from rack_overflow.web.app import STATIC
-from rack_overflow.web.rendering import TEMPLATES
+from upkeep.web.app import STATIC
+from upkeep.web.rendering import TEMPLATES
 
 SCRIPT = STATIC / "js" / "request-errors.js"
 BASE = (TEMPLATES / "base.html").read_text(encoding="utf-8")

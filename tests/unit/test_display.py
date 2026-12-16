@@ -1,10 +1,10 @@
 import pytest
 
-from rack_overflow.domain.templates import Target
-from rack_overflow.domain.vocabulary import CORE_QUANTITIES
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.display import QUANTITY_KEYS, Display
-from rack_overflow.web.locale import load_catalog
+from upkeep.domain.templates import Target
+from upkeep.domain.vocabulary import CORE_QUANTITIES
+from upkeep.web.app import CATALOG
+from upkeep.web.display import QUANTITY_KEYS, Display
+from upkeep.web.locale import load_catalog
 
 
 def test_every_core_quantity_has_a_word() -> None:

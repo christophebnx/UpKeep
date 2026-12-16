@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from rack_overflow.web.security import CONTENT_SECURITY_POLICY, MAX_BODY_BYTES
+from upkeep.web.security import CONTENT_SECURITY_POLICY, MAX_BODY_BYTES
 
 PAGE = {"accept": "text/html,application/xhtml+xml"}
 JSON = {"content-type": "application/json"}

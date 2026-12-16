@@ -2,8 +2,8 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from rack_overflow.domain.errors import DomainError
-from rack_overflow.domain.timestamps import TimestampError, from_text, to_text
+from upkeep.domain.errors import DomainError
+from upkeep.domain.timestamps import TimestampError, from_text, to_text
 
 
 def test_round_trip_in_utc() -> None:

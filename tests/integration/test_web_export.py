@@ -13,19 +13,19 @@ from starlette.requests import Request
 from support.populated import populate
 from test_web_pages import assert_secure_page
 
-from rack_overflow import __version__
-from rack_overflow.domain import export as rules
-from rack_overflow.services import export
-from rack_overflow.web import errors
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
-from rack_overflow.web.security import CONTENT_SECURITY_POLICY
+from upkeep import __version__
+from upkeep.domain import export as rules
+from upkeep.services import export
+from upkeep.web import errors
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
+from upkeep.web.security import CONTENT_SECURITY_POLICY
 
 FIXED_NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)  # the TestClient clock
 PAGE = {"accept": "text/html,application/xhtml+xml"}
 HTMX = {"accept": "text/html", "HX-Request": "true"}
 TEXT = load_catalog(CATALOG).text
-DISPOSITION = re.compile(r'^attachment; filename="rack-overflow-\d{8}T\d{6}Z(\.json|-csv\.zip)"$')
+DISPOSITION = re.compile(r'^attachment; filename="upkeep-\d{8}T\d{6}Z(\.json|-csv\.zip)"$')
 
 
 def test_settings_page_has_the_data_section(client: TestClient) -> None:

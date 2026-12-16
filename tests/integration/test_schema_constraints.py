@@ -13,8 +13,8 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain import vocabulary
-from rack_overflow.storage import schema
+from upkeep.domain import vocabulary
+from upkeep.storage import schema
 
 NOW = "2026-11-03T18:04:05Z"
 

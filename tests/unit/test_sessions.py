@@ -7,9 +7,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from rack_overflow.domain import units
-from rack_overflow.domain.catalog import CatalogError, FieldKind, FieldParams
-from rack_overflow.domain.sessions import (
+from upkeep.domain import units
+from upkeep.domain.catalog import CatalogError, FieldKind, FieldParams
+from upkeep.domain.sessions import (
     Item,
     PlanSlot,
     RowRef,
@@ -34,7 +34,7 @@ from rack_overflow.domain.sessions import (
     templates_for,
     variable_field,
 )
-from rack_overflow.domain.templates import Target
+from upkeep.domain.templates import Target
 
 BRUSSELS = ZoneInfo("Europe/Brussels")
 

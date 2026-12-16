@@ -1,4 +1,4 @@
-"""`rack device add | list | revoke` in-process, on a migrated temporary database."""
+"""`upkeep device add | list | revoke` in-process, on a migrated temporary database."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from rack_overflow import cli
-from rack_overflow.cli import main
+from upkeep import cli
+from upkeep.cli import main
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 ADDED = re.compile(
@@ -35,7 +35,7 @@ def test_add_prints_the_code_and_the_pairing_url(config: str, capsys: pytest.Cap
 def test_pairing_url_uses_https_when_configured(
     settings_file: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    text = settings_file.read_text(encoding="utf-8").replace("[storage]", "https = true\n\n[storage]")
+    text = settings_file.read_text(encoding="utf-8").replace("\nstorage:", "\n  https: true\n\nstorage:")
     settings_file.write_text(text, encoding="utf-8")
     assert main(["migrate", "--config", str(settings_file)]) == 0
     capsys.readouterr()
@@ -69,17 +69,17 @@ def test_duplicate_name_exits_1(config: str, capsys: pytest.CaptureFixture[str])
     main(["device", "add", "iPhone", "--config", config])
     capsys.readouterr()
     assert main(["device", "add", "iPhone", "--config", config]) == 1
-    assert capsys.readouterr().err == 'rack: error: device "iPhone" already exists; revoke it first\n'
+    assert capsys.readouterr().err == 'upkeep: error: device "iPhone" already exists; revoke it first\n'
 
 
 def test_revoke_unknown_exits_1(config: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["device", "revoke", "iPhone", "--config", config]) == 1
-    assert capsys.readouterr().err == 'rack: error: no active device named "iPhone"\n'
+    assert capsys.readouterr().err == 'upkeep: error: no active device named "iPhone"\n'
 
 
 def test_invalid_name_exits_1(config: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["device", "add", " ", "--config", config]) == 1
-    assert capsys.readouterr().err == "rack: error: device name must not be empty\n"
+    assert capsys.readouterr().err == "upkeep: error: device name must not be empty\n"
 
 
 @pytest.mark.parametrize("action", [["add", "iPhone"], ["list"], ["revoke", "iPhone"]])
@@ -88,7 +88,7 @@ def test_unmigrated_database_is_refused(
 ) -> None:
     (settings_file.parent / "data").mkdir()
     assert main(["device", *action, "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err == "rack: error: database is not up to date; run rack migrate\n"
+    assert capsys.readouterr().err == "upkeep: error: database is not up to date; run upkeep migrate\n"
     assert list((settings_file.parent / "data").iterdir()) == []
 
 

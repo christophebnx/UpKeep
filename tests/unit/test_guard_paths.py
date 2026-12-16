@@ -12,6 +12,7 @@ REPO = Path(__file__).resolve().parents[2]
 HOOK = REPO / ".claude" / "hooks" / "guard_paths.py"
 SECRET = ".e" + "nv"  # spelled apart so this file never trips the hook when Claude reads it
 CONFIG = "config" + ".toml"
+CONFIG_YAML = "config" + ".yaml"
 spec = importlib.util.spec_from_file_location("guard_paths", HOOK)
 assert spec and spec.loader
 guard = importlib.util.module_from_spec(spec)
@@ -25,7 +26,9 @@ def run_hook(tool: str, **tool_input: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-@pytest.mark.parametrize("name", [SECRET, CONFIG, f"./{SECRET}", str(REPO / CONFIG)])
+@pytest.mark.parametrize(
+    "name", [SECRET, CONFIG, CONFIG_YAML, f"./{SECRET}", str(REPO / CONFIG), str(REPO / CONFIG_YAML)]
+)
 def test_reading_a_secret_file_is_blocked(name: str) -> None:
     result = run_hook("Read", file_path=name)
     assert result.returncode == 2
@@ -37,12 +40,16 @@ def test_protected_folder_is_blocked() -> None:
     assert run_hook("Grep", path=".local/credentials").returncode == 2
 
 
-@pytest.mark.parametrize("name", ["README.md", f"{SECRET}.example", "src/x/config.py", ".local/dev-data/a"])
+@pytest.mark.parametrize(
+    "name", ["README.md", f"{SECRET}.example", "config.example.yaml", "src/x/config.py", ".local/dev-data/a"]
+)
 def test_ordinary_paths_pass(name: str) -> None:
     assert run_hook("Read", file_path=name).returncode == 0
 
 
-@pytest.mark.parametrize("command", [f"cat {SECRET}", f"grep key {CONFIG}", "ls .local/credentials"])
+@pytest.mark.parametrize(
+    "command", [f"cat {SECRET}", f"grep key {CONFIG}", f"cat {CONFIG_YAML}", "ls .local/credentials"]
+)
 def test_commands_naming_secrets_are_blocked(command: str) -> None:
     assert run_hook("Bash", command=command).returncode == 2
 

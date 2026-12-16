@@ -12,11 +12,11 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.cli import main
-from rack_overflow.config import Settings
-from rack_overflow.services import backups
-from rack_overflow.storage import backup, db, schema
-from rack_overflow.storage.errors import BackupError, CorruptDatabaseError
+from upkeep.cli import main
+from upkeep.config import Settings
+from upkeep.services import backups
+from upkeep.storage import backup, db, schema
+from upkeep.storage.errors import BackupError, CorruptDatabaseError
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 
@@ -38,7 +38,7 @@ def _add(connection: sa.Connection, name: str) -> None:
 def _old_snapshots(folder: Path, days: range) -> None:
     folder.mkdir(exist_ok=True)
     for day in days:
-        (folder / f"rack-{(NOW - timedelta(days=day)):%Y%m%dT%H%M%SZ}.sqlite").write_bytes(b"old")
+        (folder / f"upkeep-{(NOW - timedelta(days=day)):%Y%m%dT%H%M%SZ}.sqlite").write_bytes(b"old")
 
 
 def test_two_snapshots_in_the_same_second_do_not_collide(migrated_engine: Engine, settings: Settings) -> None:
@@ -47,9 +47,9 @@ def test_two_snapshots_in_the_same_second_do_not_collide(migrated_engine: Engine
     second = backup.take_snapshot(settings.database_path, settings.backups_dir, NOW)
     third = backup.take_snapshot(settings.database_path, settings.backups_dir, NOW)
     assert [first.name, second.name, third.name] == [
-        "rack-20261103T180405Z.sqlite",
-        "rack-20261103T180405Z_02.sqlite",
-        "rack-20261103T180405Z_03.sqlite",
+        "upkeep-20261103T180405Z.sqlite",
+        "upkeep-20261103T180405Z_02.sqlite",
+        "upkeep-20261103T180405Z_03.sqlite",
     ]
     assert backup.list_snapshots(settings.backups_dir) == [first, second, third]
 
@@ -58,7 +58,7 @@ def test_snapshot_name_is_in_utc_whatever_the_clock_zone(migrated_engine: Engine
     del migrated_engine
     paris = NOW.astimezone(ZoneInfo("Europe/Paris"))
     path = backup.take_snapshot(settings.database_path, settings.backups_dir, paris)
-    assert path.name == "rack-20261103T180405Z.sqlite"
+    assert path.name == "upkeep-20261103T180405Z.sqlite"
 
 
 def test_snapshot_is_consistent_with_a_write_in_progress(migrated_engine: Engine, settings: Settings) -> None:
@@ -97,11 +97,11 @@ def test_unsound_copy_leaves_no_file_and_prunes_nothing(
 
 @pytest.mark.parametrize("content", [b"this is not a database" * 300, b"SQLite format 3\x00" + b"\x00" * 200])
 def test_garbage_file_fails_the_integrity_check(tmp_path: Path, content: bytes) -> None:
-    path = tmp_path / "rack.sqlite"
+    path = tmp_path / "upkeep.sqlite"
     path.write_bytes(content)
     assert backup.check_integrity(path) is False
     assert path.read_bytes() == content
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["rack.sqlite"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["upkeep.sqlite"]
 
 
 def test_corrupt_database_keeps_old_snapshots_and_the_database(
@@ -118,19 +118,19 @@ def test_corrupt_database_keeps_old_snapshots_and_the_database(
     assert isolation.snapshot(settings.storage.data_dir) == before
 
 
-def test_rack_backup_applies_the_configured_retention(
+def test_upkeep_backup_applies_the_configured_retention(
     migrated_engine: Engine, settings_file: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     del migrated_engine
     settings_file.write_text(
-        settings_file.read_text(encoding="utf-8") + "\n[backup]\nretention_days = 5\n", encoding="utf-8"
+        settings_file.read_text(encoding="utf-8") + "\nbackup:\n  retention_days: 5\n", encoding="utf-8"
     )
-    monkeypatch.setattr("rack_overflow.cli._now", lambda: NOW)
+    monkeypatch.setattr("upkeep.cli._now", lambda: NOW)
     _old_snapshots(settings.backups_dir, range(1, 11))
     (settings.backups_dir / "keep-me.sqlite").write_bytes(b"foreign")
     assert main(["backup", "--config", str(settings_file)]) == 0
     kept = [path.name for path in backup.list_snapshots(settings.backups_dir)]
-    assert kept[-1] == "rack-20261103T180405Z.sqlite"
+    assert kept[-1] == "upkeep-20261103T180405Z.sqlite"
     assert len(kept) == 6  # today + days 1..5
     assert (settings.backups_dir / "keep-me.sqlite").is_file()
 
@@ -139,7 +139,7 @@ def test_retention_of_30_keeps_the_boundary_day(migrated_engine: Engine, setting
     del migrated_engine
     _old_snapshots(settings.backups_dir, range(29, 32))
     deleted = backup.prune(settings.backups_dir, NOW, 30)
-    assert [path.name for path in deleted] == [f"rack-{(NOW - timedelta(days=31)):%Y%m%dT%H%M%SZ}.sqlite"]
+    assert [path.name for path in deleted] == [f"upkeep-{(NOW - timedelta(days=31)):%Y%m%dT%H%M%SZ}.sqlite"]
 
 
 def test_only_old_snapshots_keep_the_newest(settings: Settings) -> None:
@@ -147,7 +147,7 @@ def test_only_old_snapshots_keep_the_newest(settings: Settings) -> None:
     deleted = backup.prune(settings.backups_dir, NOW, 30)
     assert len(deleted) == 2
     assert [path.name for path in backup.list_snapshots(settings.backups_dir)] == [
-        f"rack-{(NOW - timedelta(days=100)):%Y%m%dT%H%M%SZ}.sqlite"
+        f"upkeep-{(NOW - timedelta(days=100)):%Y%m%dT%H%M%SZ}.sqlite"
     ]
 
 
@@ -160,15 +160,15 @@ def test_missing_backups_folder(tmp_path: Path) -> None:
 def test_backup_if_due_uses_the_newest_snapshot(migrated_engine: Engine, settings: Settings) -> None:
     del migrated_engine
     _old_snapshots(settings.backups_dir, range(2, 5))
-    (settings.backups_dir / f"rack-{(NOW - timedelta(hours=1)):%Y%m%dT%H%M%SZ}.sqlite").write_bytes(b"x")
+    (settings.backups_dir / f"upkeep-{(NOW - timedelta(hours=1)):%Y%m%dT%H%M%SZ}.sqlite").write_bytes(b"x")
     assert backups.backup_if_due(settings.database_path, settings.backups_dir, NOW, 30) is None
 
 
 def test_backup_if_due_ignores_foreign_names(migrated_engine: Engine, settings: Settings) -> None:
     del migrated_engine
     settings.backups_dir.mkdir()
-    (settings.backups_dir / "rack-29991231T000000Z.sqlite.corrupt-1").write_bytes(b"x")
-    (settings.backups_dir / ".tmp-rack-29991231T000000Z.sqlite").write_bytes(b"x")
+    (settings.backups_dir / "upkeep-29991231T000000Z.sqlite.corrupt-1").write_bytes(b"x")
+    (settings.backups_dir / ".tmp-upkeep-29991231T000000Z.sqlite").write_bytes(b"x")
     assert backups.backup_if_due(settings.database_path, settings.backups_dir, NOW, 30) is not None
 
 
@@ -182,11 +182,11 @@ def test_corrupt_database_raises_the_specific_error(settings: Settings) -> None:
 def test_list_snapshots_puts_rank_100_after_rank_99(settings: Settings) -> None:
     settings.backups_dir.mkdir()
     for rank in ("_99", "_100", ""):
-        (settings.backups_dir / f"rack-20261103T180405Z{rank}.sqlite").write_bytes(b"x")
+        (settings.backups_dir / f"upkeep-20261103T180405Z{rank}.sqlite").write_bytes(b"x")
     assert [path.name for path in backup.list_snapshots(settings.backups_dir)] == [
-        "rack-20261103T180405Z.sqlite",
-        "rack-20261103T180405Z_99.sqlite",
-        "rack-20261103T180405Z_100.sqlite",
+        "upkeep-20261103T180405Z.sqlite",
+        "upkeep-20261103T180405Z_99.sqlite",
+        "upkeep-20261103T180405Z_100.sqlite",
     ]
 
 
@@ -196,12 +196,12 @@ def test_backup_if_due_reads_the_highest_rank(
     del migrated_engine
     settings.backups_dir.mkdir()
     for rank in ("_99", "_100"):
-        (settings.backups_dir / f"rack-20261103T180405Z{rank}.sqlite").write_bytes(b"x")
+        (settings.backups_dir / f"upkeep-20261103T180405Z{rank}.sqlite").write_bytes(b"x")
     seen: list[str] = []
     real = backups.rules.parse_snapshot_time
     monkeypatch.setattr(backups.rules, "parse_snapshot_time", lambda name: seen.append(name) or real(name))
     assert backups.backup_if_due(settings.database_path, settings.backups_dir, NOW, 30) is None
-    assert seen == ["rack-20261103T180405Z_100.sqlite"]
+    assert seen == ["upkeep-20261103T180405Z_100.sqlite"]
 
 
 def test_backups_folder_that_cannot_be_created(migrated_engine: Engine, settings: Settings) -> None:
@@ -251,13 +251,13 @@ def test_snapshot_write_failure_is_a_backup_error(
         backup.take_snapshot(settings.database_path, settings.backups_dir, NOW)
 
 
-def test_rack_backup_reports_an_unwritable_backups_folder(
+def test_upkeep_backup_reports_an_unwritable_backups_folder(
     migrated_engine: Engine, settings_file: Path, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     del migrated_engine
     settings.backups_dir.write_bytes(b"x")
     assert main(["backup", "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err.startswith("rack: error: cannot create backups folder")
+    assert capsys.readouterr().err.startswith("upkeep: error: cannot create backups folder")
 
 
 def test_integrity_check_leaves_a_rollback_journal_database_as_it_is(tmp_path: Path) -> None:

@@ -19,9 +19,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from support.history import USER, build
 
-from rack_overflow.services import sessions
-from rack_overflow.services.sessions import SessionView
-from rack_overflow.storage import schema as s
+from upkeep.services import sessions
+from upkeep.services.sessions import SessionView
+from upkeep.storage import schema as s
 
 CONFIRMATIONS = 30
 MEDIAN_LIMIT_S = 0.100

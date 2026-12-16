@@ -10,15 +10,16 @@ import pytest
 from fastapi.testclient import TestClient
 from request_status import triggers_without_slot
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 from test_web_pages import assert_secure_page
 
-from rack_overflow.domain.templates import Target
-from rack_overflow.services import exercises, seed, templates
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.services.templates import TemplateForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.display import Display
-from rack_overflow.web.locale import load_catalog
+from upkeep.domain.templates import Target
+from upkeep.services import exercises, templates
+from upkeep.services.exercises import ExerciseForm
+from upkeep.services.templates import TemplateForm
+from upkeep.web.app import CATALOG
+from upkeep.web.display import Display
+from upkeep.web.locale import load_catalog
 
 CATALOG_TEXTS = load_catalog(CATALOG)
 TEXT = CATALOG_TEXTS.text
@@ -67,7 +68,7 @@ def test_empty_list_and_nav(client: TestClient) -> None:
 
 
 def test_seeded_list_in_order_with_moves(client: TestClient, migrated_engine: Engine) -> None:
-    seed.seed_catalog(migrated_engine, USER)
+    build_catalog(migrated_engine)
     response = client.get("/seances-types", headers=PAGE)
     assert_secure_page(response, 200)
     html = response.text
@@ -427,7 +428,7 @@ def test_target_text(target: Target, text: str) -> None:
 
 
 def test_every_seed_target_has_a_text(migrated_engine: Engine) -> None:
-    seed.seed_catalog(migrated_engine, USER)
+    build_catalog(migrated_engine)
     show = Display(CATALOG_TEXTS)
     texts = {
         show.target(slot.target)

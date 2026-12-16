@@ -8,13 +8,13 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import Settings
-from rack_overflow.domain import devices as rules
-from rack_overflow.domain.devices import DeviceError, DeviceState, PairingOutcome
-from rack_overflow.services import devices
-from rack_overflow.storage import devices as queries
-from rack_overflow.storage import schema
-from rack_overflow.storage.errors import DeviceNameTakenError
+from upkeep.config import Settings
+from upkeep.domain import devices as rules
+from upkeep.domain.devices import DeviceError, DeviceState, PairingOutcome
+from upkeep.services import devices
+from upkeep.storage import devices as queries
+from upkeep.storage import schema
+from upkeep.storage.errors import DeviceNameTakenError
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 
@@ -205,7 +205,7 @@ def test_code_and_token_are_never_stored_in_clear(migrated_engine: Engine, setti
     token = devices.pair(migrated_engine, new.code, NOW).token
     assert token is not None
     migrated_engine.dispose()
-    stored = b"".join(path.read_bytes() for path in settings.storage.data_dir.glob("rack.sqlite*"))
+    stored = b"".join(path.read_bytes() for path in settings.storage.data_dir.glob("upkeep.sqlite*"))
     assert new.code.encode() not in stored
     assert token.encode() not in stored
     assert rules.hash_secret(token).encode() in stored

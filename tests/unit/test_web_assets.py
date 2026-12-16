@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from rack_overflow.web.app import CATALOG, STATIC
-from rack_overflow.web.locale import load_catalog
-from rack_overflow.web.rendering import TEMPLATES
+from upkeep.web.app import CATALOG, STATIC
+from upkeep.web.locale import load_catalog
+from upkeep.web.rendering import TEMPLATES
 
 VENDOR = STATIC / "vendor"
 MANIFEST = json.loads((VENDOR / "manifest.json").read_text(encoding="utf-8"))

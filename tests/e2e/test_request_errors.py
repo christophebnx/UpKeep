@@ -9,8 +9,8 @@ from collections.abc import Iterator
 import pytest
 from playwright.sync_api import Browser, Page, Route, expect
 
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
 pytestmark = pytest.mark.browser
 TEXT = load_catalog(CATALOG).text

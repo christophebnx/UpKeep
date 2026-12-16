@@ -9,6 +9,8 @@ One folder per case, `tests/fixtures/<slug>/`, created with the `/add-fixture` s
 
 Never real user data: anonymised or synthetic only.
 
+- `catalog/` — `exercises.json` and `templates.json`: the 41 exercises and four templates (French data) that `tests/support/catalog.build_catalog` writes into a test database (D-083); not a case with `expected.json`.
+
 Scripts used as fake child processes (not cases) live at the top level:
 
-- `fake_server.py` — a fake `rack serve` for the supervisor tests (`tests/integration/test_supervise.py`): records each start, prints lines, exits with a given code after a given time, optionally ignores SIGTERM.
+- `fake_server.py` — a fake `upkeep serve` for the supervisor tests (`tests/integration/test_supervise.py`): records each start, prints lines, exits with a given code after a given time, optionally ignores SIGTERM.

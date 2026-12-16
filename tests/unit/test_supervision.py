@@ -1,6 +1,6 @@
 import pytest
 
-from rack_overflow.domain.supervision import RestartPolicy, next_delay
+from upkeep.domain.supervision import RestartPolicy, next_delay
 
 POLICY = RestartPolicy()
 

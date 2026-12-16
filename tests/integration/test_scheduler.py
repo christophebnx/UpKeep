@@ -10,10 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import Settings
-from rack_overflow.storage import backup
-from rack_overflow.web import scheduler
-from rack_overflow.web.app import create_app
+from upkeep.config import Settings
+from upkeep.storage import backup
+from upkeep.web import scheduler
+from upkeep.web.app import create_app
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 

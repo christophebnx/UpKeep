@@ -14,16 +14,16 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.catalog import CatalogError, ValueInput
-from rack_overflow.domain.errors import NotFoundError
-from rack_overflow.domain.sessions import Item
-from rack_overflow.services import exercises, sessions, templates, variables
-from rack_overflow.services.exercises import ExerciseForm, FieldForm
-from rack_overflow.services.sessions import Confirmed, SessionView, SummaryView
-from rack_overflow.services.templates import SlotForm, TemplateForm
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.storage import schema as s
-from rack_overflow.storage import sessions as queries
+from upkeep.domain.catalog import CatalogError, ValueInput
+from upkeep.domain.errors import NotFoundError
+from upkeep.domain.sessions import Item
+from upkeep.services import exercises, sessions, templates, variables
+from upkeep.services.exercises import ExerciseForm, FieldForm
+from upkeep.services.sessions import Confirmed, SessionView, SummaryView
+from upkeep.services.templates import SlotForm, TemplateForm
+from upkeep.services.variables import VariableForm
+from upkeep.storage import schema as s
+from upkeep.storage import sessions as queries
 
 USER = 1
 OTHER = 2

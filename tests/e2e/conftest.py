@@ -1,7 +1,7 @@
 """Browser test fixtures (D-042): a live server in a thread and Playwright browsers, no pytest-playwright.
 
 Each browser engine is launched separately and skipped when its executable is missing, unless
-`RACK_REQUIRE_BROWSER=1`, which turns the skip into a failure. The browsers folder is recorded
+`UPKEEP_REQUIRE_BROWSER=1`, which turns the skip into a failure. The browsers folder is recorded
 before the isolation guard redirects the home folder, which would otherwise hide it.
 """
 
@@ -21,27 +21,27 @@ import pytest
 import uvicorn
 from playwright.sync_api import Browser, BrowserType, Playwright, sync_playwright
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 
-from rack_overflow.config import load_settings
-from rack_overflow.domain.users import SINGLE_USER_ID as USER
-from rack_overflow.services import devices, seed
-from rack_overflow.storage import db, migrate
-from rack_overflow.web.app import create_app
-from rack_overflow.web.auth import COOKIE_NAME
+from upkeep.config import load_settings
+from upkeep.services import devices
+from upkeep.storage import db, migrate
+from upkeep.web.app import create_app
+from upkeep.web.auth import COOKIE_NAME
 
 ENGINES = ("chromium", "webkit")
-REQUIRE_BROWSER = "RACK_REQUIRE_BROWSER"
+REQUIRE_BROWSER = "UPKEEP_REQUIRE_BROWSER"
 BROWSERS_PATH_VARIABLE = "PLAYWRIGHT_BROWSERS_PATH"
 _BROWSERS: dict[str, str] = {}
 
 SERVER_SETTINGS = """\
-[server]
-host = "127.0.0.1"
-port = {port}
-public_host = "127.0.0.1"
+server:
+  host: "127.0.0.1"
+  port: {port}
+  public_host: "127.0.0.1"
 
-[storage]
-data_dir = "data"
+storage:
+  data_dir: "data"
 """
 
 
@@ -83,7 +83,7 @@ def live_server(live_app: LiveApp) -> str:
 def _served(folder: Path, prepare: Callable[[Engine], None] | None = None) -> Iterator[LiveApp]:
     """The app served by uvicorn on a free loopback port, on a new migrated database in `folder`
     (`prepare` runs on it before the server starts)."""
-    settings_path = folder / "settings.toml"
+    settings_path = folder / "settings.yaml"
     settings_path.write_text(SERVER_SETTINGS.format(port=_free_port()), encoding="utf-8")
     settings = load_settings(settings_path)
     settings.storage.data_dir.mkdir()
@@ -112,14 +112,20 @@ def live_app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[LiveApp]:
     yield from _served(tmp_path_factory.mktemp("live"))
 
 
+@pytest.fixture(scope="session")
+def catalog_built(live_app: LiveApp) -> None:
+    """The test catalog written once into the shared `live_app` database (the template tests)."""
+    build_catalog(live_app.engine)
+
+
 @pytest.fixture(scope="module")
-def seeded_live_app(browser: Browser, tmp_path_factory: pytest.TempPathFactory) -> Iterator[LiveApp]:
-    """A second live app whose database holds the seed catalog (41 exercises, 4 templates), for
+def catalog_live_app(browser: Browser, tmp_path_factory: pytest.TempPathFactory) -> Iterator[LiveApp]:
+    """A second live app whose database holds the test catalog (41 exercises, 4 templates), for
     the session logging flows; the shared `live_app` stays empty for the catalog tests. One app
     per module and browser engine: the sessions one engine's flows log never change the prefill
     and records the next engine expects."""
     del browser  # orders the fixture after the engine: a new app for each engine
-    yield from _served(tmp_path_factory.mktemp("seeded"), lambda engine: seed.seed_catalog(engine, USER))
+    yield from _served(tmp_path_factory.mktemp("catalog"), build_catalog)
 
 
 @pytest.fixture(scope="module")

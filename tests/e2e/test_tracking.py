@@ -14,14 +14,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from conftest import LiveApp, _served, pairing_code
 from playwright.sync_api import Browser, ConsoleMessage, Page, Request, Route, expect
+from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 from support.history import build
 
-from rack_overflow.domain.users import SINGLE_USER_ID as USER
-from rack_overflow.services import devices, exercises, history, seed, sessions
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.auth import COOKIE_NAME
-from rack_overflow.web.locale import load_catalog
+from upkeep.domain.users import SINGLE_USER_ID as USER
+from upkeep.services import devices, exercises, history, sessions
+from upkeep.services.exercises import ExerciseForm
+from upkeep.web.app import CATALOG
+from upkeep.web.auth import COOKIE_NAME
+from upkeep.web.locale import load_catalog
 
 pytestmark = pytest.mark.browser
 
@@ -275,11 +277,11 @@ def assert_targets(page: Page) -> None:
 FLOW: dict[str, int] = {}
 
 
-def _flows(engine: object) -> None:
-    seed.seed_catalog(engine, USER)  # type: ignore[arg-type]
+def _flows(engine: Engine) -> None:
+    build_catalog(engine)
     squat = next(
         e.id for e in exercises.list_exercises(engine, USER) if e.draft.name == "Squat au rack (barre)"
-    )  # type: ignore[arg-type]
+    )
     start = datetime.now(UTC) - timedelta(days=10)
     ids = []
     for day, weight in ((0, "100"), (3, "102,5"), (6, "105")):
@@ -376,7 +378,7 @@ def test_export_link_downloads_and_keeps_the_page(browser: Browser, flow_phone: 
     with page.expect_download() as download_info:
         link.click()
     download = download_info.value
-    assert re.fullmatch(r"rack-overflow-\d{8}T\d{6}Z\.json", download.suggested_filename)
+    assert re.fullmatch(r"upkeep-\d{8}T\d{6}Z\.json", download.suggested_filename)
     assert download.failure() is None
     assert page.url.endswith("/reglages")
     expect(link).to_be_focused()

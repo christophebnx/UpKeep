@@ -10,11 +10,11 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.cli import main
-from rack_overflow.config import Settings
-from rack_overflow.services import backups
-from rack_overflow.storage import backup, db, schema
-from rack_overflow.storage.errors import BackupError, CorruptDatabaseError
+from upkeep.cli import main
+from upkeep.config import Settings
+from upkeep.services import backups
+from upkeep.storage import backup, db, schema
+from upkeep.storage.errors import BackupError, CorruptDatabaseError
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 
@@ -37,10 +37,10 @@ def _count_exercises(path: Path) -> int:
 def test_snapshot_holds_the_rows_and_passes_integrity(migrated_engine: Engine, settings: Settings) -> None:
     _add_exercise(migrated_engine)
     path = backup.take_snapshot(settings.database_path, settings.backups_dir, NOW)
-    assert path.name == "rack-20261103T180405Z.sqlite"
+    assert path.name == "upkeep-20261103T180405Z.sqlite"
     assert backup.check_integrity(path)
     assert _count_exercises(path) == 1
-    assert [p.name for p in settings.backups_dir.iterdir() if not p.name.startswith("rack-2026")] == []
+    assert [p.name for p in settings.backups_dir.iterdir() if not p.name.startswith("upkeep-2026")] == []
 
 
 def test_missing_database_is_an_error(settings: Settings) -> None:
@@ -66,13 +66,13 @@ def test_prune_keeps_recent_newest_and_foreign_files(migrated_engine: Engine, se
     del migrated_engine
     settings.backups_dir.mkdir()
     for day in range(1, 41):
-        (settings.backups_dir / f"rack-{(NOW - timedelta(days=day)):%Y%m%dT%H%M%SZ}.sqlite").touch()
-    for foreign in (".tmp-rack-x", "rack-1.sqlite.corrupt-2", "notes.txt"):
+        (settings.backups_dir / f"upkeep-{(NOW - timedelta(days=day)):%Y%m%dT%H%M%SZ}.sqlite").touch()
+    for foreign in (".tmp-upkeep-x", "upkeep-1.sqlite.corrupt-2", "notes.txt"):
         (settings.backups_dir / foreign).touch()
     backups.backup_now(settings.database_path, settings.backups_dir, NOW, 30)
     names = {path.name for path in settings.backups_dir.iterdir()}
     assert len(backup.list_snapshots(settings.backups_dir)) == 31  # today + days 1..30
-    assert {".tmp-rack-x", "rack-1.sqlite.corrupt-2", "notes.txt"} <= names
+    assert {".tmp-upkeep-x", "upkeep-1.sqlite.corrupt-2", "notes.txt"} <= names
 
 
 def test_backup_if_due(migrated_engine: Engine, settings: Settings) -> None:
@@ -83,7 +83,7 @@ def test_backup_if_due(migrated_engine: Engine, settings: Settings) -> None:
     assert backups.backup_if_due(*args, NOW + timedelta(hours=24), 30) is not None
 
 
-def test_rack_backup_prints_the_snapshot(
+def test_upkeep_backup_prints_the_snapshot(
     migrated_engine: Engine, settings_file: Path, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     del migrated_engine
@@ -93,12 +93,12 @@ def test_rack_backup_prints_the_snapshot(
     assert printed.is_file()
 
 
-def test_rack_backup_on_a_corrupt_database_exits_1(
+def test_upkeep_backup_on_a_corrupt_database_exits_1(
     settings_file: Path, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     settings.database_path.write_bytes(b"this is not a database" * 300)
     assert main(["backup", "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err == "rack: error: database failed the integrity check; not backed up\n"
+    assert capsys.readouterr().err == "upkeep: error: database failed the integrity check; not backed up\n"
     assert not settings.backups_dir.exists()
 
 

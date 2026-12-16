@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from rack_overflow.ops import restore, supervise
-from rack_overflow.ops.errors import OpsError
+from upkeep.ops import restore, supervise
+from upkeep.ops.errors import OpsError
 
 
 class Probe:
@@ -52,7 +52,9 @@ def test_running_supervisor_is_refused(tmp_path: Path) -> None:
     probe = Probe(answers=False)
     try:
         with (
-            pytest.raises(OpsError, match=r"^rack supervise is running on this data folder; stop it first$"),
+            pytest.raises(
+                OpsError, match=r"^upkeep supervise is running on this data folder; stop it first$"
+            ),
             restore.server_stopped(tmp_path, "127.0.0.1", 8765, connect=probe),
         ):
             pytest.fail("the block must not run")
@@ -87,7 +89,7 @@ def test_wildcard_hosts_are_probed_on_loopback(host: str, probed: str) -> None:
     assert restore.probe_host(host) == probed
 
 
-@pytest.mark.parametrize("host", ["127.0.0.1", "::1", "localhost", "192.168.1.20", "rack.example"])
+@pytest.mark.parametrize("host", ["127.0.0.1", "::1", "localhost", "192.168.1.20", "upkeep.example"])
 def test_other_hosts_are_probed_as_configured(host: str) -> None:
     assert restore.probe_host(host) == host
 

@@ -13,10 +13,10 @@ from request_status import triggers_without_slot
 from sqlalchemy.engine import Engine
 from test_web_pages import assert_secure_page
 
-from rack_overflow.services import exercises, progress, sessions
-from rack_overflow.services.exercises import ExerciseForm
-from rack_overflow.web.app import CATALOG
-from rack_overflow.web.locale import load_catalog
+from upkeep.services import exercises, progress, sessions
+from upkeep.services.exercises import ExerciseForm
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}

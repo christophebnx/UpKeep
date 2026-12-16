@@ -10,12 +10,12 @@ from sqlalchemy.engine import Engine
 from support.export_loader import load, read_csv_zip
 from support.populated import NOW, populate
 
-from rack_overflow.domain import export as rules
-from rack_overflow.domain.export import ExportError
-from rack_overflow.services import export
-from rack_overflow.storage import db, migrate
-from rack_overflow.storage import export as contents
-from rack_overflow.storage.export import SECRET_COLUMNS
+from upkeep.domain import export as rules
+from upkeep.domain.export import ExportError
+from upkeep.services import export
+from upkeep.storage import db, migrate
+from upkeep.storage import export as contents
+from upkeep.storage.export import SECRET_COLUMNS
 
 VERSION = "1.0.0"
 
@@ -75,7 +75,7 @@ def test_json_export_reads_back_as_the_dump(populated: Engine) -> None:
     assert meta == rules.ExportMeta(1, VERSION, migrate.head_revision(), NOW)
     assert tables == _dump(populated)
     assert file.rows == sum(len(rows) for rows in tables.values())
-    assert file.file_name == "rack-overflow-20261103T184200Z.json"
+    assert file.file_name == "upkeep-20261103T184200Z.json"
     assert file.media_type == "application/json; charset=utf-8"
 
 
@@ -121,7 +121,7 @@ def test_csv_export_reads_back_as_the_dump(populated: Engine) -> None:
     assert header["schema_revision"] == migrate.head_revision()
     assert list(tables) == list(contents.exported_columns())
     assert tables == _dump(populated)
-    assert file.file_name == "rack-overflow-20261103T184200Z-csv.zip"
+    assert file.file_name == "upkeep-20261103T184200Z-csv.zip"
     assert file.media_type == "application/zip"
 
 

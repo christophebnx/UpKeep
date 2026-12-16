@@ -209,6 +209,7 @@ __marimo__/
 # --- Template additions -------------------------------------------------------
 # Secrets and machine-specific config (never read by Claude Code, see guard hook)
 config.toml
+config.yaml
 
 # Local runtime data (dev data, logs, credentials)
 .local/

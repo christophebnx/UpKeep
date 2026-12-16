@@ -8,13 +8,13 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.domain.catalog import CatalogError, EnumValue, FieldParams, ValueInput
-from rack_overflow.domain.errors import NotFoundError
-from rack_overflow.services import exercises, variables
-from rack_overflow.services.exercises import ExerciseForm, FieldForm
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.storage import app_settings, migrate
-from rack_overflow.storage import schema as s
+from upkeep.domain.catalog import CatalogError, EnumValue, FieldParams, ValueInput
+from upkeep.domain.errors import NotFoundError
+from upkeep.services import exercises, variables
+from upkeep.services.exercises import ExerciseForm, FieldForm
+from upkeep.services.variables import VariableForm
+from upkeep.storage import app_settings, migrate
+from upkeep.storage import schema as s
 
 USER = 1
 OTHER = 2
@@ -354,18 +354,18 @@ def test_addable_sources(migrated_engine: Engine) -> None:
 
 def test_app_settings_get_and_put(migrated_engine: Engine) -> None:
     with migrated_engine.begin() as connection:
-        assert app_settings.get(connection, USER, "seed.version") is None
-        app_settings.put(connection, USER, "seed.version", "1")
-        app_settings.put(connection, USER, "seed.version", "2")
-        app_settings.put(connection, OTHER, "seed.version", "7")
-        assert app_settings.get(connection, USER, "seed.version") == "2"
-        assert app_settings.get(connection, OTHER, "seed.version") == "7"
+        assert app_settings.get(connection, USER, "rm.formula") is None
+        app_settings.put(connection, USER, "rm.formula", "1")
+        app_settings.put(connection, USER, "rm.formula", "2")
+        app_settings.put(connection, OTHER, "rm.formula", "7")
+        assert app_settings.get(connection, USER, "rm.formula") == "2"
+        assert app_settings.get(connection, OTHER, "rm.formula") == "7"
 
 
 def test_only_unique_violations_become_name_taken(migrated_engine: Engine) -> None:
-    from rack_overflow.domain.catalog import VariableDraft
-    from rack_overflow.storage import variables as variable_queries
-    from rack_overflow.storage.errors import NameTakenError
+    from upkeep.domain.catalog import VariableDraft
+    from upkeep.storage import variables as variable_queries
+    from upkeep.storage.errors import NameTakenError
 
     with migrated_engine.begin() as connection:
         variable_queries.insert(connection, USER, "a", VariableDraft("A", "int", "set"))

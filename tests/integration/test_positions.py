@@ -6,8 +6,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.storage import positions
-from rack_overflow.storage import schema as s
+from upkeep.storage import positions
+from upkeep.storage import schema as s
 
 
 def test_set_positions_renumbers_in_the_given_order(migrated_engine: Engine) -> None:

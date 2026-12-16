@@ -9,11 +9,11 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from rack_overflow.config import Settings
-from rack_overflow.domain import devices as rules
-from rack_overflow.domain.devices import DeviceState, PairingOutcome
-from rack_overflow.services import devices
-from rack_overflow.storage import db, schema
+from upkeep.config import Settings
+from upkeep.domain import devices as rules
+from upkeep.domain.devices import DeviceState, PairingOutcome
+from upkeep.services import devices
+from upkeep.storage import db, schema
 
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 

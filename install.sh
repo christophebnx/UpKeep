@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Install Rack Overflow on a Mac or a Linux machine (Synology NAS included): uv, the clone on
+# Install Upkeep on a Mac or a Linux machine (Synology NAS included): uv, the clone on
 # `main`, the dependencies, a settings file and the database. Safe to run again: it never
 # overwrites an existing settings file and never touches existing data.
 #
 #   ./install.sh                     # from a clone: install in place
-#   bash install.sh                  # from anywhere: clone into $RACK_DIR (default ~/rack_overflow)
+#   bash install.sh                  # from anywhere: clone into $UPKEEP_DIR (default ~/upkeep)
 #
 # Environment:
-#   RACK_DIR       where to clone when not run from a clone   (default: ~/rack_overflow)
-#   RACK_DATA_DIR  data folder written into a new settings file (default: ~/RackOverflow)
-#   RACK_REPO      repository URL                               (default: the GitHub repository)
+#   UPKEEP_DIR       where to clone when not run from a clone   (default: ~/upkeep)
+#   UPKEEP_DATA_DIR  data folder written into a new settings file (default: ~/Upkeep)
+#   UPKEEP_REPO      repository URL                               (default: the GitHub repository)
 #
 # Guides: docs/deployment/mac.md, docs/deployment/nas.md.
 
 set -euo pipefail
 
-REPO_URL="${RACK_REPO:-https://github.com/christophebnx/rack_overflow.git}"
-TARGET_DIR="${RACK_DIR:-$HOME/rack_overflow}"
-DATA_DIR="${RACK_DATA_DIR:-$HOME/RackOverflow}"
-SETTINGS="config.toml"
+REPO_URL="${UPKEEP_REPO:-https://github.com/christophebnx/upkeep.git}"
+TARGET_DIR="${UPKEEP_DIR:-$HOME/upkeep}"
+DATA_DIR="${UPKEEP_DATA_DIR:-$HOME/Upkeep}"
+SETTINGS="config.yaml"
 
 say() { printf '==> %s\n' "$*"; }
 fail() { printf 'install.sh: error: %s\n' "$*" >&2; exit 1; }
@@ -46,14 +46,14 @@ fi
 
 # 3. the clone
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)" # "." when piped from curl
-if [ -f "$script_dir/pyproject.toml" ] && grep -q '^name = "rack-overflow"' "$script_dir/pyproject.toml"; then
+if [ -f "$script_dir/pyproject.toml" ] && grep -q '^name = "upkeep"' "$script_dir/pyproject.toml"; then
   app_dir="$script_dir"
   say "using the clone in $app_dir"
 elif [ -d "$TARGET_DIR/.git" ]; then
   app_dir="$TARGET_DIR"
   say "using the existing clone in $app_dir"
 else
-  [ -e "$TARGET_DIR" ] && fail "$TARGET_DIR exists and is not a clone; set RACK_DIR to another folder"
+  [ -e "$TARGET_DIR" ] && fail "$TARGET_DIR exists and is not a clone; set UPKEEP_DIR to another folder"
   say "cloning $REPO_URL into $TARGET_DIR"
   git clone --branch main "$REPO_URL" "$TARGET_DIR"
   app_dir="$TARGET_DIR"
@@ -70,26 +70,26 @@ if [ -e "$SETTINGS" ]; then
 else
   case "$DATA_DIR" in
     /*) ;;
-    *) fail "RACK_DATA_DIR must be an absolute path, got '$DATA_DIR'" ;;
+    *) fail "UPKEEP_DATA_DIR must be an absolute path, got '$DATA_DIR'" ;;
   esac
   say "creating $SETTINGS (data folder: $DATA_DIR)"
   tmp="$(mktemp "$SETTINGS.XXXXXX")"
-  sed "s|^data_dir = .*|data_dir = \"$DATA_DIR\"|" config.example.toml >"$tmp"
+  sed "s|^\(  *\)data_dir:.*|\1data_dir: \"$DATA_DIR\"|" config.example.yaml >"$tmp"
   mv "$tmp" "$SETTINGS"
 fi
 
-# 6. database: create or upgrade, seed the catalog and the templates
+# 6. database: create or upgrade the schema (no seed data, D-083)
 say "creating or upgrading the database"
-uv run rack migrate --config "$SETTINGS"
+uv run upkeep migrate --config "$SETTINGS"
 
 cat <<EOF
 
-Rack Overflow is installed in $app_dir.
+Upkeep is installed in $app_dir.
 
 Next steps:
   cd "$app_dir"
-  uv run rack serve                  # http://localhost:8765 (Ctrl-C to stop)
-  uv run rack device add Mac         # in another terminal: one-time code for /appairage
+  uv run upkeep serve                  # http://localhost:8765 (Ctrl-C to stop)
+  uv run upkeep device add Mac         # in another terminal: one-time code for /appairage
 
 To use it from the iPhone on the same Wi-Fi, set host and public_host in $SETTINGS
 (see docs/deployment/mac.md, section 6). Start at login: section 7 of the same guide.

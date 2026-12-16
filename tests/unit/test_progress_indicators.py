@@ -9,7 +9,7 @@ from datetime import date
 
 import pytest
 
-from rack_overflow.domain.indicators import (
+from upkeep.domain.indicators import (
     DEFAULT_FORMULA,
     ESTIMATE_STEP_G,
     MANUAL,

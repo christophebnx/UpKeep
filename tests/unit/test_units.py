@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rack_overflow.domain import units
-from rack_overflow.domain.units import Display, UnitError
+from upkeep.domain import units
+from upkeep.domain.units import Display, UnitError
 
 
 @pytest.mark.parametrize(

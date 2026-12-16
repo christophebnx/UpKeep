@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from rack_overflow.domain.indicators import (
+from upkeep.domain.indicators import (
     RECORD_TYPES,
     LoggedSet,
     Volume,

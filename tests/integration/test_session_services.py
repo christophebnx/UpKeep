@@ -10,17 +10,18 @@ from zoneinfo import ZoneInfo
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 
-from rack_overflow.domain.catalog import CatalogError
-from rack_overflow.domain.errors import NotFoundError
-from rack_overflow.domain.sessions import Item, SessionError
-from rack_overflow.domain.text import normalise
-from rack_overflow.services import exercises, seed, sessions, templates, variables
-from rack_overflow.services.sessions import SessionView, SummaryView
-from rack_overflow.services.variables import VariableForm
-from rack_overflow.storage import schema as s
-from rack_overflow.storage import sessions as session_queries
-from rack_overflow.storage.errors import SessionOpenError
+from upkeep.domain.catalog import CatalogError
+from upkeep.domain.errors import NotFoundError
+from upkeep.domain.sessions import Item, SessionError
+from upkeep.domain.text import normalise
+from upkeep.services import exercises, sessions, templates, variables
+from upkeep.services.sessions import SessionView, SummaryView
+from upkeep.services.variables import VariableForm
+from upkeep.storage import schema as s
+from upkeep.storage import sessions as session_queries
+from upkeep.storage.errors import SessionOpenError
 
 USER = 1
 OTHER = 2
@@ -30,7 +31,7 @@ T0 = datetime(2026, 11, 3, 17, 0, tzinfo=UTC)
 
 @pytest.fixture
 def engine(migrated_engine: Engine) -> Iterator[Engine]:
-    seed.seed_catalog(migrated_engine, USER)
+    build_catalog(migrated_engine)
     yield migrated_engine
 
 

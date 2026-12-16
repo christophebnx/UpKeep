@@ -1,4 +1,4 @@
-"""`rack export PATH [--format json|csv]` in-process, on a populated temporary database."""
+"""`upkeep export PATH [--format json|csv]` in-process, on a populated temporary database."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 from support.populated import populate
 
-from rack_overflow import __version__, cli
-from rack_overflow.cli import main
-from rack_overflow.config import load_settings
-from rack_overflow.domain import export as rules
-from rack_overflow.storage import db
+from upkeep import __version__, cli
+from upkeep.cli import main
+from upkeep.config import load_settings
+from upkeep.domain import export as rules
+from upkeep.storage import db
 
 NOW = datetime(2026, 11, 3, 18, 42, tzinfo=UTC)
 
@@ -56,7 +56,7 @@ def test_existing_path_is_refused(config: str, tmp_path: Path, capsys: pytest.Ca
     target = tmp_path / "keep.txt"
     target.write_text("mine", encoding="utf-8")
     assert main(["export", str(target), "--config", config]) == 1
-    assert capsys.readouterr().err == f"rack: error: {target} already exists; choose a new file name\n"
+    assert capsys.readouterr().err == f"upkeep: error: {target} already exists; choose a new file name\n"
     assert target.read_text(encoding="utf-8") == "mine"
 
 
@@ -72,7 +72,7 @@ def test_a_file_created_during_the_export_is_kept(
 
     monkeypatch.setattr(cli.export, "export", racing)
     assert main(["export", str(target), "--config", config]) == 1
-    assert capsys.readouterr().err == f"rack: error: {target} already exists; choose a new file name\n"
+    assert capsys.readouterr().err == f"upkeep: error: {target} already exists; choose a new file name\n"
     assert target.read_text(encoding="utf-8") == "theirs"
     assert [path.name for path in tmp_path.iterdir() if path.name.startswith(".tmp-")] == []
 
@@ -80,7 +80,7 @@ def test_a_file_created_during_the_export_is_kept(
 def test_missing_folder_is_refused(config: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     target = tmp_path / "nope" / "out.json"
     assert main(["export", str(target), "--config", config]) == 1
-    assert capsys.readouterr().err == f"rack: error: folder not found: {target.parent}\n"
+    assert capsys.readouterr().err == f"upkeep: error: folder not found: {target.parent}\n"
     assert not target.parent.exists()
 
 
@@ -90,7 +90,7 @@ def test_stale_database_is_refused(
     (settings_file.parent / "data").mkdir()
     target = tmp_path / "out.json"
     assert main(["export", str(target), "--config", str(settings_file)]) == 1
-    assert capsys.readouterr().err == "rack: error: database is not up to date; run rack migrate\n"
+    assert capsys.readouterr().err == "upkeep: error: database is not up to date; run upkeep migrate\n"
     assert not target.exists()
 
 

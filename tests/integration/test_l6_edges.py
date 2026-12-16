@@ -1,5 +1,5 @@
 """Edge cases of milestone L6 (tester): export of unusual values and of the CSV zip layout,
-`rack export` refusals and atomicity, `GET /api/export` headers, `rack restore` refusals and
+`upkeep export` refusals and atomicity, `GET /api/export` headers, `upkeep restore` refusals and
 recoveries beyond the developer's tests, and a rendered audit of the forms that disable every
 button (docs/ui-spec.md "L6 — Forms disable every button"). In-process CLI and TestClient,
 temporary folders, the server probe replaced (no port is opened)."""
@@ -23,18 +23,18 @@ import test_restore as restoring
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from support.export_loader import read_csv_zip
-from support.migrations import upgrade_to
+from support.migrations import with_extra_revision
 from support.populated import populate
 from test_restore import ASIDE, NOW, assert_untouched, dump, restore, sha
 from test_web_pages import assert_secure_page
 
-from rack_overflow import __version__, cli
-from rack_overflow.cli import main
-from rack_overflow.config import Settings, load_settings
-from rack_overflow.domain import export as rules
-from rack_overflow.services import export
-from rack_overflow.storage import backup, db, migrate
-from rack_overflow.storage import export as contents
+from upkeep import __version__, cli
+from upkeep.cli import main
+from upkeep.config import Settings, load_settings
+from upkeep.domain import export as rules
+from upkeep.services import export
+from upkeep.storage import backup, db, migrate
+from upkeep.storage import export as contents
 
 # The restore fixtures, shared with tests/integration/test_restore.py (`_quiet` is autouse).
 _quiet = restoring._quiet
@@ -154,16 +154,15 @@ def test_export_of_an_older_database_names_its_revision(
 ) -> None:
     engine = db.create_engine(tmp_path / "old.sqlite")
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to("0003"))
-            migrate.upgrade_to_head(engine)
+        migrate.upgrade_to_head(engine)
+        with_extra_revision(tmp_path, monkeypatch)  # the head is now 0002, the database stays at 0001
         meta = rules.read_json(export.export(engine, "json", NOW, __version__).data)[0]
     finally:
         engine.dispose()
-    assert meta.schema_revision == "0003"
+    assert meta.schema_revision == "0001"
 
 
-# --- rack export
+# --- upkeep export
 
 
 @pytest.fixture
@@ -220,7 +219,7 @@ def test_export_without_a_database_writes_nothing(
 ) -> None:
     target = tmp_path / "x.json"
     assert main(["export", str(target), "--config", str(settings_file)]) == 1
-    assert "run rack migrate" in capsys.readouterr().err
+    assert "run upkeep migrate" in capsys.readouterr().err
     assert not target.exists() and _temps(tmp_path) == []
 
 
@@ -265,7 +264,7 @@ def test_unknown_format_page_offers_no_retry(client: TestClient) -> None:
 def test_export_route_refuses_a_write_method(client: TestClient) -> None:
     response = client.post("/api/export?format=json", json={}, headers={"origin": "http://testserver"})
     assert response.status_code == 405
-    assert b"rack-overflow-export" not in response.content
+    assert b"upkeep-export" not in response.content
 
 
 def test_several_formats_use_the_last_one_or_refuse(client: TestClient) -> None:
@@ -275,15 +274,15 @@ def test_several_formats_use_the_last_one_or_refuse(client: TestClient) -> None:
         assert rules.read_json(response.content)
 
 
-# --- rack restore
+# --- upkeep restore
 
 
 def _config(settings: Settings) -> Path:
-    return settings.storage.data_dir.parent / "settings.toml"
+    return settings.storage.data_dir.parent / "settings.yaml"
 
 
 def _wal_set(dest: Path, scratch: Path) -> None:
-    """A Rack Overflow database at `dest` in WAL mode whose last committed row (`app_setting`
+    """A Upkeep database at `dest` in WAL mode whose last committed row (`app_setting`
     `latest`) is only in `dest-wal`, as a power cut or a restore's aside set leaves it."""
     scratch.mkdir()
     live = scratch / "live.sqlite"
@@ -322,7 +321,7 @@ def test_a_directory_snapshot_is_refused(
     folder = tmp_path / "folder.sqlite"
     folder.mkdir()
     statements, digest = dump(current), sha(current)
-    assert restore(current.parent.parent / "settings.toml", folder) == 1
+    assert restore(current.parent.parent / "settings.yaml", folder) == 1
     assert "snapshot not found" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
@@ -342,8 +341,8 @@ def test_a_snapshot_without_revision_is_refused(
         connection.commit()
         connection.close()
     statements, digest = dump(current), sha(current)
-    assert restore(current.parent.parent / "settings.toml", bad) == 1
-    assert "not a Rack Overflow database" in capsys.readouterr().err
+    assert restore(current.parent.parent / "settings.yaml", bad) == 1
+    assert "not an Upkeep database" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
 
@@ -353,7 +352,7 @@ def test_a_symlink_to_the_database_is_refused(
     link = tmp_path / "link.sqlite"
     link.symlink_to(current)
     statements, digest = dump(current), sha(current)
-    assert restore(current.parent.parent / "settings.toml", link) == 1
+    assert restore(current.parent.parent / "settings.yaml", link) == 1
     assert "the snapshot is the database itself" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
@@ -374,7 +373,7 @@ def test_a_corrupt_current_database_is_kept_aside_intact(
 def test_two_restores_in_the_same_second_keep_both_databases(
     snapshot: Path, current: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = current.parent.parent / "settings.toml"
+    config = current.parent.parent / "settings.yaml"
     fresh = dump(current)
     assert restore(config, snapshot) == 0
     restored = dump(current)
@@ -392,33 +391,30 @@ def test_a_journal_side_file_moves_aside_too(
 ) -> None:
     journal = Path(f"{current}-journal")
     journal.write_bytes(b"hot journal")
-    assert restore(current.parent.parent / "settings.toml", snapshot) == 0
+    assert restore(current.parent.parent / "settings.yaml", snapshot) == 0
     assert not journal.exists()
     assert Path(f"{current.parent / ASIDE}-journal").read_bytes() == b"hot journal"
     assert f"kept {current.parent / ASIDE}-journal" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("revision", ["0001", "0002"])
-def test_snapshots_of_every_older_revision_are_migrated(
+def test_a_snapshot_of_an_older_revision_is_migrated(
     tmp_path: Path,
     target: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
-    revision: str,
 ) -> None:
     old = tmp_path / "old.sqlite"
     engine = db.create_engine(old)
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to(revision))
-            migrate.upgrade_to_head(engine)
+        migrate.upgrade_to_head(engine)
     finally:
         engine.dispose()
     snapshot_file = backup.take_snapshot(old, tmp_path / "snaps", NOW)
+    with_extra_revision(tmp_path, monkeypatch)
     assert restore(target, snapshot_file) == 0
     out = capsys.readouterr().out
     database = load_settings(target).database_path
-    assert f"at revision {revision}\n" in out
+    assert "at revision 0001\n" in out
     assert f"database {database} at revision {migrate.head_revision()}" in out
     assert migrate.revision_of_file(database) == migrate.head_revision()
 
@@ -453,14 +449,14 @@ def test_a_bare_name_prefers_the_backups_folder(
     decoy.mkdir()
     (decoy / snapshot.name).write_bytes(b"not this one")
     monkeypatch.chdir(decoy)
-    assert restore(current.parent.parent / "settings.toml", snapshot.name) == 0
+    assert restore(current.parent.parent / "settings.yaml", snapshot.name) == 0
     assert dump(current) == dump(source.database_path)
 
 
 def test_restoring_a_wal_mode_aside_set_keeps_its_latest_rows(
     current: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    aside = current.parent / "rack.sqlite.before-restore-20261101T000000Z"
+    aside = current.parent / "upkeep.sqlite.before-restore-20261101T000000Z"
     _wal_set(aside, tmp_path / "scratch")
     sides = [Path(f"{aside}{suffix}") for suffix in ("", "-wal", "-shm")]
     digests = [sha(path) for path in sides]
@@ -468,7 +464,7 @@ def test_restoring_a_wal_mode_aside_set_keeps_its_latest_rows(
     reference.mkdir()
     for path in sides:
         shutil.copyfile(path, reference / path.name.replace(aside.name, "copy.sqlite"))
-    assert restore(current.parent.parent / "settings.toml", aside) == 0
+    assert restore(current.parent.parent / "settings.yaml", aside) == 0
     capsys.readouterr()
     assert _latest(current) == ("in the wal",)
     assert dump(current) == dump(reference / "copy.sqlite")  # undoing a restore keeps every row
@@ -481,7 +477,7 @@ def test_restoring_a_wal_mode_file_leaves_no_temp_side_files(
 ) -> None:
     other = tmp_path / "other.sqlite"
     _wal_set(other, tmp_path / "scratch")
-    restore(current.parent.parent / "settings.toml", other)
+    restore(current.parent.parent / "settings.yaml", other)
     capsys.readouterr()
     assert [name.name for name in current.parent.iterdir() if name.name.startswith(".tmp-")] == []
 
@@ -553,7 +549,7 @@ def test_a_failed_snapshot_copy_changes_nothing(
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(shutil, "copyfile", failing)
-    assert restore(current.parent.parent / "settings.toml", snapshot) == 1
+    assert restore(current.parent.parent / "settings.yaml", snapshot) == 1
     assert f"cannot copy {snapshot}: No space left on device" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
@@ -570,13 +566,13 @@ def test_a_failed_staging_vacuum_changes_nothing(
         raise sqlite3.OperationalError("database or disk is full")
 
     monkeypatch.setattr(backup, "_vacuum_copy", failing)
-    assert restore(current.parent.parent / "settings.toml", snapshot) == 1
+    assert restore(current.parent.parent / "settings.yaml", snapshot) == 1
     assert "cannot stage a copy" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
 
 def test_a_file_sqlite_cannot_open_is_unsound_and_unreadable(tmp_path: Path) -> None:
-    missing = tmp_path / "absent" / "rack.sqlite"
+    missing = tmp_path / "absent" / "upkeep.sqlite"
     assert backup.check_copy(missing) is False
     with pytest.raises(migrate.MigrationError, match="database cannot be read"):
         migrate.revision_of_file(missing)

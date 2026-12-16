@@ -1,8 +1,129 @@
 # Roadmap
 
-V1 (release 1.0.0) as approved in `docs/release-1.0.0-brief.md`, which holds the full content of each milestone; this file holds the order and the acceptance criteria. Run each milestone through `/feature`, or all of them with `/build-roadmap`, on the session's designated branch (it plays the role of `dev`). A milestone is done when its acceptance criteria pass, the definition of done in CLAUDE.md is met (checked locally: no automatic CI, D-012) and its commits follow the git workflow. The branch is pushed at the end of each milestone; the user reviews and merges into `main` through a pull request.
+Release 2.0.0 as approved in `docs/release-2.0.0-brief.md`, which holds the content of each module; this file holds the order and the acceptance criteria. Run each milestone through `/feature`, or all of them with `/build-roadmap`, on the session's designated branch (it plays the role of `dev`). A milestone is done when its acceptance criteria pass, the definition of done in CLAUDE.md is met (checked locally: CI is paused, D-079) and its commits follow the git workflow. The branch is pushed at the end of each milestone; the user reviews and merges into `main` through a pull request.
 
-Milestone ids go in the `Milestone:` footer of every commit. Order: **B0 → L1a → L1b → L2 → L3 → L4 → L5 → L6.** Criteria marked *(user validation)* can only be checked by the user on site; the run notes them in `docs/progress.md` and continues.
+Milestone ids go in the `Milestone:` footer of every commit. Order: **F0 → C1 → B1 → N1 → N2 → N3 → N4 → E1 → G1 → A1 → R2.** N2 (CIQUAL import) may be skipped and come back later if BLOCKED (brief §10); nothing else depends on it. Criteria marked *(user validation)* can only be checked by the user; the run notes them in `docs/progress.md` and continues. Every milestone with UI passes the browser checks: 360 and 1280 px, light and dark, Chromium and WebKit (WebKit skipped where not installed), no external resource, no inline script or style.
+
+Release 1.0.0 (milestones B0, L1a, L1b, L2 to L6) is done; its roadmap is kept at the end of this file for reference.
+
+## F0 — Upkeep foundation
+
+Rename to Upkeep (D-080): package `upkeep`, distribution `upkeep`, CLI `upkeep`, export format `upkeep-export`, snapshot / log names, every `CLAUDE.md`, agents, skills, hooks, the isolation guard, deployment guides (NAS, Jelastic; user and systemd unit `upkeep`). Settings file in YAML (D-081): `config.example.yaml`, PyYAML, same validation. Alembic 0001–0004 squashed into one 0001 (D-082). Seed data removed (D-083). The UI brand becomes « Upkeep ». `CHANGELOG.md` opens an « Unreleased (2.0.0) » section.
+
+Done when:
+- `grep -ri "rack.overflow\|rack_overflow"` finds nothing outside `CHANGELOG.md`, `docs/release-1.0.0-*.md`, the 1.0.0 part of this roadmap and superseded decision texts; `uv run upkeep --version` works and `rack` is no longer a command.
+- `upkeep migrate --config config.example.yaml` creates the database from scratch at revision 0001 with no exercise and no template, and is idempotent; a database at an unknown revision is refused with a clear message.
+- A settings file with an unknown key, a wrong type or invalid YAML is refused (exit 1); `config.yaml` is protected by the hook and the isolation guard like `config.toml` was.
+- The full test suite passes with the fixtures it now builds itself (no seed); export / restore round trip still lossless.
+- `docs/deployment/*.md` describe the Upkeep install from scratch with YAML settings.
+
+## C1 — Shared core: provenance, metrics, profile, goals
+
+Provenance value types (D-085, optional source / method / confidence by stable keys); the closed catalogue of metric definitions with canonical units (body metrics, nutrition per day, exercise performance: e1RM, best distance, best pace over a minimum distance); user profile (height, birth date, sex, sedentary factor) in settings pages; goals: create, edit, mark abandoned or reached, soft delete; a « Objectifs » page listing goals by type (progress values come in G1; C1 shows target and deadline).
+
+Done when:
+- Create the goals « 85 kg », « 20 % de masse grasse », « 10 km en 1 h » (best pace ≤ 6:00/km over ≥ 10 km) and « développé couché 100 kg » (1RM), edit one, delete one (it disappears but stays in the database).
+- A performance goal can only target an exercise whose fields allow the metric (pace needs distance and duration; 1RM needs load and reps).
+- Units are canonical integers in storage and shown in kg, %, km, m:ss/km (D-020, D-055).
+- Domain tests cover each metric definition and goal validation with valid and invalid inputs.
+
+## B1 — Body
+
+Manual body measurements (weight, body fat %, waist and other girths), each with optional method and note; list by date, edit, soft delete; « Corps » page with the latest values, the smoothed trend (EMA, parameters in settings or a documented constant), lean mass (computed), a chart (Chart.js, as in L5) and the goal coherence check of brief §4.2.
+
+Done when:
+- A body-fat measurement with no method is accepted and shown as « origine inconnue ».
+- With daily weights over 30 days, the trend is shown next to the raw reading; a missing day does not break it (unit-tested EMA with irregular dates).
+- 100 kg at 31 % and the goal « 85 kg and 20 % » show lean ≈ 69 kg now vs 68 kg at goal, about 15 kg of fat to lose: coherent; a goal implying a lean-mass gain above the documented plausible rate is flagged with its reason.
+- Logging a weight takes ≤ 3 taps from the body page with the last value prefilled (steppers as in L4).
+- *(user validation)* Log a week of weights on the iPhone.
+
+## N1 — Food reference and portions
+
+Foods (name, aliases, state raw / cooked / as sold, nutrients per 100 g in canonical integers, provenance, confidence), create / edit / archive (manual foods), search by name and alias (reuse `domain/search`), personal portions per food.
+
+Done when:
+- Create « Lentilles vertes, sèches » and « Lentilles vertes, cuites » with their nutrients; « un bol » of cooked lentils = 200 g; both found by typing « lentille ».
+- Nutrient values round-trip from display to storage without loss at the chosen scale (property test).
+- An archived food stays readable from past log entries (checked again in N3).
+
+## N2 — CIQUAL import
+
+`upkeep food import-ciqual FILE` (D-088): parses the official ANSES CIQUAL file, maps its components to Upkeep nutrients, upserts by CIQUAL code, never overwrites a personal food; attribution in the UI and docs. Brief §10 rules for an unreachable file.
+
+Done when:
+- Importing the synthetic fixture twice yields the same foods (idempotent) with `source = ciqual`; missing or « traces » values are stored as unknown, not zero.
+- Editing a CIQUAL food in the UI creates a personal copy and leaves the original unchanged.
+- The import of the full file runs in < 60 s on the dev machine (measured on the real file if available, else on a generated file of the same size).
+- *(user validation)* Run the import on the real file on the NAS.
+
+## N3 — Recipes and daily food log
+
+Recipes (foods with grams, servings or cooked total weight), usable like a food; daily log per local date (D-065) and meal slot, entries pointing to a food or recipe with grams or a portion and a precision (weighed, estimated); edit, soft delete; « Nutrition » day view with totals per meal and per day; mark the day complete.
+
+Done when:
+- Log « un bol de lentilles cuites » in ≤ 3 taps from the day view once the portion exists; totals update in place.
+- A recipe « Bolognaise maison » (4 portions) logged as one portion counts a quarter of its nutrients; editing the recipe later changes past days only if the decision recorded by the architect says so (default: entries keep pointing to the recipe; the choice is a recorded decision).
+- A soft-deleted entry leaves the totals but stays in the database; an archived food still shows in past days.
+- The day view renders under 1 s (median) on one year of simulated food log.
+
+## N4 — Nutrition goals, plans and exclusions
+
+Nutrition plan over a period (base kcal, protein / carbohydrate / fat targets, caps on sugar, saturated fat, salt, a fibre minimum); nutrition goals of C1 bound to it; exclusions (refused, limited); day view shows target vs eaten per nutrient and warns on an excluded food.
+
+Done when:
+- A plan of 2 200 kcal with a sugar cap of 50 g shows « restant » and an over-cap state when exceeded.
+- Two plans cannot overlap; a past day is judged against the plan active on that day.
+- Logging a refused food shows a warning but is not blocked.
+
+## E1 — Energy and daily balance
+
+Energy method and MET value per exercise (catalog form), measured kcal override on a session with its source, basal (Katch-McArdle, else Mifflin-St Jeor), sedentary factor, net exercise kcal, daily balance; the daily target = plan base + net exercise kcal (D-087). The day view (becoming the home page or linked from it, ui-designer decides) shows target, eaten, burned, remaining and how each number was computed.
+
+Done when:
+- 100 kg, 31 % fat → basal by Katch-McArdle from lean mass ≈ 69 kg; without body fat, Mifflin-St Jeor from the profile, and the formula shown says which.
+- A 1 h run of 8 km at 100 kg gives ≈ 800 kcal gross and ≈ 700 kcal net (unit tests with the worked figures of the brief); a typed 650 kcal from a watch replaces the estimate and shows its source.
+- A training day's target exceeds a rest day's by the day's net exercise kcal.
+- Nothing energy-related is stored except the per-exercise method, the MET value and manual overrides (invariant 9).
+
+## G1 — Goal progress and forecast
+
+Progress per goal (current value from stored facts: trend weight, latest body fat, best pace, measured or estimated 1RM, nutrition adherence), distance to target, ETA as a range (brief §4.6), reliability indicator (complete days in the last 14), « Objectifs » page and a summary on the home page answering the three daily questions.
+
+Done when:
+- « 85 kg » shows the trend weight, the remaining kg and an ETA range from the plan's deficit; with fewer than the documented minimum of complete days, the ETA says it is unreliable.
+- « 10 km en 1 h » reads the best qualifying set (distance ≥ 10 km); a 5 km run does not count.
+- « développé couché 100 kg » shows measured vs estimated with the formula (D-069).
+- The goals page renders under 1 s (median) on one year of simulated history.
+
+## A1 — AI ingestion: text meal parsing
+
+`raw_input` storage, aiport port and HTTP adapter (D-086), meal extraction schema and prompt, validation with one retry, entity resolution against food aliases, portions and recipes, draft view with unresolved and low-confidence items highlighted, commit into the day log, corrections saved as aliases and portions, last-resort `llm_estimate` foods flagged.
+
+Done when:
+- With the fake adapter, « une assiette de pâtes bolognaise et un yaourt » becomes a draft of resolved items; nutrients come only from the reference; an unknown item is highlighted and can be resolved by search or saved as an `llm_estimate` food at low confidence.
+- An invalid JSON answer triggers one retry then a readable error; an aiport error or timeout leaves the raw input stored and reprocessable.
+- Without `aiport` settings, the entry point is hidden and nothing else changes.
+- A correction (« un bol » → 250 g) is reused by the next parse.
+- A `live` test against a real aiport exists and is excluded by default. *(user validation)* Parse a real meal through the user's aiport.
+
+## R2 — Operations and release 2.0.0
+
+Export (`upkeep-export`, `format_version` 2) holds every new table; restore unchanged in principle and tested on the new schema; NAS and Jelastic guides updated for 2.0; WebKit run; `CHANGELOG.md` 2.0.0 entry; local annotated tag `v2.0.0` (`/release`).
+
+Done when:
+- Restoring a backup on a blank instance yields identical data, food log and body measurements included (test).
+- The export contains every stored fact and re-reads without loss (test).
+- `/audit` reports no duplicated responsibility, layering leak or docs drift left open.
+- *(user validation)* Install 2.0.0 on the NAS from the guide; pair the iPhone; a week of real use (training, body, food).
+
+**Planned stop** at the end of R2.
+
+---
+
+# Release 1.0.0 (done)
+
+Kept for reference; names are those of 1.0.0 (Rack Overflow, `rack`).
 
 ## B0 — Bootstrap
 

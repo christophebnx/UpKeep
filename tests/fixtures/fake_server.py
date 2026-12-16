@@ -1,4 +1,4 @@
-"""A fake `rack serve` for supervisor tests: records its start, prints lines, exits with a code.
+"""A fake `upkeep serve` for supervisor tests: records its start, prints lines, exits with a code.
 
 Usage: fake_server.py RECORD_DIR [--lines N] [--line-bytes B] [--run-s S] [--exit CODE] [--ignore-term]
 Each start creates `RECORD_DIR/start-<n>` (n = 1, 2, ...) holding the PID, after printing its lines.
