@@ -3,7 +3,7 @@ and the limits of slots and menu options.
 
 Refusals are `domain.catalog.CatalogError`s carrying `Problem`s, like every catalog form, so the
 web layer renders them through the same path. Targets are typed in display units (`target`) and
-checked on canonical integers (`check_target`, shared with the seed).
+checked on canonical integers (`check_target`).
 """
 
 from __future__ import annotations
@@ -137,7 +137,7 @@ def _reps(problems: list[Problem], raw: str | None) -> tuple[int | None, int | N
 
 
 def check_target(value: Target) -> None:
-    """The rules of a target on canonical values (UI and seed alike): sets 1 to 20, reps 1 to 100 with
+    """The rules of a target on canonical values (shared by every caller): sets 1 to 20, reps 1 to 100 with
     min ≤ max (both or neither), duration 1 s to 24 h, distance > 0, note ≤ 40 characters."""
     raise_if(_target_problems(value))
 

@@ -29,13 +29,12 @@ from upkeep.config import ConfigError, Settings, load_settings
 from upkeep.domain import devices as device_rules
 from upkeep.domain.errors import DomainError
 from upkeep.domain.timestamps import to_text
-from upkeep.domain.users import SINGLE_USER_ID
 from upkeep.ops import restore as restore_guard
 from upkeep.ops import supervise, update
 from upkeep.ops.commands import self_command
 from upkeep.ops.errors import OpsError
 from upkeep.ops.logs import utc_formatter
-from upkeep.services import backups, devices, export, seed
+from upkeep.services import backups, devices, export
 from upkeep.storage import db, files, migrate
 from upkeep.storage.errors import MigrationError, StorageError
 from upkeep.web.app import create_app
@@ -67,31 +66,25 @@ def _make_data_dir(settings: Settings) -> None:
         raise MigrationError(f"cannot create data folder {data_dir}: {error.strerror}") from error
 
 
-def _upgrade_and_seed(settings: Settings, engine: Engine) -> None:
-    """Upgrade the database to the head (one transaction), print the revision, then apply the
-    pending catalog seed steps (`seeded N exercises` / `seeded M templates`, each only when not
-    zero): the one path of `upkeep migrate` and of a restored older snapshot."""
+def _upgrade(settings: Settings, engine: Engine) -> None:
+    """Upgrade the database to the head (one transaction) and print the revision: the one path of
+    `upkeep migrate` and of a restored older snapshot."""
     revision = migrate.upgrade_to_head(engine)
     print(f"database {settings.database_path} at revision {revision}")
-    report = seed.seed_catalog(engine, SINGLE_USER_ID)
-    if report.exercises:
-        print(f"seeded {report.exercises} exercises")
-    if report.templates:
-        print(f"seeded {report.templates} templates")
 
 
 def run_migrate(settings: Settings, args: argparse.Namespace) -> None:
     """Create the data folder if needed, snapshot an existing database with pending revisions,
-    upgrade, then apply the pending catalog seed steps (D-057, D-060; `seeded N exercises` and
-    `seeded M templates` lines, each only when not zero, follow the revision line on stdout)."""
+    then upgrade. A database at an unknown revision is refused before any snapshot or write
+    (D-082); the revision line is the only output besides the backup line."""
     del args
     _make_data_dir(settings)
     existed = settings.database_path.is_file()
     engine = db.create_engine(settings.database_path)
     try:
-        if existed and not migrate.is_up_to_date(engine):
+        if existed and migrate.pending(engine):
             print(f"backup {_backup_now(settings)}")
-        _upgrade_and_seed(settings, engine)
+        _upgrade(settings, engine)
     finally:
         engine.dispose()
 
@@ -145,7 +138,7 @@ def _migrate_restored(settings: Settings, revision: str) -> None:
     snapshot: the restored file is itself a backup)."""
     engine = db.create_engine(settings.database_path)
     try:
-        _upgrade_and_seed(settings, engine)
+        _upgrade(settings, engine)
     except MigrationError as error:
         raise MigrationError(
             f"{error}; the restored database is at revision {revision}; run upkeep migrate"

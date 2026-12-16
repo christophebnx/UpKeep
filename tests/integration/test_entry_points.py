@@ -27,7 +27,9 @@ def test_python_dash_m_prints_the_version() -> None:
 def test_migrate_in_a_subprocess(settings_file: Path) -> None:
     result = run_cli("migrate", "--config", str(settings_file))
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[0].endswith("at revision 0004")
+    assert result.stdout.splitlines() == [
+        f"database {settings_file.parent / 'data' / 'upkeep.sqlite'} at revision 0001"
+    ]
     assert (settings_file.parent / "data" / "upkeep.sqlite").is_file()
 
 

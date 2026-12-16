@@ -1,8 +1,8 @@
-"""Initial schema: every table of brief section 7.2 (frozen snapshot, literal value lists).
+"""Initial schema: every table of brief section 7.2 (squash of the 1.0.0 chain, D-082).
 
 Revision ID: 0001
 Revises: none
-Create Date: 2026-11-03
+Create Date: 2026-12-16
 
 Frozen once committed: never edit, add a new revision instead (D-046).
 """
@@ -87,6 +87,7 @@ def upgrade() -> None:
     )
     with op.batch_alter_table("template", schema=None) as batch_op:
         batch_op.create_index(batch_op.f("ix_template_user_id"), ["user_id"], unique=False)
+        batch_op.create_index("uq_template_user_id_name", ["user_id", "name"], unique=True)
 
     op.create_table(
         "variable",
@@ -101,8 +102,8 @@ def upgrade() -> None:
         sa.Column("decimal_scale", sa.Integer(), nullable=True),
         sa.Column("archived_at", sa.Text(), nullable=True),
         sa.CheckConstraint(
-            "(type = 'decimal' AND decimal_scale BETWEEN 1 AND 6) OR "
-            "(type != 'decimal' AND decimal_scale IS NULL)",
+            "(type = 'decimal' AND decimal_scale IS NOT NULL AND decimal_scale BETWEEN 1 AND 6) OR"
+            " (type != 'decimal' AND decimal_scale IS NULL)",
             name=op.f("ck_variable_decimal_scale"),
         ),
         sa.CheckConstraint(
@@ -161,8 +162,8 @@ def upgrade() -> None:
             name=op.f("ck_exercise_field_core_quantity"),
         ),
         sa.CheckConstraint(
-            "(core_quantity IS NOT NULL AND variable_id IS NULL) OR "
-            "(core_quantity IS NULL AND variable_id IS NOT NULL)",
+            "(core_quantity IS NOT NULL AND variable_id IS NULL) OR"
+            " (core_quantity IS NULL AND variable_id IS NOT NULL)",
             name=op.f("ck_exercise_field_one_source"),
         ),
         sa.CheckConstraint(
@@ -262,9 +263,10 @@ def upgrade() -> None:
         sa.Column("target_duration_s", sa.Integer(), nullable=True),
         sa.Column("target_distance_m", sa.Integer(), nullable=True),
         sa.Column("target_note", sa.Text(), nullable=True),
+        sa.Column("deleted_at", sa.Text(), nullable=True),
         sa.CheckConstraint(
-            "(exercise_id IS NOT NULL AND movement_pattern IS NULL) OR "
-            "(exercise_id IS NULL AND movement_pattern IS NOT NULL)",
+            "(exercise_id IS NOT NULL AND movement_pattern IS NULL) OR"
+            " (exercise_id IS NULL AND movement_pattern IS NOT NULL)",
             name=op.f("ck_template_slot_one_source"),
         ),
         sa.CheckConstraint("target_distance_m > 0", name=op.f("ck_template_slot_target_distance_m")),
@@ -305,6 +307,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_session_exercise")),
     )
     with op.batch_alter_table("session_exercise", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_session_exercise_exercise_id"), ["exercise_id"], unique=False)
         batch_op.create_index(batch_op.f("ix_session_exercise_session_id"), ["session_id"], unique=False)
 
     op.create_table(
@@ -336,8 +339,8 @@ def upgrade() -> None:
         sa.Column("value_int", sa.Integer(), nullable=True),
         sa.Column("value_text", sa.Text(), nullable=True),
         sa.CheckConstraint(
-            "(value_int IS NOT NULL AND value_text IS NULL) OR "
-            "(value_int IS NULL AND value_text IS NOT NULL)",
+            "(value_int IS NOT NULL AND value_text IS NULL) OR"
+            " (value_int IS NULL AND value_text IS NOT NULL)",
             name=op.f("ck_exercise_setting_one_value"),
         ),
         sa.ForeignKeyConstraint(
@@ -392,8 +395,8 @@ def upgrade() -> None:
         sa.Column("value_int", sa.Integer(), nullable=True),
         sa.Column("value_text", sa.Text(), nullable=True),
         sa.CheckConstraint(
-            "(value_int IS NOT NULL AND value_text IS NULL) OR "
-            "(value_int IS NULL AND value_text IS NOT NULL)",
+            "(value_int IS NOT NULL AND value_text IS NULL) OR"
+            " (value_int IS NULL AND value_text IS NOT NULL)",
             name=op.f("ck_set_value_one_value"),
         ),
         sa.ForeignKeyConstraint(
@@ -419,6 +422,7 @@ def downgrade() -> None:
     op.drop_table("template_slot_option")
     with op.batch_alter_table("session_exercise", schema=None) as batch_op:
         batch_op.drop_index(batch_op.f("ix_session_exercise_session_id"))
+        batch_op.drop_index(batch_op.f("ix_session_exercise_exercise_id"))
 
     op.drop_table("session_exercise")
     op.drop_table("template_slot")
@@ -446,6 +450,7 @@ def downgrade() -> None:
 
     op.drop_table("variable")
     with op.batch_alter_table("template", schema=None) as batch_op:
+        batch_op.drop_index("uq_template_user_id_name")
         batch_op.drop_index(batch_op.f("ix_template_user_id"))
 
     op.drop_table("template")

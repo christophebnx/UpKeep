@@ -15,7 +15,8 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from support.migrations import upgrade_to
+from support.catalog import build_catalog
+from support.migrations import with_extra_revision
 from support.populated import populate
 
 from upkeep import cli
@@ -23,7 +24,6 @@ from upkeep.cli import main
 from upkeep.config import Settings, load_settings
 from upkeep.ops import restore as restore_guard
 from upkeep.ops import supervise
-from upkeep.services import seed
 from upkeep.storage import backup, db, migrate, schema
 from upkeep.storage.errors import BackupError, MigrationError
 
@@ -202,21 +202,20 @@ def test_an_older_snapshot_is_migrated_and_keeps_its_data(
     old = tmp_path / "old.sqlite"
     engine = db.create_engine(old)
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to("0003"))
-            migrate.upgrade_to_head(engine)
-        seed.seed_catalog(engine, 1)
+        migrate.upgrade_to_head(engine)
+        build_catalog(engine)
         with engine.begin() as connection:
             connection.execute(sa.insert(schema.app_setting).values(user_id=1, key="kept", value="yes"))
             count = connection.execute(sa.select(sa.func.count()).select_from(schema.exercise)).scalar_one()
     finally:
         engine.dispose()
     snapshot = backup.take_snapshot(old, tmp_path / "snaps", NOW)
+    with_extra_revision(tmp_path, monkeypatch)
     capsys.readouterr()
     assert restore(target, snapshot) == 0
     restored = load_settings(target).database_path
     assert capsys.readouterr().out == (
-        f"restored {snapshot} as {restored} at revision 0003\n"
+        f"restored {snapshot} as {restored} at revision 0001\n"
         f"database {restored} at revision {migrate.head_revision()}\n"
     )
     engine = db.create_engine(restored)
@@ -264,14 +263,21 @@ def _foreign(path: Path) -> Path:
     return path
 
 
-def _unknown_revision(snapshot: Path, folder: Path) -> Path:
+def _unknown_revision(snapshot: Path, folder: Path, revision: str = "9999") -> Path:
     path = folder / "newer.sqlite"
     path.write_bytes(snapshot.read_bytes())
     connection = sqlite3.connect(path)
-    connection.execute("UPDATE alembic_version SET version_num = '9999'")
+    connection.execute("UPDATE alembic_version SET version_num = ?", (revision,))
     connection.commit()
     connection.close()
     return path
+
+
+def _unknown_message(revision: str) -> str:
+    return (
+        f"snapshot is at revision {revision}, unknown to this version (head {migrate.head_revision()}): "
+        "it needs newer code, or it comes from release 1.0.0, which cannot be upgraded (D-082)"
+    )
 
 
 @pytest.mark.parametrize(
@@ -283,8 +289,11 @@ def _unknown_revision(snapshot: Path, folder: Path) -> Path:
         (lambda snapshot, folder: _foreign(folder / "foreign.sqlite"), "not an Upkeep database"),
         (
             lambda snapshot, folder: _unknown_revision(snapshot, folder),
-            f"snapshot is at revision 9999, unknown to this version (head {migrate.head_revision()}); "
-            "update the code first",
+            _unknown_message("9999"),
+        ),
+        (
+            lambda snapshot, folder: _unknown_revision(snapshot, folder, "0004"),  # a 1.0.0 snapshot
+            _unknown_message("0004"),
         ),
     ],
 )
@@ -409,11 +418,10 @@ def test_revision_of_file(snapshot: Path, tmp_path: Path) -> None:
 
 
 def test_revision_order() -> None:
-    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004"]
-    assert [migrate.revision_order(name) for name in ("0001", "0003", "0004", "0005", "x")] == [
-        "older",
-        "older",
+    assert migrate.known_revisions() == ["0001"]
+    assert [migrate.revision_order(name) for name in ("0001", "0002", "0004", "x")] == [
         "head",
+        "unknown",
         "unknown",
         "unknown",
     ]
@@ -425,12 +433,11 @@ def test_a_failed_migration_leaves_the_restored_revision(
     old = tmp_path / "old.sqlite"
     engine = db.create_engine(old)
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to("0003"))
-            migrate.upgrade_to_head(engine)
+        migrate.upgrade_to_head(engine)
     finally:
         engine.dispose()
     snapshot = backup.take_snapshot(old, tmp_path / "snaps", NOW)
+    with_extra_revision(tmp_path, monkeypatch)
 
     def failing(engine: object) -> str:
         del engine
@@ -440,6 +447,6 @@ def test_a_failed_migration_leaves_the_restored_revision(
     assert restore(target, snapshot) == 1
     assert capsys.readouterr().err == (
         "upkeep: error: migration failed: disk full; "
-        "the restored database is at revision 0003; run upkeep migrate\n"
+        "the restored database is at revision 0001; run upkeep migrate\n"
     )
-    assert migrate.revision_of_file(load_settings(target).database_path) == "0003"
+    assert migrate.revision_of_file(load_settings(target).database_path) == "0001"

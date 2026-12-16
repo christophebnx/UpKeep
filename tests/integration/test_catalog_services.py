@@ -354,12 +354,12 @@ def test_addable_sources(migrated_engine: Engine) -> None:
 
 def test_app_settings_get_and_put(migrated_engine: Engine) -> None:
     with migrated_engine.begin() as connection:
-        assert app_settings.get(connection, USER, "seed.version") is None
-        app_settings.put(connection, USER, "seed.version", "1")
-        app_settings.put(connection, USER, "seed.version", "2")
-        app_settings.put(connection, OTHER, "seed.version", "7")
-        assert app_settings.get(connection, USER, "seed.version") == "2"
-        assert app_settings.get(connection, OTHER, "seed.version") == "7"
+        assert app_settings.get(connection, USER, "rm.formula") is None
+        app_settings.put(connection, USER, "rm.formula", "1")
+        app_settings.put(connection, USER, "rm.formula", "2")
+        app_settings.put(connection, OTHER, "rm.formula", "7")
+        assert app_settings.get(connection, USER, "rm.formula") == "2"
+        assert app_settings.get(connection, OTHER, "rm.formula") == "7"
 
 
 def test_only_unique_violations_become_name_taken(migrated_engine: Engine) -> None:

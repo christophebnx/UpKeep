@@ -9,11 +9,19 @@ import pytest
 import sqlalchemy as sa
 from alembic.config import Config
 from sqlalchemy.engine import Engine
-from support.migrations import REAL_UPGRADE, upgrade_to
+from support.migrations import REAL_UPGRADE
 
+from upkeep.cli import main
 from upkeep.config import Settings
 from upkeep.storage import db, migrate, schema
 from upkeep.storage.errors import MigrationError
+
+
+def _unknown_message(subject: str, revision: str) -> str:
+    return (
+        f"{subject} is at revision {revision}, unknown to this version (head {migrate.head_revision()}): "
+        "it needs newer code, or it comes from release 1.0.0, which cannot be upgraded (D-082)"
+    )
 
 
 def _tables(engine: Engine) -> set[str]:
@@ -131,43 +139,58 @@ def test_transactions_take_the_write_lock_up_front(migrated_engine: Engine, sett
         other.dispose()
 
 
-def test_0002_keeps_variables_and_their_links(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("revision", ["0002", "0003", "0004", "9999"])
+def test_unknown_revision_is_refused_before_any_write(settings: Settings, revision: str) -> None:
     engine = db.create_engine(settings.database_path)
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to("0001"))
-            migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0001"
-        variable = {"user_id": 1, "code": "band", "label": "Band", "type": "decimal", "scope": "setting"}
-        exercise = {"user_id": 1, "name": "Squat", "category": "strength", "location": "gym"}
+        migrate.upgrade_to_head(engine)
         with engine.begin() as connection:
-            connection.execute(sa.insert(schema.variable).values(**variable, decimal_scale=1))
-            connection.execute(sa.insert(schema.exercise).values(exercise))
-            connection.execute(
-                sa.insert(schema.exercise_field).values(exercise_id=1, variable_id=1, position=1)
-            )
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to("0002"))
+            connection.exec_driver_sql("UPDATE alembic_version SET version_num = ?", (revision,))
+        assert not migrate.is_up_to_date(engine)
+        message = _unknown_message("database", revision)
+        with pytest.raises(MigrationError) as caught:
             migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0002"
-        with engine.connect() as connection:
-            assert connection.execute(sa.select(schema.variable.c.decimal_scale)).scalars().all() == [1]
-            assert (
-                connection.execute(sa.select(sa.func.count()).select_from(schema.exercise_field)).scalar()
-                == 1
-            )
-            with pytest.raises(sa.exc.IntegrityError):
-                connection.execute(sa.insert(schema.variable).values({**variable, "code": "other"}))
+        assert str(caught.value) == message
+        with pytest.raises(MigrationError, match="unknown to this version"):
+            migrate.pending(engine)
+        assert migrate.current_revision(engine) == revision
     finally:
         engine.dispose()
 
 
-def test_unknown_revision_is_a_migration_error(migrated_engine: Engine) -> None:
-    with migrated_engine.begin() as connection:
-        connection.exec_driver_sql("UPDATE alembic_version SET version_num = '9999'")
-    assert not migrate.is_up_to_date(migrated_engine)
-    with pytest.raises(MigrationError, match="Can't locate revision"):
-        migrate.upgrade_to_head(migrated_engine)
+@pytest.mark.parametrize("revision", ["0002", "0004", "9999"])
+def test_migrate_refuses_an_unknown_revision_without_snapshot(
+    settings: Settings, settings_file: Path, revision: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    engine = db.create_engine(settings.database_path)
+    try:
+        migrate.upgrade_to_head(engine)
+        with engine.begin() as connection:
+            connection.exec_driver_sql("UPDATE alembic_version SET version_num = ?", (revision,))
+    finally:
+        engine.dispose()
+    assert main(["migrate", "--config", str(settings_file)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"upkeep: error: {_unknown_message('database', revision)}\n"
+    assert not settings.backups_dir.exists() or list(settings.backups_dir.iterdir()) == []
+    assert migrate.revision_of_file(settings.database_path) == revision
+
+
+def test_pending_is_true_for_an_empty_database_and_false_at_the_head(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_path)
+    try:
+        assert migrate.pending(engine)
+        migrate.upgrade_to_head(engine)
+        assert not migrate.pending(engine)
+    finally:
+        engine.dispose()
+
+
+def test_check_known_names_the_subject() -> None:
+    migrate.check_known("0001", "snapshot")
+    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0004, unknown"):
+        migrate.check_known("0004", "snapshot")
 
 
 def test_non_database_file_is_a_migration_error(settings: Settings) -> None:
@@ -182,52 +205,6 @@ def test_non_database_file_is_a_migration_error(settings: Settings) -> None:
         engine.dispose()
 
 
-def _columns(engine: Engine, table: str) -> set[str]:
-    return {column["name"] for column in sa.inspect(engine).get_columns(table)}
-
-
-def _unique_indexes(engine: Engine, table: str) -> set[str]:
-    return {index["name"] for index in sa.inspect(engine).get_indexes(table) if index["unique"]}
-
-
-def test_0003_upgrades_a_0002_database_with_exercises(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    engine = db.create_engine(settings.database_path)
-    try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to("0002"))
-            migrate.upgrade_to_head(engine)
-        with engine.begin() as connection:
-            connection.exec_driver_sql(
-                "INSERT INTO exercise (user_id, name, category, location) VALUES "
-                "(1, 'Squat', 'strength', 'gym'), (1, 'Dips', 'bodyweight', 'gym')"
-            )
-            connection.exec_driver_sql(
-                "INSERT INTO exercise_field (exercise_id, core_quantity, position, required) "
-                "VALUES (1, 'reps', 0, 1)"
-            )
-        migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0004"
-        assert "deleted_at" in _columns(engine, "template_slot")
-        assert "seed_key" in _columns(engine, "exercise")
-        assert "uq_exercise_user_id_seed_key" in _unique_indexes(engine, "exercise")
-        assert "uq_template_user_id_name" in _unique_indexes(engine, "template")
-        with engine.begin() as connection:
-            assert connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
-            rows = connection.execute(sa.select(schema.exercise.c.name, schema.exercise.c.seed_key))
-            assert rows.all() == [("Squat", None), ("Dips", None)]
-            connection.execute(
-                sa.update(schema.exercise).where(schema.exercise.c.id == 1).values(seed_key="squat")
-            )
-            with pytest.raises(sa.exc.IntegrityError):
-                connection.execute(
-                    sa.update(schema.exercise).where(schema.exercise.c.id == 2).values(seed_key="squat")
-                )
-    finally:
-        engine.dispose()
-
-
 def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
     row = {"user_id": 1, "name": "Salle A", "location": "gym", "position": 0}
     with migrated_engine.begin() as connection:
@@ -237,70 +214,89 @@ def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
         connection.execute(sa.insert(schema.template).values({**row, "position": 1}))
 
 
-def test_0003_downgrades_to_0002(migrated_engine: Engine) -> None:
+def test_head_is_0001_and_only_the_squashed_revision_ships() -> None:
+    assert migrate.head_revision() == "0001"
+    assert migrate.known_revisions() == ["0001"]
+    shipped = sorted(path.name for path in (migrate.MIGRATIONS / "versions").glob("*.py"))
+    assert shipped == ["0001_initial_schema.py"]
+
+
+def _description(engine: Engine) -> dict[str, Any]:
+    """Tables, columns (type, nullability, default), indexes (uniqueness, partial `WHERE`), unique
+    constraints, foreign keys and normalised check constraints of every table but `alembic_version`."""
+    inspector = sa.inspect(engine)
+    with engine.connect() as connection:
+        partial = dict(
+            connection.exec_driver_sql(
+                "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql LIKE '%WHERE%'"
+            ).all()
+        )
+    described: dict[str, Any] = {}
+    for table in sorted(set(inspector.get_table_names()) - {"alembic_version"}):
+        described[table] = {
+            "columns": [
+                (c["name"], str(c["type"]), c["nullable"], str(c["default"]))
+                for c in inspector.get_columns(table)
+            ],
+            "pk": inspector.get_pk_constraint(table)["constrained_columns"],
+            "indexes": sorted(
+                (
+                    i["name"],
+                    tuple(i["column_names"]),
+                    bool(i["unique"]),
+                    " ".join(partial.get(i["name"], "").split()),
+                )
+                for i in inspector.get_indexes(table)
+            ),
+            "unique": sorted(
+                (u["name"], tuple(u["column_names"])) for u in inspector.get_unique_constraints(table)
+            ),
+            "foreign_keys": sorted(
+                (
+                    f["name"],
+                    tuple(f["constrained_columns"]),
+                    f["referred_table"],
+                    tuple(f["referred_columns"]),
+                )
+                for f in inspector.get_foreign_keys(table)
+            ),
+            "checks": sorted(
+                (c["name"], " ".join(c["sqltext"].split()).replace("(", "").replace(")", ""))
+                for c in inspector.get_check_constraints(table)
+            ),
+        }
+    return described
+
+
+def test_the_migrated_schema_equals_the_metadata(tmp_path: Path, settings: Settings) -> None:
+    migrated = db.create_engine(settings.database_path)
+    created = sa.create_engine(f"sqlite:///{tmp_path / 'created.sqlite'}")
+    try:
+        migrate.upgrade_to_head(migrated)
+        schema.metadata.create_all(created)
+        assert _description(migrated) == _description(created)
+        assert set(_description(migrated)) == set(schema.metadata.tables)
+    finally:
+        migrated.dispose()
+        created.dispose()
+
+
+def test_downgrade_to_base_then_upgrade_again(migrated_engine: Engine) -> None:
     with migrated_engine.connect() as connection:
         driver = connection.connection.driver_connection
         driver.execute("PRAGMA foreign_keys = OFF")
         try:
             with connection.begin():
-                migrate.command.downgrade(migrate._config(connection), "0002")
+                migrate.command.downgrade(migrate._config(connection), "base")
         finally:
             driver.execute("PRAGMA foreign_keys = ON")
-    assert migrate.current_revision(migrated_engine) == "0002"
-    assert "deleted_at" not in _columns(migrated_engine, "template_slot")
-    assert "seed_key" not in _columns(migrated_engine, "exercise")
-    assert "uq_template_user_id_name" not in _unique_indexes(migrated_engine, "template")
+    assert migrate.current_revision(migrated_engine) is None
+    assert _tables(migrated_engine) == {"alembic_version"}
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0004"
+    assert migrate.current_revision(migrated_engine) == "0001"
+    assert _tables(migrated_engine) == set(schema.metadata.tables) | {"alembic_version"}
 
 
-def _indexes(engine: Engine, table: str) -> dict[str, list[str]]:
-    return {index["name"]: index["column_names"] for index in sa.inspect(engine).get_indexes(table)}
-
-
-def test_0004_indexes_session_rows_by_exercise(migrated_engine: Engine) -> None:
-    assert _indexes(migrated_engine, "session_exercise")["ix_session_exercise_exercise_id"] == ["exercise_id"]
-
-
-def test_0004_upgrades_a_seeded_0003_database_with_sessions(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    engine = db.create_engine(settings.database_path)
-    try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to("0003"))
-            migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0003"
-        with engine.begin() as connection:
-            connection.exec_driver_sql(
-                "INSERT INTO exercise (user_id, name, category, location) "
-                "VALUES (1, 'Squat', 'strength', 'gym')"
-            )
-            connection.exec_driver_sql(
-                "INSERT INTO session (user_id, local_date, time_zone, started_at, location, status) "
-                "VALUES (1, '2026-11-02', 'Europe/Brussels', '2026-11-02T17:00:00Z', 'gym', 'open')"
-            )
-            connection.exec_driver_sql(
-                "INSERT INTO session_exercise (session_id, exercise_id, position) VALUES (1, 1, 0)"
-            )
-            connection.exec_driver_sql(
-                "INSERT INTO set_entry (session_exercise_id, position, type, reps, weight_g) "
-                "VALUES (1, 0, 'work', 8, 60000)"
-            )
-        migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0004"
-        assert "ix_session_exercise_exercise_id" in _indexes(engine, "session_exercise")
-        with engine.begin() as connection:
-            assert connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
-            assert connection.execute(sa.select(schema.set_entry.c.weight_g)).scalars().all() == [60000]
-    finally:
-        engine.dispose()
-
-
-def test_0004_downgrades_to_0003(migrated_engine: Engine) -> None:
-    with migrated_engine.connect() as connection, connection.begin():
-        migrate.command.downgrade(migrate._config(connection), "0003")
-    assert migrate.current_revision(migrated_engine) == "0003"
-    assert "ix_session_exercise_exercise_id" not in _indexes(migrated_engine, "session_exercise")
-    migrate.upgrade_to_head(migrated_engine)
-    assert "ix_session_exercise_exercise_id" in _indexes(migrated_engine, "session_exercise")
+def test_the_schema_has_no_seed_key(migrated_engine: Engine) -> None:
+    columns = {column["name"] for column in sa.inspect(migrated_engine).get_columns("exercise")}
+    assert "seed_key" not in columns

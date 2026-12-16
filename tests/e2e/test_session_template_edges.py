@@ -13,21 +13,16 @@ from playwright.sync_api import Browser, Route, expect
 from test_pages import SCHEMES, WIDTHS, Watched
 from test_variables import assert_clean
 
-from upkeep.services import exercises, seed, templates
+from upkeep.services import exercises, templates
 from upkeep.services.exercises import ExerciseForm
 from upkeep.services.templates import TemplateForm
 from upkeep.web.app import CATALOG
 from upkeep.web.locale import load_catalog
 
-pytestmark = pytest.mark.browser
+pytestmark = [pytest.mark.browser, pytest.mark.usefixtures("catalog_built")]
 TEXT = load_catalog(CATALOG).text
 USER = 1
 _COUNTER = itertools.count()
-
-
-@pytest.fixture(scope="module", autouse=True)
-def seeded(live_app: LiveApp) -> None:
-    seed.seed_catalog(live_app.engine, USER)
 
 
 @pytest.fixture(params=[(w, s) for w in WIDTHS for s in SCHEMES], ids=lambda p: f"{p[0]}px-{p[1]}")

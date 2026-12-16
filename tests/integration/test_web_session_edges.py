@@ -16,9 +16,10 @@ import sqlalchemy as sa
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 
 from upkeep.config import Settings
-from upkeep.services import devices, exercises, seed, sessions, templates
+from upkeep.services import devices, exercises, sessions, templates
 from upkeep.services.exercises import ExerciseForm, FieldForm
 from upkeep.services.sessions import SessionView
 from upkeep.storage import schema as s
@@ -68,7 +69,7 @@ def pair_device(engine: Engine, name: str = "test") -> str:
 
 @pytest.fixture
 def seeded(migrated_engine: Engine) -> Engine:
-    seed.seed_catalog(migrated_engine, USER)
+    build_catalog(migrated_engine)
     return migrated_engine
 
 

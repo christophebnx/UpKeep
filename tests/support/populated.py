@@ -1,4 +1,4 @@
-"""A small database holding a row in every table (L6 export and restore tests): the seeded
+"""A small database holding a row in every table (L6 export and restore tests): the test
 catalog, variables of each kind (enum with a retired key, decimal, setting, text), an archived
 exercise, variable and template, a removed slot, closed, open and soft-deleted sessions with
 settings, set values and a soft-deleted set, live and deleted measured RMs, app settings, a paired
@@ -12,9 +12,10 @@ from datetime import UTC, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
+from support.catalog import build_catalog
 from upkeep.domain.catalog import ValueInput
 from upkeep.domain.timestamps import to_text
-from upkeep.services import devices, exercises, progress, seed, templates, variables
+from upkeep.services import devices, exercises, progress, templates, variables
 from upkeep.services.exercises import ExerciseForm
 from upkeep.services.templates import TemplateForm
 from upkeep.services.variables import VariableForm
@@ -138,7 +139,7 @@ def _devices(engine: Engine) -> None:
 
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
-    seed.seed_catalog(engine, USER)
+    build_catalog(engine)
     ids = _variables(engine)
     press = _catalog(engine, ids)
     _history(engine, press, ids)

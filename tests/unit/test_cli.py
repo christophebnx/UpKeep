@@ -3,10 +3,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import sqlalchemy as sa
 from fastapi import FastAPI
 
 from upkeep import __version__, cli
 from upkeep.cli import main
+from upkeep.storage import db, schema
 
 
 def test_migrate_creates_the_database_and_is_idempotent(
@@ -14,10 +16,17 @@ def test_migrate_creates_the_database_and_is_idempotent(
 ) -> None:
     database = settings_file.parent / "data" / "upkeep.sqlite"
     assert main(["migrate", "--config", str(settings_file)]) == 0
-    first = capsys.readouterr().out
-    assert first.splitlines()[0] == f"database {database} at revision 0004"
+    assert capsys.readouterr().out == f"database {database} at revision 0001\n"  # no seeded line
     assert main(["migrate", "--config", str(settings_file)]) == 0
-    assert capsys.readouterr().out == f"database {database} at revision 0004\n"
+    assert capsys.readouterr().out == f"database {database} at revision 0001\n"  # no backup line
+    assert not (settings_file.parent / "data" / "backups").exists()
+    engine = db.create_engine(database)
+    try:
+        with engine.connect() as connection:
+            for table in (schema.exercise, schema.template, schema.app_setting):
+                assert connection.execute(sa.select(sa.func.count()).select_from(table)).scalar_one() == 0
+    finally:
+        engine.dispose()
 
 
 def test_missing_settings_file_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

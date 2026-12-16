@@ -27,7 +27,7 @@ uv run pytest -q tests/integration/test_progress_performance.py  # time progress
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
 uv run upkeep --version                                  # the CLI
-uv run upkeep migrate --config config.example.yaml       # create / upgrade the dev database (.local/dev-data/), seed the exercise catalog and the four templates (versioned, idempotent, D-057, D-060)
+uv run upkeep migrate --config config.example.yaml       # create / upgrade the dev database (.local/dev-data/); no seed data, the catalog is created in the app (D-083)
 uv run upkeep backup --config config.example.yaml        # snapshot the dev database now, prune expired snapshots
 uv run upkeep export PATH --config config.example.yaml   # JSON export to a new file (--format csv: a zip); never overwrites
 uv run upkeep restore SNAPSHOT --config config.example.yaml   # server stopped: snapshot path or bare name in <data_dir>/backups/; current db kept aside
@@ -58,7 +58,7 @@ Always pass `--config config.example.yaml` in development: the default `config.y
 
 - English: code, identifiers, JSON keys, file and folder names, every `.md` in the repo, prompts, skills, agents, commit messages.
 - Conversation with the user: French. Claude sessions and agents talk to each other in English (D-089).
-- User language, French only in V1 (D-027): UI strings, seed data, exported content, messages shown to the end user. URL paths seen by the user are in French; route functions stay in English. The CLI is a technical tool and stays in English (D-004).
+- User language, French only in V1 (D-027): UI strings, exported content, messages shown to the end user. URL paths seen by the user are in French; route functions stay in English. The CLI is a technical tool and stays in English (D-004).
 
 ## How to work
 

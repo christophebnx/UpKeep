@@ -23,7 +23,7 @@ import test_restore as restoring
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from support.export_loader import read_csv_zip
-from support.migrations import upgrade_to
+from support.migrations import with_extra_revision
 from support.populated import populate
 from test_restore import ASIDE, NOW, assert_untouched, dump, restore, sha
 from test_web_pages import assert_secure_page
@@ -154,13 +154,12 @@ def test_export_of_an_older_database_names_its_revision(
 ) -> None:
     engine = db.create_engine(tmp_path / "old.sqlite")
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to("0003"))
-            migrate.upgrade_to_head(engine)
+        migrate.upgrade_to_head(engine)
+        with_extra_revision(tmp_path, monkeypatch)  # the head is now 0002, the database stays at 0001
         meta = rules.read_json(export.export(engine, "json", NOW, __version__).data)[0]
     finally:
         engine.dispose()
-    assert meta.schema_revision == "0003"
+    assert meta.schema_revision == "0001"
 
 
 # --- upkeep export
@@ -398,27 +397,24 @@ def test_a_journal_side_file_moves_aside_too(
     assert f"kept {current.parent / ASIDE}-journal" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("revision", ["0001", "0002"])
-def test_snapshots_of_every_older_revision_are_migrated(
+def test_a_snapshot_of_an_older_revision_is_migrated(
     tmp_path: Path,
     target: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
-    revision: str,
 ) -> None:
     old = tmp_path / "old.sqlite"
     engine = db.create_engine(old)
     try:
-        with monkeypatch.context() as patch:
-            patch.setattr(migrate.command, "upgrade", upgrade_to(revision))
-            migrate.upgrade_to_head(engine)
+        migrate.upgrade_to_head(engine)
     finally:
         engine.dispose()
     snapshot_file = backup.take_snapshot(old, tmp_path / "snaps", NOW)
+    with_extra_revision(tmp_path, monkeypatch)
     assert restore(target, snapshot_file) == 0
     out = capsys.readouterr().out
     database = load_settings(target).database_path
-    assert f"at revision {revision}\n" in out
+    assert "at revision 0001\n" in out
     assert f"database {database} at revision {migrate.head_revision()}" in out
     assert migrate.revision_of_file(database) == migrate.head_revision()
 

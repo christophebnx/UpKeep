@@ -106,11 +106,9 @@ exercise = sa.Table(
     _text("equipment", nullable=True),
     _text("location"),
     _text("archived_at", nullable=True),
-    _text("seed_key", nullable=True),
     sa.UniqueConstraint("user_id", "name"),
     _one_of("category", vocabulary.EXERCISE_CATEGORIES),
     _one_of("location", vocabulary.LOCATIONS),
-    sa.Index("uq_exercise_user_id_seed_key", "user_id", "seed_key", unique=True),
 )
 
 exercise_field = sa.Table(

@@ -121,11 +121,11 @@ EARLIER_SESSION: dict[str, int] = {}
 
 
 @pytest.fixture(scope="module")
-def history(seeded_live_app: LiveApp) -> LiveApp:
-    """The seeded app with the earlier session, once per module and browser engine (the app is
+def history(catalog_live_app: LiveApp) -> LiveApp:
+    """The catalog app with the earlier session, once per module and browser engine (the app is
     per engine: one engine's flows never change the prefill and records another expects)."""
-    EARLIER_SESSION["id"] = _history(seeded_live_app.engine)
-    return seeded_live_app
+    EARLIER_SESSION["id"] = _history(catalog_live_app.engine)
+    return catalog_live_app
 
 
 class Watched:
@@ -162,7 +162,7 @@ class Watched:
 
 @pytest.fixture
 def phone(browser: Browser, history: LiveApp) -> Iterator[Watched]:
-    """A paired 360 x 640 page on the seeded app."""
+    """A paired 360 x 640 page on the catalog app."""
     token = devices.pair(
         history.engine,
         pairing_code(history, f"phone-{id(browser)}-{datetime.now(UTC).timestamp()}"),

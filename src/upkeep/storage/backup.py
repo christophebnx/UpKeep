@@ -119,11 +119,7 @@ def _check_staged(temp: Path) -> str:
     revision = migrate.revision_of_file(temp)
     if revision is None:
         raise MigrationError("snapshot is not an Upkeep database (no schema revision)")
-    if migrate.revision_order(revision) == migrate.UNKNOWN:
-        raise MigrationError(
-            f"snapshot is at revision {revision}, unknown to this version (head "
-            f"{migrate.head_revision()}); update the code first"
-        )
+    migrate.check_known(revision, "snapshot")
     return revision
 
 

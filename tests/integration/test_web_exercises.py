@@ -7,10 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 from request_status import triggers_without_slot
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 from test_web_pages import assert_secure_page
 
 from upkeep.domain.catalog import ValueInput
-from upkeep.services import exercises, seed, variables
+from upkeep.services import exercises, variables
 from upkeep.services.exercises import ExerciseForm
 from upkeep.services.variables import VariableForm
 from upkeep.web.app import CATALOG
@@ -44,7 +45,7 @@ def test_empty_list(client: TestClient) -> None:
 
 
 def test_seeded_list_grouped_and_search(client: TestClient, migrated_engine: Engine) -> None:
-    seed.seed_catalog(migrated_engine, USER)
+    build_catalog(migrated_engine)
     page = client.get("/exercices", headers=PAGE).text
     assert page.index(TEXT("exercise.category.strength")) < page.index(TEXT("exercise.category.cardio"))
     for query in ("DC", "bench", "developpe"):

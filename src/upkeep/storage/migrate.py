@@ -102,6 +102,26 @@ def revision_in(connection: Connection) -> str | None:
         return MigrationContext.configure(connection).get_current_revision()
 
 
+def check_known(revision: str, subject: str) -> None:
+    """Refuse a revision this version does not ship: newer than this code, or from release 1.0.0
+    (D-082). `subject` names what is at that revision (`database`, `snapshot`): the one message of
+    both."""
+    if revision_order(revision) == UNKNOWN:
+        raise MigrationError(
+            f"{subject} is at revision {revision}, unknown to this version (head {head_revision()}): "
+            "it needs newer code, or it comes from release 1.0.0, which cannot be upgraded (D-082)"
+        )
+
+
+def pending(engine: Engine) -> bool:
+    """True when the database is not at the head revision (an empty one included). A database at an
+    unknown revision raises `MigrationError`: nothing must be written before that refusal."""
+    current = current_revision(engine)
+    if current is not None:
+        check_known(current, "database")
+    return current != head_revision()
+
+
 def is_up_to_date(engine: Engine) -> bool:
     """True when the database is at the head revision."""
     return current_revision(engine) == head_revision()
@@ -112,8 +132,12 @@ def upgrade_to_head(engine: Engine) -> str:
 
     Foreign keys are off during the upgrade (batch mode rebuilds tables) and must pass
     `PRAGMA foreign_key_check` before the commit; otherwise everything is rolled back.
-    A database that cannot be read or is at an unknown revision raises `MigrationError`.
+    A database that cannot be read or is at an unknown revision raises `MigrationError`, before
+    anything is written.
     """
+    current = current_revision(engine)  # its own connection: nothing left open for the upgrade
+    if current is not None:
+        check_known(current, "database")
     with _as_migration_error(), engine.connect() as connection:
         driver = connection.connection.driver_connection
         driver.execute("PRAGMA foreign_keys = OFF")  # no effect inside a transaction: run it first

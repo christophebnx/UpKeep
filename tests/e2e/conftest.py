@@ -21,10 +21,10 @@ import pytest
 import uvicorn
 from playwright.sync_api import Browser, BrowserType, Playwright, sync_playwright
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 
 from upkeep.config import load_settings
-from upkeep.domain.users import SINGLE_USER_ID as USER
-from upkeep.services import devices, seed
+from upkeep.services import devices
 from upkeep.storage import db, migrate
 from upkeep.web.app import create_app
 from upkeep.web.auth import COOKIE_NAME
@@ -112,14 +112,20 @@ def live_app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[LiveApp]:
     yield from _served(tmp_path_factory.mktemp("live"))
 
 
+@pytest.fixture(scope="session")
+def catalog_built(live_app: LiveApp) -> None:
+    """The test catalog written once into the shared `live_app` database (the template tests)."""
+    build_catalog(live_app.engine)
+
+
 @pytest.fixture(scope="module")
-def seeded_live_app(browser: Browser, tmp_path_factory: pytest.TempPathFactory) -> Iterator[LiveApp]:
-    """A second live app whose database holds the seed catalog (41 exercises, 4 templates), for
+def catalog_live_app(browser: Browser, tmp_path_factory: pytest.TempPathFactory) -> Iterator[LiveApp]:
+    """A second live app whose database holds the test catalog (41 exercises, 4 templates), for
     the session logging flows; the shared `live_app` stays empty for the catalog tests. One app
     per module and browser engine: the sessions one engine's flows log never change the prefill
     and records the next engine expects."""
     del browser  # orders the fixture after the engine: a new app for each engine
-    yield from _served(tmp_path_factory.mktemp("seeded"), lambda engine: seed.seed_catalog(engine, USER))
+    yield from _served(tmp_path_factory.mktemp("catalog"), build_catalog)
 
 
 @pytest.fixture(scope="module")

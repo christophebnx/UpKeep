@@ -1,5 +1,5 @@
 """One year of simulated history (D-066, D-071), shared by the L4 set-confirmation and the L5
-progress performance tests: 208 closed sessions of six seeded strength exercises, five sets each
+progress performance tests: 208 closed sessions of six catalog strength exercises, five sets each
 (a warm-up, four work sets), one setting variable and one set variable, about 5 000 sets, written
 through `storage` in one transaction. `tracking=True` adds what the progress pages read: an
 outdoor run in every other session, a 1RM test on the squat every eighth session and a few
@@ -13,8 +13,9 @@ from datetime import UTC, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
+from support.catalog import build_catalog
 from upkeep.domain.timestamps import to_text
-from upkeep.services import exercises, seed, variables
+from upkeep.services import exercises, variables
 from upkeep.services.variables import VariableForm
 from upkeep.storage import rm
 from upkeep.storage import sessions as queries
@@ -94,8 +95,8 @@ def _tracking_sets(
 
 
 def build(engine: Engine, *, tracking: bool = False) -> YearHistory:
-    """Seed the catalog, add the variables and write the year (see the module docstring)."""
-    seed.seed_catalog(engine, USER)
+    """Build the test catalog, add the variables and write the year (see the module docstring)."""
+    build_catalog(engine)
     by_name = _ids(engine)
     exercise_ids = [by_name[name] for name in EXERCISES]
     seat = variables.create(engine, USER, VariableForm(label="Siège", var_type="int", scope="setting"))

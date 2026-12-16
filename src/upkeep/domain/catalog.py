@@ -2,8 +2,7 @@
 
 Validators take what the user typed and return clean values, or raise `CatalogError` carrying
 every problem of the form at once (`Problem(field, code, params)`; codes map to
-`catalog.error.*` strings in `web/`). Canonical values come from `domain/units`. The seed goes
-through the same validators as the UI.
+`catalog.error.*` strings in `web/`). Canonical values come from `domain/units`.
 """
 
 from __future__ import annotations
@@ -472,7 +471,7 @@ def _parse_default(
 
 
 def check_field(kind: FieldKind, params: FieldParams) -> None:
-    """The rules of a field's parameters on canonical values (UI and seed alike)."""
+    """The rules of a field's parameters on canonical values (shared by every caller)."""
     problems: list[Problem] = []
     if params.increment is not None:
         if not kind.numeric:

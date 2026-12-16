@@ -11,9 +11,10 @@ import pytest
 from fastapi.testclient import TestClient
 from request_status import triggers_without_slot, write_triggers
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 from test_web_pages import assert_secure_page
 
-from upkeep.services import exercises, seed, sessions, templates, variables
+from upkeep.services import exercises, sessions, templates, variables
 from upkeep.services.sessions import SessionView
 from upkeep.services.variables import VariableForm
 from upkeep.web.app import CATALOG
@@ -30,7 +31,7 @@ NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)  # the TestClient clock
 
 @pytest.fixture
 def seeded(migrated_engine: Engine) -> Engine:
-    seed.seed_catalog(migrated_engine, USER)
+    build_catalog(migrated_engine)
     return migrated_engine
 
 

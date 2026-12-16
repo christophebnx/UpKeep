@@ -1,5 +1,5 @@
 """The L2 "Done when" of docs/roadmap.md, each as one scenario through the HTTP routes (paired
-TestClient, migrated unseeded database unless the seed is asked for). History rows do not exist in
+TestClient, migrated empty database unless the test catalog is built). History rows do not exist in
 the UI yet: they are inserted directly."""
 
 from __future__ import annotations
@@ -7,8 +7,9 @@ from __future__ import annotations
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 
-from upkeep.services import exercises, seed, variables
+from upkeep.services import exercises, variables
 from upkeep.storage import migrate
 from upkeep.storage import schema as s
 from upkeep.web.app import CATALOG
@@ -250,7 +251,7 @@ def test_archiving_an_exercise_with_history_deletes_no_data(
 
 
 def test_bench_press_found_by_dc_bench_and_developpe(client: TestClient, migrated_engine: Engine) -> None:
-    assert seed.seed_catalog(migrated_engine, USER).exercises == 41
+    build_catalog(migrated_engine)
     for query in ("DC", "bench", "developpe", "dc", "Bench", "DÉVELOPPÉ"):
         response = client.get(f"/exercices/recherche?q={query}", headers=HTMX)
         assert response.status_code == 200

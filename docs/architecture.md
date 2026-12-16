@@ -30,7 +30,7 @@ Main flows:
 - **History**: `GET /historique` (sessions per week, then month groups of 20 sessions by keyset, « Plus anciennes » appends the next page) → a closed `GET /seances/{id}` is the detail: sets and settings corrected through the L4 paths with `require_open=False`, answer the exercise section and the totals out of band; `DELETE /seances/{id}` sets `session.deleted_at` only, every reader filters it out (D-067, D-070).
 - **Progress**: `GET /progression` (exercises with history) → `GET /progression/{id}` (last performance, RM table for strength, chart caption and data table, records) → `progress-chart.js` fetches `GET /api/progression/{id}` (display numbers and French labels from the server) and draws it with vendored Chart.js; `POST /rm/{id}` and `DELETE /rm/mesures/{id}` re-render the RM section; `PATCH /reglages` stores the 1RM formula (`app_setting` `rm.formula`). Every indicator is recomputed from stored facts on each request (D-068, D-069). Design note `docs/architecture/2026-11-03-l5-tracking.md`.
 - **Pairing**: `upkeep device add NAME` prints a one-time code → the browser posts it to `/appairage` → hashed token stored, `upkeep_device` cookie set (D-040, D-049).
-- **Operations**: `upkeep migrate` (upgrade, then the pending seed steps: exercises, then templates; D-057, D-060), `upkeep backup`, `upkeep export` (JSON or CSV to a new file, one read transaction; the same bytes as the « Réglages » download `GET /api/export`, D-074), `upkeep restore` (server stopped: supervisor lock and port probe; the current database kept aside, an older snapshot migrated, D-075), `upkeep device …`, `upkeep serve` (CLI calls the same services and storage); `upkeep supervise` runs `upkeep serve` as a child; `upkeep update` pulls `main`, syncs, migrates in a new process, then sends SIGHUP to the supervisor, which re-executes itself (D-051, D-052); on Jelastic, systemd runs `upkeep serve` instead of `upkeep supervise` (D-076). Install guides: `docs/deployment/nas.md`, `docs/deployment/jelastic.md`; moving between them: `docs/deployment/migration.md`.
+- **Operations**: `upkeep migrate` (upgrade only, no seed data; an unknown revision is refused before any snapshot or write, D-082, D-083), `upkeep backup`, `upkeep export` (JSON or CSV to a new file, one read transaction; the same bytes as the « Réglages » download `GET /api/export`, D-074), `upkeep restore` (server stopped: supervisor lock and port probe; the current database kept aside, an older snapshot migrated, D-075), `upkeep device …`, `upkeep serve` (CLI calls the same services and storage); `upkeep supervise` runs `upkeep serve` as a child; `upkeep update` pulls `main`, syncs, migrates in a new process, then sends SIGHUP to the supervisor, which re-executes itself (D-051, D-052); on Jelastic, systemd runs `upkeep serve` instead of `upkeep supervise` (D-076). Install guides: `docs/deployment/nas.md`, `docs/deployment/jelastic.md`; moving between them: `docs/deployment/migration.md`.
 
 ## Layers
 
@@ -106,8 +106,6 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Exercises grouped by movement pattern for selects | `services/templates.exercise_groups` |
 | Variable operations | `services/variables` |
 | Exercise, field, alias and search operations | `services/exercises` |
-| Seed data (packaged JSON: exercises with keys, templates) | `storage/seed` |
-| Seeding the catalog: exercises, seed keys and adoption, templates (versioned steps) | `services/seed` (run by `cli.run_migrate`) |
 | Device and pairing-code queries | `storage/devices` |
 | Device operations (add, list, revoke, pair, authenticate) | `services/devices` |
 | Open the database only when it is at the head revision (CLI) | `cli._open_current_database` |
@@ -116,11 +114,13 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Copy a database into a new single file by `VACUUM INTO` (snapshot, restore staging) | `storage/backup._vacuum_copy` |
 | Integrity of a rollback-journal copy, read-only (snapshot, staged restore) | `storage/backup.check_copy` |
 | Revision of a database file without opening it read-write; order of a revision against the shipped ones | `storage/migrate.revision_of_file`, `revision_order`, `known_revisions` |
+| Refuse a revision this version does not ship (database or snapshot; unknown revision refused before any write) and tell whether an upgrade is pending | `storage/migrate.check_known`, `pending` |
 | Restore a snapshot as the database (stage a single-file copy of the snapshot set, check, keep the current aside, swap) | `storage/backup.restore_snapshot` (through `services/backups.restore`) |
 | Name of a database kept aside by a restore; SQLite side-file suffixes | `domain/backups.aside_name`, `SIDE_SUFFIXES`, `SNAPSHOT_SIDE_SUFFIXES` (the ones a restore copies with a snapshot) |
 | Refuse while a server runs on the data folder (supervisor lock, port probe) | `ops/restore.server_stopped` |
-| Upgrade then seed (the `upkeep migrate` step, reused for a restored older snapshot) | `cli._upgrade_and_seed` |
-| Stop a test migration at an older revision | `tests/support/migrations.upgrade_to` |
+| Upgrade the database to the head and print the revision (the `upkeep migrate` step, reused for a restored older snapshot) | `cli._upgrade` |
+| Ship a temporary extra revision in a test (older-revision paths) | `tests/support/migrations.with_extra_revision` |
+| Exercises and templates for a test database (fixtures `tests/fixtures/catalog/`) | `tests/support/catalog.build_catalog` |
 | Backup operation (snapshot then prune, or only when due) | `services/backups` |
 | Export format (JSON document, CSV zip, file names, format version; D-072, D-073) | `domain/export` |
 | What an export holds (tables, columns, secret columns excluded) and the database dump | `storage/export` (`exported_columns`, `dump`, `SECRET_COLUMNS`) |

@@ -14,10 +14,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from conftest import LiveApp, _served, pairing_code
 from playwright.sync_api import Browser, ConsoleMessage, Page, Request, Route, expect
+from support.catalog import build_catalog
 from support.history import build
 
 from upkeep.domain.users import SINGLE_USER_ID as USER
-from upkeep.services import devices, exercises, history, seed, sessions
+from upkeep.services import devices, exercises, history, sessions
 from upkeep.services.exercises import ExerciseForm
 from upkeep.web.app import CATALOG
 from upkeep.web.auth import COOKIE_NAME
@@ -276,7 +277,7 @@ FLOW: dict[str, int] = {}
 
 
 def _flows(engine: object) -> None:
-    seed.seed_catalog(engine, USER)  # type: ignore[arg-type]
+    build_catalog(engine)  # type: ignore[arg-type]
     squat = next(
         e.id for e in exercises.list_exercises(engine, USER) if e.draft.name == "Squat au rack (barre)"
     )  # type: ignore[arg-type]

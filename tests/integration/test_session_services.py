@@ -10,12 +10,13 @@ from zoneinfo import ZoneInfo
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
+from support.catalog import build_catalog
 
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.errors import NotFoundError
 from upkeep.domain.sessions import Item, SessionError
 from upkeep.domain.text import normalise
-from upkeep.services import exercises, seed, sessions, templates, variables
+from upkeep.services import exercises, sessions, templates, variables
 from upkeep.services.sessions import SessionView, SummaryView
 from upkeep.services.variables import VariableForm
 from upkeep.storage import schema as s
@@ -30,7 +31,7 @@ T0 = datetime(2026, 11, 3, 17, 0, tzinfo=UTC)
 
 @pytest.fixture
 def engine(migrated_engine: Engine) -> Iterator[Engine]:
-    seed.seed_catalog(migrated_engine, USER)
+    build_catalog(migrated_engine)
     yield migrated_engine
 
 

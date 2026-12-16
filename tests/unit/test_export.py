@@ -85,6 +85,7 @@ def _document(**changes: object) -> bytes:
         (b"{not json", "not_json"),
         (b"[]", "not_an_export"),
         (_document(format="other"), "not_an_export"),
+        (_document(format="rack-overflow-export"), "not_an_export"),  # a 1.0.0 export
         (_document(format_version=2), "unsupported_version"),
         (_document(format_version=True), "unsupported_version"),
         (_document(format_version="1"), "unsupported_version"),
