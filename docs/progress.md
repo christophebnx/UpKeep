@@ -34,9 +34,9 @@ Rules for sub-sessions:
 | F0 Upkeep foundation | done | 9d5031a | Built in sub-session (branch `claude/upkeep-f0`): package, CLI and derived names `upkeep` (D-090), YAML settings, migrations squashed into 0001 (only `seed_key` differs from the old chain), seed removed (`tests/support/catalog.build_catalog`).<br>Tests: 2785 passed, 177 skipped; ruff clean; duplicate-code 10/10.<br>Open: `tests/unit/test_export.py` keeps the literal old export name (test that 1.0.0 exports are refused); the one-year chart e2e test can flake under `-n auto` (passes alone); ui-spec wireframes still say « seed names ». |
 | C1 Shared core | done | c95df15 | Built in sub-session (branch `claude/upkeep-c1`): provenance value type (D-100), closed metric catalogue (D-101), profile in `app_setting` `profile.*` (D-102), goals with revision 0002 and the « Objectifs » page (D-103); extension points for B1 / N1 in `docs/architecture/2026-12-16-c1-shared-core.md`.<br>Tests: 3326 passed, 201 skipped; ruff clean; duplicate-code 10/10.<br>Open: none blocking; the pairing page accepts the 8-digit code only without a space (unrelated, candidate `/fix`). |
 | B1 Body | in progress | | |
-| N1 Food reference | in progress | | |
-| N2 CIQUAL import | todo | | |
-| N3 Recipes and daily food log | todo | | |
+| N1 Food reference | done | f299e8f | Built in sub-session (branch `claude/upkeep-n1`): foods with nullable nutrient columns per 100 g (NULL = unknown) and a CIQUAL code slot (D-120, D-121), aliases and portions (D-122), search through `domain/search` (D-123, 3 500 foods ≈ 44 ms), `domain/foods.amounts` as the one nutrients-of-a-quantity computation (D-124); revision 0004 (down 0002 until B1's 0003 is merged).<br>Tests: 3468 passed, 214 skipped; ruff clean; duplicate-code 10/10.<br>Open: design-note commit 6203c16 lacks the co-author trailer (pushed, left as is); e2e flakes under `-n auto` (one-year chart, variable pages dark) pass alone; three non-blocking review suggestions (food form source fallback text, literal "manual" in food results, two booleans in `list_foods`). |
+| N2 CIQUAL import | in progress | | |
+| N3 Recipes and daily food log | in progress | | |
 | N4 Nutrition goals and plans | todo | | |
 | E1 Energy and daily balance | todo | | |
 | G1 Goal progress and forecast | todo | | |
@@ -64,6 +64,7 @@ None.
 
 Release 2.0.0:
 - C1: create the four C1 goals on the iPhone.
+- N1 (D-121, defaults to confirm): energy is required on the food form; a food's source never changes on edit (a corrected `llm_estimate` food stays `llm_estimate`).
 
 
 Release 1.0.0 (still open; the NAS ones are replaced by the R2 install of 2.0.0, nothing of 1.0.0 is installed):
