@@ -91,7 +91,10 @@ def _target(raw: Mapping[str, Any]) -> Target:
 def _slot(raw: Mapping[str, Any]) -> _Slot:
     target = _target(raw.get("target", {}))
     if "menu" in raw:
-        return _Slot(tuple(str(key) for key in raw["options"]), templates.menu_label(raw["menu"]), target)
+        keys = tuple(str(key) for key in raw["options"])
+        if not keys:
+            raise ValueError(f"menu {raw['menu']!r} without option")
+        return _Slot(keys, templates.menu_label(raw["menu"]), target)
     return _Slot((str(raw["exercise"]),), None, target)
 
 
@@ -100,6 +103,8 @@ def _add_template(
 ) -> None:
     draft: TemplateDraft = templates.template_draft(name=raw["name"], location=raw["location"])
     slots = [_slot(slot) for slot in raw["slots"]]
+    if len(slots) > templates.MAX_SLOTS:
+        raise ValueError(f"template {draft.name!r} has too many slots")
     position = template_queries.next_position(connection, user_id)
     template_id = template_queries.insert(connection, user_id, draft, position)
     for slot in slots:

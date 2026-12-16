@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from conftest import LiveApp, _served, pairing_code
 from playwright.sync_api import Browser, ConsoleMessage, Page, Request, Route, expect
+from sqlalchemy.engine import Engine
 from support.catalog import build_catalog
 from support.history import build
 
@@ -276,11 +277,11 @@ def assert_targets(page: Page) -> None:
 FLOW: dict[str, int] = {}
 
 
-def _flows(engine: object) -> None:
-    build_catalog(engine)  # type: ignore[arg-type]
+def _flows(engine: Engine) -> None:
+    build_catalog(engine)
     squat = next(
         e.id for e in exercises.list_exercises(engine, USER) if e.draft.name == "Squat au rack (barre)"
-    )  # type: ignore[arg-type]
+    )
     start = datetime.now(UTC) - timedelta(days=10)
     ids = []
     for day, weight in ((0, "100"), (3, "102,5"), (6, "105")):
