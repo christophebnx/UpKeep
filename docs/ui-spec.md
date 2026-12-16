@@ -2207,6 +2207,9 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 | `catalog.error.exercise_not_allowed` | Cet exercice n’enregistre pas les mesures nécessaires : {needs}. |
 | `catalog.error.deadline_past` | L’échéance ne peut pas être dans le passé. |
 | `catalog.error.percent_too_large` | Le pourcentage ne peut pas dépasser 100. |
+| `catalog.error.out_of_range_weight` | Le poids doit être compris entre {min} et {max} kg. (D-114) |
+| `catalog.error.out_of_range_percent` | La valeur doit être comprise entre {min} et {max} %. (D-114) |
+| `catalog.error.out_of_range_length` | La mesure doit être comprise entre {min} et {max} cm. (D-114) |
 | `catalog.error.height_range` | La taille doit être comprise entre 100 et 250 cm. |
 | `catalog.error.age_range` | L’âge doit être compris entre 10 et 120 ans. |
 | `catalog.error.sedentary_range` | Le facteur doit être compris entre 1,00 et 1,50. |
@@ -2267,7 +2270,7 @@ Tokens only. Right-aligned tabular numbers on `.body-latest__value`, composition
 
 ### B1 — Strings (`web/locales/fr.json`, additive)
 
-Typographic apostrophes (’); no-break space before « : » and between a value and its unit. Reused: `action.save`, `action.cancel`, `status.saved`, `form.optional`, `unit.hint.weight` / `percent` / `length`, `metric.body.*`, `provenance.*` (method and confidence labels, `provenance.unknown`), `goal.change_metric` not reused (own key below), `catalog.error.*` (`required`, unit codes, `must_be_positive`, `percent_too_large`, `too_large`, `bad_date`, `date_in_future`, `invalid_choice`, `too_long`, `unknown_metric`).
+Typographic apostrophes (’); no-break space before « : » and between a value and its unit. Reused: `action.save`, `action.cancel`, `status.saved`, `form.optional`, `unit.hint.weight` / `percent` / `length`, `metric.body.*`, `provenance.*` (method and confidence labels, `provenance.unknown`), `goal.change_metric` not reused (own key below), `catalog.error.*` (`required`, unit codes, `out_of_range_weight` / `_percent` / `_length` (D-114), `bad_date`, `date_in_future`, `invalid_choice`, `too_long`, `unknown_metric`).
 
 | Key | Text |
 |---|---|

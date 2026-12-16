@@ -74,7 +74,7 @@ class MetricDefinition:
     methods: tuple[str, ...] = ()  # provenance methods a measurement may carry (body)
 ```
 
-`METRICS` (ordered tuple, the display order), `BY_KEY`, `get(key)` (unknown → `MetricError("unknown_metric")`), `of_family(family)`, `FAMILIES = (BODY, PERFORMANCE, NUTRITION)`, `NUTRIENTS` (nutrient keys, below), `allows(metric, core_quantities) -> bool` (`metric.needs <= core_quantities`), `check_value(metric, value)` (canonical; `must_be_positive` when ≤ 0, `percent_too_large` above 100 %, `too_large` above `units.MAX_VALUE`).
+`METRICS` (ordered tuple, the display order), `BY_KEY`, `get(key)` (unknown → `MetricError("unknown_metric")`), `of_family(family)`, `FAMILIES = (BODY, PERFORMANCE, NUTRITION)`, `NUTRIENTS` (nutrient keys, below), `allows(metric, core_quantities) -> bool` (`metric.needs <= core_quantities`), `check_value(metric, value)` (canonical; `must_be_positive` when ≤ 0, `percent_too_large` above 100 %, `too_large` above `units.MAX_VALUE`; a metric with a `value_range`, every body metric since D-114, checks that range alone: `out_of_range_<kind>`).
 
 The catalogue (labels `metric.<key>` in `fr.json`):
 

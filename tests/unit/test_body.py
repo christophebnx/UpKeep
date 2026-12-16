@@ -54,13 +54,24 @@ def test_draft_per_kind() -> None:
     assert _draft(WAIST, "95,5").value == 955
 
 
+def test_draft_accepts_the_range_limits() -> None:
+    assert [_draft(WEIGHT, raw).value for raw in ("20", "400")] == [20_000, 400_000]
+    assert [_draft(FAT, raw).value for raw in ("2", "75")] == [20, 750]
+    assert [_draft(WAIST, raw).value for raw in ("20", "250")] == [200, 2500]
+
+
 @pytest.mark.parametrize(
     ("metric", "value", "code"),
     [
         (WEIGHT, "", "required"),
         (WEIGHT, "abc", "not_a_number"),
-        (WEIGHT, "0", "must_be_positive"),
-        (FAT, "100,1", "percent_too_large"),
+        (WEIGHT, "0", "out_of_range_weight"),
+        (WEIGHT, "999999", "out_of_range_weight"),
+        (WEIGHT, "19,999", "out_of_range_weight"),
+        (FAT, "75,1", "out_of_range_percent"),
+        (FAT, "1,9", "out_of_range_percent"),
+        (WAIST, "250,1", "out_of_range_length"),
+        (WAIST, "19,9", "out_of_range_length"),
         (FAT, "20,55", "too_many_decimals"),
     ],
 )

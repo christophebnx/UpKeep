@@ -64,12 +64,16 @@ def test_a_single_comparator_is_imposed() -> None:
 
 def test_target_refusals() -> None:
     assert refused(WEIGHT, raw_target="") == [("target", "required")]
-    assert refused(WEIGHT, raw_target="0") == [("target", "must_be_positive")]
+    assert refused(WEIGHT, raw_target="0") == [("target", "out_of_range_weight")]
+    assert refused(E1RM, raw_target="0", exercise_id=1) == [("target", "must_be_positive")]
     assert refused(WEIGHT, raw_target="abc") == [("target", "not_a_number")]
     assert refused(WEIGHT, raw_target="-5") == [("target", "negative")]
-    assert refused(FAT, raw_target="100,1") == [("target", "percent_too_large")]
-    assert draft(FAT, raw_target="100").target_value == 1000
-    assert refused(WEIGHT, raw_target="1000001") == [("target", "too_large")]
+    assert refused(FAT, raw_target="75,1") == [("target", "out_of_range_percent")]
+    assert draft(FAT, raw_target="75").target_value == 750
+    assert refused(WEIGHT, raw_target="400,001") == [("target", "out_of_range_weight")]
+    assert refused(WEIGHT, raw_target="19,5") == [("target", "out_of_range_weight")]
+    assert draft(WEIGHT, raw_target="400").target_value == 400_000
+    assert refused(E1RM, raw_target="1000001", exercise_id=1) == [("target", "too_large")]
 
 
 def test_comparator_not_allowed() -> None:

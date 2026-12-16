@@ -51,7 +51,7 @@ def _target(problems: list[Problem], metric: MetricDefinition, raw: str | None) 
     try:
         metrics.check_value(metric, value)
     except metrics.MetricError as error:
-        problems.append(Problem("target", error.code))
+        problems.append(Problem("target", error.code, error.params))
         return None
     return value
 
@@ -105,7 +105,7 @@ def goal_draft(
     previous_deadline: str | None = None,
 ) -> GoalDraft:
     """The goal typed in the form, for `metric`: a comparator the metric allows (a single one is
-    imposed), a target in display units (unit codes, `must_be_positive`, `percent_too_large`),
+    imposed), a target in display units (unit codes, `must_be_positive`, `too_large`, `out_of_range_<kind>`),
     an exercise for a performance metric only (`exercise_required`), a minimum distance for the
     best pace only, an optional ISO deadline not before `today` (`bad_date`, `deadline_past`,
     unless it is the goal's `previous_deadline`), an optional name of 1 to 60 characters. Every

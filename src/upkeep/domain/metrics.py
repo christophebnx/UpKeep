@@ -7,7 +7,7 @@ Keys are never renamed or removed. Labels are `metric.<key>` in the string catal
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from upkeep.domain import units
@@ -39,11 +39,13 @@ NUTRIENTS: tuple[str, ...] = (
 
 class MetricError(DomainError):
     """An unknown metric key or a value outside its metric's bounds; `code` is stable
-    (`unknown_metric`, `must_be_positive`, `percent_too_large`, `too_large`)."""
+    (`unknown_metric`, `must_be_positive`, `percent_too_large`, `too_large`, and
+    `out_of_range_<kind>` with `params` `min` and `max` as display number texts)."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, params: Mapping[str, str] | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.params: Mapping[str, str] = params or {}
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,8 @@ class MetricDefinition:
     needs: frozenset[str] = frozenset()
     needs_min_distance: bool = False
     methods: tuple[str, ...] = ()
+    value_range: tuple[int, int] | None = None
+    """Plausible canonical bounds, both included (body metrics, D-114); None: positive only."""
 
     @property
     def needed_quantities(self) -> tuple[str, ...]:
@@ -64,8 +68,14 @@ class MetricDefinition:
         return tuple(quantity for quantity in CORE_QUANTITIES if quantity in self.needs)
 
 
-def _body(name: str, kind: str, method: str) -> MetricDefinition:
-    return MetricDefinition(f"{BODY}.{name}", BODY, kind, BOTH, methods=(method,))
+WEIGHT_RANGE_G = (20_000, 400_000)
+BODY_FAT_RANGE_TENTHS = (20, 750)
+GIRTH_RANGE_MM = (200, 2_500)
+"""Plausible body values (D-114, user decision): 20 to 400 kg, 2 to 75 %, 20 to 250 cm for every girth."""
+
+
+def _body(name: str, kind: str, methods: tuple[str, ...], value_range: tuple[int, int]) -> MetricDefinition:
+    return MetricDefinition(f"{BODY}.{name}", BODY, kind, BOTH, methods=methods, value_range=value_range)
 
 
 def _nutrition(nutrient: str, comparators: tuple[str, ...] = BOTH) -> MetricDefinition:
@@ -74,9 +84,12 @@ def _nutrition(nutrient: str, comparators: tuple[str, ...] = BOTH) -> MetricDefi
 
 
 METRICS: tuple[MetricDefinition, ...] = (
-    _body("weight", units.WEIGHT, "scale"),
-    MetricDefinition("body.body_fat", BODY, units.PERCENT, BOTH, methods=("impedance", "caliper", "dexa")),
-    *(_body(name, units.LENGTH, "tape") for name in ("waist", "hips", "chest", "neck", "arm", "thigh")),
+    _body("weight", units.WEIGHT, ("scale",), WEIGHT_RANGE_G),
+    _body("body_fat", units.PERCENT, ("impedance", "caliper", "dexa"), BODY_FAT_RANGE_TENTHS),
+    *(
+        _body(name, units.LENGTH, ("tape",), GIRTH_RANGE_MM)
+        for name in ("waist", "hips", "chest", "neck", "arm", "thigh")
+    ),
     MetricDefinition(
         "performance.e1rm", PERFORMANCE, units.WEIGHT, (AT_LEAST,), needs=frozenset({"reps", "weight"})
     ),
@@ -124,7 +137,17 @@ def allows(metric: MetricDefinition, core_quantities: Collection[str]) -> bool:
 
 
 def check_value(metric: MetricDefinition, value: int) -> None:
-    """A canonical value must be positive, at most 100 % for a percent, within `units.MAX_VALUE`."""
+    """A canonical value within the metric's `value_range` (`out_of_range_<kind>`, the bounds as
+    display numbers in `params`), else positive, at most 100 % for a percent, within `MAX_VALUE`."""
+    if metric.value_range is not None:
+        low, high = metric.value_range
+        if not low <= value <= high:
+            bounds = {
+                "min": units.format(metric.kind, low).number_text,
+                "max": units.format(metric.kind, high).number_text,
+            }
+            raise MetricError(f"out_of_range_{metric.kind}", bounds)
+        return
     if value <= 0:
         raise MetricError("must_be_positive")
     if metric.kind == units.PERCENT and value > MAX_PERCENT_TENTHS:

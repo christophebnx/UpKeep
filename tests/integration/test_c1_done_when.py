@@ -168,7 +168,7 @@ def test_refused_form_keeps_the_typed_values(client: TestClient, migrated_engine
     )
     assert refused.status_code == 200
     assert (
-        TEXT("catalog.error.percent_too_large") in refused.text
+        TEXT("catalog.error.out_of_range_percent", min="2", max="75") in refused.text
         and TEXT("catalog.error.deadline_past") in refused.text
     )
     assert (
