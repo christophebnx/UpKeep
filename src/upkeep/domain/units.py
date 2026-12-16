@@ -99,6 +99,8 @@ def parse(kind: str, raw: str, *, scale: int | None = None) -> int:
     text = raw.strip()
     if text.startswith("-"):
         raise UnitError("negative")
+    if kind == PACE and ":" not in text:
+        raise UnitError("bad_pace")
     if kind in (DURATION, PACE):
         value = _parse_duration(text)
     elif kind == DISTANCE:

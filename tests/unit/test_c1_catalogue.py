@@ -31,6 +31,11 @@ def make(metric: metrics.MetricDefinition, target: str | None, **raw: object) ->
     return goals.goal_draft(metric, raw_target=target, today=TODAY, **values)  # type: ignore[arg-type]
 
 
+def typed(metric: metrics.MetricDefinition, value: int) -> str:
+    """`value` as the user types it for the metric's kind (a pace needs « m:ss »)."""
+    return units.input_text(metric.kind, value)
+
+
 def problems(metric: metrics.MetricDefinition, target: str | None, **raw: object) -> set[tuple[str, str]]:
     with pytest.raises(CatalogError) as error:
         make(metric, target, **raw)
@@ -55,11 +60,13 @@ def test_every_metric_requires_a_target(metric: metrics.MetricDefinition, target
 
 
 @EVERY
-@pytest.mark.parametrize(("target", "code"), [("0", "must_be_positive"), ("abc", None), ("-3", "negative")])
+@pytest.mark.parametrize(
+    ("target", "code"), [("zero", "must_be_positive"), ("abc", None), ("-3", "negative")]
+)
 def test_every_metric_refuses_bad_targets(
     metric: metrics.MetricDefinition, target: str, code: str | None
 ) -> None:
-    found = problems(metric, target)
+    found = problems(metric, typed(metric, 0) if target == "zero" else target)
     assert len(found) == 1
     field, got = next(iter(found))
     assert field == "target"
@@ -74,32 +81,41 @@ def test_every_metric_refuses_a_target_above_the_maximum(metric: metrics.MetricD
         assert problems(metric, too_big) == {("target", "percent_too_large")}
     else:
         assert make(metric, too_big).target_value == units.MAX_VALUE
-        assert problems(metric, "99999999999") == {("target", "too_large")}
+        assert problems(metric, typed(metric, 10**12)) == {("target", "too_large")}
 
 
 @EVERY
 def test_every_metric_refuses_a_comparator_it_does_not_allow(metric: metrics.MetricDefinition) -> None:
     for comparator in metrics.BOTH:
         if len(metric.comparators) == 1:
-            assert make(metric, "100", raw_comparator=comparator).comparator == metric.comparators[0]
+            assert (
+                make(metric, typed(metric, 100), raw_comparator=comparator).comparator
+                == metric.comparators[0]
+            )
         elif comparator in metric.comparators:
-            assert make(metric, "100", raw_comparator=comparator).comparator == comparator
+            assert make(metric, typed(metric, 100), raw_comparator=comparator).comparator == comparator
     if len(metric.comparators) > 1:
-        assert problems(metric, "100", raw_comparator="equal") == {("comparator", "invalid_choice")}
+        assert problems(metric, typed(metric, 100), raw_comparator="equal") == {
+            ("comparator", "invalid_choice")
+        }
 
 
 @EVERY
 def test_exercise_and_minimum_distance_belong_to_the_right_metrics(metric: metrics.MetricDefinition) -> None:
     performance = metric.family == metrics.PERFORMANCE
     if performance:
-        assert ("exercise", "exercise_required") in problems(metric, "100", exercise_id=None)
+        assert ("exercise", "exercise_required") in problems(metric, typed(metric, 100), exercise_id=None)
     if not performance:
-        assert problems(metric, "100", exercise_id=3) == {("exercise", "invalid_choice")}
+        assert problems(metric, typed(metric, 100), exercise_id=3) == {("exercise", "invalid_choice")}
     if metric.needs_min_distance:
-        assert problems(metric, "100", raw_min_distance=None) == {("min_distance", "required")}
-        assert problems(metric, "100", raw_min_distance="0") == {("min_distance", "must_be_positive")}
+        assert problems(metric, typed(metric, 100), raw_min_distance=None) == {("min_distance", "required")}
+        assert problems(metric, typed(metric, 100), raw_min_distance="0") == {
+            ("min_distance", "must_be_positive")
+        }
     else:
-        assert problems(metric, "100", raw_min_distance="10") == {("min_distance", "invalid_choice")}
+        assert problems(metric, typed(metric, 100), raw_min_distance="10") == {
+            ("min_distance", "invalid_choice")
+        }
 
 
 QUANTITIES = ("reps", "weight", "distance", "duration")
@@ -137,7 +153,9 @@ def test_the_named_goals_of_the_milestone() -> None:
     ("kind", "text", "code"),
     [
         (units.PACE, "6:60", "bad_duration"),
-        (units.PACE, "", "bad_duration"),
+        (units.PACE, "", "bad_pace"),
+        (units.PACE, "6", "bad_pace"),
+        (units.PACE, "360", "bad_pace"),
         (units.PACE, "-6:00", "negative"),
         (units.PACE, "6::00", "bad_duration"),
         (units.PERCENT, "", "not_a_number"),

@@ -110,12 +110,15 @@ NO_ERRORS = FormErrors()
 
 
 def problem_text(catalog: Catalog, problem: Problem) -> str:
-    """The French message of one problem (`catalog.error.<code>`; a missing key shows the key)."""
+    """The French message of one problem: `catalog.error.<code>.<field>` when the catalog has one for
+    that field (a height is typed in cm), else `catalog.error.<code>`; a missing key shows the key."""
     params = {
         name: needs_text(catalog, value) if name == NEEDS_PARAM else value
         for name, value in problem.params.items()
     }
-    return catalog.text(ERROR_KEY_PREFIX + problem.code, **params)
+    key = ERROR_KEY_PREFIX + problem.code
+    own_key = f"{key}.{problem.field}"
+    return catalog.text(own_key if own_key in catalog else key, **params)
 
 
 def form_errors(catalog: Catalog, error: CatalogError, ids: Mapping[str, str], fallback: str) -> FormErrors:

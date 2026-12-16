@@ -201,6 +201,8 @@
   "catalog.error.too_many_decimals": "Trop de décimales.",
   "catalog.error.negative": "La valeur doit être positive.",
   "catalog.error.too_large": "Valeur trop grande.",
+  "catalog.error.not_a_number.height": "Nombre attendu en cm, par ex. 175,5.",
+  "catalog.error.bad_pace": "Allure attendue, par ex. 6:00.",
   "catalog.error.bad_duration": "Durée attendue en m:ss, h:mm:ss ou secondes.",
   "catalog.error.must_be_positive": "Doit être supérieur à zéro.",
   "catalog.error.increment_with_discrete": "Choisissez un pas ou des valeurs proposées, pas les deux.",

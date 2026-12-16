@@ -18,6 +18,10 @@
   max-width: var(--text-max);
 }
 
+.goal-status p {
+  margin-block: 0 var(--space-2);
+}
+
 @media (min-width: 40rem) {
   .row--goal {
     display: grid;

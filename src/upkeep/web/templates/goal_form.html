@@ -35,6 +35,7 @@
   </div>
   {% endif %}
   {% endif %}
+  {% if not form.no_exercise_allowed %}
   {% if not single %}
   <fieldset class="choices choices--row">
     <legend class="field__label">{{ t("goal.comparator_legend") }}</legend>
@@ -69,6 +70,7 @@
     {{ field_error("objectif-nom", errors) }}
     {{ field_hint("objectif-nom", t("goal.name_hint")) }}
   </div>
+  {% endif %}
   <div class="actions">
     {% if form.no_exercise_allowed %}
     <a class="button" href="/objectifs">{{ t("action.cancel") }}</a>

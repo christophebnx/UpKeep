@@ -386,7 +386,8 @@ def test_catalogue_kinds_parse_and_read_back(kind: str, text: str, value: int) -
         (units.PERCENT, "-1", "negative"),
         (units.LENGTH, "abc", "not_a_number"),
         (units.PACE, "6:5", "bad_duration"),
-        (units.PACE, "fast", "bad_duration"),
+        (units.PACE, "fast", "bad_pace"),
+        (units.PACE, "6:xx", "bad_duration"),
         (units.ENERGY, "99999999999", "too_large"),
     ],
 )
