@@ -36,11 +36,11 @@ Rules for sub-sessions:
 | B1 Body | done | 574b59d | Built in sub-session (branch `claude/upkeep-b1`): body measurements with optional method (D-110, day mean), EMA trend α 0,10/day (D-111), lean mass and goal coherence check (D-112: lean gain ≤ 0,5 kg/month, lean-loss flag > 3 %), steppers 0,1 kg / 0,1 % / 0,5 cm (D-113); revision 0003; merged with N1 in 32d2b22 (0004 now revises 0003, one `provenance_label` helper kept).<br>Tests after merge: 3602 passed, 246 skipped (WebKit); ruff clean; duplicate-code 10/10.<br>Follow-up `/fix` (branch `claude/upkeep-fix-body-bounds`, eda0fce): plausible ranges weight 20–400 kg, body fat 2–75 %, girths 20–250 cm, also on body goal targets (D-114, approved by the user). Tests: 3738 passed, 250 skipped; ruff clean. |
 | N1 Food reference | done | f299e8f | Built in sub-session (branch `claude/upkeep-n1`): foods with nullable nutrient columns per 100 g (NULL = unknown) and a CIQUAL code slot (D-120, D-121), aliases and portions (D-122), search through `domain/search` (D-123, 3 500 foods ≈ 44 ms), `domain/foods.amounts` as the one nutrients-of-a-quantity computation (D-124); revision 0004 (down 0002 until B1's 0003 is merged).<br>Tests: 3468 passed, 214 skipped; ruff clean; duplicate-code 10/10.<br>Open: design-note commit 6203c16 lacks the co-author trailer (pushed, left as is); e2e flakes under `-n auto` (one-year chart, variable pages dark) pass alone; three non-blocking review suggestions (food form source fallback text, literal "manual" in food results, two booleans in `list_foods`). |
 | N2 CIQUAL import | done | b1c9710 | Built in sub-session (branch `claude/upkeep-n2`): `upkeep food import-ciqual PATH` reads the extracted CIQUAL XML (stdlib), checks, snapshots, then upserts in one transaction (D-130 to D-136); copy form for personal corrections; attribution. No new revision. Tested on the real CIQUAL 2025 release (3 484 foods, 4–6 s, idempotent; file not committed).<br>Tests: 3720 passed, 250 skipped (WebKit); ruff clean; duplicate-code 10/10.<br>For R2 `install.sh`: extract a `.7z` into a temp folder with whatever tool the host has (`7zz`, `7z`, `7za`, `bsdtar`), then call the command; fail on non-zero exit. |
-| N3 Recipes and daily food log | in progress | | |
-| N4 Nutrition goals and plans | todo | | |
+| N3 Recipes and daily food log | done | a096120 | Built in sub-session (branch `claude/upkeep-n3`): recipes as foods with ingredients, servings and cooked weight (D-140; edits change past days, D-141), daily log per local date and meal in grams or hundredths of a serving with precision and soft delete (D-142, D-143), day completion (D-144), totals computed on read with `services/food_log.day` / `day_totals` / `add_entries` as the N4, E1, G1, A1 API (D-145), the « Nutrition » day view with panel list, header « Catalogue » disclosure (D-146); revision 0005 (down 0004).<br>Tests: 3994 passed, 261 skipped (WebKit); ruff clean; duplicate-code 10/10; day view median ≈ 9 ms.<br>Open: WebKit run pending; recipe edit form not refreshed out of band on archive / restore (reload shows it). |
+| N4 Nutrition goals and plans | in progress | | |
 | E1 Energy and daily balance | todo | | |
 | G1 Goal progress and forecast | todo | | |
-| A1 Text meal parsing | todo | | |
+| A1 Text meal parsing | in progress | | |
 | R2 Operations and release 2.0.0 | todo | | |
 
 ## Release 1.0.0
@@ -69,6 +69,8 @@ Release 2.0.0:
 - N2 (D-130–D-136, defaults to confirm): an unknown constituent value fails the whole import; CIQUAL foods have no state and no confidence; a personal copy takes the portions but not the aliases; an undated release keeps the stored release date.
 - N2: run the import on the real CIQUAL file on the production host.
 - N1 (D-121, defaults to confirm): energy is required on the food form; a food's source never changes on edit (a corrected `llm_estimate` food stays `llm_estimate`).
+- N3 (D-143, default to confirm): the four fixed meals breakfast / lunch / snack / dinner.
+- N3: log a real day on the iPhone.
 
 
 Release 1.0.0 (still open; the NAS ones are replaced by the R2 install of 2.0.0, nothing of 1.0.0 is installed):
