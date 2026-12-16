@@ -6,7 +6,7 @@ Maintained by the `/build-roadmap` skill. Branch: the session's designated branc
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
-| F0 Upkeep foundation | todo | | |
+| F0 Upkeep foundation | in progress | | |
 | C1 Shared core | todo | | |
 | B1 Body | todo | | |
 | N1 Food reference | todo | | |
