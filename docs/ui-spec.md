@@ -6,7 +6,7 @@ Global rules first, then one section per screen. The `ui-designer` agent adds ea
 
 ### Platform
 
-- One responsive web app for phone and desktop, rendered on the server (Jinja2) with htmx for partial updates (D-015). No front-end framework, no build step. JavaScript only for htmx configuration, the shared request-error display (`static/js/request-errors.js`, D-053) and charts (`static/js/progress-chart.js` with the vendored Chart.js, progress page only, L5).
+- One responsive web app for phone and desktop, rendered on the server (Jinja2) with htmx for partial updates (D-015). No front-end framework, no build step. JavaScript only for htmx configuration, the shared request-error display (`static/js/request-errors.js`, D-053) and charts (`static/js/progress-chart.js` with the vendored Chart.js, progress and body pages, L5, B1).
 - Checked at **360 px** (iPhone, Safari / WebKit) and **1280 px** (desktop), in **light and dark** following the system (`prefers-color-scheme`). No horizontal scroll at 360 px.
 - No external resource: htmx, `json-enc`, Chart.js and fonts are served from `static/`. No inline script or style (CSP, D-034).
 
