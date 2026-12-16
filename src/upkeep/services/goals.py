@@ -6,6 +6,7 @@ deleted goals raise `NotFoundError`; refused input raises `CatalogError`."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -183,6 +184,15 @@ def goals_page(engine: Engine, user_id: int) -> list[GoalGroup[GoalView]]:
     """The user's live goals, one group per family (`domain.goals.grouped`)."""
     with engine.begin() as connection:
         return goals.grouped([_view(row) for row in queries.list_live(connection, user_id)])
+
+
+def active_goals(engine: Engine, user_id: int, metric_keys: Collection[str]) -> list[GoalView]:
+    """The live, active goals of `metric_keys` in goal order (deadline, none last, then
+    creation: `domain.goals.grouped`); the one query other modules use to read goals (B1)."""
+    with engine.begin() as connection:
+        wanted = [_view(row) for row in queries.list_live(connection, user_id)]
+    groups = goals.grouped(view for view in wanted if view.metric_key in metric_keys)
+    return [view for group in groups for view in group.active]
 
 
 def new_form(engine: Engine, user_id: int, metric_key: str) -> GoalFormView:

@@ -1,0 +1,30 @@
+{# The quick weight form (docs/ui-spec.md "B1 — « Corps »"): the last weight prefilled, steppers
+   (no write), « Enregistrer ». Context: quick (services.body.QuickForm), text, today, errors,
+   announce, focus (id of the button to focus after a stepper tap). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+{% set step = show.value("weight", 100) %}
+{% set at_zero = not (text | replace(",", "") | replace("0", "") | trim) %}
+<form id="corps-saisie" class="form body-quick" hx-post="/corps/mesures" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#corps-saisie button">
+  {{ form_status() }}
+  {% if quick.last_value is not none %}
+  <p class="muted body-quick__last">{{ t("body.quick.last", value=show.metric_value(quick.metric_key, quick.last_value), date=show.short_date(quick.last_on)) }}</p>
+  {% endif %}
+  <input type="hidden" name="metric_key" value="{{ quick.metric_key }}">
+  <input type="hidden" name="measured_on" value="{{ today }}">
+  <div class="body-quick__row">
+    <div class="stepper">
+      <label class="field__label" for="corps-poids">{{ t("body.quick.label") }}</label>
+      <div class="stepper__row">
+        <button type="button" class="button stepper__button" id="corps-poids-moins" name="pas" value="down" hx-get="/corps/saisie?metrique={{ quick.metric_key }}" hx-include="closest form" hx-target="#corps-saisie" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#corps-enregistrer" aria-label="{{ t('body.quick.decrease', step=step) }}"{% if at_zero %} disabled{% endif %}{% if focus == "corps-poids-moins" %} autofocus{% endif %}>−</button>
+        <input class="input stepper__input" id="corps-poids" name="value" type="text" inputmode="decimal" value="{{ text }}" maxlength="8" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="done"{{ described("corps-poids", errors) }}>
+        <button type="button" class="button stepper__button" id="corps-poids-plus" name="pas" value="up" hx-get="/corps/saisie?metrique={{ quick.metric_key }}" hx-include="closest form" hx-target="#corps-saisie" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#corps-enregistrer" aria-label="{{ t('body.quick.increase', step=step) }}"{% if focus == "corps-poids-plus" %} autofocus{% endif %}>+</button>
+      </div>
+      {{ field_error("corps-poids", errors) }}
+      {{ field_hint("corps-poids", t("unit.hint.weight")) }}
+    </div>
+    <button type="submit" class="button button--primary" id="corps-enregistrer">{{ t("action.save") }}</button>
+  </div>
+  {% if quick.has_today %}<p class="muted body-quick__today">{{ t("body.quick.today_again") }}</p>{% endif %}
+</form>
+{{ oob_announce(announce) }}

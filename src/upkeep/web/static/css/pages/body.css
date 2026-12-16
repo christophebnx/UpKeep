@@ -1,0 +1,132 @@
+/* Body page, measurement list and form (docs/ui-spec.md, B1 — Body): latest values, composition,
+   coherence table, quick log. Tokens only; the stepper rules are in components.css and the chart
+   classes in pages/progress.css. */
+.body-page,
+.body-form,
+.body-list {
+  max-width: 48rem;
+}
+
+.body-quick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.body-quick__last,
+.body-quick__today {
+  margin: 0;
+}
+
+.row--static {
+  cursor: default;
+}
+
+.row--static:hover {
+  background: none;
+}
+
+.body-latest__value,
+.body-composition dd,
+.body-coherence td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.body-latest__value {
+  font-weight: var(--weight-semibold);
+}
+
+.body-composition {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.body-composition dd {
+  margin: 0;
+}
+
+.body-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.body-verdict .tag {
+  margin-left: 0;
+}
+
+.row--measurement {
+  display: block;
+}
+
+.row--measurement .row__note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row__value {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+}
+
+.body-switch {
+  display: flex;
+  gap: var(--target-gap);
+  margin-bottom: var(--space-3);
+}
+
+.measurement-form,
+.measurement-delete {
+  max-width: var(--text-max);
+}
+
+.body-latest .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-4);
+  align-items: baseline;
+}
+
+.body-latest__trend,
+.body-latest__meta {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 40rem) {
+  .body-latest .row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .body-latest__trend {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  .body-latest__meta {
+    grid-column: 1;
+  }
+
+  .row--measurement {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+    align-items: baseline;
+  }
+
+  .body-quick__row {
+    display: flex;
+    gap: var(--space-4);
+    align-items: flex-end;
+  }
+
+  .body-quick__row .stepper {
+    flex: 1;
+  }
+}

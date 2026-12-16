@@ -174,6 +174,11 @@
   .site-nav__list {
     gap: var(--space-4);
   }
+
+  /* B1: four tracking links on one 328 px line: --space-2 between them, wrap as the fallback. */
+  .site-nav__list--tracking {
+    gap: 0 var(--space-2);
+  }
 }
 
 /* L5: a text link made a 48 px target (« Voir la progression », date links). */
@@ -537,4 +542,34 @@ textarea.input {
 /* A header carrying its column's unit may wrap: « 1RM estimé (kg) » on two lines at 360 px. */
 .data-table thead th.num {
   white-space: normal;
+}
+
+/* L4 stepper (moved from pages/session.css in B1: the body page reuses it). */
+.stepper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stepper__row {
+  display: flex;
+  gap: var(--target-gap);
+}
+
+.stepper__button {
+  width: calc(var(--target-min) + var(--space-2));
+  min-height: calc(var(--target-min) + var(--space-2));
+  padding: 0;
+  font-size: var(--text-xl);
+}
+
+.stepper__input {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(var(--target-min) + var(--space-2));
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }

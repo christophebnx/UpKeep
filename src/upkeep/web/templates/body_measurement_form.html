@@ -1,0 +1,66 @@
+{# The measurement form, create and edit (docs/ui-spec.md "B1 — Measurement form"). Context:
+   metric (MetricDefinition), measurement (MeasurementView or None), texts, retour, errors, saved,
+   announce, today, details_ids. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
+{% set editing = measurement is not none %}
+{% set hint_keys = {"weight": "unit.hint.weight", "percent": "unit.hint.percent", "length": "unit.hint.length"} %}
+{% set details_open = errors.first_id in details_ids or (editing and (texts.method or texts.confidence or texts.note)) %}
+<form id="mesure-formulaire" class="form measurement-form" {% if editing %}hx-patch="/corps/mesures/{{ measurement.id }}"{% else %}hx-post="/corps/mesures"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#mesure-formulaire button">
+  {{ form_status(t("status.saved") if saved else "", "ok" if saved else "") }}
+  <div class="goal-metric-block">
+    <p class="goal-metric">{{ show.metric_label(metric.key) }}</p>
+    {% if editing %}
+    <p class="muted section__intro">{{ t("measurement.metric_fixed") }}</p>
+    {% else %}
+    <a class="inline-link" href="/corps/mesures/nouvelle?retour={{ retour }}">{{ t("measurement.change_metric") }}</a>
+    <input type="hidden" name="metric_key" value="{{ metric.key }}">
+    <input type="hidden" name="retour" value="{{ retour }}">
+    {% endif %}
+  </div>
+  <div class="field">
+    <label class="field__label" for="mesure-valeur">{{ t("measurement.value_label") }}</label>
+    <input class="input" id="mesure-valeur" name="value" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" maxlength="8" required value="{{ texts.value }}"{{ described("mesure-valeur", errors) }}>
+    {{ field_error("mesure-valeur", errors) }}
+    {{ field_hint("mesure-valeur", t(hint_keys[metric.kind])) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="mesure-date">{{ t("measurement.date_label") }}</label>
+    <input class="input" id="mesure-date" name="measured_on" type="date" required max="{{ today }}" value="{{ texts.measured_on }}"{{ described("mesure-date", errors, hint=false) }}>
+    {{ field_error("mesure-date", errors) }}
+  </div>
+  <details id="mesure-precisions"{% if details_open %} open{% endif %}>
+    <summary class="session-settings__summary">{{ t("measurement.details") }}</summary>
+    <fieldset class="choices choices--row" id="mesure-methode">
+      <legend class="field__label">{{ t("measurement.method_label") }}</legend>
+      <label class="choice"><input type="radio" id="mesure-methode-inconnue" name="method" value=""{% if not texts.method %} checked{% endif %}{% if errors.first_id == "mesure-methode-inconnue" %} autofocus{% endif %}> {{ t("measurement.method_unknown") }}</label>
+      {% for method in metric.methods %}
+      <label class="choice"><input type="radio" id="mesure-methode-{{ method }}" name="method" value="{{ method }}"{% if texts.method == method %} checked{% endif %}> {{ show.provenance_label("method", method) }}</label>
+      {% endfor %}
+      {{ field_error("mesure-methode-inconnue", errors) }}
+    </fieldset>
+    <fieldset class="choices choices--row" id="mesure-confiance">
+      <legend class="field__label">{{ t("measurement.confidence_label") }}</legend>
+      <label class="choice"><input type="radio" id="mesure-confiance-inconnue" name="confidence" value=""{% if not texts.confidence %} checked{% endif %}{% if errors.first_id == "mesure-confiance-inconnue" %} autofocus{% endif %}> {{ t("measurement.method_unknown") }}</label>
+      {% for level in ("low", "medium", "high") %}
+      <label class="choice"><input type="radio" id="mesure-confiance-{{ level }}" name="confidence" value="{{ level }}"{% if texts.confidence == level %} checked{% endif %}> {{ show.provenance_label("confidence", level) }}</label>
+      {% endfor %}
+      {{ field_error("mesure-confiance-inconnue", errors) }}
+    </fieldset>
+    <div class="field">
+      <label class="field__label" for="mesure-note">{{ t("measurement.note_label") }}{{ optional() }}</label>
+      <input class="input" id="mesure-note" name="note" type="text" maxlength="200" autocomplete="off" autocapitalize="sentences" value="{{ texts.note }}"{{ described("mesure-note", errors) }}>
+      {{ field_error("mesure-note", errors) }}
+      {{ field_hint("mesure-note", t("measurement.note_hint")) }}
+    </div>
+  </details>
+  <div class="actions">
+    {% if editing %}
+    <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+    {% else %}
+    <button class="button button--primary" type="submit">{{ t("measurement.create") }}</button>
+    <a class="button" href="{{ retour }}">{{ t("action.cancel") }}</a>
+    {% endif %}
+  </div>
+</form>
+{{ oob_announce(announce) }}

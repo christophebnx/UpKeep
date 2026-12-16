@@ -1,0 +1,32 @@
+{# Measurement list (docs/ui-spec.md "B1 — Measurement list"). Context: page
+   (services.body.MeasurementPage), metrics (body metrics), filter_key, deleted. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/body.css">{% endblock %}
+{% block content %}
+<div class="body-list">
+<div class="page-head">
+  <h1>{{ t("body.measurements.title") }}</h1>
+  <a class="button" href="/corps/mesures/nouvelle?retour=/corps/mesures">{{ t("body.add") }}</a>
+</div>
+{% if deleted %}<p class="form-status" data-kind="ok" role="status">{{ t("body.measurements.deleted_notice") }}</p>{% endif %}
+<form method="get" action="/corps/mesures" class="form body-filter">
+  <div class="field">
+    <label class="field__label" for="mesures-filtre">{{ t("body.measurements.filter_label") }}</label>
+    <select class="input" id="mesures-filtre" name="metrique">
+      <option value="">{{ t("body.all_measurements") }}</option>
+      {% for metric in metrics %}<option value="{{ metric.key }}"{% if metric.key == filter_key %} selected{% endif %}>{{ show.metric_label(metric.key) }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="actions"><button type="submit" class="button">{{ t("body.measurements.filter_apply") }}</button></div>
+</form>
+{% if page.count %}
+{% include "body_measurements_page.html" %}
+{% else %}
+<div class="empty">
+  <p class="empty__title">{{ t("body.measurements.empty_filtered" if filter_key else "body.measurements.empty") }}</p>
+  <div class="actions"><a class="button" href="/corps/mesures/nouvelle?retour=/corps/mesures">{{ t("body.add") }}</a></div>
+</div>
+{% endif %}
+</div>
+{% endblock %}

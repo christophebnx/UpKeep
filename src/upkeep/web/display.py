@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import metrics, units
+from upkeep.domain import body, metrics, units
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
 from upkeep.domain.provenance import PARTS, Provenance
@@ -56,7 +56,13 @@ SERIES_KEYS = {
 SUM_SERIES = frozenset({"duration"})
 """Series whose points are a day's sum of durations, shown compact (« 30 min »)."""
 # data-table column kind → the unit key its header carries (cells then hold the number only)
-COLUMN_UNIT_KEYS = {units.WEIGHT: "unit.kg", units.DISTANCE: "unit.km", units.PACE: "progress.col.unit_pace"}
+COLUMN_UNIT_KEYS = {
+    units.WEIGHT: "unit.kg",
+    units.DISTANCE: "unit.km",
+    units.PACE: "progress.col.unit_pace",
+    units.PERCENT: "body.chart.unit_percent",
+    units.LENGTH: "unit.cm",
+}
 COMPARATOR_KEYS = {"at_most": "comparator.at_most", "at_least": "comparator.at_least"}
 COMPARATOR_SYMBOL_KEYS = {"at_most": "comparator.at_most_symbol", "at_least": "comparator.at_least_symbol"}
 GOAL_STATUS_KEYS = {
@@ -301,8 +307,13 @@ class Display:
         if provenance.is_unknown:
             return self._catalog.text("provenance.unknown")
         parts = zip(PARTS, (provenance.source, provenance.method, provenance.confidence), strict=True)
-        labels = [self._catalog.text(f"provenance.{name}.{key}") for name, key in parts if key]
+        labels = [self.provenance_label(name, key) for name, key in parts if key]
         return self._catalog.text("provenance.separator").join(labels)
+
+    def provenance_label(self, part: str, key: str) -> str:
+        """The label of one provenance key: « Balance », « Confiance élevée » (`part` is
+        `domain.provenance.PARTS`)."""
+        return self._catalog.text(f"provenance.{part}.{key}")
 
     # --- goals (C1, docs/ui-spec.md "C1 — Objectifs list")
 
@@ -422,3 +433,67 @@ class Display:
             set=lifted,
             date=self.local_date(source.local_date),
         )
+
+    # --- body (B1, docs/ui-spec.md "B1 — « Corps »")
+
+    def lean_formula(self) -> str:
+        """The lean-mass formula as the catalog words it (brief section 8, how a value was obtained)."""
+        return self._catalog.text("body.composition.formula")
+
+    def _mass(self, grams: float) -> str:
+        return self.value(units.WEIGHT, round(abs(grams)))
+
+    def coherence_tag(self, verdict: body.Coherence) -> str:
+        """The verdict's tag: « Cohérent », « À vérifier » (a flag) or « À savoir » (information)."""
+        if verdict.state == body.COHERENT:
+            return self._catalog.text("body.coherence.tag.coherent")
+        return self._catalog.text("body.coherence.tag.flag" if verdict.is_flag else "body.coherence.tag.info")
+
+    def coherence_change(self, verdict: body.Coherence) -> str:
+        """The change the goal pair asks: « 15 kg à perdre, dont 14 kg de graisse. » when weight
+        and fat both fall, else the neutral variant with the three signed changes."""
+        if verdict.weight_change_g < 0 and verdict.fat_change_g < 0:
+            return self._catalog.text(
+                "body.coherence.change_loss",
+                weight=self._mass(verdict.weight_change_g),
+                fat=self._mass(verdict.fat_change_g),
+            )
+        return self._catalog.text(
+            "body.coherence.change_other",
+            weight=self._signed_mass(verdict.weight_change_g),
+            fat=self._signed_mass(verdict.fat_change_g),
+            lean=self._signed_mass(verdict.lean_change_g),
+        )
+
+    def _signed_mass(self, grams: int) -> str:
+        return ("+" if grams > 0 else "\u2212" if grams < 0 else "") + self._mass(grams)
+
+    def coherence_text(self, verdict: body.Coherence) -> str:
+        """The reason of a verdict with its numbers (D-112), from the state's catalog text."""
+        text = self._catalog.text
+        plausible = self._mass(verdict.plausible_g_per_month)
+        if verdict.state == body.LEAN_GAIN_TOO_FAST:
+            assert verdict.deadline is not None and verdict.required_g_per_month is not None
+            return text(
+                "body.coherence.lean_gain_too_fast",
+                gain=self._mass(verdict.lean_change_g),
+                date=self.local_date(verdict.deadline),
+                rate=self._mass(verdict.required_g_per_month),
+                plausible=plausible,
+            )
+        if verdict.state == body.LEAN_GAIN_NEEDS_TIME:
+            return text(
+                "body.coherence.lean_gain_needs_time",
+                gain=self._mass(verdict.lean_change_g),
+                months=verdict.min_months,
+                plausible=plausible,
+            )
+        if verdict.state == body.LEAN_LOSS_LARGE:
+            assert verdict.now is not None and verdict.goal is not None
+            return text(
+                "body.coherence.lean_loss_large",
+                loss=self._mass(verdict.lean_change_g),
+                now=self._mass(verdict.now.lean_g),
+                goal=self._mass(verdict.goal.lean_g),
+            )
+        return text(f"body.coherence.{verdict.state}")

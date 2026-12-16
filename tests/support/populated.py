@@ -14,17 +14,15 @@ import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
 from support.catalog import build_catalog
-from upkeep.domain import body
 from upkeep.domain.catalog import ValueInput
-from upkeep.domain.metrics import get as metric
 from upkeep.domain.timestamps import to_text
-from upkeep.services import devices, exercises, goals, profile, progress, templates, variables
+from upkeep.services import body, devices, exercises, goals, profile, progress, templates, variables
+from upkeep.services.body import MeasurementForm
 from upkeep.services.exercises import ExerciseForm
 from upkeep.services.goals import GoalForm
 from upkeep.services.profile import ProfileForm
 from upkeep.services.templates import TemplateForm
 from upkeep.services.variables import VariableForm
-from upkeep.storage import body as body_queries
 from upkeep.storage import rm, schema
 from upkeep.storage import sessions as queries
 
@@ -156,23 +154,14 @@ def _goals(engine: Engine, press: int) -> None:
 def _body(engine: Engine) -> None:
     """Live body measurements (with and without provenance, with a note) and a soft-deleted one."""
     today = "2026-11-03"
-    drafts = [
-        ("body.weight", "99,4", "scale", "high", ""),
-        ("body.body_fat", "31", "", "", ""),
-        ("body.waist", "95,5", "tape", "", "Après le repas"),
-        ("body.weight", "98,0", "", "", ""),
+    forms = [
+        ("body.weight", MeasurementForm("99,4", today, "scale", "high")),
+        ("body.body_fat", MeasurementForm("31", today)),
+        ("body.waist", MeasurementForm("95,5", today, "tape", note="Après le repas")),
+        ("body.weight", MeasurementForm("98,0", today)),
     ]
-    with engine.begin() as connection:
-        ids = [
-            body_queries.insert(
-                connection,
-                USER,
-                body.measurement_draft(metric(key), value, today, method, confidence, note, today=today),
-                to_text(NOW),
-            )
-            for key, value, method, confidence, note in drafts
-        ]
-        body_queries.soft_delete(connection, ids[-1], to_text(NOW))
+    ids = [body.create(engine, USER, key, form, today, NOW) for key, form in forms]
+    body.delete(engine, USER, ids[-1], NOW)
 
 
 def populate(engine: Engine) -> None:
