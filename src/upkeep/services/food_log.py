@@ -214,13 +214,13 @@ def day(engine: Engine, user_id: int, local_date: date, today: date) -> DayView:
     )
 
 
-def day_totals(engine: Engine, user_id: int, first: date, last: date) -> dict[date, DayTotals]:
+def day_totals_in(connection: sa.Connection, user_id: int, first: date, last: date) -> dict[date, DayTotals]:
     """The totals of every day from `first` to `last` (both included; days without an entry are
-    empty): one read of the range, each day rounded once (D-145)."""
-    with engine.begin() as connection:
-        rows = queries.entries_between(connection, user_id, first.isoformat(), last.isoformat())
-        sources = food_service.sources(connection, user_id, _ids(rows))
-        completed = queries.completed_days(connection, user_id, first.isoformat(), last.isoformat())
+    empty): one read of the range on the caller's connection (three queries), each day rounded
+    once (D-145). G1 reads its window through it."""
+    rows = queries.entries_between(connection, user_id, first.isoformat(), last.isoformat())
+    sources = food_service.sources(connection, user_id, _ids(rows))
+    completed = queries.completed_days(connection, user_id, first.isoformat(), last.isoformat())
     by_day: dict[str, list[rules.Parts]] = {}
     for row in rows:
         source = sources.get(row.food_id, UNKNOWN)
@@ -232,6 +232,12 @@ def day_totals(engine: Engine, user_id: int, first: date, last: date) -> dict[da
         lists = by_day.get(key, [])
         found[current] = DayTotals(rules.total(lists), key in completed, len(lists))
     return found
+
+
+def day_totals(engine: Engine, user_id: int, first: date, last: date) -> dict[date, DayTotals]:
+    """`day_totals_in` in its own transaction (the one read of nutrition facts per range)."""
+    with engine.begin() as connection:
+        return day_totals_in(connection, user_id, first, last)
 
 
 # --- writing

@@ -123,7 +123,9 @@ def _row(connection: sa.Connection, user_id: int, goal_id: int) -> sa.Row:
     return row
 
 
-def _detail_view(connection: sa.Connection, user_id: int, goal_id: int) -> GoalView:
+def goal_in(connection: sa.Connection, user_id: int, goal_id: int) -> GoalView:
+    """A live goal of any status with its exercise on the caller's connection (unknown, foreign
+    or deleted: `NotFoundError`)."""
     row = queries.get_with_exercise(connection, user_id, goal_id)
     if row is None:
         raise NotFoundError(f"no goal {goal_id}")
@@ -181,16 +183,21 @@ def _draft(metric: MetricDefinition, form: GoalForm, today: str, previous: str |
     )
 
 
+def live_goals_in(connection: sa.Connection, user_id: int) -> list[GoalView]:
+    """The user's live goals (any status) on the caller's connection: the one read of goals."""
+    return [_view(row) for row in queries.list_live(connection, user_id)]
+
+
 def goals_page(engine: Engine, user_id: int) -> list[GoalGroup[GoalView]]:
     """The user's live goals, one group per family (`domain.goals.grouped`)."""
     with engine.begin() as connection:
-        return goals.grouped([_view(row) for row in queries.list_live(connection, user_id)])
+        return goals.grouped(live_goals_in(connection, user_id))
 
 
 def active_goals_in(connection: sa.Connection, user_id: int, metric_keys: Collection[str]) -> list[GoalView]:
     """The live, active goals of `metric_keys` in goal order (deadline, none last, then
     creation: `domain.goals.grouped`), read on the caller's connection (one snapshot)."""
-    wanted = [_view(row) for row in queries.list_live(connection, user_id)]
+    wanted = live_goals_in(connection, user_id)
     groups = goals.grouped(view for view in wanted if view.metric_key in metric_keys)
     return [view for group in groups for view in group.active]
 
@@ -213,7 +220,7 @@ def new_form(engine: Engine, user_id: int, metric_key: str) -> GoalFormView:
 def get_detail(engine: Engine, user_id: int, goal_id: int) -> GoalDetail:
     """A goal and its form's choices; the current exercise stays offered even when archived."""
     with engine.begin() as connection:
-        view = _detail_view(connection, user_id, goal_id)
+        view = goal_in(connection, user_id, goal_id)
         return GoalDetail(view, _form_view(connection, user_id, view.metric, view.exercise_id))
 
 
@@ -236,7 +243,7 @@ def update(engine: Engine, user_id: int, goal_id: int, form: GoalForm, today: st
         draft = _draft(metric, form, today, row.deadline)
         _check_exercise(connection, user_id, metric, draft, row.exercise_id)
         queries.update(connection, user_id, goal_id, draft)
-        return _detail_view(connection, user_id, goal_id)
+        return goal_in(connection, user_id, goal_id)
 
 
 def set_status(engine: Engine, user_id: int, goal_id: int, raw_status: str | None, now: datetime) -> GoalView:
@@ -246,7 +253,7 @@ def set_status(engine: Engine, user_id: int, goal_id: int, raw_status: str | Non
         _row(connection, user_id, goal_id)
         changed_at = None if status == ACTIVE else to_text(now)
         queries.set_status(connection, user_id, goal_id, status, changed_at)
-        return _detail_view(connection, user_id, goal_id)
+        return goal_in(connection, user_id, goal_id)
 
 
 def delete(engine: Engine, user_id: int, goal_id: int, now: datetime) -> None:

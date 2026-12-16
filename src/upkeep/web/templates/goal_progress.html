@@ -1,0 +1,62 @@
+{# The « Progression » section of a goal page (docs/ui-spec.md "G1 — Goal page"): the current value,
+   how each number was obtained, the ETA and the rule. Static, read-only. Context: goal, progress
+   (domain.goal_progress.GoalProgress), reliability. #}
+{% set found = progress %}
+<section class="section" aria-labelledby="objectif-progression-titre">
+  <h2 id="objectif-progression-titre">{{ t("goal.progress.title") }}</h2>
+  <p class="row__title">{{ show.goal_title(goal) }} <span class="muted">{{ show.goal_target(goal) }}</span></p>
+  {% if found.basis == "none" %}
+  <p class="muted">{{ show.no_value_text(goal) }}</p>
+  {% if goal.metric_key.startswith("body.") %}<p><a class="inline-link" href="/corps">{{ t("energy.add_weight") }}</a></p>{% endif %}
+  {% else %}
+  <p class="energy-remaining">{{ show.goal_current(goal, found) }}</p>
+  <p class="energy-remaining__label">{{ t("goal.progress.current") }}</p>
+  <dl class="goal-facts">
+    {% if found.basis == "trend" %}
+    <dt>{{ t("goal.progress.trend_on", date=show.short_date(found.as_of)) }}</dt><dd>{{ show.goal_current(goal, found) }}</dd>
+    <dt>{{ t("goal.progress.latest") }}</dt><dd>{{ t("goal.progress.latest_value", value=show.metric_value(goal.metric_key, found.latest.value), date=show.short_date(found.latest.local_date)) }}</dd>
+    {% elif found.basis == "raw" %}
+    <dt>{{ t("goal.progress.latest") }}</dt><dd>{{ t("goal.progress.latest_value", value=show.metric_value(goal.metric_key, found.current), date=show.short_date(found.as_of)) }}</dd>
+    {% elif found.basis == "measured" %}
+    <dt>{{ t("goal.progress.measured") }}</dt><dd>{{ show.progress_basis(goal, found) }}</dd>
+    {% if found.estimate %}<dt>{{ t("goal.progress.estimated") }}</dt><dd>{{ show.estimate_text(found) }}</dd>{% endif %}
+    {% elif found.basis == "estimated" %}
+    <dt>{{ t("goal.progress.estimated") }}</dt><dd>{{ show.estimate_text(found) }}</dd>
+    {% elif found.basis == "best_set" %}
+    <dt>{{ t("goal.progress.set") }}</dt><dd>{{ show.progress_basis(goal, found) }}</dd>
+    {% if goal.min_distance_m %}<dt>{{ t("goal.progress.min_distance") }}</dt><dd>{{ show.value("distance", goal.min_distance_m) }}</dd>{% endif %}
+    {% else %}
+    <dt>{{ t("goal.progress.average") }}</dt><dd>{{ show.progress_basis(goal, found) }}</dd>
+    <dt>{{ t("goal.progress.days_met_label") }}</dt><dd>{{ show.days_met_text(found.days) }}</dd>
+    {% endif %}
+    <dt>{{ t("goal.progress.remaining_label") }}</dt>
+    <dd>{% if found.gap.met %}<span class="tag">{{ t("goal.progress.target_met") }}</span>{% else %}{{ show.goal_gap_amount(goal, found) }}{% endif %}</dd>
+  </dl>
+  {% if found.rm and found.rm.flagged %}<p class="goal-flag">{{ t("goal.basis.estimate_flagged") }}</p>{% endif %}
+  {% if goal.exercise_id and found.basis in ("measured", "estimated") %}<p><a class="inline-link" href="/progression/{{ goal.exercise_id }}">{{ t("goal.progress.see_progress") }}</a></p>{% endif %}
+  {% if found.gap.met %}<p class="muted">{{ t("goal.progress.target_met_hint") }} <a class="inline-link" href="#objectif-statut-titre">{{ t("goal.status_heading") }}</a></p>{% endif %}
+  {% endif %}
+  {% if found.eta %}
+  {% set eta = found.eta %}
+  <dl class="goal-facts">
+    <dt>{{ t("goal.progress.eta") }}</dt>
+    <dd>{{ show.eta_text(eta) }}{% if eta.state == "range" %} <span class="muted">({{ show.eta_weeks(eta) }})</span>{% if not eta.rate.reliable %} <span class="tag">{{ t("forecast.unreliable") }}</span>{% endif %}{% endif %}</dd>
+    <dt>{{ t("goal.progress.reliability") }}</dt>
+    <dd>{{ show.reliability(reliability) }}, {{ show.reliability_hint(reliability) }}</dd>
+  </dl>
+  {% if eta.deadline_kcal_per_day is not none %}<p>{{ t("forecast.deadline_needs", date=show.local_date(goal.deadline), rate=show.balance_rate(eta.deadline_kcal_per_day)) }}</p>{% endif %}
+  {% if eta.state == "no_rate" %}
+  <p><a class="inline-link" href="/nutrition">{{ t("forecast.enter_days") }}</a> <a class="inline-link" href="/plans">{{ t("forecast.manage_plan") }}</a></p>
+  <p><a class="inline-link" href="/corps">{{ t("energy.add_weight") }}</a> <a class="inline-link" href="/reglages">{{ t("energy.complete_profile") }}</a></p>
+  {% endif %}
+  {% if eta.state not in ("reached", "no_value") %}
+  <details class="goal-how">
+    <summary>{{ t("goal.how") }}</summary>
+    <ul class="goal-how__list">
+      {% for line in show.eta_how(goal, eta, reliability) %}<li>{{ line }}</li>{% endfor %}
+      <li><a class="inline-link" href="/nutrition">{{ t("forecast.enter_days") }}</a> · <a class="inline-link" href="/plans">{{ t("forecast.manage_plan") }}</a></li>
+    </ul>
+  </details>
+  {% endif %}
+  {% endif %}
+</section>

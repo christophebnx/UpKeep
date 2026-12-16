@@ -36,3 +36,66 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* G1 (docs/ui-spec.md "G1 — Style"): progress line of a row, facts list, flag, rule list. */
+.goal__progress {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 40rem) {
+  .goal__progress {
+    grid-column: 1;
+  }
+}
+
+.goal-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  max-width: var(--text-max);
+  margin: var(--space-2) 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-facts dt,
+.goal-facts dd {
+  margin: 0;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.goal-facts dd {
+  text-align: right;
+}
+
+.goal-flag {
+  display: inline-block;
+  margin: var(--space-2) 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.goal-how summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+
+.goal-how__list {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-4);
+  color: var(--color-muted);
+}
+
+.goal-how__list li + li {
+  margin-top: var(--space-2);
+}

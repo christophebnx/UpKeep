@@ -1,0 +1,61 @@
+{# Home summary (docs/ui-spec.md "G1 — Home summary"): the three daily questions below the start or
+   resume block. Static, read-only. Context: summary (services.goal_progress.HomeSummary). #}
+{% from "_energy_notes.html" import notes %}
+{% set today = summary.today %}
+<div class="summary-grid">
+  <section class="summary" aria-labelledby="resume-objectifs">
+    <h2 id="resume-objectifs">{{ t("home.summary.goals") }}</h2>
+    {% if summary.goals %}
+    <ul class="summary__list">
+      {% for goal, found in summary.goals %}
+      <li>
+        <span class="row__title">{{ show.goal_title(goal) }}</span>
+        {% if found.basis == "none" %}
+        <span class="muted">{{ show.no_value_text(goal) }}</span>
+        {% else %}
+        <span class="goal__progress"><span>{{ show.goal_current(goal, found) }}</span>{% if found.gap.met %}<span class="tag">{{ t("goal.progress.target_met") }}</span>{% else %}<span>{{ show.goal_gap(goal, found) }}</span>{% endif %}</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">{{ t("home.summary.no_goal") }}</p>
+    <a class="inline-link" href="/objectifs/nouveau">{{ t("home.summary.define_goal") }}</a>
+    {% endif %}
+    <a class="inline-link" href="/objectifs">{{ t("home.summary.all_goals") }}</a>
+  </section>
+  <section class="summary" aria-labelledby="resume-aujourdhui">
+    <h2 id="resume-aujourdhui">{{ t("home.summary.today") }}</h2>
+    <dl class="goal-facts">
+      <dt>{{ t("home.summary.eaten") }}</dt>
+      <dd>{{ show.kcal(today.eaten.values["energy"]) }}{% if "energy" in today.eaten.incomplete %} <span class="tag">{{ t("food_log.partial") }}</span>{% endif %}</dd>
+      <dt>{{ t("home.summary.burned") }}</dt>
+      <dd>{{ show.kcal(today.energy.expenditure) }}</dd>
+      {% if today.energy.target is not none %}
+      <dt>{{ t("home.summary.target") }}</dt><dd>{{ show.kcal(today.energy.target) }}</dd>
+      <dt>{% if today.remaining < 0 %}{{ t("energy.over") }}{% else %}{{ t("home.summary.remaining") }}{% endif %}</dt>
+      <dd>{{ show.kcal(today.remaining | abs) }}</dd>
+      {% endif %}
+    </dl>
+    {% if today.energy.target is none %}
+    <p class="muted">{{ t("home.summary.no_plan") }}</p>
+    <a class="inline-link" href="/plans/nouveau">{{ t("plan.define") }}</a>
+    {% endif %}
+    {{ notes(today.energy.missing) }}
+    <a class="inline-link" href="/nutrition">{{ t("home.summary.open_log") }}</a>
+  </section>
+  <section class="summary" aria-labelledby="resume-rythme">
+    <h2 id="resume-rythme">{{ t("home.summary.eta") }}</h2>
+    {% if summary.eta_goal %}
+    {% set goal, found = summary.eta_goal %}
+    <p class="row__title">{{ show.goal_title(goal) }}</p>
+    {% if found.eta %}
+    <p>{{ show.eta_text(found.eta) }}{% if found.eta.state == "range" and not found.eta.rate.reliable %} <span class="tag">{{ t("forecast.unreliable") }}</span>{% endif %}</p>
+    {% endif %}
+    <p class="muted">{{ show.reliability(summary.reliability) }}</p>
+    {% else %}
+    <p class="muted">{{ t("home.summary.no_weight_goal") }}</p>
+    <a class="inline-link" href="/objectifs/nouveau">{{ t("home.summary.define_goal") }}</a>
+    {% endif %}
+  </section>
+</div>

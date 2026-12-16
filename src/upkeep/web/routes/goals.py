@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from upkeep.domain import metrics, units
 from upkeep.domain.catalog import CatalogError
-from upkeep.services import goals, nutrition_plans
+from upkeep.services import goal_progress, goals
 from upkeep.services.goals import GoalForm, GoalFormView, GoalView
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
@@ -143,13 +143,17 @@ def _chooser(request: Request) -> HTMLResponse:
 @router.get(GOALS, response_class=HTMLResponse)
 def goals_page(request: Request, supprime: str | None = None) -> HTMLResponse:
     """The Objectifs list (`?supprime=1`: the delete notice)."""
-    user = device_user(request)
-    groups = goals.goals_page(_engine(request), user)
-    plan = nutrition_plans.active_on(_engine(request), user, date.fromisoformat(local_today(request)))
+    today = date.fromisoformat(local_today(request))
+    overview = goal_progress.goals_overview(_engine(request), device_user(request), today)
+    active = [goal for group in overview.groups for goal in group.active]
     context = {
-        "groups": groups,
-        "plan_today": plan,
-        "any_goal": plan is not None or any(not group.is_empty for group in groups),
+        "groups": overview.groups,
+        "progress": overview.progress,
+        "reliability": overview.reliability,
+        "adherence": overview.adherence,
+        "plan_today": overview.plan,
+        "show_reliability": overview.plan is not None or any(g.metric_key == "body.weight" for g in active),
+        "any_goal": overview.plan is not None or any(not group.is_empty for group in overview.groups),
         "deleted": supprime == "1",
         "title_key": "goals.title",
         "section": SECTION,
@@ -196,9 +200,13 @@ def create_goal(request: Request, body: GoalBody) -> Response:
 @router.get(GOALS + "/{goal_id}", response_class=HTMLResponse)
 def goal_page(request: Request, goal_id: RowId) -> HTMLResponse:
     """The edit page of a goal: form, status, delete."""
-    detail = goals.get_detail(_engine(request), device_user(request), goal_id)
+    user = device_user(request)
+    detail = goals.get_detail(_engine(request), user, goal_id)
+    today = date.fromisoformat(local_today(request))
+    _, found, reliability = goal_progress.goal_progress(_engine(request), user, goal_id, today)
     context = _form_context(request, detail.form, detail.goal, _texts(detail.goal, detail.form))
     context.update({"title_key": "goal.edit_title", "section": SECTION, **_status_context(detail.goal)})
+    context.update({"progress": found, "reliability": reliability})
     return render(request, "goal.html", context)
 
 

@@ -212,16 +212,20 @@ class DailySeries:
         return body.value_on(self.days, self.trend, day)
 
 
-def _daily(rows: Sequence[sa.Row]) -> DailySeries:
+def _daily(rows: Sequence[sa.Row], metric_key: str = body.WEIGHT) -> DailySeries:
     days = body.daily_values(_readings(rows))
-    shown = body.trend(days) if len(days) >= body.MIN_TREND_DAYS else ()
+    trended = metric_key in body.TREND_METRICS and len(days) >= body.MIN_TREND_DAYS
+    shown = body.trend(days) if trended else ()
     return DailySeries(days, shown)
 
 
-def series_in(connection: Connection, user_id: int) -> dict[str, DailySeries]:
-    """The weight and body fat day series (`body.WEIGHT`, `body.BODY_FAT`) read on `connection`:
-    the one reading path of the Corps page and of E1."""
-    return {key: _daily(queries.readings(connection, user_id, key)) for key in (body.WEIGHT, body.BODY_FAT)}
+def series_in(
+    connection: Connection, user_id: int, metric_keys: Sequence[str] = body.TREND_METRICS
+) -> dict[str, DailySeries]:
+    """The day series of `metric_keys` (default weight and body fat) read on `connection`: the one
+    reading path of the Corps page, E1 and G1. The trend is computed for `body.TREND_METRICS`
+    only; a girth keeps `trend=()`."""
+    return {key: _daily(queries.readings(connection, user_id, key), key) for key in metric_keys}
 
 
 def _latest(row: sa.Row, daily: DailySeries | None) -> LatestView:

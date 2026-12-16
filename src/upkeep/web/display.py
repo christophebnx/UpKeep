@@ -7,13 +7,16 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import body, energy, food_log, foods, metrics, units
+from upkeep.domain import body, energy, food_log, foods, forecast, metrics, units
+from upkeep.domain import goal_progress as progress_rules
 from upkeep.domain import nutrition_plans as plans
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.energy import Basal, ExerciseEnergy, SessionEnergy
 from upkeep.domain.exclusions import Match
 from upkeep.domain.foods import Amounts
-from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
+from upkeep.domain.forecast import Eta, Rate, Reliability
+from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, NutritionDays
+from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.sessions import FieldValue, SetFacts
@@ -842,3 +845,167 @@ class Display:
     def energy_missing_distance(self, name: str) -> str:
         """« Course : distance manquante. »"""
         return self._catalog.text("energy.missing.distance", name=name)
+
+    # --- goal progress and forecast (G1, docs/architecture/2026-12-16-g1-goal-progress.md "UI design")
+
+    def goal_current(self, goal: GoalView, progress: GoalProgress) -> str:
+        """The current value of a goal at the display step (a trend through its step, else as is)."""
+        assert progress.current is not None
+        if progress.basis == progress_rules.TREND:
+            return self.derived_metric_value(goal.metric_key, progress.current)
+        return self.metric_value(goal.metric_key, progress.current)
+
+    def goal_gap_amount(self, goal: GoalView, progress: GoalProgress) -> str:
+        """What remains to the target as an amount (« 15,0 kg »); empty when met or without value."""
+        found = progress.gap
+        if found is None or found.met:
+            return ""
+        if progress.basis == progress_rules.TREND:
+            return self.derived_metric_value(goal.metric_key, found.amount)
+        return self.metric_value(goal.metric_key, found.amount)
+
+    def goal_gap(self, goal: GoalView, progress: GoalProgress) -> str:
+        """« reste 15,0 kg » (empty when the target is met or there is no value)."""
+        amount = self.goal_gap_amount(goal, progress)
+        return self._catalog.text("goal.progress.remaining", amount=amount) if amount else ""
+
+    def no_value_text(self, goal: GoalView) -> str:
+        """Why a goal has no value: no qualifying set of the minimum distance, else no value."""
+        if goal.min_distance_m is not None:
+            distance = self.value(units.DISTANCE, goal.min_distance_m)
+            return self._catalog.text("goal.progress.no_qualifying_set", distance=distance)
+        return self._catalog.text("goal.progress.no_value")
+
+    def logged_set_text(self, item: LoggedSet) -> str:
+        """The distance and duration of a logged cardio set: « 1:01:40 · 10,0 km »."""
+        values = {"duration": item.duration_s, "distance": item.distance_m}
+        return self.set_text(SetFacts(item.type, {k: v for k, v in values.items() if v}), ())
+
+    def estimate_source(self, item: LoggedSet) -> str:
+        """The set an estimate comes from: « 5 x 85 kg »."""
+        weight = self.value(units.WEIGHT, item.weight_g or 0)
+        return self._catalog.text("session.set.reps_weight", reps=item.reps, weight=weight)
+
+    def progress_basis(self, goal: GoalView, progress: GoalProgress) -> str:
+        """The current value with how it was obtained: « 100,0 kg (tendance) », « 95,0 kg mesuré
+        le 03/11 », « 99,2 kg estimé (Epley) : 5 x 85 kg le 12/11 », a best set, a days average."""
+        text, basis = self._catalog.text, progress.basis
+        value = self.goal_current(goal, progress)
+        date_text = self.local_date(progress.as_of) if progress.as_of else ""
+        if basis in (progress_rules.TREND, progress_rules.RAW):
+            return text(f"goal.basis.{basis}", value=value)
+        if basis == progress_rules.MEASURED:
+            return text("goal.basis.measured", value=value, date=date_text)
+        if basis == progress_rules.ESTIMATED:
+            return self.estimate_text(progress)
+        if basis == progress_rules.BEST_SET:
+            assert progress.best_set is not None
+            return text("goal.basis.best_set", set=self.logged_set_text(progress.best_set), date=date_text)
+        assert progress.days is not None
+        key = "goal.basis.days_average." + ("one" if progress.days.judged < 2 else "other")
+        return text(key, value=value, days=progress.days.judged)
+
+    def estimate_text(self, progress: GoalProgress) -> str:
+        """« 99,2 kg estimé (Epley) : 5 x 85 kg le 12/11 » for the estimate behind a 1RM goal."""
+        assert progress.estimate is not None and progress.formula is not None
+        source = progress.estimate.source
+        return self._catalog.text(
+            "goal.basis.estimated",
+            value=self.value(units.WEIGHT, progress.estimate.value_g),
+            formula=self.formula(progress.formula),
+            set=self.estimate_source(source),
+            date=self.local_date(source.local_date),
+        )
+
+    def goal_line(self, goal: GoalView, progress: GoalProgress) -> str:
+        """The second line of a goal row: the current value and how it was obtained; a best set
+        is preceded by the value it gives."""
+        text = self.progress_basis(goal, progress)
+        if progress.basis == progress_rules.BEST_SET:
+            return VALUE_SEPARATOR.join((self.goal_current(goal, progress), text))
+        return text
+
+    def _long_date(self, day: date, *, year: bool) -> str:
+        name = self._catalog.text(MONTH_KEYS[day.month - 1])
+        return f"{day.day} {name} {day.year}" if year else f"{day.day} {name}"
+
+    def eta_text(self, eta: Eta) -> str:
+        """The ETA range « entre le 3 mars et le 20 avril 2027 », or the state in words."""
+        if eta.state != forecast.RANGE:
+            return self._catalog.text(f"forecast.state.{eta.state}")
+        assert eta.earliest is not None and eta.latest is not None
+        same_year = eta.earliest.year == eta.latest.year
+        return self._catalog.text(
+            "forecast.eta_range",
+            earliest=self._long_date(eta.earliest, year=not same_year),
+            latest=self._long_date(eta.latest, year=True),
+        )
+
+    def eta_weeks(self, eta: Eta) -> str:
+        """« dans 25 à 42 semaines » (days rounded up to weeks); empty without a range."""
+        if eta.days_min is None or eta.days_max is None:
+            return ""
+        return self._catalog.text("forecast.eta_weeks", min=-(-eta.days_min // 7), max=-(-eta.days_max // 7))
+
+    def rate_value(self, rate: Rate) -> str:
+        """A signed daily balance: « -532 kcal/j »."""
+        kcal = (2 * rate.kcal_per_day.numerator + rate.kcal_per_day.denominator) // (
+            2 * rate.kcal_per_day.denominator
+        )
+        return self.balance_rate(kcal)
+
+    def balance_rate(self, kcal: int) -> str:
+        """A signed kcal per day: « -572 kcal/j », « +300 kcal/j »."""
+        number = units.format(units.ENERGY, abs(kcal)).number_text
+        return self._catalog.text(
+            "forecast.rate_negative" if kcal < 0 else "forecast.rate_positive", kcal=number
+        )
+
+    def rate_text(self, rate: Rate) -> str:
+        """The rate and its source: « bilan moyen -632 kcal/j sur 9 jours complets » or the plan's."""
+        value = self.rate_value(rate)
+        if rate.source == forecast.RECENT:
+            return self._catalog.text("forecast.source.recent", rate=value, days=rate.days)
+        return self._catalog.text("forecast.source.plan", rate=value)
+
+    def eta_how(self, goal: GoalView, eta: Eta, reliability: Reliability) -> list[str]:
+        """The lines under « Comment c'est calculé »: the rule, the rate and its source, the band,
+        the reliability."""
+        text = self._catalog.text
+        lines = [
+            text(
+                "forecast.rule",
+                remaining=self.derived_metric_value(goal.metric_key, eta.remaining_g),
+                kcal=self.kcal(eta.kcal_needed),
+            )
+        ]
+        if eta.rate is not None:
+            lines.append(text("forecast.rate_line", rate=self.rate_text(eta.rate)))
+        lines.append(text("forecast.band"))
+        lines.append(
+            text("forecast.reliability_rule", window=reliability.window, minimum=reliability.minimum)
+        )
+        return lines
+
+    def reliability(self, found: Reliability) -> str:
+        """« 9 jours complets sur 14 » (« 1 jour complet sur 14 »)."""
+        key = "reliability.text." + ("one" if found.complete < 2 else "other")
+        return self._catalog.text(key, complete=found.complete, window=found.window)
+
+    def reliability_hint(self, found: Reliability) -> str:
+        """« minimum 7 »."""
+        return self._catalog.text("reliability.hint", minimum=found.minimum)
+
+    def adherence_text(self, item: NutrientAdherence) -> str:
+        """« Énergie : 4 jours sur 5 »."""
+        key = "adherence.text." + ("one" if item.met < 2 else "other")
+        return self._catalog.text(key, nutrient=self.plan_label(item.key), met=item.met, judged=item.judged)
+
+    def adherence_line(self, items: Sequence[NutrientAdherence]) -> str:
+        """The adherences of the window on one line, joined by « · »."""
+        return VALUE_SEPARATOR.join(self.adherence_text(item) for item in items)
+
+    def days_met_text(self, days: NutritionDays) -> str:
+        """« 5 jours sur 9 dans la cible » for a legacy nutrition goal."""
+        key = "goal.progress.days_met." + ("one" if days.met < 2 else "other")
+        return self._catalog.text(key, met=days.met, judged=days.judged)

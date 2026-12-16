@@ -363,6 +363,29 @@ def pace_s_per_km(distance_m: int | None, duration_s: int | None) -> int | None:
     return rounded_ratio(duration_s * 1000, distance_m)
 
 
+def best_pace_set(sets: Iterable[LoggedSet], min_distance_m: int) -> LoggedSet | None:
+    """The counted set of at least `min_distance_m` with the lowest pace (G1); the earliest on a
+    tie (history order). A shorter set never qualifies."""
+    best: LoggedSet | None = None
+    best_pace = 0
+    for item in _counted(sets):
+        pace = pace_s_per_km(item.distance_m, item.duration_s)
+        if pace is None or (item.distance_m or 0) < min_distance_m:
+            continue
+        if best is None or pace < best_pace:
+            best, best_pace = item, pace
+    return best
+
+
+def longest_set(sets: Iterable[LoggedSet]) -> LoggedSet | None:
+    """The counted set with the largest distance (G1); the earliest on a tie, None without one."""
+    best: LoggedSet | None = None
+    for item in _counted(sets):
+        if (item.distance_m or 0) > ((best.distance_m or 0) if best else 0):
+            best = item
+    return best
+
+
 def speed_m_per_h(distance_m: int | None, duration_s: int | None) -> int | None:
     """Metres per hour of a set holding both a distance and a duration, else None."""
     if not distance_m or not duration_s:

@@ -128,14 +128,15 @@ class _Facts:
 # --- formula
 
 
-def _formula(connection: sa.Connection, user_id: int) -> str:
+def formula_in(connection: sa.Connection, user_id: int) -> str:
+    """The 1RM formula in use on the caller's connection (absent or unknown → Epley, D-069)."""
     return indicators.formula_of(app_settings.get(connection, user_id, RM_FORMULA_KEY))
 
 
 def formula(engine: Engine, user_id: int) -> str:
     """The 1RM formula in use (absent or unknown stored value → Epley, D-069)."""
     with engine.begin() as connection:
-        return _formula(connection, user_id)
+        return formula_in(connection, user_id)
 
 
 def set_formula(engine: Engine, user_id: int, raw: str | None) -> str:
@@ -157,13 +158,32 @@ def _exercise(connection: sa.Connection, user_id: int, exercise_id: int) -> Exer
     return ExerciseInfo(row.id, row.name, row.category, row.equipment, row.archived_at is not None)
 
 
-def _history(connection: sa.Connection, user_id: int, exercise_id: int) -> tuple[LoggedSet, ...]:
+def history_in(connection: sa.Connection, user_id: int, exercise_id: int) -> tuple[LoggedSet, ...]:
+    """The work and RM-test sets of the exercise's live sessions on the caller's connection (one
+    query), in history order."""
     rows = queries.record_history(connection, user_id, exercise_id)
     return tuple(logged_set(row, row.session_id, row.local_date) for row in rows)
 
 
 def _manual(row: sa.Row) -> RmMeasure:
     return RmMeasure(row.n, row.weight_g, row.measured_on, MANUAL, row.id)
+
+
+def _table(formula: str, manual: Sequence[RmMeasure], history: Sequence[LoggedSet]) -> tuple[RmRow, ...]:
+    return indicators.rm_table(formula, [*manual, *indicators.rm_test_measures(history)], history)
+
+
+def rm_rows_in(
+    connection: sa.Connection,
+    user_id: int,
+    exercise_id: int,
+    history: Sequence[LoggedSet],
+    formula: str,
+) -> tuple[RmRow, ...]:
+    """The RM table of a strength exercise (D-069) on the caller's connection: one `measured_of`
+    query, the manual entries and the RM-test sets of `history` as measures."""
+    manual = [_manual(row) for row in rm.measured_of(connection, user_id, exercise_id)]
+    return _table(formula, manual, history)
 
 
 def _rm_view(
@@ -176,16 +196,15 @@ def _rm_view(
     if exercise.category != STRENGTH:
         return RmView(exercise.id, False, formula, (), ())
     manual = [_manual(row) for row in rm.measured_of(connection, user_id, exercise.id)]
-    measures = [*manual, *indicators.rm_test_measures(history)]
-    rows = indicators.rm_table(formula, measures, history)
+    rows = _table(formula, manual, history)
     newest_first = sorted(manual, key=lambda item: (item.local_date, item.measured_id), reverse=True)
     return RmView(exercise.id, True, formula, rows, tuple(newest_first))
 
 
 def _facts(connection: sa.Connection, user_id: int, exercise_id: int) -> _Facts:
     exercise = _exercise(connection, user_id, exercise_id)
-    history = _history(connection, user_id, exercise_id)
-    chosen = _formula(connection, user_id)
+    history = history_in(connection, user_id, exercise_id)
+    chosen = formula_in(connection, user_id)
     fields = exercise_fields(connection, exercise_id)[0]
     return _Facts(exercise, fields, history, chosen, _rm_view(connection, user_id, exercise, history, chosen))
 
