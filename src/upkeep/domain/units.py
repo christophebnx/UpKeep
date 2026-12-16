@@ -208,10 +208,12 @@ CHART_DECIMALS = 3
 
 def chart_number(kind: str, value: int) -> float:
     """A canonical integer as a chart axis reads it (L5, D-068): kg for a weight, km for a
-    distance, the count otherwise; a duration stays in seconds, the chart writes it m:ss /
-    h:mm:ss (D-029)."""
+    distance, percent for tenths of a percent, cm for millimetres (B1), the count otherwise; a
+    duration stays in seconds, the chart writes it m:ss / h:mm:ss (D-029)."""
     if kind in (WEIGHT, DISTANCE):
         return round(value / KILO, CHART_DECIMALS)
+    if kind in (PERCENT, LENGTH):
+        return round(value / 10, 1)
     return float(value)
 
 

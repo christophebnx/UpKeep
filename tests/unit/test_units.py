@@ -319,7 +319,14 @@ def test_format_computed_values(kind: str, value: int, shown: Display) -> None:
 
 @pytest.mark.parametrize(
     ("kind", "value", "number"),
-    [("weight", 102500, 102.5), ("distance", 5230, 5.23), ("duration", 90, 90.0), ("int", 12, 12.0)],
+    [
+        ("weight", 102500, 102.5),
+        ("distance", 5230, 5.23),
+        ("duration", 90, 90.0),
+        ("int", 12, 12.0),
+        ("percent", 310, 31.0),
+        ("length", 955, 95.5),
+    ],
 )
 def test_chart_number(kind: str, value: int, number: float) -> None:
     assert units.chart_number(kind, value) == number
