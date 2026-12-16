@@ -253,3 +253,58 @@
     width: auto;
   }
 }
+
+/* N4 — plan panel and exclusion warnings (docs/ui-spec.md "N4 — Day view plan panel"). */
+.plan-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  padding-left: var(--space-2);
+  border-left: 4px solid transparent;
+}
+
+.plan-row__value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-row__state {
+  grid-column: 1 / -1;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.plan-row[data-state="over_cap"] {
+  border-left-color: var(--color-danger);
+}
+
+.plan-row[data-state="over_cap"] .plan-row__state {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.plan-links {
+  margin-bottom: 0;
+}
+
+.tag--warn {
+  border-color: var(--color-danger);
+  color: var(--color-text);
+}
+
+.warning {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--color-danger);
+  background: var(--color-surface);
+}

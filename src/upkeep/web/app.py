@@ -20,6 +20,7 @@ from upkeep.web.locale import load_catalog
 from upkeep.web.rendering import create_environment
 from upkeep.web.routes import (
     body,
+    exclusions,
     exercises,
     food_log,
     foods,
@@ -27,6 +28,7 @@ from upkeep.web.routes import (
     history,
     home,
     meal_text,
+    nutrition_plans,
     pairing,
     progress,
     recipes,
@@ -84,6 +86,8 @@ def create_app(
     app.include_router(recipes.router)
     app.include_router(food_log.router)
     app.include_router(meal_text.router)
+    app.include_router(nutrition_plans.router)
+    app.include_router(exclusions.router)
     app.include_router(session_templates.router)
     app.include_router(sessions.router)
     app.include_router(history.router)

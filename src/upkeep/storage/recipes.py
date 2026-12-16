@@ -107,6 +107,30 @@ def soft_delete_item(connection: sa.Connection, item_id: int, deleted_at: str) -
     )
 
 
+def ingredient_ids(connection: sa.Connection, recipe_food_ids: Sequence[int]) -> dict[int, list[int]]:
+    """The live ingredient food ids of each recipe among `recipe_food_ids` (a recipe with none
+    maps to `[]`, a non-recipe id is left out), in one query."""
+    if not recipe_food_ids:
+        return {}
+    query = (
+        sa.select(recipe.c.food_id.label("recipe_food_id"), recipe_item.c.food_id)
+        .select_from(
+            recipe.outerjoin(
+                recipe_item,
+                sa.and_(recipe_item.c.recipe_id == recipe.c.id, recipe_item.c.deleted_at.is_(None)),
+            )
+        )
+        .where(recipe.c.food_id.in_(recipe_food_ids))
+        .order_by(recipe.c.id, recipe_item.c.position, recipe_item.c.id)
+    )
+    found: dict[int, list[int]] = {}
+    for row in connection.execute(query):
+        ids = found.setdefault(row.recipe_food_id, [])
+        if row.food_id is not None:
+            ids.append(row.food_id)
+    return found
+
+
 # --- composition
 
 

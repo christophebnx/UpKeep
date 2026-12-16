@@ -1,7 +1,8 @@
 """Food log timing on one year of simulated entries (roadmap N3 "Done when"): the day view through
-the TestClient (paired device, every middleware), median of 30 requests under 1 s; the range
-totals of the 365 days (headroom for E1 and G1), median of 10 calls under 1 s. Like the other
-performance tests it runs in the default parallel invocation, so only the median is asserted.
+the TestClient (paired device, every middleware), median of 30 requests under 1 s, with a plan over
+the year and seven exclusions (N4); the range totals of the 365 days (headroom for E1 and G1),
+median of 10 calls under 1 s. Like the other performance tests it runs in the default parallel
+invocation, so only the median is asserted.
 To time it alone: `uv run pytest -q tests/integration/test_food_log_performance.py`."""
 
 from __future__ import annotations
@@ -12,16 +13,22 @@ from collections.abc import Callable
 from datetime import timedelta
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from support.food_log import COMPLETED, DAYS, build
 
 from upkeep.services import food_log
+from upkeep.storage import schema
+from upkeep.web.app import CATALOG
+from upkeep.web.locale import load_catalog
 
+TEXT = load_catalog(CATALOG).text
 USER = 1
 DAY_ROUNDS = 30
 RANGE_ROUNDS = 10
 MEDIAN_LIMIT_S = 1.0
+STAMP = "2026-11-03T18:04:05Z"
 PAGE = {"accept": "text/html"}
 
 
@@ -41,16 +48,40 @@ def test_day_view_and_range_totals_medians_below_one_second(
 ) -> None:
     year = build(migrated_engine)
     assert year.entries >= 4000 and 0.9 * year.entries < year.live < year.entries
+    with migrated_engine.begin() as connection:  # N4: a plan over the whole year and exclusions
+        connection.execute(
+            sa.insert(schema.nutrition_plan).values(
+                user_id=USER, start_date=year.first.isoformat(), created_at=STAMP,
+                energy=2200, protein=120_000, carbohydrate=250_000, sugars=50_000, fat=70_000,
+                saturated_fat=20_000, fibre=30_000, salt=6_000,
+            )
+        )  # fmt: skip
+        first_food = connection.execute(sa.select(sa.func.min(schema.food.c.id))).scalar_one()
+        base = {"user_id": USER, "food_id": None, "term": None, "created_at": STAMP}
+        connection.execute(
+            sa.insert(schema.food_exclusion),
+            [
+                {**base, "food_id": first_food, "kind": "refused"},
+                *({**base, "term": f"aliment {n}", "kind": "limited"} for n in (3, 17, 42, 99, 123)),
+                {**base, "term": "recette 4", "kind": "refused"},
+            ],
+        )
     days = [year.last - timedelta(days=offset) for offset in range(0, DAYS, 7)]
     state = {"index": 0}
+    tagged: list[bool] = []
 
     def day_view() -> None:
         day = days[state["index"] % len(days)]
         state["index"] += 1
         response = client.get(f"/nutrition/{day.isoformat()}", headers=PAGE)
         assert response.status_code == 200 and "kcal" in response.text
+        assert 'id="jour-plan"' in response.text and "2" in response.text  # the plan panel is rendered
+        tagged.append(
+            TEXT("exclusion_kind.refused") in response.text or TEXT("exclusion_kind.limited") in response.text
+        )
 
     median = median_of(day_view, DAY_ROUNDS)
+    assert any(tagged)  # the exclusions are really evaluated on the measured days
     print(f"day view median {median * 1000:.1f} ms")
     assert median < MEDIAN_LIMIT_S, f"day view: median {median * 1000:.1f} ms"
 

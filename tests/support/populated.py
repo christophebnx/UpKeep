@@ -3,6 +3,7 @@ catalog, variables of each kind (enum with a retired key, decimal, setting, text
 exercise, variable and template, a removed slot, closed, open and soft-deleted sessions with
 settings, set values and a soft-deleted set, live and deleted measured RMs, goals (live, reached,
 soft-deleted), body measurements (with and without provenance, a note, a soft-deleted one),
+nutrition plans (closed, open-ended, soft-deleted), food exclusions (food, term, soft-deleted),
 foods (one with every nutrient, two aliases, a live and a removed portion; one with unknown
 nutrients; one archived; a CIQUAL food and its personal copy), app settings (formula, profile), a
 paired device, a revoked one and their pairing codes, and text that CSV must quote (`;`, quotes, a
@@ -26,6 +27,7 @@ from upkeep.domain.timestamps import to_text
 from upkeep.services import (
     body,
     devices,
+    exclusions,
     exercises,
     food_log,
     foods,
@@ -37,12 +39,17 @@ from upkeep.services import (
     templates,
     variables,
 )
+from upkeep.services import (
+    nutrition_plans as plans,
+)
 from upkeep.services.body import MeasurementForm
+from upkeep.services.exclusions import ExclusionForm
 from upkeep.services.exercises import ExerciseForm
 from upkeep.services.food_log import EntryInput
 from upkeep.services.foods import FoodForm
 from upkeep.services.goals import GoalForm
 from upkeep.services.llm import LlmError
+from upkeep.services.nutrition_plans import PlanForm
 from upkeep.services.profile import ProfileForm
 from upkeep.services.recipes import RecipeForm
 from upkeep.services.templates import TemplateForm
@@ -217,6 +224,7 @@ def _foods(engine: Engine) -> None:
     foods.set_archived(engine, USER, old, NOW)
     _food_log(engine, lentils)
     _ciqual_food_and_copy(engine)
+    _plans_and_exclusions(engine, lentils)
 
 
 def _food_log(engine: Engine, lentils: int) -> None:
@@ -243,6 +251,29 @@ def _food_log(engine: Engine, lentils: int) -> None:
     food_log.set_complete(engine, USER, day, True, NOW, today)
     food_log.set_complete(engine, USER, date(2026, 11, 2), True, NOW, today)
     food_log.set_complete(engine, USER, date(2026, 11, 2), False, NOW, today)
+
+
+def _plans_and_exclusions(engine: Engine, lentils: int) -> None:
+    """A closed plan and an open-ended one with every target, a soft-deleted plan; a refused food,
+    a limited term and a soft-deleted exclusion."""
+    every = {
+        "energy": "2200",
+        "protein": "120",
+        "carbohydrate": "250",
+        "sugars": "50",
+        "fat": "70",
+        "saturated_fat": "20",
+        "fibre": "30",
+        "salt": "6",
+    }
+    plans.create(engine, USER, PlanForm('Sèche; "été"', "2026-09-01", "2026-10-31", every), NOW)
+    plans.create(engine, USER, PlanForm(None, "2026-11-01", None, every), NOW)
+    gone = plans.create(engine, USER, PlanForm("Ancien", "2026-01-01", "2026-02-01", {"energy": "2000"}), NOW)
+    plans.delete(engine, USER, gone, NOW)
+    exclusions.create(engine, USER, ExclusionForm(food_id=lentils, kind="refused"), NOW)
+    exclusions.create(engine, USER, ExclusionForm(term="porc", kind="limited"), NOW)
+    removed = exclusions.create(engine, USER, ExclusionForm(term="arachide", kind="refused"), NOW)
+    exclusions.delete(engine, USER, removed.id, NOW)
 
 
 def _ciqual_food_and_copy(engine: Engine) -> None:

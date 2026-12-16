@@ -65,3 +65,5 @@ RAW_INPUT_SUBJECTS: tuple[str, ...] = ("meal",)
 
 RAW_INPUT_STATUSES: tuple[str, ...] = ("pending", "parsed", "failed", "committed")
 """Life of a raw input (A1, D-160)."""
+EXCLUSION_KINDS: tuple[str, ...] = ("refused", "limited")
+"""How an excluded food is warned about (D-153): refused outranks limited."""

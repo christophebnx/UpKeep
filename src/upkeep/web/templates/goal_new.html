@@ -10,11 +10,18 @@
 {% for family, metric_list in families %}
 <section class="section" aria-labelledby="choix-{{ family }}">
   <h2 id="choix-{{ family }}">{{ show.family(family) }}</h2>
+  {% if family == "nutrition" %}
+  <ul class="rows">
+    <li><a class="row" href="/plans/nouveau">{{ t("goals.nutrition_plan_define") }}</a></li>
+  </ul>
+  <p class="muted">{{ t("goals.nutrition_plan_hint") }}</p>
+  {% else %}
   <ul class="rows">
     {% for metric in metric_list %}
     <li><a class="row" href="/objectifs/nouveau?metrique={{ metric.key }}">{{ show.metric_label(metric.key) }}</a></li>
     {% endfor %}
   </ul>
+  {% endif %}
 </section>
 {% endfor %}
 <div class="actions"><a class="button" href="/objectifs">{{ t("action.cancel") }}</a></div>

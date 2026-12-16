@@ -1,0 +1,6 @@
+{# The answer of an exclusion write: the list is the htmx target, the word form and the
+   announcement are swapped out of band. #}
+{% from "_fields.html" import oob_announce %}
+{% include "exclusions_list.html" %}
+{% if oob %}{% include "exclusion_term_form.html" %}{% endif %}
+{{ oob_announce(announce) }}

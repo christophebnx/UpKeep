@@ -191,27 +191,45 @@ def set_archived(connection: sa.Connection, food_id: int, archived_at: str | Non
     connection.execute(sa.update(food).where(food.c.id == food_id).values(archived_at=archived_at))
 
 
+def _labelled_foods(
+    connection: sa.Connection, query: sa.Select[tuple[object, ...]]
+) -> dict[int, tuple[str, list[str]]]:
+    """Run `query` (food id, name, alias) and group each food's name and aliases, in id order."""
+    found: dict[int, tuple[str, list[str]]] = {}
+    for row in connection.execute(query.order_by(food.c.id, food_alias.c.id)):
+        _, aliases = found.setdefault(row.id, (row.name, []))
+        if row.alias is not None:
+            aliases.append(row.alias)
+    return found
+
+
+def _names_and_aliases() -> sa.Select[tuple[object, ...]]:
+    return sa.select(food.c.id, food.c.name, food_alias.c.alias).select_from(
+        _with_recipe().outerjoin(food_alias, food_alias.c.food_id == food.c.id)
+    )
+
+
 def search_candidates(
     connection: sa.Connection, user_id: int, *, include_archived: bool, include_recipes: bool = True
 ) -> list[Candidate]:
     """Every food of the user with its aliases (one query), for `domain.search.rank`; recipes
     are foods too, left out with `include_recipes=False` (ingredient search)."""
-    query = (
-        sa.select(food.c.id, food.c.name, food_alias.c.alias)
-        .select_from(_with_recipe().outerjoin(food_alias, food_alias.c.food_id == food.c.id))
-        .where(food.c.user_id == user_id)
-        .order_by(food.c.id, food_alias.c.id)
-    )
+    query = _names_and_aliases().where(food.c.user_id == user_id)
     if not include_recipes:
         query = query.where(recipe.c.id.is_(None))
     if not include_archived:
         query = query.where(food.c.archived_at.is_(None))
-    found: dict[int, tuple[str, list[str]]] = {}
-    for row in connection.execute(query):
-        _, aliases = found.setdefault(row.id, (row.name, []))
-        if row.alias is not None:
-            aliases.append(row.alias)
+    found = _labelled_foods(connection, query)
     return [Candidate(key, name, tuple(aliases)) for key, (name, aliases) in found.items()]
+
+
+def labels_of(connection: sa.Connection, user_id: int, food_ids: Sequence[int]) -> dict[int, tuple[str, ...]]:
+    """The name then the aliases of each food among `food_ids` (of the user, archived included),
+    in one query: what an exclusion term is matched against (D-153)."""
+    if not food_ids:
+        return {}
+    query = _names_and_aliases().where(food.c.user_id == user_id, food.c.id.in_(food_ids))
+    return {key: (name, *aliases) for key, (name, aliases) in _labelled_foods(connection, query).items()}
 
 
 def insert_recipe_food(connection: sa.Connection, user_id: int, name: str, created_at: str) -> int:

@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import MEALS
-from upkeep.services import food_log
+from upkeep.services import food_log, nutrition_plans
 from upkeep.services.food_log import DayView, EntryChange, EntryFormView, EntryInput
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
@@ -50,10 +50,10 @@ class DayPanel:
 
 
 def day_panels(request: Request, view: DayView) -> list[DayPanel]:
-    """The panels beside the meals. N3: the day totals; E1 (energy balance), N4 (targets) and G1
-    (goal summary) append theirs here, without touching the day template."""
-    del request, view
-    return [DayPanel("food_log_totals.html")]
+    """The panels beside the meals. N3: the day totals; N4: the day judged against its plan; E1
+    (energy balance) and G1 (goal summary) append theirs here, without touching the day template."""
+    plan = nutrition_plans.day_plan(_engine(request), device_user(request), view.date, view.totals)
+    return [DayPanel("food_log_totals.html"), DayPanel("food_log_plan.html", {"plan": plan})]
 
 
 class EntryBody(BaseModel):
@@ -321,6 +321,8 @@ def add_entry(request: Request, day_text: str, body: EntryBody) -> HTMLResponse:
         quantity=show.entry_quantity(entry.grams, entry.servings),
         meal=show.meal(meal).lower(),
     )
+    if entry.exclusion is not None:
+        announce += " " + show.exclusion_added(entry.exclusion)
     return _write_response(request, local_date, [meal], announce, focus=f"ajout-{meal}")
 
 

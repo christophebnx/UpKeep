@@ -1,0 +1,19 @@
+{# The exclusions (docs/ui-spec.md "N4 — Exclusions"): the lists, then the add forms (by food, by word). #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/plans.css">{% endblock %}
+{% block content %}
+<h1>{{ t("exclusions.title") }}</h1>
+<p class="muted">{{ t("exclusions.intro") }}</p>
+{% include "exclusions_list.html" %}
+<section class="section exclusions-list" aria-labelledby="exclusions-ajout-titre">
+  <h2 id="exclusions-ajout-titre">{{ t("exclusions.add_heading") }}</h2>
+  <div class="field">
+    <label class="field__label" for="exclusion-recherche">{{ t("exclusions.search") }}</label>
+    <input class="input" id="exclusion-recherche" name="q" type="search" autocomplete="off" spellcheck="false" aria-describedby="exclusion-recherche-aide" hx-get="/exclusions/recherche" hx-trigger="input changed delay:200ms, search" hx-target="#exclusion-resultats" hx-swap="innerHTML">
+    <p id="exclusion-recherche-aide" class="field__hint">{{ t("exclusions.search_hint") }}</p>
+  </div>
+  <div id="exclusion-resultats"></div>
+  {% include "exclusion_term_form.html" %}
+</section>
+{% endblock %}

@@ -140,7 +140,7 @@ def test_transactions_take_the_write_lock_up_front(migrated_engine: Engine, sett
         other.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0007", "0008", "0009", "9999"])
+@pytest.mark.parametrize("revision", ["0008", "0009", "9999"])
 def test_unknown_revision_is_refused_before_any_write(settings: Settings, revision: str) -> None:
     engine = db.create_engine(settings.database_path)
     try:
@@ -159,7 +159,7 @@ def test_unknown_revision_is_refused_before_any_write(settings: Settings, revisi
         engine.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0007", "0008", "9999"])
+@pytest.mark.parametrize("revision", ["0008", "9999"])
 def test_migrate_refuses_an_unknown_revision_without_snapshot(
     settings: Settings, settings_file: Path, revision: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -190,8 +190,8 @@ def test_pending_is_true_for_an_empty_database_and_false_at_the_head(settings: S
 
 def test_check_known_names_the_subject() -> None:
     migrate.check_known("0001", "snapshot")
-    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0007, unknown"):
-        migrate.check_known("0007", "snapshot")
+    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0008, unknown"):
+        migrate.check_known("0008", "snapshot")
 
 
 def test_non_database_file_is_a_migration_error(settings: Settings) -> None:
@@ -215,9 +215,9 @@ def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
         connection.execute(sa.insert(schema.template).values({**row, "position": 1}))
 
 
-def test_head_is_0006_and_the_squash_goals_body_foods_and_food_log_ship() -> None:
-    assert migrate.head_revision() == "0006"
-    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006"]
+def test_head_is_0007_and_the_squash_goals_body_foods_food_log_plans_and_raw_input_ship() -> None:
+    assert migrate.head_revision() == "0007"
+    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]
     shipped = sorted(path.name for path in (migrate.MIGRATIONS / "versions").glob("*.py"))
     assert shipped == [
         "0001_initial_schema.py",
@@ -225,7 +225,8 @@ def test_head_is_0006_and_the_squash_goals_body_foods_and_food_log_ship() -> Non
         "0003_body_measurement.py",
         "0004_foods.py",
         "0005_food_log.py",
-        "0006_raw_input.py",
+        "0006_nutrition_plans.py",
+        "0007_raw_input.py",
     ]
 
 
@@ -301,7 +302,7 @@ def test_downgrade_to_base_then_upgrade_again(migrated_engine: Engine) -> None:
     assert migrate.current_revision(migrated_engine) is None
     assert _tables(migrated_engine) == {"alembic_version"}
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0006"
+    assert migrate.current_revision(migrated_engine) == "0007"
     assert _tables(migrated_engine) == set(schema.metadata.tables) | {"alembic_version"}
 
 
@@ -374,7 +375,7 @@ def test_a_0001_database_upgrades_to_0002_keeping_its_data(settings: Settings) -
             connection.execute(sa.insert(schema.exercise).values(row))
         assert migrate.pending(engine)
         migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0006" and "goal" in _tables(engine)
+        assert migrate.current_revision(engine) == "0007" and "goal" in _tables(engine)
         with engine.connect() as connection:
             assert connection.execute(sa.select(schema.exercise.c.name)).scalars().all() == ["Squat"]
     finally:
@@ -445,7 +446,7 @@ def test_a_0002_database_upgrades_to_the_head_keeping_its_goals(settings: Settin
         with engine.begin() as connection:
             connection.execute(sa.insert(schema.goal).values(row))
         migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0006" and "body_measurement" in _tables(engine)
+        assert migrate.current_revision(engine) == "0007" and "body_measurement" in _tables(engine)
         with engine.connect() as connection:
             assert connection.execute(sa.select(schema.goal.c.target_value)).scalars().all() == [85_000]
     finally:
@@ -599,3 +600,145 @@ def test_0005_downgrades_to_0004_and_back(migrated_engine: Engine) -> None:
     with migrated_engine.connect() as connection:
         indexes = {row[1] for row in connection.exec_driver_sql("PRAGMA index_list(food_entry)")}
     assert {"ix_food_entry_user_id_local_date", "ix_food_entry_food_id", "ix_food_entry_user_id"} <= indexes
+
+
+# --- 0006: nutrition plans and food exclusions (N4, D-150, D-153)
+
+PLAN_TABLES = {"nutrition_plan", "food_exclusion"}
+
+
+def _plan(**values: object) -> dict[str, object]:
+    base = {"user_id": 1, "start_date": "2027-01-01", "energy": 2200, "created_at": "2026-12-16T00:00:00Z"}
+    return {**base, **values}
+
+
+def _exclusion(**values: object) -> dict[str, object]:
+    base = {"user_id": 1, "term": "porc", "kind": "refused", "created_at": "2026-12-16T00:00:00Z"}
+    return {**base, **values}
+
+
+def test_a_0005_database_upgrades_to_0006_keeping_its_food_log(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_path)
+    try:
+        with engine.begin() as connection:
+            migrate.command.upgrade(migrate._config(connection), "0005")
+            connection.execute(sa.insert(schema.food).values(_food(name="Lentilles")))
+        assert PLAN_TABLES.isdisjoint(_tables(engine))
+        migrate.upgrade_to_head(engine)
+        assert _tables(engine) >= PLAN_TABLES
+        with engine.connect() as connection:
+            assert connection.execute(sa.select(sa.func.count()).select_from(schema.food)).scalar_one() == 1
+    finally:
+        engine.dispose()
+
+
+def test_0006_downgrades_to_0005_and_back_keeping_the_food_log(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        food_id = connection.execute(sa.insert(schema.food).values(_food())).inserted_primary_key[0]
+        connection.execute(
+            sa.insert(schema.food_entry).values(
+                user_id=1, local_date="2026-11-03", meal="lunch", food_id=food_id, grams=100,
+                precision="weighed", created_at="2026-11-03T10:00:00Z",
+            )
+        )  # fmt: skip
+    with migrated_engine.connect() as connection:
+        driver = connection.connection.driver_connection
+        driver.execute("PRAGMA foreign_keys = OFF")
+        try:
+            with connection.begin():
+                migrate.command.downgrade(migrate._config(connection), "0005")
+        finally:
+            driver.execute("PRAGMA foreign_keys = ON")
+    assert migrate.current_revision(migrated_engine) == "0005"
+    assert PLAN_TABLES.isdisjoint(_tables(migrated_engine)) and _tables(migrated_engine) >= FOOD_LOG_TABLES
+    migrate.upgrade_to_head(migrated_engine)
+    assert _tables(migrated_engine) >= PLAN_TABLES
+    with migrated_engine.connect() as connection:
+        assert connection.execute(sa.select(sa.func.count()).select_from(schema.food_entry)).scalar_one() == 1
+        for table in PLAN_TABLES:
+            indexes = {row[1] for row in connection.exec_driver_sql(f"PRAGMA index_list({table})")}
+            assert f"ix_{table}_user_id" in indexes
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"energy": None},
+        {"energy": 0},
+        {"energy": -5},
+        {"protein": 0},
+        {"salt": -1},
+        {"start_date": "2027-02-01", "end_date": "2027-01-31"},
+        {"start_date": None},
+    ],
+)
+def test_nutrition_plan_checks_refuse_invalid_rows(
+    migrated_engine: Engine, values: dict[str, object]
+) -> None:
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.nutrition_plan).values(_plan(**values)))
+
+
+def test_nutrition_plan_accepts_valid_rows(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.nutrition_plan).values(_plan()))  # open-ended, energy only
+        connection.execute(
+            sa.insert(schema.nutrition_plan).values(
+                _plan(start_date="2027-03-01", end_date="2027-03-01", protein=1, salt=6000, name="Un jour")
+            )
+        )  # a one-day period is valid
+        assert (
+            connection.execute(sa.select(sa.func.count()).select_from(schema.nutrition_plan)).scalar_one()
+            == 2
+        )
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"kind": "banned"},
+        {"term": None},  # neither a food nor a term
+        {"food_id": 1},  # both
+        {"term": None, "food_id": 999},  # unknown food
+        {"kind": None},
+    ],
+)
+def test_food_exclusion_checks_refuse_invalid_rows(
+    migrated_engine: Engine, values: dict[str, object]
+) -> None:
+    with migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.food).values(_food()))
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.food_exclusion).values(_exclusion(**values)))
+
+
+def test_food_exclusion_accepts_a_food_or_a_term(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        food_id = connection.execute(sa.insert(schema.food).values(_food())).inserted_primary_key[0]
+        connection.execute(sa.insert(schema.food_exclusion).values(_exclusion(kind="limited")))
+        connection.execute(
+            sa.insert(schema.food_exclusion).values(_exclusion(term=None, food_id=food_id, kind="refused"))
+        )
+        assert (
+            connection.execute(sa.select(sa.func.count()).select_from(schema.food_exclusion)).scalar_one()
+            == 2
+        )
+
+
+# --- 0007: raw inputs of the AI ingestion (A1, D-160)
+
+
+def test_0007_downgrades_to_0006_and_back_keeping_the_plans(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        connection.execute(
+            sa.insert(schema.raw_input).values(
+                user_id=1, kind="text", subject="meal", text="un yaourt", local_date="2026-11-03",
+                meal="lunch", status="pending", created_at="2026-11-03T10:00:00Z",
+            )
+        )  # fmt: skip
+    with migrated_engine.connect() as connection, connection.begin():
+        migrate.command.downgrade(migrate._config(connection), "0006")
+    assert migrate.current_revision(migrated_engine) == "0006"
+    assert "raw_input" not in _tables(migrated_engine) and _tables(migrated_engine) >= PLAN_TABLES
+    migrate.upgrade_to_head(migrated_engine)
+    assert migrate.current_revision(migrated_engine) == "0007" and "raw_input" in _tables(migrated_engine)

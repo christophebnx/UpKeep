@@ -7,15 +7,19 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import body, food_log, metrics, units
+from upkeep.domain import body, food_log, foods, metrics, units
+from upkeep.domain import nutrition_plans as plans
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
+from upkeep.domain.exclusions import Match
 from upkeep.domain.foods import Amounts
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
+from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
 from upkeep.services.goals import GoalView
+from upkeep.services.nutrition_plans import PlanView
 from upkeep.services.sessions import FieldInfo
 from upkeep.web.locale import Catalog
 
@@ -374,7 +378,7 @@ class Display:
         )
 
     def amount(self, key: str, amounts: Amounts) -> str:
-        """A nutrient of a total as shown (« 1 640 kcal », « 82 g »); « partiel » is the caller's
+        """A nutrient of a total as shown (« 1640 kcal », « 82 g »); « partiel » is the caller's
         mark (`key in amounts.incomplete`)."""
         return self.nutrient(key, amounts.values[key])
 
@@ -607,3 +611,89 @@ class Display:
                 goal=self.mass(verdict.goal.lean_g),
             )
         return text(f"body.coherence.{verdict.state}")
+
+    # --- nutrition plans and exclusions (N4, docs/ui-spec.md "N4 — Strings")
+
+    def plan_label(self, key: str) -> str:
+        """The name of a nutrient as a plan target: « Énergie », « Sucres »."""
+        return self._catalog.text(f"plan.nutrient.{key}")
+
+    def plan_target(self, key: str, value: int) -> str:
+        """A plan target as shown: « 2200 kcal », « ≤ 50 g » (cap), « ≥ 30 g » (minimum); the role
+        is `domain.nutrition_plans.ROLES`, the value goes through `nutrient` (one formatter)."""
+        text = self.nutrient(key, value)
+        role = plans.ROLES[key]
+        if role == plans.CAP:
+            return self._catalog.text("plan.target_cap", value=text)
+        if role == plans.MINIMUM:
+            return self._catalog.text("plan.target_minimum", value=text)
+        return text
+
+    def plan_role(self, key: str) -> str:
+        """The hint of a plan target: « Cible », « Plafond… », « Minimum… » (its role)."""
+        return self._catalog.text(f"plan.role.{plans.ROLES[key]}")
+
+    def plan_period(self, start: date, end: date | None) -> str:
+        """« du 01/01/2027 au 31/03/2027 », « depuis le 01/01/2027 » for an open end."""
+        first = self.local_date(start.isoformat())
+        if end is None:
+            return self._catalog.text("plan.period_since", start=first)
+        return self._catalog.text("plan.period_between", start=first, end=self.local_date(end.isoformat()))
+
+    def plan_title(self, plan: PlanView) -> str:
+        """The name of a plan, else its period."""
+        return plan.name or self.plan_period(plan.start, plan.end)
+
+    def plan_targets_text(self, plan: PlanView) -> str:
+        """Every target of a plan on one line: « 2200 kcal · ≤ 50 g sucres · ≥ 30 g fibres »."""
+        parts = [
+            self.plan_target(key, value)
+            if key == "energy"
+            else f"{self.plan_target(key, value)} {self.plan_label(key).lower()}"
+            for key, value in plan.targets.items()
+            if value is not None
+        ]
+        return VALUE_SEPARATOR.join(parts)
+
+    def plan_progress(self, judged: Judgement) -> str:
+        """« 1640 / 2200 kcal », « 58 / ≤ 50 g »: the amount eaten (number only) and the target."""
+        eaten = units.format(foods.nutrient_kind(judged.key), judged.eaten).number_text
+        target = self.plan_target(judged.key, judged.target)
+        return self._catalog.text("plan.progress", eaten=eaten, target=target)
+
+    def judgement(self, judged: Judgement) -> str:
+        """The state of a judged nutrient with its amount: « Restant : 560 kcal »."""
+        amount = self.nutrient(judged.key, judged.amount)
+        return self._catalog.text(f"judgement.{judged.state}", amount=amount)
+
+    def exclusion_kind(self, key: str) -> str:
+        """« Refusé », « À limiter »."""
+        return self._catalog.text(f"exclusion_kind.{key}")
+
+    def exclusion_tag(self, match: Match) -> str:
+        """The tag of an excluded food: « Refusé », « À limiter »."""
+        return self.exclusion_kind(match.kind)
+
+    def exclusion_chip(self, match: Match) -> str:
+        """The warning added to a chip's spoken label: « Aliment refusé. »."""
+        return self._catalog.text(f"food_log.chip_excluded.{match.kind}")
+
+    def exclusion_entry(self, match: Match) -> str:
+        """The warning added to an entry's spoken label: « aliment refusé »."""
+        return self._catalog.text(f"food_log.entry_excluded.{match.kind}")
+
+    def exclusion_warning(self, match: Match) -> str:
+        """The note of the quantity form: « Aliment refusé. Vous pouvez l'ajouter quand même. »."""
+        return self._catalog.text(f"exclusion.warning.{match.kind}")
+
+    def exclusion_added(self, match: Match) -> str:
+        """The warning appended to the announcement of a logged food: « Attention : aliment refusé. »."""
+        return self._catalog.text(f"food_log.added_excluded.{match.kind}")
+
+    def exclusion_heading(self, kind: str) -> str:
+        """The heading of an exclusion list: « Refusés », « À limiter »."""
+        return self._catalog.text(f"exclusions.{kind}_heading")
+
+    def exclusion_via(self, match: Match) -> str:
+        """« contient : Lardons » when the food is hit through an ingredient, else empty."""
+        return self._catalog.text("exclusion.tag_via", name=match.via) if match.via else ""

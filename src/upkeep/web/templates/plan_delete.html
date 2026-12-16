@@ -1,0 +1,6 @@
+{# « Supprimer le plan » at the end of the plan page; the in-place confirmation is plan_delete_confirm.html. #}
+{% from "_form_status.html" import form_status %}
+<div id="plan-suppression" class="plan-delete" data-request-scope>
+  {{ form_status() }}
+  <button type="button" class="button button--danger" id="plan-supprimer" hx-get="/plans/{{ plan.id }}/suppression" hx-target="#plan-suppression" hx-swap="outerHTML" hx-disabled-elt="#plan-suppression button"{% if focus is defined and focus == "plan-supprimer" %} autofocus{% endif %}>{{ t("plan.delete") }}</button>
+</div>

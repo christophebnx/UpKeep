@@ -215,7 +215,7 @@ def test_an_older_snapshot_is_migrated_and_keeps_its_data(
     assert restore(target, snapshot) == 0
     restored = load_settings(target).database_path
     assert capsys.readouterr().out == (
-        f"restored {snapshot} as {restored} at revision 0006\n"
+        f"restored {snapshot} as {restored} at revision 0007\n"
         f"database {restored} at revision {migrate.head_revision()}\n"
     )
     engine = db.create_engine(restored)
@@ -328,8 +328,8 @@ def _unknown_message(revision: str) -> str:
             _unknown_message("9999"),
         ),
         (
-            lambda snapshot, folder: _unknown_revision(snapshot, folder, "0007"),  # a 1.0.0 snapshot
-            _unknown_message("0007"),
+            lambda snapshot, folder: _unknown_revision(snapshot, folder, "0008"),  # a newer snapshot
+            _unknown_message("0008"),
         ),
     ],
 )
@@ -454,10 +454,12 @@ def test_revision_of_file(snapshot: Path, tmp_path: Path) -> None:
 
 
 def test_revision_order() -> None:
-    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006"]
+    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]
     assert [
-        migrate.revision_order(name) for name in ("0001", "0002", "0003", "0004", "0005", "0006", "0007", "x")
+        migrate.revision_order(name)
+        for name in ("0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "x")
     ] == [
+        "older",
         "older",
         "older",
         "older",
@@ -489,6 +491,6 @@ def test_a_failed_migration_leaves_the_restored_revision(
     assert restore(target, snapshot) == 1
     assert capsys.readouterr().err == (
         "upkeep: error: migration failed: disk full; "
-        "the restored database is at revision 0006; run upkeep migrate\n"
+        "the restored database is at revision 0007; run upkeep migrate\n"
     )
-    assert migrate.revision_of_file(load_settings(target).database_path) == "0006"
+    assert migrate.revision_of_file(load_settings(target).database_path) == "0007"

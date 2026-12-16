@@ -1,0 +1,34 @@
+{# The N4 day panel (docs/ui-spec.md "N4 — Day view plan panel"): the day judged against the plan
+   covering it. Reads `panel.context.plan` (services.nutrition_plans.DayPlanView) and `view`. #}
+{% set day_plan = panel.context.plan %}
+{% set main_keys = ("energy", "protein", "carbohydrate", "fat") %}
+{% macro row(judged) -%}
+<li class="plan-row" data-state="{{ judged.state }}">
+  <span class="plan-row__label">{{ show.plan_label(judged.key) }}</span>
+  <span class="plan-row__value">{{ show.plan_progress(judged) }}</span>
+  <span class="plan-row__state">{% if judged.state == "over_cap" %}<span aria-hidden="true">⚠</span> {% endif %}{{ show.judgement(judged) }}{% if judged.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</span>
+</li>
+{%- endmacro %}
+<section class="panel" id="jour-plan" aria-labelledby="jour-plan-titre">
+  <h2 id="jour-plan-titre">{{ t("plan.panel_heading") }}</h2>
+  {% if day_plan.plan %}
+  <p><a class="inline-link" href="/plans/{{ day_plan.plan.id }}">{{ show.plan_title(day_plan.plan) }}</a></p>
+  {% set main = day_plan.judgements | selectattr("key", "in", main_keys) | list %}
+  {% set others = day_plan.judgements | rejectattr("key", "in", main_keys) | list %}
+  <ul class="plan-rows">
+    {% for judged in main %}{{ row(judged) }}{% endfor %}
+  </ul>
+  {% if others %}
+  <details class="totals__more"{% if others | selectattr("state", "equalto", "over_cap") | list %} open{% endif %}>
+    <summary>{{ t("food_log.more_nutrients") }}</summary>
+    <ul class="plan-rows">
+      {% for judged in others %}{{ row(judged) }}{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% else %}
+  <p class="muted">{{ t("plan.none_day") }}</p>
+  <p><a class="button" href="/plans/nouveau?debut={{ view.date.isoformat() }}">{{ t("plan.define") }}</a></p>
+  {% endif %}
+  <p class="plan-links"><a class="inline-link" href="/plans">{{ t("plan.manage") }}</a> · <a class="inline-link" href="/exclusions">{{ t("plan.exclusions_link") }}</a></p>
+</section>

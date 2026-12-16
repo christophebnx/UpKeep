@@ -107,10 +107,25 @@ def test_body_metrics_have_a_plausible_range(key: str, low: int, high: int, text
         assert error.value.params == {"min": texts[0], "max": texts[1]}
 
 
-def test_only_body_metrics_have_a_range() -> None:
+def test_only_body_and_nutrition_metrics_have_a_range() -> None:
     assert {metric.key for metric in metrics.METRICS if metric.value_range} == {
-        metric.key for metric in metrics.of_family(metrics.BODY)
+        metric.key for family in (metrics.BODY, metrics.NUTRITION) for metric in metrics.of_family(family)
     }
+
+
+@pytest.mark.parametrize(
+    ("key", "bounds"),
+    [("nutrition.energy", (500, 10_000)), ("nutrition.salt", (100, 1_000_000))],
+)
+def test_nutrition_targets_have_a_plausible_range(key: str, bounds: tuple[int, int]) -> None:
+    metric = metrics.get(key)
+    assert metric.value_range == bounds
+    for value in bounds:
+        metrics.check_value(metric, value)
+    for value in (bounds[0] - 1, bounds[1] + 1):
+        with pytest.raises(metrics.MetricError) as error:
+            metrics.check_value(metric, value)
+        assert error.value.code == f"out_of_range_{metric.kind}"
 
 
 @pytest.mark.parametrize("kind", [units.WEIGHT, units.PERCENT, units.LENGTH])

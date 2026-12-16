@@ -31,6 +31,9 @@
   <input type="hidden" name="meal" value="{{ fctx.meal }}">
   {% endif %}
   <h3 id="{{ fid }}-titre">{{ t("food_log.edit_heading") if editing else t("food_log.form_heading", food=f.name) }}</h3>
+  {% if f.exclusion %}
+  <p class="warning" role="note">{{ show.exclusion_warning(f.exclusion) }}{% if f.exclusion.via %} {{ show.exclusion_via(f.exclusion) }}.{% endif %} <a class="inline-link" href="/exclusions">{{ t("exclusion.see") }}</a></p>
+  {% endif %}
   {{ field_error(fctx.prefix ~ "-general", errors) }}
   {% if f.portions %}
   <fieldset class="chips" id="{{ fctx.prefix }}-portion" hx-get="{{ step_url }}" hx-trigger="change" hx-include="closest form" hx-target="#{{ fid }}" hx-swap="outerHTML" hx-sync="closest form:replace">

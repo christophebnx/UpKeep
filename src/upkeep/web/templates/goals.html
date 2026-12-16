@@ -2,7 +2,7 @@
    Context: groups (domain.goals.GoalGroup of services.goals.GoalView), any_goal, deleted. #}
 {% extends "base.html" %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
-{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/goals.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/goals.css"><link rel="stylesheet" href="/static/css/pages/plans.css">{% endblock %}
 {% macro goal_row(goal, closed) -%}
 <li>
   <a class="row row--goal" href="/objectifs/{{ goal.id }}">
@@ -25,7 +25,28 @@
 {% for group in groups %}
 <section class="section" aria-labelledby="objectifs-{{ group.family }}">
   <h2 id="objectifs-{{ group.family }}">{{ show.family(group.family) }}</h2>
-  {% if group.is_empty %}
+  {% if group.family == "nutrition" %}
+  <div class="plan-today">
+    {% if plan_today %}
+    <ul class="rows">
+      <li>
+        <a class="row row--goal" href="/plans/{{ plan_today.id }}">
+          <span class="goal__main">
+            <span class="row__title">{{ show.plan_title(plan_today) }}<span class="tag">{{ t("plan.current_tag") }}</span></span>
+            <span class="row__meta">{{ show.plan_period(plan_today.start, plan_today.end) }}</span>
+          </span>
+          <span class="row__meta goal__target">{{ show.plan_targets_text(plan_today) }}</span>
+        </a>
+      </li>
+    </ul>
+    {% else %}
+    <p class="muted">{{ t("goals.nutrition_plan_none") }}</p>
+    <a class="inline-link" href="/plans/nouveau">{{ t("plan.define") }}</a>
+    {% endif %}
+    <p><a class="inline-link" href="/plans">{{ t("plans.all") }}</a></p>
+  </div>
+  {% endif %}
+  {% if group.is_empty and group.family != "nutrition" %}
   <p class="muted">{{ t("goals.family_empty") }}</p>
   {% else %}
   {% if group.active %}

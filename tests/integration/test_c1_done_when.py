@@ -83,7 +83,7 @@ def test_four_goals_edit_and_delete(client: TestClient, migrated_engine: Engine,
         TEXT("goals.family.performance"),
         TEXT("goals.family.nutrition"),
     ] == re.findall(r'<h2 id="objectifs-\w+">([^<]+)</h2>', html)
-    assert TEXT("goals.family_empty") in html
+    assert TEXT("goals.nutrition_plan_none") in html  # nutrition targets are plans (D-151)
     assert 'aria-current="page"' in html.split("</nav>")[0] and "/objectifs" in html.split("</nav>")[0]
 
     weight = stored(migrated_engine)[0].id
@@ -143,9 +143,9 @@ def test_chooser_and_form_pages(client: TestClient, ids: dict[str, int]) -> None
     chooser = assert_secure_page(client.get("/objectifs/nouveau", headers=PAGE), 200)
     assert chooser is not None
     html = client.get("/objectifs/nouveau", headers=PAGE).text
-    assert html.count("/objectifs/nouveau?metrique=") == 19
+    assert html.count("/objectifs/nouveau?metrique=") == 11
     unknown = client.get("/objectifs/nouveau?metrique=body.height", headers=PAGE).text
-    assert unknown.count("/objectifs/nouveau?metrique=") == 19
+    assert unknown.count("/objectifs/nouveau?metrique=") == 11
     body = client.get("/objectifs/nouveau?metrique=body.weight", headers=PAGE)
     assert_secure_page(body, 200)
     assert 'name="exercise_id"' not in body.text and 'id="objectif-sens-at_least"' in body.text

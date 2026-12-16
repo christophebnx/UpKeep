@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from pydantic import BaseModel, Field, create_model
+from pydantic import BaseModel, Field
 
 from upkeep.domain import metrics, units
 from upkeep.domain.catalog import CatalogError
@@ -22,7 +22,7 @@ from upkeep.services import foods, recipes
 from upkeep.services.foods import FoodDetail, FoodForm
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
-from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors
+from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, nutrient_body
 from upkeep.web.rendering import render
 
 router = APIRouter()
@@ -57,11 +57,7 @@ class _FoodBase(BaseModel):
         return FoodForm(self.name, self.state, self.confidence, nutrients)
 
 
-FoodBody = create_model(
-    "FoodBody",
-    __base__=_FoodBase,
-    **{key: (str | None, Field(default=None, max_length=TEXT_MAX)) for key in metrics.NUTRIENTS},
-)
+FoodBody = nutrient_body("FoodBody", _FoodBase, TEXT_MAX)
 """JSON body of the food form (`json-enc`): one string per nutrient key."""
 
 

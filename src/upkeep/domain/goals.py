@@ -56,6 +56,13 @@ def _target(problems: list[Problem], metric: MetricDefinition, raw: str | None) 
     return value
 
 
+def check_creatable(metric: MetricDefinition) -> None:
+    """Refuse a new goal on a nutrition metric (`nutrition_in_plan` on `metric_key`): nutrition
+    targets live in the nutrition plan (D-151). Existing nutrition goals stay manageable."""
+    if metric.family == metrics.NUTRITION:
+        raise CatalogError([Problem("metric_key", "nutrition_in_plan")])
+
+
 def _exercise(problems: list[Problem], metric: MetricDefinition, exercise_id: int | None) -> int | None:
     if metric.family != metrics.PERFORMANCE:
         if exercise_id is not None:

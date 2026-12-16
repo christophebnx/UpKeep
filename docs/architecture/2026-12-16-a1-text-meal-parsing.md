@@ -129,9 +129,9 @@ class MealExtraction(BaseModel):
 
 **Estimate (on demand, D-165)**: `ESTIMATE_PROMPT_VERSION = "estimate-v1"`, `NutrientEstimate` (`state`: `raw` / `cooked` / `as_sold` / null; `energy_kcal` integer 0–900; `protein_g`, `carbohydrate_g`, `sugars_g`, `fat_g`, `saturated_fat_g`, `fibre_g`, `salt_g`: number 0–100 or null; `extra="forbid"`), `estimate_messages(name)`, `read_estimate(output)`, `estimate_form_texts(estimate) -> dict[str, str | None]` (canonical integers through `units`, then `units.input_text`, so the N1 food form shows them in display units). Same fence rule, same one retry.
 
-### 4. Data model: `raw_input` (revision `0006_raw_input.py`, `down_revision = "0005"`; D-160)
+### 4. Data model: `raw_input` (revision `0007_raw_input.py`, `down_revision = "0006"`; D-160)
 
-Root table, `user_id`, literal lists in the migration (no import of `schema` or `domain`), Postgres-compatible. Another branch also takes `0006`: the main session renumbers at merge.
+Root table, `user_id`, literal lists in the migration (no import of `schema` or `domain`), Postgres-compatible. Written as `0006`; renumbered `0007` (down `0006`, N4's plans) when N4 merged first.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
