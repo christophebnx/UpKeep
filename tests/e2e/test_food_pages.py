@@ -125,7 +125,7 @@ def seed_ciqual(live_app: LiveApp, name: str) -> int:
 def test_the_ciqual_copy_flow_renders_clean(watched: Watched, live_app: LiveApp) -> None:  # noqa: F811
     """CIQUAL page, copy page (191-character name refused as too long, then shortened) and the copy's page."""
     page = watched.page
-    width = page.viewport_size["width"]  # type: ignore[index]
+    width = page.viewport_size["width"] if page.viewport_size else 0
     long_name = f"Lentilles CIQUAL {next(_COUNTER)} {watched.scheme} {width} " + "très long " * 17
     food_id = seed_ciqual(live_app, long_name[:191])
     page.goto(f"{live_app.url}/aliments/{food_id}")

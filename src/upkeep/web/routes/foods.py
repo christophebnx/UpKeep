@@ -224,10 +224,10 @@ def copy_food_page(request: Request, food_id: RowId) -> HTMLResponse:
 def copy_food(request: Request, food_id: RowId, body: FoodBody) -> Response:
     """Create the personal copy → its page; a refusal re-renders the form."""
     engine, user = _engine(request), device_user(request)
-    detail = foods.copy_form(engine, user, food_id)
     try:
         copy_id = foods.create_copy(engine, user, food_id, body.form(), request.app.state.clock())
     except CatalogError as error:
+        detail = foods.copy_form(engine, user, food_id)
         errors = form_errors(request.app.state.catalog, error, FOOD_IDS, "aliment-nom")
         values = _form_values(request, None, body)
         context = _copy_context(request, detail, form=values, errors=errors, announce=errors.first_message)

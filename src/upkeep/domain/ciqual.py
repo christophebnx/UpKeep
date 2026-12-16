@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from upkeep.domain import foods
+from upkeep.domain import foods, units
 from upkeep.domain.errors import DomainError
 from upkeep.domain.text import is_digits
 
@@ -30,7 +30,7 @@ RELEASE_SETTING = "ciqual.release_date"
 UNKNOWN_TEXTS = frozenset({"", "-", "traces"})
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 _RELEASE_NAME = re.compile(r"alim_(\d{4})_(\d{2})_(\d{2})\.xml")
-MG_PER_G = Decimal(1000)
+MG_PER_G = Decimal(units.KILO)
 
 
 class CiqualError(DomainError):

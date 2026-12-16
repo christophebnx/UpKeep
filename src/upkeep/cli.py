@@ -47,7 +47,7 @@ DEFAULT_CONFIG = Path("config.yaml")
 NEVER = "-"
 
 Handler = Callable[[Settings, argparse.Namespace], None]
-DeviceHandler = Callable[[Engine, Settings, argparse.Namespace], None]
+ActionHandler = Callable[[Engine, Settings, argparse.Namespace], None]
 
 
 def _now() -> datetime:
@@ -305,20 +305,27 @@ def _device_revoke(engine: Engine, settings: Settings, args: argparse.Namespace)
     print(f'device "{args.name.strip()}" revoked')
 
 
-DEVICE_ACTIONS: dict[str, tuple[str, DeviceHandler]] = {
+DEVICE_ACTIONS: dict[str, tuple[str, ActionHandler]] = {
     "add": ("add a device and print its one-time pairing code", _device_add),
     "list": ("list devices with their state and last use", _device_list),
     "revoke": ("revoke a device: its browser must pair again", _device_revoke),
 }
 
 
-def run_device(settings: Settings, args: argparse.Namespace) -> None:
-    """Run a `upkeep device` action on the current database (safe while the server runs: WAL)."""
+def _run_action(
+    actions: dict[str, tuple[str, ActionHandler]], settings: Settings, args: argparse.Namespace
+) -> None:
+    """Run the chosen action of a nested command on the current database (safe while the server runs: WAL)."""
     engine = _open_current_database(settings)
     try:
-        DEVICE_ACTIONS[args.action][1](engine, settings, args)
+        actions[args.action][1](engine, settings, args)
     finally:
         engine.dispose()
+
+
+def run_device(settings: Settings, args: argparse.Namespace) -> None:
+    """Run a `upkeep device` action on the current database."""
+    _run_action(DEVICE_ACTIONS, settings, args)
 
 
 def _import_ciqual(engine: Engine, settings: Settings, args: argparse.Namespace) -> None:
@@ -333,18 +340,14 @@ def _import_ciqual(engine: Engine, settings: Settings, args: argparse.Namespace)
     )
 
 
-FOOD_ACTIONS: dict[str, tuple[str, DeviceHandler]] = {
+FOOD_ACTIONS: dict[str, tuple[str, ActionHandler]] = {
     "import-ciqual": ("import the extracted CIQUAL XML release into the food reference", _import_ciqual),
 }
 
 
 def run_food(settings: Settings, args: argparse.Namespace) -> None:
-    """Run a `upkeep food` action on the current database (safe while the server runs: WAL)."""
-    engine = _open_current_database(settings)
-    try:
-        FOOD_ACTIONS[args.action][1](engine, settings, args)
-    finally:
-        engine.dispose()
+    """Run a `upkeep food` action on the current database."""
+    _run_action(FOOD_ACTIONS, settings, args)
 
 
 def _food_arguments(parser: argparse.ArgumentParser) -> None:
