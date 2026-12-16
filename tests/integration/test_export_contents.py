@@ -18,6 +18,8 @@ from upkeep.storage import export as contents
 from upkeep.storage.export import SECRET_COLUMNS
 
 VERSION = "1.0.0"
+# Columns that can never be set (reason each). Expected empty.
+ALWAYS_NULL: set[str] = set()
 
 
 @pytest.fixture
@@ -69,10 +71,22 @@ def test_population_fills_every_table(populated: Engine) -> None:
     assert all(_dump(populated).values())
 
 
+def test_population_fills_every_column(populated: Engine) -> None:
+    dump = _dump(populated)
+    empty = [
+        f"{table}.{column}"
+        for table, names in contents.exported_columns().items()
+        for column in names
+        if all(row[column] is None for row in dump[table])
+    ]
+    assert sorted(set(empty) - ALWAYS_NULL) == []
+    assert set(empty) >= ALWAYS_NULL, "an allowlisted column is now filled: drop it from ALWAYS_NULL"
+
+
 def test_json_export_reads_back_as_the_dump(populated: Engine) -> None:
     file = export.export(populated, "json", NOW, VERSION)
     meta, tables = rules.read_json(file.data)
-    assert meta == rules.ExportMeta(1, VERSION, migrate.head_revision(), NOW)
+    assert meta == rules.ExportMeta(2, VERSION, migrate.head_revision(), NOW)
     assert tables == _dump(populated)
     assert file.rows == sum(len(rows) for rows in tables.values())
     assert file.file_name == "upkeep-20261103T184200Z.json"

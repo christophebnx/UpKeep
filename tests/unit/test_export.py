@@ -44,7 +44,7 @@ def test_json_keys_in_order_and_values_as_stored() -> None:
         "tables",
     ]
     assert document["format"] == "upkeep-export"
-    assert document["format_version"] == 1
+    assert document["format_version"] == 2
     assert document["exported_at"] == "2026-11-03T18:42:07Z"
     assert document["units"] == {"weight": "g", "duration": "s", "distance": "m"}
     assert document["tables"]["variable"][0]["enum_values"] == [{"key": "large", "label": "Large"}]
@@ -86,7 +86,8 @@ def _document(**changes: object) -> bytes:
         (b"[]", "not_an_export"),
         (_document(format="other"), "not_an_export"),
         (_document(format="rack-overflow-export"), "not_an_export"),  # a 1.0.0 export
-        (_document(format_version=2), "unsupported_version"),
+        (_document(format_version=3), "unsupported_version"),
+        (_document(format_version=0), "unsupported_version"),
         (_document(format_version=True), "unsupported_version"),
         (_document(format_version="1"), "unsupported_version"),
         (_document(app_version=1), "malformed"),
@@ -101,6 +102,18 @@ def test_read_json_refuses(data: bytes, code: str) -> None:
     with pytest.raises(ExportError) as caught:
         export.read_json(data)
     assert caught.value.code == code
+
+
+def test_the_version_written_is_2_and_both_1_and_2_are_readable() -> None:
+    assert export.FORMAT_VERSION == 2
+    assert export.READABLE_VERSIONS == (1, 2)
+
+
+def test_a_v1_document_is_read_back_with_its_version() -> None:
+    meta, tables = export.read_json(_document(format_version=1))
+    assert meta.format_version == 1
+    assert tables == TABLES
+    assert export.read_json(_document(format_version=2))[0].format_version == 2
 
 
 def _zip(data: bytes) -> zipfile.ZipFile:

@@ -313,6 +313,84 @@ def _raw_inputs(engine: Engine) -> None:
     meal_text.discard(engine, USER, dropped, NOW)
 
 
+def _optional_columns(engine: Engine, press: int) -> None:
+    """Set the columns that no service flow above reaches (D-191: every exported column holds a
+    value in the dump): defaults of fields, a template link, a note, a text setting, endurance
+    quantities and a minimum distance. Direct writes, within each column's constraints."""
+    text_setting = variables.create(
+        engine, USER, VariableForm(label="Repère", var_type="text", scope="setting")
+    )
+    with engine.begin() as connection:
+        fields = {
+            row.variable_id: row.id
+            for row in connection.execute(
+                sa.select(schema.exercise_field).where(schema.exercise_field.c.exercise_id == press)
+            )
+            if row.variable_id is not None
+        }
+        seat = connection.execute(
+            sa.select(schema.variable.c.id).where(schema.variable.c.label == "Siège")
+        ).scalar_one()
+        remark = connection.execute(
+            sa.select(schema.variable.c.id).where(schema.variable.c.label == "Remarque")
+        ).scalar_one()
+        fields_table = schema.exercise_field
+        connection.execute(
+            sa.update(fields_table).where(fields_table.c.id == fields[seat]).values(default_int=4)
+        )
+        connection.execute(
+            sa.update(fields_table).where(fields_table.c.id == fields[remark]).values(default_text="RAS")
+        )
+        slot = connection.execute(
+            sa.select(schema.template_slot.c.id)
+            .where(schema.template_slot.c.exercise_id == press)
+            .order_by(schema.template_slot.c.id)
+        ).first()
+        assert slot is not None
+        connection.execute(
+            sa.update(schema.template_slot)
+            .where(schema.template_slot.c.id == slot.id)
+            .values(target_distance_m=5000)
+        )
+        template_id = connection.execute(
+            sa.select(schema.template_slot.c.template_id).where(schema.template_slot.c.id == slot.id)
+        ).scalar_one()
+        session_id = connection.execute(
+            sa.select(schema.session.c.id).where(schema.session.c.notes.is_not(None))
+        ).scalar_one()
+        connection.execute(
+            sa.update(schema.session).where(schema.session.c.id == session_id).values(template_id=template_id)
+        )
+        row = connection.execute(
+            sa.select(schema.session_exercise.c.id).where(schema.session_exercise.c.session_id == session_id)
+        ).scalar_one()
+        connection.execute(
+            sa.update(schema.session_exercise)
+            .where(schema.session_exercise.c.id == row)
+            .values(template_slot_id=slot.id, notes="Genou « sensible »")
+        )
+        connection.execute(
+            sa.insert(schema.exercise_setting).values(
+                session_exercise_id=row, variable_id=text_setting, value_text="cran 3"
+            )
+        )
+        first_set = connection.execute(
+            sa.select(schema.set_entry.c.id)
+            .where(schema.set_entry.c.session_exercise_id == row)
+            .order_by(schema.set_entry.c.id)
+        ).first()
+        assert first_set is not None
+        first_set = first_set[0]
+        connection.execute(
+            sa.update(schema.set_entry)
+            .where(schema.set_entry.c.id == first_set)
+            .values(duration_s=600, distance_m=2000)
+        )
+        connection.execute(
+            sa.update(schema.goal).where(schema.goal.c.exercise_id == press).values(min_distance_m=1000)
+        )
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
@@ -326,3 +404,4 @@ def populate(engine: Engine) -> None:
     _raw_inputs(engine)
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)
+    _optional_columns(engine, press)

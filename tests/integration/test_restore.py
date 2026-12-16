@@ -110,6 +110,16 @@ def restore(config: Path, snapshot: Path | str) -> int:
 
 # --- the roadmap criterion
 
+FACT_TABLES = (
+    "food_entry",
+    "food_day",
+    "body_measurement",
+    "recipe_item",
+    "nutrition_plan",
+    "raw_input",
+    "goal",
+)
+
 
 def test_restore_on_a_blank_instance_yields_identical_data(
     source: Settings, snapshot: Path, target: Path, capsys: pytest.CaptureFixture[str]
@@ -121,6 +131,12 @@ def test_restore_on_a_blank_instance_yields_identical_data(
         f"restored {snapshot} as {restored} at revision {migrate.head_revision()}\n"
     )
     assert dump(restored) == dump(source.database_path)
+    connection = sqlite3.connect(restored)
+    try:  # the 2.0 fact tables are populated, so the comparison above is not vacuous
+        for table in FACT_TABLES:
+            assert connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0] > 0, table
+    finally:
+        connection.close()
     connection = sqlite3.connect(restored)
     try:  # backups keep the credential hashes (unlike the export): paired devices stay paired
         assert connection.execute("SELECT count(*) FROM device WHERE token_hash IS NOT NULL").fetchone() == (
