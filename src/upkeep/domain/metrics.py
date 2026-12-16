@@ -19,6 +19,10 @@ PERFORMANCE = "performance"
 NUTRITION = "nutrition"
 FAMILIES: tuple[str, ...] = (BODY, PERFORMANCE, NUTRITION)
 
+E1RM = "performance.e1rm"
+BEST_DISTANCE = "performance.best_distance"
+BEST_PACE = "performance.best_pace"
+
 AT_MOST = "at_most"
 AT_LEAST = "at_least"
 BOTH = (AT_MOST, AT_LEAST)
@@ -97,14 +101,10 @@ METRICS: tuple[MetricDefinition, ...] = (
         _body(name, units.LENGTH, ("tape",), GIRTH_RANGE_MM)
         for name in ("waist", "hips", "chest", "neck", "arm", "thigh")
     ),
+    MetricDefinition(E1RM, PERFORMANCE, units.WEIGHT, (AT_LEAST,), needs=frozenset({"reps", "weight"})),
+    MetricDefinition(BEST_DISTANCE, PERFORMANCE, units.DISTANCE, (AT_LEAST,), needs=frozenset({"distance"})),
     MetricDefinition(
-        "performance.e1rm", PERFORMANCE, units.WEIGHT, (AT_LEAST,), needs=frozenset({"reps", "weight"})
-    ),
-    MetricDefinition(
-        "performance.best_distance", PERFORMANCE, units.DISTANCE, (AT_LEAST,), needs=frozenset({"distance"})
-    ),
-    MetricDefinition(
-        "performance.best_pace",
+        BEST_PACE,
         PERFORMANCE,
         units.PACE,
         (AT_MOST,),

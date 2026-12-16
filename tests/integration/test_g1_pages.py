@@ -35,3 +35,21 @@ def test_weight_goal_progress_everywhere(client: TestClient, migrated_engine: En
     detail = client.get("/objectifs/1", headers=PAGE)
     assert TEXT("goal.progress.title") in detail.text
     assert "100\u00a0kg" in client.get("/", headers=PAGE).text
+
+
+def test_goal_writes_refresh_the_progression_section_out_of_band(
+    client: TestClient, migrated_engine: Engine
+) -> None:
+    body = {"metric_key": "body.weight", "comparator": "at_most", "target": "85"}
+    assert client.post("/objectifs", json=body, headers=HTMX).status_code == 204
+    _weigh(client, "100", "2026-01-01")
+    marker = 'id="objectif-progression"'
+    assert marker in client.get("/objectifs/1", headers=PAGE).text
+    saved = client.patch("/objectifs/1", json={"comparator": "at_most", "target": "99"}, headers=HTMX)
+    assert saved.status_code == 200 and marker in saved.text and 'hx-swap-oob="true"' in saved.text
+    section = saved.text.split(marker)[1]
+    assert "99\u00a0kg" in section and "85\u00a0kg" not in section
+    status = client.patch("/objectifs/1/statut", json={"status": "reached"}, headers=HTMX)
+    assert marker in status.text and 'hx-swap-oob="true"' in status.text
+    refused = client.patch("/objectifs/1", json={"comparator": "at_most", "target": ""}, headers=HTMX)
+    assert marker not in refused.text

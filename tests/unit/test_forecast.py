@@ -75,3 +75,11 @@ def test_deadline_balance_only_when_the_latest_date_is_after_it() -> None:
     assert early.deadline_kcal_per_day is None
     past = forecast.eta(100_000, 85_000, "at_most", rate, TODAY, TODAY - timedelta(days=1))
     assert past.deadline_kcal_per_day is None
+
+
+def test_rate_and_weeks_are_rounded_by_the_domain() -> None:
+    assert Rate(Fraction(-1063, 2), forecast.RECENT, 9, True).rounded_kcal_per_day == -531
+    assert Rate(Fraction(-1065, 2), forecast.RECENT, 9, True).rounded_kcal_per_day == -532
+    found = forecast.Eta(forecast.RANGE, 0, 0, None, 8, 15, None, None, None)
+    assert (found.weeks_min, found.weeks_max) == (2, 3)
+    assert forecast.Eta(forecast.REACHED, 0, 0, None, None, None, None, None, None).weeks_min is None

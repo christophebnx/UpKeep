@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from fractions import Fraction
 
 from upkeep.domain.goal_progress import gap
+from upkeep.domain.indicators import rounded_ratio
 from upkeep.domain.metrics import AT_MOST
 
 KCAL_PER_KG = 7700
@@ -65,6 +66,11 @@ class Rate:
     days: int
     reliable: bool
 
+    @property
+    def rounded_kcal_per_day(self) -> int:
+        """The daily balance rounded half up to whole kcal (output only)."""
+        return rounded_ratio(self.kcal_per_day.numerator, self.kcal_per_day.denominator)
+
 
 def rate(recent: Sequence[int], planned: int | None, reliability_: Reliability) -> Rate | None:
     """The recent mean balance with enough complete days, else the planned balance (unreliable
@@ -91,13 +97,23 @@ class Eta:
     latest: date | None
     deadline_kcal_per_day: int | None
 
+    @property
+    def weeks_min(self) -> int | None:
+        """`days_min` in weeks, rounded up (None without a range)."""
+        return None if self.days_min is None else _ceil(Fraction(self.days_min, 7))
+
+    @property
+    def weeks_max(self) -> int | None:
+        """`days_max` in weeks, rounded up (None without a range)."""
+        return None if self.days_max is None else _ceil(Fraction(self.days_max, 7))
+
 
 def _ceil(value: Fraction) -> int:
     return -((-value.numerator) // value.denominator)
 
 
 def _half_up(value: Fraction) -> int:
-    return (2 * value.numerator + value.denominator) // (2 * value.denominator)
+    return rounded_ratio(value.numerator, value.denominator)
 
 
 def _state(eta: Eta, state: str) -> Eta:

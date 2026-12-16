@@ -31,14 +31,12 @@ from upkeep.services import energy as energy_service
 from upkeep.services import food_log, nutrition_plans, progress
 from upkeep.services import goals as goal_service
 from upkeep.services.food_log import DayTotals
-from upkeep.services.goals import GoalView
+from upkeep.services.goals import GoalDetail, GoalView
 from upkeep.services.nutrition_plans import PlanView
 from upkeep.storage import db
 from upkeep.storage import exercises as exercise_queries
 
 BODY_WEIGHT = body.WEIGHT
-PACE = "performance.best_pace"
-DISTANCE = "performance.best_distance"
 
 
 @dataclass(frozen=True)
@@ -173,11 +171,11 @@ def _performance_progress(
         if view.exercise_id not in histories:
             histories[view.exercise_id] = progress.history_in(connection, user_id, view.exercise_id)
         history = histories[view.exercise_id]
-        if view.metric_key == PACE:
+        if view.metric_key == metrics.BEST_PACE:
             found[view.id] = rules.pace_progress(
                 view.id, view.target_value, view.min_distance_m or 0, history
             )
-        elif view.metric_key == DISTANCE:
+        elif view.metric_key == metrics.BEST_DISTANCE:
             found[view.id] = rules.distance_progress(view.id, view.target_value, history)
         else:
             found[view.id] = _e1rm(connection, user_id, view, history, formula)
@@ -249,6 +247,15 @@ def goals_overview(engine: Engine, user_id: int, today: date) -> GoalsOverview:
     )
 
 
+def _goal_in(
+    connection: sa.Connection, view: GoalView, user_id: int, today: date
+) -> tuple[GoalProgress, Reliability]:
+    window = _window_in(connection, user_id, today) if _needs_window([view]) else None
+    computed = _progress_in(connection, user_id, [view], today, window)
+    reliable = window.reliability if window else forecast.reliability([], today)
+    return computed[view.id], reliable
+
+
 def goal_progress(
     engine: Engine, user_id: int, goal_id: int, today: date
 ) -> tuple[GoalView, GoalProgress, Reliability]:
@@ -256,10 +263,19 @@ def goal_progress(
     deleted: `NotFoundError`)."""
     with db.read_transaction(engine) as connection:
         view = goal_service.goal_in(connection, user_id, goal_id)
-        window = _window_in(connection, user_id, today) if _needs_window([view]) else None
-        computed = _progress_in(connection, user_id, [view], today, window)
-        reliable = window.reliability if window else forecast.reliability([], today)
-    return view, computed[goal_id], reliable
+        found, reliable = _goal_in(connection, view, user_id, today)
+    return view, found, reliable
+
+
+def goal_page(
+    engine: Engine, user_id: int, goal_id: int, today: date
+) -> tuple[GoalDetail, GoalProgress, Reliability]:
+    """The goal page's data in one snapshot: the goal with its form's choices, its progress and
+    the window's reliability (`NotFoundError` as `goal_progress`)."""
+    with db.read_transaction(engine) as connection:
+        detail = goal_service.detail_in(connection, user_id, goal_id)
+        found, reliable = _goal_in(connection, detail.goal, user_id, today)
+    return detail, found, reliable
 
 
 def _today_view(window: _Window) -> TodayView:

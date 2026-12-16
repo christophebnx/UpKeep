@@ -123,7 +123,7 @@ def test_weight_goal_with_few_complete_days_shows_a_plan_range_flagged_unreliabl
     assert TEXT("forecast.unreliable") in page
     assert "3 jours complets sur 14" in page
     detail = flat(client.get("/objectifs/1", headers=PAGE).text)
-    assert "Reste 15 kg \u00d7 7 700 kcal/kg = 115" in detail and "\u2212532 kcal/j" in detail
+    assert "Reste 15 kg \u00d7 7700 kcal/kg = 115" in detail and "\u2212532 kcal/j" in detail
     assert TEXT("forecast.unreliable") in detail and "3 jours complets sur 14, minimum 7" in detail
     assert "bilan moyen" not in detail
 

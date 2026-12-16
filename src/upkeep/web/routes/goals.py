@@ -12,10 +12,12 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
-from upkeep.domain import metrics, units
+from upkeep.domain import body, metrics, units
 from upkeep.domain.catalog import CatalogError
+from upkeep.domain.forecast import Reliability
+from upkeep.domain.goal_progress import GoalProgress
 from upkeep.services import goal_progress, goals
-from upkeep.services.goals import GoalForm, GoalFormView, GoalView
+from upkeep.services.goals import GoalDetail, GoalForm, GoalFormView, GoalView
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, select_id
@@ -117,6 +119,7 @@ def _form_context(
         "errors": NO_ERRORS,
         "saved": None,
         "announce": None,
+        "progress_refresh": False,
         "today": today,
         "min_date": today if goal is None or not goal.deadline or goal.deadline >= today else "",
     }
@@ -152,7 +155,7 @@ def goals_page(request: Request, supprime: str | None = None) -> HTMLResponse:
         "reliability": overview.reliability,
         "adherence": overview.adherence,
         "plan_today": overview.plan,
-        "show_reliability": overview.plan is not None or any(g.metric_key == "body.weight" for g in active),
+        "show_reliability": overview.plan is not None or any(g.metric_key == body.WEIGHT for g in active),
         "any_goal": overview.plan is not None or any(not group.is_empty for group in overview.groups),
         "deleted": supprime == "1",
         "title_key": "goals.title",
@@ -197,13 +200,16 @@ def create_goal(request: Request, body: GoalBody) -> Response:
     return Response(status_code=204, headers={"HX-Redirect": GOALS})
 
 
+def _page(request: Request, goal_id: int) -> tuple[GoalDetail, GoalProgress, Reliability]:
+    """The goal, its form's choices and its progress, read in one snapshot."""
+    today = date.fromisoformat(local_today(request))
+    return goal_progress.goal_page(_engine(request), device_user(request), goal_id, today)
+
+
 @router.get(GOALS + "/{goal_id}", response_class=HTMLResponse)
 def goal_page(request: Request, goal_id: RowId) -> HTMLResponse:
     """The edit page of a goal: form, status, delete."""
-    user = device_user(request)
-    detail = goals.get_detail(_engine(request), user, goal_id)
-    today = date.fromisoformat(local_today(request))
-    _, found, reliability = goal_progress.goal_progress(_engine(request), user, goal_id, today)
+    detail, found, reliability = _page(request, goal_id)
     context = _form_context(request, detail.form, detail.goal, _texts(detail.goal, detail.form))
     context.update({"title_key": "goal.edit_title", "section": SECTION, **_status_context(detail.goal)})
     context.update({"progress": found, "reliability": reliability})
@@ -223,10 +229,18 @@ def save_goal(request: Request, goal_id: RowId, body: GoalBody) -> HTMLResponse:
             request, detail.form, detail.goal, body.texts(), errors=errors, announce=errors.first_message
         )
         return render(request, "goal_form.html", context)
-    detail = goals.get_detail(_engine(request), user, goal_id)
+    detail, found, reliability = _page(request, goal_id)
     message = request.app.state.catalog.text("status.saved")
     context = _form_context(
-        request, detail.form, detail.goal, _texts(detail.goal, detail.form), saved=message, announce=message
+        request,
+        detail.form,
+        detail.goal,
+        _texts(detail.goal, detail.form),
+        saved=message,
+        announce=message,
+        progress=found,
+        reliability=reliability,
+        progress_refresh=True,
     )
     return render(request, "goal_form.html", context)
 
@@ -235,7 +249,12 @@ def save_goal(request: Request, goal_id: RowId, body: GoalBody) -> HTMLResponse:
 
 
 def _status_context(goal: GoalView, **extra: Any) -> dict[str, Any]:
-    context: dict[str, Any] = {"status_goal": goal, "status_saved": None, "status_announce": None}
+    context: dict[str, Any] = {
+        "status_goal": goal,
+        "status_saved": None,
+        "status_announce": None,
+        "progress_refresh": False,
+    }
     context.update(extra)
     return context
 
@@ -254,9 +273,16 @@ def set_goal_status(request: Request, goal_id: RowId, body: StatusBody) -> HTMLR
         return render(request, "goal_status.html", context)
     show = Display(request.app.state.catalog)
     message = request.app.state.catalog.text("goal.status_saved", status=show.goal_status(goal.status))
-    return render(
-        request, "goal_status.html", _status_context(goal, status_saved=message, status_announce=message)
+    _, found, reliability = _page(request, goal_id)
+    context = _status_context(
+        goal,
+        status_saved=message,
+        status_announce=message,
+        progress=found,
+        reliability=reliability,
+        progress_refresh=True,
     )
+    return render(request, "goal_status.html", context)
 
 
 # --- delete

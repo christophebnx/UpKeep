@@ -61,6 +61,11 @@ class GoalView:
         """The goal's metric definition."""
         return metrics.get(self.metric_key)
 
+    @property
+    def is_body(self) -> bool:
+        """True for a body metric."""
+        return self.metric.family == metrics.BODY
+
 
 @dataclass(frozen=True)
 class GoalFormView:
@@ -217,11 +222,16 @@ def new_form(engine: Engine, user_id: int, metric_key: str) -> GoalFormView:
         return _form_view(connection, user_id, metric)
 
 
+def detail_in(connection: sa.Connection, user_id: int, goal_id: int) -> GoalDetail:
+    """`get_detail` on the caller's connection (G1: one snapshot with the goal's progress)."""
+    view = goal_in(connection, user_id, goal_id)
+    return GoalDetail(view, _form_view(connection, user_id, view.metric, view.exercise_id))
+
+
 def get_detail(engine: Engine, user_id: int, goal_id: int) -> GoalDetail:
     """A goal and its form's choices; the current exercise stays offered even when archived."""
     with engine.begin() as connection:
-        view = goal_in(connection, user_id, goal_id)
-        return GoalDetail(view, _form_view(connection, user_id, view.metric, view.exercise_id))
+        return detail_in(connection, user_id, goal_id)
 
 
 def create(engine: Engine, user_id: int, metric_key: str, form: GoalForm, today: str, now: datetime) -> int:

@@ -1,19 +1,18 @@
 {# The « Progression » section of a goal page (docs/ui-spec.md "G1 — Goal page"): the current value,
    how each number was obtained, the ETA and the rule. Static, read-only. Context: goal, progress
-   (domain.goal_progress.GoalProgress), reliability. #}
+   (domain.goal_progress.GoalProgress), reliability; `oob` swaps it in place from a goal write. #}
 {% set found = progress %}
-<section class="section" aria-labelledby="objectif-progression-titre">
+<section class="section" id="objectif-progression" aria-labelledby="objectif-progression-titre"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
   <h2 id="objectif-progression-titre">{{ t("goal.progress.title") }}</h2>
   <p class="row__title">{{ show.goal_title(goal) }} <span class="muted">{{ show.goal_target(goal) }}</span></p>
   {% if found.basis == "none" %}
   <p class="muted">{{ show.no_value_text(goal) }}</p>
-  {% if goal.metric_key.startswith("body.") %}<p><a class="inline-link" href="/corps">{{ t("energy.add_weight") }}</a></p>{% endif %}
+  {% if goal.is_body %}<p><a class="inline-link" href="/corps">{{ t("energy.add_weight") }}</a></p>{% endif %}
   {% else %}
   <p class="energy-remaining">{{ show.goal_current(goal, found) }}</p>
-  <p class="energy-remaining__label">{{ t("goal.progress.current") }}</p>
+  <p class="energy-remaining__label">{{ t("goal.progress.trend_on", date=show.short_date(found.as_of)) if found.basis == "trend" else t("goal.progress.current") }}</p>
   <dl class="goal-facts">
     {% if found.basis == "trend" %}
-    <dt>{{ t("goal.progress.trend_on", date=show.short_date(found.as_of)) }}</dt><dd>{{ show.goal_current(goal, found) }}</dd>
     <dt>{{ t("goal.progress.latest") }}</dt><dd>{{ t("goal.progress.latest_value", value=show.metric_value(goal.metric_key, found.latest.value), date=show.short_date(found.latest.local_date)) }}</dd>
     {% elif found.basis == "raw" %}
     <dt>{{ t("goal.progress.latest") }}</dt><dd>{{ t("goal.progress.latest_value", value=show.metric_value(goal.metric_key, found.current), date=show.short_date(found.as_of)) }}</dd>
@@ -41,8 +40,10 @@
   <dl class="goal-facts">
     <dt>{{ t("goal.progress.eta") }}</dt>
     <dd>{{ show.eta_text(eta) }}{% if eta.state == "range" %} <span class="muted">({{ show.eta_weeks(eta) }})</span>{% if not eta.rate.reliable %} <span class="tag">{{ t("forecast.unreliable") }}</span>{% endif %}{% endif %}</dd>
+    {% if eta.state == "range" and not eta.rate.reliable %}
     <dt>{{ t("goal.progress.reliability") }}</dt>
     <dd>{{ show.reliability(reliability) }}, {{ show.reliability_hint(reliability) }}</dd>
+    {% endif %}
   </dl>
   {% if eta.deadline_kcal_per_day is not none %}<p>{{ t("forecast.deadline_needs", date=show.local_date(goal.deadline), rate=show.balance_rate(eta.deadline_kcal_per_day)) }}</p>{% endif %}
   {% if eta.state == "no_rate" %}

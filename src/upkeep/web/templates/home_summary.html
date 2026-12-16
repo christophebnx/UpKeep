@@ -51,8 +51,8 @@
     <p class="row__title">{{ show.goal_title(goal) }}</p>
     {% if found.eta %}
     <p>{{ show.eta_text(found.eta) }}{% if found.eta.state == "range" and not found.eta.rate.reliable %} <span class="tag">{{ t("forecast.unreliable") }}</span>{% endif %}</p>
-    {% endif %}
     <p class="muted">{{ show.reliability(summary.reliability) }}</p>
+    {% endif %}
     {% else %}
     <p class="muted">{{ t("home.summary.no_weight_goal") }}</p>
     <a class="inline-link" href="/objectifs/nouveau">{{ t("home.summary.define_goal") }}</a>

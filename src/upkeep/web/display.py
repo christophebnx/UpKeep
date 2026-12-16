@@ -945,14 +945,11 @@ class Display:
         """« dans 25 à 42 semaines » (days rounded up to weeks); empty without a range."""
         if eta.days_min is None or eta.days_max is None:
             return ""
-        return self._catalog.text("forecast.eta_weeks", min=-(-eta.days_min // 7), max=-(-eta.days_max // 7))
+        return self._catalog.text("forecast.eta_weeks", min=eta.weeks_min, max=eta.weeks_max)
 
     def rate_value(self, rate: Rate) -> str:
         """A signed daily balance: « -532 kcal/j »."""
-        kcal = (2 * rate.kcal_per_day.numerator + rate.kcal_per_day.denominator) // (
-            2 * rate.kcal_per_day.denominator
-        )
-        return self.balance_rate(kcal)
+        return self.balance_rate(rate.rounded_kcal_per_day)
 
     def balance_rate(self, kcal: int) -> str:
         """A signed kcal per day: « -572 kcal/j », « +300 kcal/j »."""
@@ -975,13 +972,14 @@ class Display:
         lines = [
             text(
                 "forecast.rule",
+                kcal_per_kg=units.format(units.ENERGY, forecast.KCAL_PER_KG).number_text,
                 remaining=self.derived_metric_value(goal.metric_key, eta.remaining_g),
                 kcal=self.kcal(eta.kcal_needed),
             )
         ]
         if eta.rate is not None:
             lines.append(text("forecast.rate_line", rate=self.rate_text(eta.rate)))
-        lines.append(text("forecast.band"))
+        lines.append(text("forecast.band", percent=forecast.BAND_PERCENT))
         lines.append(
             text("forecast.reliability_rule", window=reliability.window, minimum=reliability.minimum)
         )
@@ -1000,6 +998,10 @@ class Display:
         """« Énergie : 4 jours sur 5 »."""
         key = "adherence.text." + ("one" if item.met < 2 else "other")
         return self._catalog.text(key, nutrient=self.plan_label(item.key), met=item.met, judged=item.judged)
+
+    def adherence_rule(self) -> str:
+        """The rule of « dans la cible », with its tolerance."""
+        return self._catalog.text("adherence.rule", percent=progress_rules.TARGET_TOLERANCE_PERCENT)
 
     def adherence_line(self, items: Sequence[NutrientAdherence]) -> str:
         """The adherences of the window on one line, joined by « · »."""

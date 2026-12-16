@@ -20,3 +20,6 @@
   </div>
 </div>
 {{ oob_announce(status_announce) }}
+{% if progress_refresh %}
+{% with oob=true, goal=status_goal %}{% include "goal_progress.html" %}{% endwith %}
+{% endif %}

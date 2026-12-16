@@ -102,10 +102,6 @@ def test_the_list_and_the_home_show_progress_and_the_start_block_stays_first(
     assert start is not None and heading is not None and start["y"] < heading["y"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG G1: PATCH /objectifs/{id} swaps only the form, the Progression section keeps the old target",
-)
 def test_the_progression_section_follows_an_edit_without_reloading(phone: Page, goals_app: LiveApp) -> None:
     phone.goto(goals_app.url + "/objectifs/1")
     section = phone.locator("section[aria-labelledby='objectif-progression-titre']")
