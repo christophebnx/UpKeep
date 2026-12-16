@@ -94,6 +94,11 @@ class Composition:
         return self.cooked_grams if self.cooked_grams else self.items_grams
 
     @property
+    def is_empty(self) -> bool:
+        """True when nothing can be computed: no ingredient, or a recipe weighing nothing."""
+        return not self.items or self.total_grams <= 0
+
+    @property
     def serving_grams(self) -> int:
         """The weight of one serving, rounded half up (shown only)."""
         return (2 * self.total_grams + self.servings) // (2 * self.servings)
@@ -102,7 +107,7 @@ class Composition:
 def parts(composition: Composition, fraction: Fraction | None) -> list[tuple[Nutrients, int | Fraction]]:
     """The ingredients scaled by `fraction` of the recipe, for `foods.amounts`. An empty
     composition, or no fraction, contributes zero with every key unknown."""
-    if fraction is None or composition.total_grams <= 0 or not composition.items:
+    if fraction is None or composition.is_empty:
         return [(UNKNOWN, 0)]
     return [(nutrients, grams * fraction) for nutrients, grams in composition.items]
 

@@ -56,10 +56,15 @@ class EntryDraft:
     precision: str
 
 
+def _future_problem(local_date: date, today: date) -> Problem | None:
+    return Problem("date", "date_in_future") if local_date > today else None
+
+
 def check_completable(local_date: date, today: date) -> None:
     """Refuse a day after `today` (`date_in_future`): nothing is logged or completed ahead."""
-    if local_date > today:
-        raise CatalogError([Problem("date", "date_in_future")])
+    problem = _future_problem(local_date, today)
+    if problem is not None:
+        raise CatalogError([problem])
 
 
 def _quantity(
@@ -106,8 +111,8 @@ def entry_draft(
         grams = portion.grams
     if grams is None and servings is None and not problems:
         problems.append(Problem("quantity", "quantity_required"))
-    if local_date > today:
-        problems.append(Problem("date", "date_in_future"))
+    if (future := _future_problem(local_date, today)) is not None:
+        problems.append(future)
     raise_if(problems)
     assert meal is not None and precision is not None
     kept = portion.id if portion is not None and grams == portion.grams else None
@@ -169,6 +174,7 @@ def day_totals(entries: Iterable[tuple[str, Parts]]) -> tuple[dict[str, Amounts]
 def step_texts(raw_grams: str | None, raw_servings: str | None, step: str | None) -> dict[str, str | None]:
     """The texts of the quantity fields after one stepper tap `<grams|servings>:<up|down>`,
     through `sessions.step_values` (the one stepper rule, D-063)."""
+    # INT, not units.GRAMS: GRAMS is not in units.NUMERIC_KINDS, so the stepper would not apply.
     fields = (
         SessionField("grams", FieldKind(units.INT), FieldParams(increment=GRAMS_STEP)),
         SessionField(

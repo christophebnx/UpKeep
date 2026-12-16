@@ -231,3 +231,25 @@
     max-width: 32rem;
   }
 }
+
+/* Edit mode: « Retirer » (danger) is kept apart from « Enregistrer »: stacked full width on a phone,
+   pushed to the far end from 40rem on. */
+.entry-form__actions--edit {
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.entry-form__actions--edit > .button {
+  width: 100%;
+}
+
+@media (min-width: 40rem) {
+  .entry-form__actions--edit {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .entry-form__actions--edit > .button {
+    width: auto;
+  }
+}

@@ -40,7 +40,8 @@ DEFAULT_SERVINGS = "1"
 
 @dataclass(frozen=True)
 class EntryInput:
-    """One entry as typed: raw texts and ids (a chip sends a portion id or `servings=100`)."""
+    """One entry as typed: raw texts and ids (a recipe chip sends servings text "1",
+    read as one serving, 100 hundredths; a portion chip sends its id)."""
 
     meal: str | None
     food_id: int
@@ -239,7 +240,7 @@ def _entry_draft(
         raise CatalogError([Problem("food", "food_unavailable")])
     if row.is_recipe:
         source = food_service.sources(connection, user_id, [row.id]).get(row.id)
-        if not isinstance(source, Composition) or source.total_grams <= 0 or not source.items:
+        if not isinstance(source, Composition) or source.is_empty:
             raise CatalogError([Problem("food", "recipe_empty")])
     portion = _portion(connection, item.food_id, item.portion_id, live=True)
     return rules.entry_draft(
@@ -349,7 +350,7 @@ def set_complete(
 def _energy_of(source: Source | None, summary_energy: int | None) -> int | None:
     if isinstance(source, Composition):
         serving = recipe_rules.per_serving(source)
-        return None if "energy" in serving.incomplete or not source.items else serving.values["energy"]
+        return None if "energy" in serving.incomplete or source.is_empty else serving.values["energy"]
     return summary_energy
 
 
@@ -397,7 +398,9 @@ def _initial(row: sa.Row | None) -> tuple[str | None, str | None]:
     if row is None:
         return None, None
     grams = None if row.grams is None else units.input_text(units.GRAMS, row.grams)
-    servings = None if row.servings is None else units.input_text(units.DECIMAL, row.servings, scale=2)
+    servings = None
+    if row.servings is not None:
+        servings = units.input_text(units.DECIMAL, row.servings, scale=rules.SERVINGS_SCALE)
     return grams, servings
 
 

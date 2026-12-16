@@ -64,10 +64,10 @@
     {{ field_error(fctx.prefix ~ "-repas", errors) }}
   </div>
   {% endif %}
-  <div class="actions">
-    <button class="button button--primary" type="submit" id="{{ fctx.prefix }}-confirmer">{{ t("action.save") if editing else t("action.add") }}</button>
+  <div class="actions entry-form__actions{% if editing %} entry-form__actions--edit{% endif %}">
+    <button class="button button--primary{% if not editing %} button--confirm{% endif %}" type="submit" id="{{ fctx.prefix }}-confirmer">{{ t("action.save") if editing else t("action.add") }}</button>
     {% if editing %}
-    <button class="button button--danger" type="button" hx-delete="/nutrition/entrees/{{ f.entry_id }}" hx-target="#repas-{{ fctx.meal }}" hx-swap="outerHTML" aria-label="{{ t('food_log.remove_label', food=f.name) }}">{{ t("action.remove") }}</button>
+    <button class="button button--danger entry-form__remove" type="button" hx-delete="/nutrition/entrees/{{ f.entry_id }}" hx-target="#repas-{{ fctx.meal }}" hx-swap="outerHTML" aria-label="{{ t('food_log.remove_label', food=f.name) }}">{{ t("action.remove") }}</button>
     {% else %}
     <button class="button" type="button" hx-get="/nutrition/{{ local_date }}/ajout?repas={{ fctx.meal }}" hx-target="#ajout-{{ fctx.meal }}" hx-swap="innerHTML">{{ t("food_log.back") }}</button>
     {% endif %}

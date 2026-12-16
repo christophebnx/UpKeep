@@ -167,25 +167,25 @@ def _parse_duration(text: str) -> int:
 def format(kind: str, value: int, *, scale: int | None = None) -> Display:
     """`value` (canonical integer) as shown for `kind`: decimal comma, unit key apart."""
     if kind == WEIGHT:
-        return Display(_decimal_text(value, WEIGHT_DECIMALS), UNIT_KG)
+        return Display(decimal_text(value, WEIGHT_DECIMALS), UNIT_KG)
     if kind == DISTANCE:
         if value < KILO:
             return Display(str(value), UNIT_M)
-        return Display(_decimal_text(value, DISTANCE_DECIMALS), UNIT_KM)
+        return Display(decimal_text(value, DISTANCE_DECIMALS), UNIT_KM)
     if kind == DURATION:
         return Display(_duration_text(value), None)
     if kind == DECIMAL:
-        return Display(_decimal_text(value, scale or 0, keep_zeros=True), None)
+        return Display(decimal_text(value, scale or 0, keep_zeros=True), None)
     if kind == PACE:
         return Display(_duration_text(value), UNIT_PACE)
     if kind == PERCENT:
-        return Display(_decimal_text(value, PERCENT_DECIMALS), UNIT_PERCENT)
+        return Display(decimal_text(value, PERCENT_DECIMALS), UNIT_PERCENT)
     if kind == LENGTH:
-        return Display(_decimal_text(value, LENGTH_DECIMALS), UNIT_CM)
+        return Display(decimal_text(value, LENGTH_DECIMALS), UNIT_CM)
     if kind == ENERGY:
         return Display(str(value), UNIT_KCAL)
     if kind == NUTRIENT:
-        return Display(_decimal_text(value, NUTRIENT_DECIMALS), UNIT_G)
+        return Display(decimal_text(value, NUTRIENT_DECIMALS), UNIT_G)
     if kind == GRAMS:
         return Display(str(value), UNIT_G)
     if kind == SPEED:
@@ -198,14 +198,14 @@ def format(kind: str, value: int, *, scale: int | None = None) -> Display:
 def _one_decimal(value: int, divisor: int) -> str:
     """`value / divisor` with one decimal, rounded half up: metres per hour → « 11,3 » km/h."""
     tenths = (value * 20 + divisor) // (divisor * 2)
-    return _decimal_text(tenths, 1, keep_zeros=True)
+    return decimal_text(tenths, 1, keep_zeros=True)
 
 
 def column_number(kind: str, value: int) -> str:
     """`value` as a number in its kind's one column unit, the unit left to the column header:
     kg, km (never m), m:ss per km for a pace; other kinds as `format` writes them."""
     if kind == DISTANCE:
-        return _decimal_text(value, DISTANCE_DECIMALS)
+        return decimal_text(value, DISTANCE_DECIMALS)
     return format(kind, value).number_text
 
 
@@ -268,7 +268,9 @@ def input_text(kind: str, value: int, *, scale: int | None = None) -> str:
     return shown.number_text
 
 
-def _decimal_text(value: int, decimals: int, *, keep_zeros: bool = False) -> str:
+def decimal_text(value: int, decimals: int, *, keep_zeros: bool = False) -> str:
+    """`value` scaled by `decimals` with a decimal comma; trailing zeros are trimmed unless
+    `keep_zeros`: the one text of a decimal number."""
     number = Decimal(value).scaleb(-decimals)
     text = f"{number:.{decimals}f}"
     if not keep_zeros and "." in text:

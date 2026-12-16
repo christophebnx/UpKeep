@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import body, metrics, units
+from upkeep.domain import body, food_log, metrics, units
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.foods import Amounts
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
@@ -20,7 +20,7 @@ from upkeep.services.sessions import FieldInfo
 from upkeep.web.locale import Catalog
 
 VALUE_SEPARATOR = " · "
-SERVINGS_SCALE = 2
+SERVINGS_SCALE = food_log.SERVINGS_SCALE
 SERVINGS_PLURAL_FROM = 200  # hundredths: « 1,5 portion », « 2 portions »
 TARGET_PART_SEPARATOR = " / "
 # core quantity -> its word (the one map, read only by `Display.quantity`)
@@ -351,9 +351,7 @@ class Display:
 
     def servings(self, hundredths: int) -> str:
         """A quantity of servings given in hundredths: « 1 portion », « 1,5 portion », « 2 portions »."""
-        number = units.format(units.DECIMAL, hundredths, scale=SERVINGS_SCALE).number_text
-        if "," in number:
-            number = number.rstrip("0").rstrip(",")  # « 1,5 », « 2 »: the hundredths are not padded
+        number = units.decimal_text(hundredths, SERVINGS_SCALE)  # « 1,5 », « 2 »: not padded
         plural = hundredths >= SERVINGS_PLURAL_FROM
         return self._catalog.text(
             "food_log.servings_other" if plural else "food_log.servings_one", number=number
