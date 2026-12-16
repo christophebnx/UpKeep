@@ -2235,7 +2235,7 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 
 ### N3 — Add entry (`GET /nutrition/{date}/ajout|recherche|saisie`, `POST /nutrition/{date}/entrees`; `food_log_add.html`, `food_log_results.html`, `food_log_entry_form.html`)
 
-- « Ajouter un aliment » per meal opens the panel (heading focused, search not focused: no keyboard). Recent foods of the meal first; search by name and alias. Each result row: a name button (opens the quantity form) and portion chips as submit buttons (`name="portion_id"`; a recipe has « 1 portion », `name="servings" value="100"`). A chip logs with precision « Estimé »: 2 taps from the day view. Name then « Ajouter »: 3 taps.
+- « Ajouter un aliment » per meal opens the panel (heading focused, search not focused: no keyboard). Recent foods of the meal first; search by name and alias. Each result row: a name button (opens the quantity form) and portion chips as submit buttons (`name="portion_id"`; a recipe has « 1 portion », `name="servings" value="1"`, one serving). A chip logs with precision « Estimé »: 2 taps from the day view. Name then « Ajouter »: 3 taps.
 - Quantity form: portion chips (radio) incl. « Au poids », grams stepper (step 10) or servings stepper (step 0,5, start 1) in the L4 stepper markup, precision chips « Pesé » / « Estimé » (default « Estimé »), confirm « Ajouter », « Retour à la recherche ». A portion change or `pas` tap re-renders with `GET` (no write).
 - After a log: panel closed, focus on « Ajouter un aliment », announcement « Ajouté : … ». Archived foods are never offered.
 
