@@ -47,7 +47,7 @@ uv run rack serve --config config.example.toml   # http://127.0.0.1:8765
 
 Every page except `/appairage` needs a paired browser: run `uv run rack device add NAME --config config.example.toml` and type the printed code. More commands (backup, export, restore, devices, supervise, update, browser tests): `CLAUDE.md`, section "Commands". Install guides: [`docs/deployment/`](docs/deployment/).
 
-CI (`.github/workflows/ci.yml`, D-077) runs pytest, ruff and gitleaks on pull requests and pushes to `main`; duplicate detection and the commit-message check run locally in pre-commit.
+CI (`.github/workflows/ci.yml`, D-079) is paused: it runs only when started by hand. Tests, ruff and duplicate detection run locally before every pull request; gitleaks and the commit-message check run in pre-commit.
 
 ## Claude Code workflow
 

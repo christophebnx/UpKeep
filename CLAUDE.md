@@ -67,7 +67,7 @@ Always pass `--config config.example.toml` in development: the default `config.t
 - Agents run on the model set in their front matter (`model:`, D-078): change it there, not per call.
 - To build the roadmap autonomously, or resume it, use `/build-roadmap`. Progress and blocking questions live in `docs/progress.md`.
 - Each agent returns at most ten lines. Details go into `docs/`, not into the conversation.
-- Definition of done, checked locally (CI on pull requests runs pytest, ruff and gitleaks only, D-077): tests green (`not live`), ruff clean, no new duplicate-code finding, docs and the relevant `CLAUDE.md` updated, `CHANGELOG.md` entry added.
+- Definition of done, checked locally before every pull request (GitHub CI is paused, manual dispatch only, D-079): tests green (`not live`), ruff clean, no new duplicate-code finding, docs and the relevant `CLAUDE.md` updated, `CHANGELOG.md` entry added.
 - Each package under `src/rack_overflow/` has its own `CLAUDE.md` (rules and module table). Read it before touching the package; keep it true after.
 
 ## Git workflow
