@@ -13,7 +13,7 @@ from itertools import count
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import LiveApp, _served, pairing_code
+from conftest import LiveApp, _served, pairing_code, settled
 from playwright.sync_api import Browser, BrowserContext, Page, expect
 from sqlalchemy.engine import Engine
 from test_food_pages import check_page
@@ -108,11 +108,17 @@ def phone(browser: Browser, flow_app: LiveApp) -> Iterator[Page]:
 
 
 def search(page: Page, meal: str, text: str, food: str) -> None:
-    """Open the add panel of `meal`, wait until it has settled (htmx has processed it), search."""
+    """Open the add panel of `meal`, wait until it has settled (its search trigger bound), search."""
     page.locator(f"#ajouter-{meal}").click()
-    expect(page.locator(f"#ajout-{meal}-titre")).to_be_focused()  # the panel has settled
+    settled(page.locator(f"#recherche-{meal}"))
+    expect(page.locator(f"#ajout-{meal}-titre")).to_be_focused()
     page.locator(f"#recherche-{meal}").fill(text)
-    expect(page.get_by_role("button", name=re.compile(f"Ajouter {re.escape(food)}"))).to_be_visible()
+    expect(page.locator(f"#resultats-{meal} .add-panel__recent")).to_have_count(0)  # the search ran
+    settled(
+        page.locator(f"#resultats-{meal}").get_by_role(
+            "button", name=re.compile(f"Ajouter {re.escape(food)}")
+        )
+    )
 
 
 def row(page: Page, key: str):

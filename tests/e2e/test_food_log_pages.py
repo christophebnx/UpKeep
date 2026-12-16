@@ -12,7 +12,7 @@ from itertools import count
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import LiveApp, _served, pairing_code
+from conftest import LiveApp, _served, pairing_code, settled
 from playwright.sync_api import Browser, BrowserContext, Page, expect
 from sqlalchemy.engine import Engine
 from test_food_pages import check_page
@@ -116,7 +116,7 @@ def test_the_lentil_bowl_is_two_taps_from_the_day_view_with_totals_in_place(
     phone.evaluate(MARK)
     phone.locator("#ajouter-lunch").click()  # tap 1
     chip = phone.get_by_role("button", name=f"Ajouter {LENTILS}, un bol, déjeuner")
-    expect(chip).to_be_visible()
+    settled(chip)
     assert phone.evaluate(ON_TEXT_FIELD) is False  # no keyboard opens in the nominal case
     chip.click()  # tap 2
     expect(phone.locator("#repas-lunch")).to_contain_text("un bol · 200" + NBSP + "g")
@@ -134,19 +134,25 @@ def test_search_then_chip_and_the_quantity_form_are_within_three_taps(phone: Pag
     before = int(energy_total(phone).split()[0])
     phone.evaluate(MARK)
     phone.locator("#ajouter-snack").click()  # tap 1
+    settled(phone.locator("#recherche-snack"))
     phone.locator("#recherche-snack").fill("oeuf")  # typing is not a tap
+    expect(phone.locator("#resultats-snack .add-panel__recent")).to_have_count(0)  # the search ran
     chip = phone.get_by_role("button", name="Ajouter Oeufs durs, un oeuf, collation")
-    expect(chip).to_be_visible()
+    settled(chip)
     chip.click()  # tap 2
     expect(phone.locator("#repas-snack")).to_contain_text("un oeuf · 50" + NBSP + "g")
     expect(phone.locator("dl.totals .totals__row--energy dd")).to_contain_text(str(before + 78))
     # name, stepper, « Ajouter »: 3 taps with one stepper tap more
     phone.locator("#ajouter-dinner").click()
-    phone.get_by_role("button", name="Lentilles vertes, cuites").first.click()  # name opens the form
+    name = phone.get_by_role("button", name="Lentilles vertes, cuites").first
+    settled(name)
+    name.click()  # name opens the form
     grams = phone.locator("#saisie-dinner-grammes")
+    settled(grams)
     expect(grams).to_have_value("100")
     phone.locator("#saisie-dinner-grammes-plus").click()  # one stepper tap more: 110 g
     expect(grams).to_have_value("110")
+    settled(grams)
     phone.locator("#saisie-dinner-formulaire").get_by_role("button", name=TEXT("action.add")).click()
     expect(phone.locator("#repas-dinner")).to_contain_text("110" + NBSP + "g")
     assert phone.evaluate(STILL_THERE) == "same document"
@@ -165,10 +171,11 @@ def test_the_day_view_renders_clean(watched: Watched, food_app: LiveApp) -> None
     page.wait_for_load_state("load")
     check_page(watched)
     page.locator("#ajouter-lunch").click()
-    expect(page.locator("#recherche-lunch")).to_be_visible()
+    settled(page.locator("#recherche-lunch"))
     check_page(watched)
     page.locator("#recherche-lunch").fill("lent")
-    expect(page.get_by_role("button", name=f"Ajouter {LENTILS}, un bol, déjeuner")).to_be_visible()
+    expect(page.locator("#resultats-lunch .add-panel__recent")).to_have_count(0)  # the search ran
+    settled(page.get_by_role("button", name=f"Ajouter {LENTILS}, un bol, déjeuner"))
     check_page(watched)
     page.locator("#fermer-lunch").click()
     page.locator("#repas-breakfast summary.entry__summary").click()

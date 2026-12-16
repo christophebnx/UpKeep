@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 import uvicorn
-from playwright.sync_api import Browser, BrowserType, Playwright, sync_playwright
+from playwright.sync_api import Browser, BrowserType, Locator, Playwright, expect, sync_playwright
 from sqlalchemy.engine import Engine
 from support.catalog import build_catalog
 
@@ -183,3 +183,18 @@ def device_cookies(live_app: LiveApp) -> list[dict[str, object]]:
     assert token is not None
     url = live_app.url + "/"
     return [{"name": COOKIE_NAME, "value": token, "url": url, "httpOnly": True, "sameSite": "Strict"}]
+
+
+def settled(swapped: Locator) -> None:
+    """Wait until the htmx swap that brought `swapped` in has settled, before acting on the page.
+
+    htmx inserts new content marked `htmx-added` (its target `htmx-settling`) in one task and
+    binds the content's `hx-*` triggers in the settle step, 20 ms later (`defaultSettleDelay`).
+    The browser's own `autofocus` and Playwright's actionability checks do not wait for that
+    step: text typed before it fires no request, and a submit clicked before it is a native
+    form post. `swapped` must be new content: once it is visible, the swap has happened, and no
+    element left in either state proves every trigger is bound. When an older element of the
+    same name can still be on the page, first wait for something only the new content shows.
+    """
+    expect(swapped).to_be_visible()
+    expect(swapped.page.locator(".htmx-added, .htmx-settling")).to_have_count(0)
