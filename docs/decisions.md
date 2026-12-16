@@ -361,7 +361,9 @@ Architect decision, 2026-12-16. Items 5 (energy required) and 4 (source kept on 
 2. CIQUAL foods: `update` is refused with `food_read_only` (D-088). N2 adds « edit = personal copy » through `copied_from_id`. Aliases, portions and archiving are personal data, not edits, so they are allowed.
 3. An archived food is shown and found by every reader (past entries, N3), hidden from search, and refuses edits, aliases and portions (`food_archived`) until restored.
 4. The source never changes on edit. Only the confidence does, including on an `llm_estimate` food the user corrects.
-5. Ranges per 100 g: energy ≤ 900 kcal (`energy_too_high`), each mass ≤ 100 g (`nutrient_above_100g`); sugars ≤ carbohydrate and saturated fat ≤ fat when both are known (`part_exceeds_total`). The database only checks `>= 0`.
+5. Ranges per 100 g: energy ≤ 900 kcal (`energy_too_high`), each mass ≤ 100 g (`nutrient_above_100g`); sugars ≤ carbohydrate and saturated fat ≤ fat when both are known (`part_exceeds_total`, one message per part: key `catalog.error.part_exceeds_total.<part>`, shown under « dont sucres » / « dont acides gras saturés »). The database only checks `>= 0`.
+6. `update` writes an explicit column list (name, state, nutrients, confidence), so the source cannot change by accident.
+7. `?archives=1` on `/aliments` lists active and archived personal foods together; the archived carry the « Archivé » tag.
 Rejected: CIQUAL foods read-only for aliases and portions (A1 needs them), names unique across CIQUAL foods (a personal copy starts with the CIQUAL name), physical deletion of an unused food.
 
 **D-122 — Aliases and portions: `food_alias` with a stored `alias_normalised`, unique per food; `food_portion` with label, `label_key` (normalised, stop-words removed), whole grams (1–5 000), soft delete; a log entry stores its grams, so editing a portion never rewrites the past; new unit kind `GRAMS`.**
@@ -375,10 +377,11 @@ Architect decision, 2026-12-16.
 **D-123 — Food search reuses `domain/search.rank` over names and aliases, archived foods excluded unless asked; its speed is measured at CIQUAL scale (3 500 foods, median < 200 ms), and any speed-up goes into `domain/search` without changing a result.**
 Architect decision, 2026-12-16. Refines D-056, which assumed about a hundred candidates.
 - Allowed speed-ups:
-  - skip the fuzzy tier when higher tiers already fill the limit;
-  - a lower-bound rejection before `prefix_distance` (distinct query characters absent from the token);
-  - memoising `text.normalise`.
+  - skip the fuzzy tier when higher tiers already fill the limit (built in `domain/search.rank`);
+  - a lower-bound rejection before `prefix_distance` (distinct query characters absent from the token; not built);
+  - memoising `text.normalise` (not built).
 - Each speed-up is proved equivalent by a randomised test against the reference ranking.
+- Rendering: `portion_too_large` writes « 5 000 g » in its text, because message parameters render as raw integers (a `max` of 5000 would read « 5000 »).
 Rejected: a second search module for foods, SQLite FTS5 and a stored normalised name (as in D-056), a compiled dependency.
 
 **D-124 — `domain/foods.amounts(parts)` is the one computation of the nutrients of quantities of foods: Σ(value per 100 g × grams) / 100 per nutrient, rounded half up once to the canonical unit, with the keys unknown in any part listed as incomplete.**

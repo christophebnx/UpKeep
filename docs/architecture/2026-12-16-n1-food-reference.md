@@ -310,7 +310,7 @@ Other tests:
   - `food` columns ⊇ `metrics.NUTRIENTS`.
 - `tests/integration/test_food_search_performance.py` (D-123): 3 500 generated foods with an alias each; median of 30 `services.foods.search` calls (« lentille », « poulet », a typo) under 200 ms.
 - Export: the existing tests through the enlarged `populated.py`.
-- `tests/integration/test_food_pages.py`: every route's success and refusal fragments; 404s; `HX-Replace-Url` on search; a navigation to `/aliments/recherche` redirects. The existing web audits (status slot per `hx-*`, strings from `fr.json`) cover the new templates.
+- `tests/integration/test_food_routes.py`: every route's success and refusal fragments; 404s; `HX-Replace-Url` on search; a navigation to `/aliments/recherche` redirects. The existing web audits (status slot per `hx-*`, strings from `fr.json`) cover the new templates.
 - `tests/e2e/test_food_pages.py` (Chromium, WebKit when installed):
   - create the two lentil foods and the portion in the browser, then search « lentille »;
   - at 360 and 1280 px, light and dark: no horizontal scroll on `/aliments`, the form and the detail page;

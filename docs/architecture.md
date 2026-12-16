@@ -30,6 +30,7 @@ Main flows:
 - **History**: `GET /historique` (sessions per week, then month groups of 20 sessions by keyset, « Plus anciennes » appends the next page) → a closed `GET /seances/{id}` is the detail: sets and settings corrected through the L4 paths with `require_open=False`, answer the exercise section and the totals out of band; `DELETE /seances/{id}` sets `session.deleted_at` only, every reader filters it out (D-067, D-070).
 - **Progress**: `GET /progression` (exercises with history) → `GET /progression/{id}` (last performance, RM table for strength, chart caption and data table, records) → `progress-chart.js` fetches `GET /api/progression/{id}` (display numbers and French labels from the server) and draws it with vendored Chart.js; `POST /rm/{id}` and `DELETE /rm/mesures/{id}` re-render the RM section; `PATCH /reglages` stores the 1RM formula (`app_setting` `rm.formula`). Every indicator is recomputed from stored facts on each request (D-068, D-069). Design note `docs/architecture/2026-11-03-l5-tracking.md`.
 - **Goals** (C1): `GET /objectifs` (goals by family, active then reached / abandoned) → `GET /objectifs/nouveau` (choose a metric of `domain/metrics`, then `?metrique=` the form) → `POST /objectifs` (`HX-Redirect`) → `GET` / `PATCH /objectifs/{id}` (edit; the metric never changes), `PATCH …/statut` (reached, abandoned, reopened), `DELETE` (soft). A performance goal's exercise must record what the metric needs (`storage/exercises.core_quantities`).
+- **Foods** (N1): `GET /aliments` (personal foods by name, or ranked results for `?q=`; `?archives=1` lists active and archived) → `GET /aliments/recherche?q=` (results fragment) → `GET /aliments/nouveau` → `POST /aliments` (`HX-Redirect`) → `GET` / `PATCH /aliments/{id}` (a CIQUAL or archived food is not editable), `POST` / `DELETE …/archive`, aliases `…/alias`, portions `…/portions` (soft delete). Per-100 g nutrients are integers, `NULL` is unknown. Design note `docs/architecture/2026-12-16-n1-food-reference.md` (D-120 to D-124).
 - **Settings** (C1): `GET /reglages` (Profil, 1RM formula, Données) → `PATCH /reglages/profil` (saved with a button, an emptied field is cleared), `PATCH /reglages` (formula, on change), plain links to `GET /api/export`.
 - **Pairing**: `upkeep device add NAME` prints a one-time code → the browser posts it to `/appairage` → hashed token stored, `upkeep_device` cookie set (D-040, D-049).
 - **Operations**: `upkeep migrate` (upgrade only, no seed data; an unknown revision is refused before any snapshot or write, D-082, D-083), `upkeep backup`, `upkeep export` (JSON or CSV to a new file, one read transaction; the same bytes as the « Réglages » download `GET /api/export`, D-074), `upkeep restore` (server stopped: supervisor lock and port probe; the current database kept aside, an older snapshot migrated, D-075), `upkeep device …`, `upkeep serve` (CLI calls the same services and storage); `upkeep supervise` runs `upkeep serve` as a child; `upkeep update` pulls `main`, syncs, migrates in a new process, then sends SIGHUP to the supervisor, which re-executes itself (D-051, D-052); on Jelastic, systemd runs `upkeep serve` instead of `upkeep supervise` (D-076). Install guides: `docs/deployment/nas.md`, `docs/deployment/jelastic.md`; moving between them: `docs/deployment/migration.md`.
@@ -84,13 +85,19 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Device, pairing code and token rules | `domain/devices` |
 | Text normalisation (search, aliases, name uniqueness, codes) | `domain/text` |
 | Text read as a non-negative integer (ASCII digits only, before `int()`) | `domain/text.is_digits` |
-| Canonical integers ↔ display and input text (kg, km / m, m:ss; compact target durations; pace, speed, density, chart numbers `chart_number`, duration tick steps `chart_duration_step`, data-table numbers `column_number`, L5) | `domain/units` |
+| Canonical integers ↔ display and input text (kg, whole grams `GRAMS`, km / m, m:ss; compact target durations; pace, speed, density, chart numbers `chart_number`, duration tick steps `chart_duration_step`, data-table numbers `column_number`, L5) | `domain/units` |
 | Catalog rules (variables, exercises, fields, aliases) | `domain/catalog` |
 | Movement pattern and equipment of an exercise in their first-seen spelling | `domain/catalog.with_known_spellings` |
 | At least one measure per exercise (field removal, variable delete or scope change) | `domain/catalog.check_measures`, `check_linked_measures` |
 | Name uniqueness after normalisation (exercises, templates; error code as a parameter) | `domain/catalog.check_name` |
 | Template, menu, target and slot / option limit rules | `domain/templates` |
-| Fuzzy ranking of exercises | `domain/search` |
+| Fuzzy ranking of exercises and foods | `domain/search` |
+| Food, nutrient, portion rules; nutrients of a quantity (D-124) | `domain/foods` (`food_draft`, `nutrients_draft`, `check_editable`, `portion_key`, `portion_draft`, `amounts`) |
+| Nutrient columns of a table | `storage/schema.nutrient_columns` |
+| Food, alias, portion queries; row ↔ `Nutrients` | `storage/foods` |
+| Food, alias, portion and food-search operations | `services/foods` |
+| Food routes | `web/routes/foods` |
+| Nutrient value and food state text | `web/display.Display.nutrient`, `food_state` |
 | Session logging rules: start plan, plan order and current item, set prefill, steppers, set and settings validation | `domain/sessions` |
 | Records (⭐) and volume, computed from set facts (the only place; counted set types `RECORD_TYPES`, read by storage) | `domain/indicators` |
 | e1RM, RM table and formula, records by category, chart series, pace / speed / density, sessions per week (computed from facts, D-068 to D-070) | `domain/indicators` |
