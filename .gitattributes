@@ -3,3 +3,4 @@
 *.png binary
 *.pdf binary
 src/upkeep/web/static/vendor/*.js -text
+tests/fixtures/ciqual-release*/*.xml -text
