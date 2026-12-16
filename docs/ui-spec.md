@@ -2232,14 +2232,14 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 - Date title, nav « Précédent » / « Aujourd’hui » / « Suivant » (links, 3-column grid on the phone), `<details>` « Choisir une date » with a GET form (`<input type="date" name="date">`, « Afficher »): `GET /nutrition?date=` answers 303 to `/nutrition/{date}`, invalid date 404.
 - Order on the phone: nav, `#jour-panneaux` (day totals, one `section.panel` per panel from `day_panels`), four meal sections (« Petit-déjeuner », « Déjeuner », « Collation », « Dîner »), `#jour-complet`. From 64rem: meals left, panels right (22rem).
 - Totals: energy large, then protéines, glucides, lipides; `<details>` « Autres nutriments ». An incomplete key shows « partiel » under the value. Per-meal total: energy only.
-- Entry = `<details class="entry">`; summary: name, tags (« Archivé » / « Archivée », « Recette »), « un bol · 200 g · Estimé », energy. Open: edit form (quantity, precision, meal select), « Enregistrer », « Retirer » (soft delete, no confirmation).
+- Entry = `<details class="entry">`; summary: name, tags (« Archivé » / « Archivée », « Recette »), « un bol · 200 g · Estimé », energy. Open: edit form (quantity, precision, meal select), « Enregistrer », then « Retirer » (`button--danger`, separate from « Enregistrer »; soft delete, no confirmation).
 - Complete block: « Marquer la journée complète » / « Journée complète. » + « Rouvrir la journée » (reversible, no confirmation). Future day: viewable, no add button, no complete block, notice.
 - Every write answers the meal section, `#jour-panneaux` and `#annonce`; every form and action group has the status slot first and `hx-disabled-elt="find button"`.
 
 ### N3 — Add entry (`GET /nutrition/{date}/ajout|recherche|saisie`, `POST /nutrition/{date}/entrees`; `food_log_add.html`, `food_log_results.html`, `food_log_entry_form.html`)
 
 - « Ajouter un aliment » per meal opens the panel (heading focused, search not focused: no keyboard). Recent foods of the meal first; search by name and alias. Each result row: a name button (opens the quantity form) and portion chips as submit buttons (`name="portion_id"`; a recipe has « 1 portion », `name="servings" value="1"`, one serving). A chip logs with precision « Estimé »: 2 taps from the day view. Name then « Ajouter »: 3 taps.
-- Quantity form: portion chips (radio) incl. « Au poids », grams stepper (step 10) or servings stepper (step 0,5, start 1) in the L4 stepper markup, precision chips « Pesé » / « Estimé » (default « Estimé »), confirm « Ajouter », « Retour à la recherche ». A portion change or `pas` tap re-renders with `GET` (no write).
+- Quantity form: portion chips (radio) incl. « Au poids », grams stepper (step 10) or servings stepper (step 0,5, start 1) in the L4 stepper markup, precision chips « Pesé » / « Estimé » (default « Estimé »), confirm « ✓ Ajouter » (`button--confirm`, as L4), « Retour à la recherche ». A portion change or `pas` tap re-renders with `GET` (no write).
 - After a log: panel closed, focus on « Ajouter un aliment », announcement « Ajouté : … ». Archived foods are never offered.
 
 ### N3 — Recipes (`/recettes`, `/recettes/nouvelle`, `/recettes/{id}`)

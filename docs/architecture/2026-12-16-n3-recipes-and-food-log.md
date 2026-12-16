@@ -1,6 +1,6 @@
 # N3 — Recipes and daily food log (design note)
 
-Status: APPROVED FOR AUTONOMOUS MODE. Implements roadmap N3 and brief §4.4 / §4.6 / §5 (`recipe`, `recipe_item`, `meal_entry`, `day_log`) as approved on 2026-12-16. New decisions D-140 to D-146 (written in `docs/decisions.md`). No decision is superseded; D-124 is refined (`amounts` accepts exact fractional grams). No released data format changes meaning: the export gains tables, announced by `schema_revision` (D-072, as N1 did). No data is at risk. Every user-visible behaviour is in the roadmap or the brief. No `/build-roadmap` stop condition applies.
+Status: IMPLEMENTED (commits 325d8cc, 62a1838; deviations in « Implementation deviations » below). Implements roadmap N3 and brief §4.4 / §4.6 / §5 (`recipe`, `recipe_item`, `meal_entry`, `day_log`) as approved on 2026-12-16. New decisions D-140 to D-146 (written in `docs/decisions.md`). No decision is superseded; D-124 is refined (`amounts` accepts exact fractional grams). No released data format changes meaning: the export gains tables, announced by `schema_revision` (D-072, as N1 did). No data is at risk. Every user-visible behaviour is in the roadmap or the brief. No `/build-roadmap` stop condition applies.
 
 **Default to confirm** (reversible, recorded as « default, to confirm » in D-143; the main session lists it under user validations): the meal slots are a fixed list of four, « Petit-déjeuner », « Déjeuner », « Collation », « Dîner » (`breakfast`, `lunch`, `snack`, `dinner`). Adding a slot later is one migration of a `CHECK` and one string.
 
@@ -342,6 +342,18 @@ New map rows:
 Changed rows:
 - « Food, nutrient, portion rules; nutrients of a quantity (D-124) » adds « (exact fractional grams, D-140) ».
 - `services/foods` adds « recipes found by search, `recent` ».
+
+## Implementation deviations
+
+Small differences from the design above, none changing a decision:
+- `services/food_log.entry_date(engine, user_id, entry_id)` was added: the web layer needs the local date of a stored entry to answer `PATCH` / `DELETE /nutrition/entrees/{id}`.
+- `services/foods.summary(engine, user_id, food_id)` was added (one `FoodSummary`), used by the quantity form.
+- `storage/foods.get_portion_any(portion_id)` was added: a portion of any food, soft-deleted included, to tell `portion_unavailable` from `NotFoundError`.
+- `web/display.Display` gains `add_heading(meal_key)` and `energy_of(amounts)` next to the planned methods.
+- The grams stepper uses the `INT` kind: `GRAMS` is not in `units.NUMERIC_KINDS`, so `sessions.step_values` cannot take it.
+- `food_log_day.html` loads `session.css` for `button--confirm` (the shared ✓ look), besides `food_log.css`.
+- `GET /nutrition?date=` answers 303 to `/nutrition/{date}` (the date form of the day picker), as the ui-spec says.
+- Extra templates: `food_log_panels.html`, `food_log_changed.html`, `food_log_add_button.html`.
 
 ## Rejected options
 

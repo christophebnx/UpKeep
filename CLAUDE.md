@@ -26,6 +26,7 @@ uv run pytest -q tests/integration/test_session_performance.py   # time the set 
 uv run pytest -q tests/integration/test_progress_performance.py  # time progress page + chart JSON and history pages alone (median < 1 s, D-071)
 uv run pytest -q tests/integration/test_food_search_performance.py   # time the food search at CIQUAL size alone (median < 200 ms, D-123)
 uv run pytest -q tests/integration/test_ciqual_import_performance.py   # time the import of a generated release of the real size alone (< 60 s, D-136)
+uv run pytest -q tests/integration/test_food_log_performance.py   # time the day view and one-year day_totals alone (median < 1 s, N3)
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
 uv run upkeep --version                                  # the CLI
