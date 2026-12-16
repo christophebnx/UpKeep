@@ -109,11 +109,13 @@ Done when:
 
 ## R2 — Operations and release 2.0.0
 
-Export (`upkeep-export`, `format_version` 2) holds every new table; restore unchanged in principle and tested on the new schema; NAS and Jelastic guides updated for 2.0; WebKit run; `CHANGELOG.md` 2.0.0 entry; local annotated tag `v2.0.0` (`/release`).
+`install.sh` completed for 2.0 (user request, 2026-12-16; it exists since 1.0.0 and installs uv, the clone, the dependencies, the settings file and the database): optional CIQUAL import from a given file (`UPKEEP_CIQUAL_FILE`, N2's command), the `aiport` section written commented out in a new settings file, optional start at boot (`--service`: a systemd unit on Linux, a launchd agent on macOS; on a Synology NAS it prints the DSM boot-up task to create, since DSM tasks cannot be scripted safely), optional first pairing code (`--pair NAME`), `--help`, and `--data-dir` as an alternative to `UPKEEP_DATA_DIR`; still idempotent, never overwrites settings or data. Export (`upkeep-export`, `format_version` 2) holds every new table; restore unchanged in principle and tested on the new schema; NAS and Jelastic guides updated for 2.0; WebKit run; `CHANGELOG.md` 2.0.0 entry; local annotated tag `v2.0.0` (`/release`).
 
 Done when:
 - Restoring a backup on a blank instance yields identical data, food log and body measurements included (test).
 - The export contains every stored fact and re-reads without loss (test).
+- `install.sh` is tested: `shellcheck` clean when available (skipped otherwise), and an integration test runs it from the clone with a stub `uv` on the `PATH` in a temporary home: first run creates the settings file and calls `migrate`, a second run changes nothing, an existing settings file is kept, an invalid `--data-dir` is refused; `--service` writes the unit or agent file without starting it in the test.
+- `docs/deployment/*.md` use `install.sh` as the first step and keep the manual steps as the explanation.
 - `/audit` reports no duplicated responsibility, layering leak or docs drift left open.
 - *(user validation)* Install 2.0.0 on the NAS from the guide; pair the iPhone; a week of real use (training, body, food).
 
