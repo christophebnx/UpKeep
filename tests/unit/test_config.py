@@ -255,3 +255,19 @@ def test_invalid_calendar(tmp_path: Path, calendar: str, fragment: str) -> None:
     with pytest.raises(ConfigError) as error:
         load_settings(write(tmp_path, VALID + f"\ncalendar:\n  {calendar}\n"))
     assert fragment in str(error.value)
+
+
+def test_unhashable_key_is_refused_not_crashed_on(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match=r"malformed YAML.*unsupported key"):
+        load_settings(write(tmp_path, VALID + "? [a, b]\n: 1\n"))
+
+
+@pytest.mark.parametrize("section", ["backup", "calendar"])
+def test_empty_optional_section_is_accepted(tmp_path: Path, section: str) -> None:
+    settings = load_settings(write(tmp_path, VALID + f"{section}:\n  # every key commented out\n"))
+    assert settings.backup.retention_days and settings.calendar.time_zone
+
+
+def test_empty_required_section_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="storage must be a mapping"):
+        load_settings(write(tmp_path, VALID.split("storage:", 1)[0] + "storage:\n  # data_dir: x\n"))

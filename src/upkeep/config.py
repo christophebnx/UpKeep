@@ -123,7 +123,11 @@ class _UniqueKeyLoader(yaml.SafeLoader):
         seen: set[Any] = set()
         for key_node, _ in node.value:
             key = self.construct_object(key_node, deep=True)
-            if isinstance(key, Hashable) and key in seen:
+            if not isinstance(key, Hashable):
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"unsupported key {key!r}", key_node.start_mark
+                )
+            if key in seen:
                 raise yaml.constructor.ConstructorError(
                     None, None, f"duplicate key {key!r}", key_node.start_mark
                 )
@@ -153,6 +157,8 @@ def _check_shape(raw: dict[Any, Any], config_path: Path) -> None:
     for section, values in raw.items():
         if section not in _SECTIONS:
             raise ConfigError(f"{config_path}: unknown section {section!r}")
+        if values is None and section not in _REQUIRED_SECTIONS:
+            raw[section] = values = {}  # every key commented out: an empty optional section
         if not isinstance(values, dict):
             raise ConfigError(f"{config_path}: {section} must be a mapping")
     for section in sorted(_REQUIRED_SECTIONS - raw.keys()):
