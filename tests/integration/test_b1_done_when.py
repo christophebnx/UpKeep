@@ -114,7 +114,7 @@ def test_quick_log_prefilled_with_steppers(client: TestClient, migrated_engine: 
     add(migrated_engine, "body.weight", "99,4", "2026-11-02")
     page = client.get("/corps", headers=PAGE).text
     assert 'id="corps-poids"' in page and 'value="99,4"' in page
-    stepped = client.get("/corps/saisie?metrique=body.weight&valeur=99,4&pas=down", headers=HTMX)
+    stepped = client.get("/corps/saisie?metrique=body.weight&value=99,4&pas=down", headers=HTMX)
     assert 'value="99,3"' in stepped.text
     saved = client.post(
         "/corps/mesures",

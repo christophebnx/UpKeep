@@ -107,9 +107,9 @@ def test_first_ever_measurement_prefills_nothing_and_floor(client: TestClient) -
     html = client.get("/corps", headers=PAGE).text
     assert 'id="corps-poids"' not in html or 'id="corps-poids" ' in html
     assert not re.search(r'id="corps-poids"[^>]*value="[^"]', html)
-    down = client.get("/corps/saisie?metrique=body.weight&valeur=0,1&pas=down", headers=HTMX)
+    down = client.get("/corps/saisie?metrique=body.weight&value=0,1&pas=down", headers=HTMX)
     assert 'value="0"' in down.text or 'value=""' in down.text
-    again = client.get("/corps/saisie?metrique=body.weight&valeur=0&pas=down", headers=HTMX)
+    again = client.get("/corps/saisie?metrique=body.weight&value=0&pas=down", headers=HTMX)
     assert 'value="-' not in again.text
 
 

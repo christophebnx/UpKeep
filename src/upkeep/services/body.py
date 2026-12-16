@@ -18,7 +18,7 @@ from upkeep.domain.body import Coherence, Composition, Reading
 from upkeep.domain.errors import NotFoundError
 from upkeep.domain.indicators import LINE, POINTS, Point, Series
 from upkeep.domain.metrics import MetricDefinition
-from upkeep.domain.progress import month_key
+from upkeep.domain.progress import MonthGroup, continues_month, group_by_month
 from upkeep.domain.provenance import Provenance
 from upkeep.domain.timestamps import to_text
 from upkeep.services import goals
@@ -122,6 +122,14 @@ class ChartView:
 
 
 @dataclass(frozen=True)
+class SavedDay:
+    """A metric just saved and the value of its latest day (the mean of that day's readings)."""
+
+    metric_key: str
+    value: int
+
+
+@dataclass(frozen=True)
 class BodyPage:
     """The Corps page: quick form, latest values (catalogue order), composition (None when the
     weight or the body fat is missing), the goal pair and its coherence, the chart of one metric
@@ -135,6 +143,7 @@ class BodyPage:
     body_fat_goal: GoalView | None
     chart: ChartView | None
     chart_choices: tuple[str, ...]
+    saved: SavedDay | None = None
 
     @property
     def is_empty(self) -> bool:
@@ -147,19 +156,11 @@ class BodyPage:
 
 
 @dataclass(frozen=True)
-class MonthGroup:
-    """The measurements of one month (`YYYY-MM`), newest first."""
-
-    key: str
-    items: tuple[MeasurementView, ...]
-
-
-@dataclass(frozen=True)
 class MeasurementPage:
     """One page of the list: month groups, whether the first continues the previous page's last
     month, the id to load the next page after (None on the last page)."""
 
-    months: tuple[MonthGroup, ...]
+    months: tuple[MonthGroup[MeasurementView], ...]
     continues_month: bool
     next_before: int | None
 
@@ -269,13 +270,35 @@ def quick_form(engine: Engine, user_id: int, today: str) -> QuickForm:
         return _quick(queries.readings(connection, user_id, QUICK_METRIC), today)
 
 
-def body_page(engine: Engine, user_id: int, today: str, chart_metric: str | None = None) -> BodyPage:
-    """The Corps page as of `today`; `chart_metric` picks the chart (weight, or body fat when it
-    has readings; an unknown or empty choice falls back to the first metric with readings)."""
+def _saved_day(
+    connection: sa.Connection,
+    user_id: int,
+    latest: sa.Row | None,
+    known: dict[str, Sequence[sa.Row]],
+) -> SavedDay | None:
+    """The value of the latest day of a just-saved metric (`latest` its newest row), reading its
+    readings only when `known` does not hold them."""
+    if latest is None:
+        return None
+    rows = known.get(latest.metric_key) or queries.readings(connection, user_id, latest.metric_key)
+    days = body.daily_values(_readings(rows))
+    value = next((point.value for point in days if point.local_date == latest.measured_on), latest.value)
+    return SavedDay(latest.metric_key, value)
+
+
+def body_page(
+    engine: Engine, user_id: int, today: str, chart_metric: str | None = None, saved: str | None = None
+) -> BodyPage:
+    """The Corps page as of `today`, read in one snapshot; `chart_metric` picks the chart (weight,
+    or body fat when it has readings; an unknown or empty choice falls back to the first metric
+    with readings); `saved` is the metric just saved, whose day value the notice shows."""
     with db.read_transaction(engine) as connection:
         latest_rows = queries.latest_by_metric(connection, user_id)
         weight_rows = queries.readings(connection, user_id, body.WEIGHT)
         fat_rows = queries.readings(connection, user_id, body.BODY_FAT)
+        found_goals = goals.active_goals_in(connection, user_id, body.TREND_METRICS)
+        known = {body.WEIGHT: weight_rows, body.BODY_FAT: fat_rows}
+        saved_day = _saved_day(connection, user_id, latest_rows.get(saved or ""), known)
     daily = {body.WEIGHT: _daily(weight_rows), body.BODY_FAT: _daily(fat_rows)}
     latest = tuple(
         _latest(latest_rows[metric.key], daily.get(metric.key))
@@ -284,7 +307,7 @@ def body_page(engine: Engine, user_id: int, today: str, chart_metric: str | None
     )
     choices = tuple(key for key in body.TREND_METRICS if daily[key].days)
     shown = chart_metric if chart_metric in choices else (choices[0] if choices else None)
-    weight_goal, fat_goal, deadline = _goal_pair(goals.active_goals(engine, user_id, body.TREND_METRICS))
+    weight_goal, fat_goal, deadline = _goal_pair(found_goals)
     now_weight, now_fat = daily[body.WEIGHT].now, daily[body.BODY_FAT].now
     verdict = body.coherence(
         now_weight.value if now_weight else None,
@@ -303,20 +326,8 @@ def body_page(engine: Engine, user_id: int, today: str, chart_metric: str | None
         fat_goal,
         _chart(shown, daily[shown]) if shown else None,
         choices,
+        saved_day,
     )
-
-
-def step(metric_key: str, raw_value: str | None, direction: str | None) -> str:
-    """The quick form's text after one stepper tap (no write): the value moved one increment of
-    its metric (empty + up starts at one increment). Unreadable text is returned unchanged."""
-    metric = body.body_metric(metric_key)
-    text = (raw_value or "").strip()
-    try:
-        value = units.parse(metric.kind, text) if text else None
-    except units.UnitError:
-        return raw_value or ""
-    moved = body.stepped_value(metric, value, direction or "")
-    return "" if moved is None else units.input_text(metric.kind, moved)
 
 
 def create(
@@ -333,17 +344,8 @@ def create(
 
 def get_detail(engine: Engine, user_id: int, measurement_id: int) -> MeasurementView:
     """A live measurement of the user."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return _view(_row(connection, user_id, measurement_id))
-
-
-def day_value(engine: Engine, user_id: int, metric_key: str, day: str) -> int | None:
-    """The value of `day` for a metric (the mean of its readings), None without a reading."""
-    with engine.begin() as connection:
-        rows = queries.readings(connection, user_id, metric_key)
-    return next(
-        (point.value for point in body.daily_values(_readings(rows)) if point.local_date == day), None
-    )
 
 
 def update(
@@ -385,11 +387,8 @@ def measurements_page(
         )
         anchor = queries.get(connection, user_id, before_id) if before_id is not None else None
     shown = [_view(row) for row in rows[:PAGE_SIZE]]
-    groups: dict[str, list[MeasurementView]] = {}
-    for item in shown:
-        groups.setdefault(month_key(item.measured_on), []).append(item)
-    months = tuple(MonthGroup(key, tuple(found)) for key, found in groups.items())
-    continues = anchor is not None and bool(months) and months[0].key == month_key(anchor.measured_on)
+    months = group_by_month(shown, lambda item: item.measured_on)
+    continues = continues_month(months, anchor.measured_on if anchor else None)
     return MeasurementPage(months, continues, shown[-1].id if len(rows) > PAGE_SIZE else None)
 
 
@@ -398,7 +397,7 @@ def chart_data(engine: Engine, user_id: int, metric_key: str) -> tuple[Series, .
     on, the trend as a line; empty without reading. Another metric: `NotFoundError`."""
     if metric_key not in body.TREND_METRICS:
         raise NotFoundError(f"no chart for {metric_key}")
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.readings(connection, user_id, metric_key)
     daily, kind = _daily(rows), metrics.get(metric_key).kind
     if not daily.days:

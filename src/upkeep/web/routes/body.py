@@ -18,7 +18,7 @@ from upkeep.services import body as service
 from upkeep.services.body import MeasurementForm, MeasurementView
 from upkeep.web.auth import device_user
 from upkeep.web.charts import chart_json
-from upkeep.web.display import Display
+from upkeep.web.display import COLUMN_UNIT_KEYS, Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, select_id
 from upkeep.web.rendering import render
 from upkeep.web.routes.history import local_today
@@ -42,7 +42,6 @@ MEASUREMENT_FORM_IDS = {
 }
 QUICK_FORM_IDS = dict.fromkeys(MEASUREMENT_FORM_IDS, QUICK_INPUT)
 DETAIL_IDS = ("mesure-methode-inconnue", "mesure-confiance-inconnue", "mesure-note")
-CHART_UNIT_KEYS = {units.WEIGHT: "unit.kg", units.PERCENT: "body.chart.unit_percent"}
 SERIES_LABEL_KEYS = {"reading": "body.chart.reading", "trend": "body.chart.trend"}
 
 
@@ -114,26 +113,28 @@ def _quick_context(request: Request, text: str | None = None, **extra: Any) -> d
     return context
 
 
-def _notice(request: Request, page: service.BodyPage, key: str | None) -> str | None:
+def _notice(request: Request, page: service.BodyPage) -> str | None:
     """« Mesure enregistrée : Poids, 99,3 kg. » for a saved metric that has readings."""
-    latest = next((item for item in page.latest if item.metric_key == key), None)
-    if latest is None:
+    if page.saved is None:
         return None
-    value = service.day_value(_engine(request), device_user(request), latest.metric_key, latest.measured_on)
     show = _show(request)
-    metric = show.metric_label(latest.metric_key)
-    shown = show.metric_value(latest.metric_key, latest.value if value is None else value)
-    return str(request.app.state.catalog.text("body.saved_notice", metric=metric, value=shown))
+    return str(
+        request.app.state.catalog.text(
+            "body.saved_notice",
+            metric=show.metric_label(page.saved.metric_key),
+            value=show.metric_value(page.saved.metric_key, page.saved.value),
+        )
+    )
 
 
 @router.get(BODY, response_class=HTMLResponse)
 def body_page(request: Request, metrique: str | None = None, enregistree: str | None = None) -> HTMLResponse:
     """The Corps page (`?metrique=` the chart's metric, `?enregistree=` the saved notice)."""
     today = local_today(request)
-    page = service.body_page(_engine(request), device_user(request), today, metrique)
+    page = service.body_page(_engine(request), device_user(request), today, metrique, enregistree)
     context = {
         "page": page,
-        "notice": _notice(request, page, enregistree),
+        "notice": _notice(request, page),
         "text": page.quick.text,
         "quick": page.quick,
         "today": today,
@@ -151,7 +152,6 @@ def quick_step(
     request: Request,
     metrique: str | None = None,
     pas: str | None = None,
-    valeur: str | None = None,
     value: str | None = None,
 ) -> Response:
     """One stepper tap on the quick form (htmx, no write); a navigation goes to the page."""
@@ -159,7 +159,7 @@ def quick_step(
         return RedirectResponse(BODY, status_code=303)
     if metrique != service.QUICK_METRIC:
         raise HTTPException(status_code=404)
-    text = service.step(metrique, valeur if valeur is not None else value, pas)
+    text = body.step_text(body.body_metric(metrique), value, pas)
     focus = QUICK_INPUT + ("-plus" if pas == "up" else "-moins")
     return render(request, "body_quick_form.html", _quick_context(request, text, focus=focus))
 
@@ -376,7 +376,7 @@ def chart(request: Request, metrique: str | None = None) -> JSONResponse:
         request.app.state.catalog,
         series,
         axis_key=f"metric.{metrique}",
-        unit_key=CHART_UNIT_KEYS[kind],
+        unit_key=COLUMN_UNIT_KEYS[kind],
         label_of=lambda item: _series_label(request, item),
     )
     return JSONResponse(data)

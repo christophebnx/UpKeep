@@ -20,6 +20,7 @@ from upkeep.domain.goals import ACTIVE, GoalDraft, GoalGroup
 from upkeep.domain.metrics import MetricDefinition
 from upkeep.domain.timestamps import to_text
 from upkeep.services.templates import ExerciseGroup, ExerciseRef, exercise_groups
+from upkeep.storage import db
 from upkeep.storage import exercises as exercise_queries
 from upkeep.storage import goals as queries
 
@@ -186,13 +187,18 @@ def goals_page(engine: Engine, user_id: int) -> list[GoalGroup[GoalView]]:
         return goals.grouped([_view(row) for row in queries.list_live(connection, user_id)])
 
 
-def active_goals(engine: Engine, user_id: int, metric_keys: Collection[str]) -> list[GoalView]:
+def active_goals_in(connection: sa.Connection, user_id: int, metric_keys: Collection[str]) -> list[GoalView]:
     """The live, active goals of `metric_keys` in goal order (deadline, none last, then
-    creation: `domain.goals.grouped`); the one query other modules use to read goals (B1)."""
-    with engine.begin() as connection:
-        wanted = [_view(row) for row in queries.list_live(connection, user_id)]
+    creation: `domain.goals.grouped`), read on the caller's connection (one snapshot)."""
+    wanted = [_view(row) for row in queries.list_live(connection, user_id)]
     groups = goals.grouped(view for view in wanted if view.metric_key in metric_keys)
     return [view for group in groups for view in group.active]
+
+
+def active_goals(engine: Engine, user_id: int, metric_keys: Collection[str]) -> list[GoalView]:
+    """`active_goals_in` in its own read transaction; the one goal query other modules use (B1)."""
+    with db.read_transaction(engine) as connection:
+        return active_goals_in(connection, user_id, metric_keys)
 
 
 def new_form(engine: Engine, user_id: int, metric_key: str) -> GoalFormView:

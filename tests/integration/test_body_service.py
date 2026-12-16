@@ -104,22 +104,13 @@ def test_page_latest_trend_quick_form_and_composition(migrated_engine: Engine) -
     assert service.body_page(migrated_engine, USER, TODAY, "body.waist").chart.metric_key == "body.weight"  # type: ignore[union-attr]
 
 
-def test_step_moves_one_increment_and_keeps_unreadable_text(migrated_engine: Engine) -> None:
-    del migrated_engine
-    assert service.step("body.weight", "99,4", "down") == "99,3"
-    assert service.step("body.weight", "99,4", "up") == "99,5"
-    assert service.step("body.weight", "", "up") == "0,1"
-    assert service.step("body.weight", "", "down") == ""
-    assert service.step("body.weight", "abc", "up") == "abc"
-    with pytest.raises(CatalogError):
-        service.step("performance.e1rm", "1", "up")
-
-
-def test_day_value_is_the_mean_of_the_day(migrated_engine: Engine) -> None:
+def test_saved_day_is_the_mean_of_the_day(migrated_engine: Engine) -> None:
     add(migrated_engine, "body.weight", "99")
     add(migrated_engine, "body.weight", "100")
-    assert service.day_value(migrated_engine, USER, "body.weight", TODAY) == 99_500
-    assert service.day_value(migrated_engine, USER, "body.weight", day(3)) is None
+    saved = service.body_page(migrated_engine, USER, TODAY, saved="body.weight").saved
+    assert saved == service.SavedDay("body.weight", 99_500)
+    assert service.body_page(migrated_engine, USER, TODAY, saved="body.waist").saved is None
+    assert service.body_page(migrated_engine, USER, TODAY).saved is None
 
 
 def test_coherence_from_trends_and_goals(migrated_engine: Engine) -> None:

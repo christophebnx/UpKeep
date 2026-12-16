@@ -146,6 +146,14 @@ def test_stepped_value(
     assert body.stepped_value(metric, value, direction) == expected
 
 
+def test_step_text_moves_one_increment_and_keeps_unreadable_text() -> None:
+    assert body.step_text(WEIGHT, "99,4", "down") == "99,3"
+    assert body.step_text(WEIGHT, "99,4", "up") == "99,5"
+    assert body.step_text(WEIGHT, "", "up") == "0,1"
+    assert body.step_text(WEIGHT, "", "down") == ""
+    assert body.step_text(WEIGHT, "abc", "up") == "abc"
+
+
 def test_lean_mass() -> None:
     assert body.lean_mass_g(100_000, 310) == 69_000
     assert body.lean_mass_g(85_000, 200) == 68_000

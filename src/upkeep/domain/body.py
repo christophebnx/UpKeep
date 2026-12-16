@@ -13,8 +13,16 @@ from dataclasses import dataclass
 from datetime import date
 
 from upkeep.domain import metrics, units
-from upkeep.domain.catalog import CatalogError, FieldParams, Problem, raise_if, text_input, unit_input
-from upkeep.domain.indicators import Point
+from upkeep.domain.catalog import (
+    CatalogError,
+    FieldParams,
+    Problem,
+    date_input,
+    raise_if,
+    text_input,
+    unit_input,
+)
+from upkeep.domain.indicators import Point, rounded_ratio
 from upkeep.domain.metrics import MetricDefinition, MetricError
 from upkeep.domain.provenance import Provenance, provenance_draft
 from upkeep.domain.sessions import stepped
@@ -80,21 +88,6 @@ def _value(problems: list[Problem], metric: MetricDefinition, raw: str | None) -
     return value
 
 
-def _day(problems: list[Problem], raw: str | None, today: str) -> str | None:
-    text = (raw or "").strip()
-    if not text:
-        problems.append(Problem("measured_on", "required"))
-        return None
-    day = parse_day(text)
-    if day is None:
-        problems.append(Problem("measured_on", "bad_date"))
-        return None
-    if day > date.fromisoformat(today):
-        problems.append(Problem("measured_on", "date_in_future"))
-        return None
-    return day.isoformat()
-
-
 def measurement_draft(
     metric: MetricDefinition,
     raw_value: str | None,
@@ -110,7 +103,7 @@ def measurement_draft(
     of at most 200 characters. Every problem at once (`CatalogError`)."""
     problems: list[Problem] = []
     value = _value(problems, metric, raw_value)
-    measured_on = _day(problems, raw_date, today)
+    measured_on = date_input(problems, "measured_on", raw_date, today)
     provenance = provenance_draft(
         problems,
         None,
@@ -137,7 +130,7 @@ class Reading:
 
 def _mean(values: Sequence[int]) -> int:
     """The mean of `values` rounded half up, in integers."""
-    return (sum(values) * 2 + len(values)) // (len(values) * 2)
+    return rounded_ratio(sum(values), len(values))
 
 
 def daily_values(readings: Sequence[Reading]) -> tuple[Point, ...]:
@@ -176,6 +169,19 @@ def stepped_value(metric: MetricDefinition, value: int | None, direction: str) -
     return stepped(FieldParams(increment=STEP_BY_KIND[metric.kind]), value, direction)
 
 
+def step_text(metric: MetricDefinition, raw_value: str | None, direction: str | None) -> str:
+    """The quick form's text after one stepper tap (no write): the typed value moved one increment
+    of the metric's kind (empty + up starts at one increment). Unreadable text is returned
+    unchanged."""
+    text = (raw_value or "").strip()
+    try:
+        value = units.parse(metric.kind, text) if text else None
+    except units.UnitError:
+        return raw_value or ""
+    moved = stepped_value(metric, value, direction or "")
+    return "" if moved is None else units.input_text(metric.kind, moved)
+
+
 # --- composition and coherence -------------------------------------------------------------------
 
 
@@ -191,7 +197,7 @@ class Composition:
 
 def lean_mass_g(weight_g: int, body_fat_tenths: int) -> int:
     """Lean mass = weight * (1 - body fat), rounded half up to the gram (integers)."""
-    return (weight_g * (1000 - body_fat_tenths) * 2 + 1000) // 2000
+    return rounded_ratio(weight_g * (1000 - body_fat_tenths), 1000)
 
 
 def composition(weight_g: int, body_fat_tenths: int) -> Composition:

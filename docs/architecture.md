@@ -94,7 +94,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Session logging rules: start plan, plan order and current item, set prefill, steppers, set and settings validation | `domain/sessions` |
 | Records (⭐) and volume, computed from set facts (the only place; counted set types `RECORD_TYPES`, read by storage) | `domain/indicators` |
 | e1RM, RM table and formula, records by category, chart series, pace / speed / density, sessions per week (computed from facts, D-068 to D-070) | `domain/indicators` |
-| RM entry and formula form rules, month grouping of the history | `domain/progress` |
+| RM entry and formula form rules, month grouping of keyset lists (history, body measurements) | `domain/progress` |
 | Reorder a list by « Monter » / « Descendre » (fields, templates, slots, options) | `domain/ordering.moved` + `storage/positions.set_positions` |
 | Position of a row appended at the end of an ordered list (fields, templates, slots, options) | `storage/positions.next_position` |
 | Variable queries | `storage/variables` |

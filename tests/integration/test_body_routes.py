@@ -84,12 +84,12 @@ def test_unknown_metric_and_ids(client: TestClient) -> None:
 
 
 def test_stepper(client: TestClient) -> None:
-    down = client.get("/corps/saisie?metrique=body.weight&valeur=99,4&pas=down", headers=HTMX)
+    down = client.get("/corps/saisie?metrique=body.weight&value=99,4&pas=down", headers=HTMX)
     assert 'value="99,3"' in down.text
     up = client.get("/corps/saisie?metrique=body.weight&value=99,4&pas=up", headers=HTMX)
     assert 'value="99,5"' in up.text and "autofocus" in up.text
     navigation = client.get(
-        "/corps/saisie?metrique=body.weight&valeur=99&pas=up", headers=PAGE, follow_redirects=False
+        "/corps/saisie?metrique=body.weight&value=99&pas=up", headers=PAGE, follow_redirects=False
     )
     assert navigation.status_code == 303 and navigation.headers["location"] == "/corps"
     assert client.get("/corps/saisie?metrique=body.waist&pas=up", headers=HTMX).status_code == 404

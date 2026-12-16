@@ -60,7 +60,7 @@ COLUMN_UNIT_KEYS = {
     units.WEIGHT: "unit.kg",
     units.DISTANCE: "unit.km",
     units.PACE: "progress.col.unit_pace",
-    units.PERCENT: "body.chart.unit_percent",
+    units.PERCENT: "unit.percent_symbol",
     units.LENGTH: "unit.cm",
 }
 COMPARATOR_KEYS = {"at_most": "comparator.at_most", "at_least": "comparator.at_least"}

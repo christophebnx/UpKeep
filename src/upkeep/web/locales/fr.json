@@ -720,7 +720,6 @@
   "body.chart.table_toggle": "Voir les valeurs en tableau",
   "body.chart.column_date": "Date",
   "body.chart.table_caption": "Valeurs et tendance par jour",
-  "body.chart.intro": "Chaque point est une mesure du jour ; la ligne est la tendance lissée.",
   "body.measurements.title": "Mesures",
   "body.measurements.filter_label": "Mesure",
   "body.measurements.filter_apply": "Afficher",
@@ -749,5 +748,5 @@
   "measurement.delete_confirm_title": "Supprimer cette mesure ?",
   "measurement.delete_confirm_text": "Elle disparaîtra de la liste, de la tendance et du graphique. La suppression ne peut pas être annulée.",
   "measurement.delete_confirm": "Supprimer",
-  "body.chart.unit_percent": "%"
+  "unit.percent_symbol": "%"
 }
