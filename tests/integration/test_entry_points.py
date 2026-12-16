@@ -33,6 +33,33 @@ def test_migrate_in_a_subprocess(settings_file: Path) -> None:
     assert (settings_file.parent / "data" / "upkeep.sqlite").is_file()
 
 
+def _console_script() -> Path:
+    return Path(sys.executable).parent / "upkeep"
+
+
+def test_console_script_prints_the_version() -> None:
+    script = _console_script()
+    assert script.is_file(), "the `upkeep` console script is not installed (run uv sync)"
+    result = subprocess.run([str(script), "--version"], capture_output=True, text=True, check=False)
+    assert result.returncode == 0
+    assert result.stdout == f"upkeep {__version__}\n"
+
+
+def test_console_script_migrates_and_refuses_a_bad_settings_file(settings_file: Path, tmp_path: Path) -> None:
+    script = str(_console_script())
+    done = subprocess.run(
+        [script, "migrate", "--config", str(settings_file)], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.endswith("upkeep.sqlite at revision 0001\n")
+    missing = tmp_path / "nope.yaml"
+    refused = subprocess.run(
+        [script, "migrate", "--config", str(missing)], capture_output=True, text=True, check=False
+    )
+    assert refused.returncode == 1
+    assert refused.stderr == f"upkeep: error: settings file not found: {missing}\n"
+
+
 def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
