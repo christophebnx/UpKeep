@@ -10,10 +10,12 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import date
 
 from upkeep.domain import units
 from upkeep.domain.errors import DomainError
 from upkeep.domain.text import normalise, slug
+from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import (
     CORE_QUANTITIES,
     EXERCISE_CATEGORIES,
@@ -102,6 +104,23 @@ def choice_input(
         problems.append(Problem(name, "invalid_choice"))
         return None
     return value
+
+
+def date_input(problems: list[Problem], name: str, raw: str | None, today: str) -> str | None:
+    """A required ISO date typed in field `name`, not after `today`: the ISO text, or None with
+    `required`, `bad_date` or `date_in_future` added to `problems`."""
+    text = (raw or "").strip()
+    if not text:
+        problems.append(Problem(name, "required"))
+        return None
+    day = parse_day(text)
+    if day is None:
+        problems.append(Problem(name, "bad_date"))
+        return None
+    if day > date.fromisoformat(today):
+        problems.append(Problem(name, "date_in_future"))
+        return None
+    return day.isoformat()
 
 
 def unit_input(

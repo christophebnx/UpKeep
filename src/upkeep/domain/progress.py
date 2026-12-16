@@ -3,14 +3,13 @@ grouping of the history. Refusals are `catalog.CatalogError` problems, like ever
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date
 
 from upkeep.domain import units
-from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if, unit_input
+from upkeep.domain.catalog import CatalogError, Problem, choice_input, date_input, raise_if, unit_input
 from upkeep.domain.indicators import MAX_ESTIMATION_REPS, RM_FORMULAS, STRENGTH
 from upkeep.domain.text import is_digits
-from upkeep.domain.timestamps import parse_day
 
 RM_NOT_STRENGTH = "rm_not_strength"
 
@@ -43,21 +42,6 @@ def _weight(problems: list[Problem], raw: str | None) -> int | None:
     return value
 
 
-def _date(problems: list[Problem], raw: str | None, today: str) -> str | None:
-    text = (raw or "").strip()
-    if not text:
-        problems.append(Problem("date", "required"))
-        return None
-    day = parse_day(text)
-    if day is None:
-        problems.append(Problem("date", "bad_date"))
-        return None
-    if day > date.fromisoformat(today):
-        problems.append(Problem("date", "date_in_future"))
-        return None
-    return day.isoformat()
-
-
 def rm_draft(raw_n: str | None, raw_weight: str | None, raw_date: str | None, today: str) -> RmDraft:
     """The measured RM typed in the RM form (D-069): n 1 to 12 (`rm_reps_range`), a load in kg
     (unit codes, `must_be_positive`), an ISO date (`bad_date`) not after `today`
@@ -65,7 +49,7 @@ def rm_draft(raw_n: str | None, raw_weight: str | None, raw_date: str | None, to
     problems: list[Problem] = []
     n = _reps(problems, raw_n)
     weight = _weight(problems, raw_weight)
-    measured_on = _date(problems, raw_date, today)
+    measured_on = date_input(problems, "date", raw_date, today)
     raise_if(problems)
     assert n is not None and weight is not None and measured_on is not None
     return RmDraft(n, weight, measured_on)
@@ -89,3 +73,24 @@ def formula_draft(raw: str | None) -> str:
 def month_key(local_date: str) -> str:
     """The month of a local date, `YYYY-MM` (history grouping)."""
     return local_date[:7]
+
+
+@dataclass(frozen=True)
+class MonthGroup[T]:
+    """The entries of one month (`YYYY-MM`), in the order given (newest first for the lists)."""
+
+    key: str
+    items: tuple[T, ...]
+
+
+def group_by_month[T](items: Iterable[T], local_date_of: Callable[[T], str]) -> tuple[MonthGroup[T], ...]:
+    """`items` (already ordered) grouped by the month of their local date (D-067 keyset lists)."""
+    groups: dict[str, list[T]] = {}
+    for item in items:
+        groups.setdefault(month_key(local_date_of(item)), []).append(item)
+    return tuple(MonthGroup(key, tuple(found)) for key, found in groups.items())
+
+
+def continues_month[T](groups: Sequence[MonthGroup[T]], anchor_date: str | None) -> bool:
+    """True when the first group is the month of the previous page's last entry (`anchor_date`)."""
+    return anchor_date is not None and bool(groups) and groups[0].key == month_key(anchor_date)

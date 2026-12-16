@@ -1,0 +1,142 @@
+{# « Corps » (docs/ui-spec.md "B1 — « Corps »"): quick weight log, latest values with trend,
+   composition, coherence of the goals, chart. Context: page (services.body.BodyPage), notice,
+   quick form context (quick, text, today, errors, announce, focus). #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/progress.css"><link rel="stylesheet" href="/static/css/pages/body.css">{% endblock %}
+{% block scripts %}{% if page.chart and page.chart.days >= 2 %}
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/js/progress-chart.js" defer></script>
+{% endif %}{% endblock %}
+{% macro links() -%}
+<div class="actions">
+  <a class="button" href="/corps/mesures/nouvelle?retour=/corps">{{ t("body.add") }}</a>
+  <a class="button" href="/corps/mesures">{{ t("body.all_measurements") }}</a>
+</div>
+{%- endmacro %}
+{% block content %}
+{% set chart = page.chart %}
+<div class="body-page">
+<h1>{{ t("body.title") }}</h1>
+{% if notice %}<p class="form-status" data-kind="ok" role="status">{{ notice }}</p>{% endif %}
+{% if page.is_empty %}
+<div class="empty">
+  <p class="empty__title">{{ t("body.empty_title") }}</p>
+  <p class="muted">{{ t("body.empty_text") }}</p>
+</div>
+{% endif %}
+<section class="section" aria-labelledby="poids-titre">
+  <h2 id="poids-titre">{{ t("body.quick.heading") }}</h2>
+  {% include "body_quick_form.html" %}
+</section>
+{% if page.is_empty %}
+{{ links() }}
+{% else %}
+<section class="section" aria-labelledby="valeurs-titre">
+  <h2 id="valeurs-titre">{{ t("body.latest_heading") }}</h2>
+  <ul class="rows body-latest">
+    {% for item in page.latest %}
+    <li class="row row--static">
+      <span class="row__title">{{ show.metric_label(item.metric_key) }}</span>
+      <span class="body-latest__value">{{ show.metric_value(item.metric_key, item.value) }}</span>
+      {% if item.trend is not none %}
+      <span class="row__meta body-latest__trend">{{ t("body.trend", value=show.derived_metric_value(item.metric_key, item.trend)) }}</span>
+      {% elif item.trend_pending %}
+      <span class="row__meta body-latest__trend">{{ t("body.trend_later") }}</span>
+      {% endif %}
+      <span class="row__meta body-latest__meta">{{ t("body.measured_on", date=show.short_date(item.measured_on)) }}{{ t("provenance.separator") }}{{ show.provenance(item.provenance) }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {{ links() }}
+</section>
+{% set verdict = page.coherence %}
+<section class="section" aria-labelledby="composition-titre">
+  <h2 id="composition-titre">{{ t("body.composition.heading") }}</h2>
+  {% if page.composition %}
+  {% set now = page.composition.composition %}
+  {% if verdict.goal and verdict.now %}
+  {% set goal = verdict.goal %}
+  <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="composition-titre">
+    <table class="data-table body-coherence">
+      <thead><tr><th scope="col"><span class="visually-hidden">{{ t("body.coherence.col_measure") }}</span></th><th scope="col" class="num">{{ t("body.coherence.col_now") }}</th><th scope="col" class="num">{{ t("body.coherence.col_goal") }}</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">{{ show.metric_label("body.weight") }}</th><td>{{ show.metric_value("body.weight", now.weight_g) }}</td><td>{{ show.metric_value("body.weight", goal.weight_g) }}</td></tr>
+        <tr><th scope="row">{{ show.metric_label("body.body_fat") }}</th><td>{{ show.metric_value("body.body_fat", now.body_fat_tenths) }}</td><td>{{ show.metric_value("body.body_fat", goal.body_fat_tenths) }}</td></tr>
+        <tr><th scope="row">{{ t("body.composition.lean") }}</th><td>{{ show.mass(now.lean_g) }}</td><td>{{ show.mass(goal.lean_g) }}</td></tr>
+        <tr><th scope="row">{{ t("body.composition.fat") }}</th><td>{{ show.mass(now.fat_g) }}</td><td>{{ show.mass(goal.fat_g) }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <dl class="body-composition">
+    <dt>{{ t("body.composition.lean") }}</dt><dd>{{ show.mass(now.lean_g) }}</dd>
+    <dt>{{ t("body.composition.fat") }}</dt><dd>{{ show.mass(now.fat_g) }}</dd>
+  </dl>
+  {% endif %}
+  <p class="muted">{{ t("body.composition.basis", weight_date=show.short_date(page.composition.weight_on), fat_date=show.short_date(page.composition.body_fat_on)) }}</p>
+  <p class="muted">{{ show.lean_formula() }}</p>
+  {% elif page.has("body.body_fat") %}
+  <p class="muted">{{ t("body.composition.needs_weight") }}</p>
+  <a class="inline-link" href="/corps/mesures/nouvelle?metrique=body.weight&amp;retour=/corps">{{ t("body.add") }}</a>
+  {% else %}
+  <p class="muted">{{ t("body.composition.needs_body_fat") }}</p>
+  <a class="inline-link" href="/corps/mesures/nouvelle?metrique=body.body_fat&amp;retour=/corps">{{ t("body.composition.add_body_fat") }}</a>
+  {% endif %}
+</section>
+<section class="section" aria-labelledby="coherence-titre">
+  <h2 id="coherence-titre">{{ t("body.coherence.heading") }}</h2>
+  {% if verdict.state == "missing_goal" %}
+  <p>{{ t("body.coherence.missing_goal") }}</p>
+  {% if not page.weight_goal %}<p class="muted">{{ t("body.coherence.missing_weight_goal") }}</p>{% endif %}
+  {% if not page.body_fat_goal %}<p class="muted">{{ t("body.coherence.missing_body_fat_goal") }}</p>{% endif %}
+  <a class="inline-link" href="/objectifs">{{ t("body.coherence.goals_link") }}</a>
+  {% elif verdict.state == "missing_measurement" %}
+  <p>{{ t("body.coherence.missing_measurement") }}</p>
+  {% else %}
+  <p>{{ show.coherence_change(verdict) }}</p>
+  <p class="body-verdict"><span class="tag">{{ show.coherence_tag(verdict) }}</span> <span>{{ show.coherence_text(verdict) }}</span></p>
+  {% endif %}
+</section>
+{% endif %}
+{% if chart %}
+<section class="section" aria-labelledby="evolution-titre" id="evolution">
+  <h2 id="evolution-titre">{{ t("body.chart.heading") }}</h2>
+  {% if page.chart_choices | length > 1 %}
+  <nav class="body-switch" aria-label="{{ t('body.chart.switch') }}">
+    {% for key in page.chart_choices %}
+    <a class="button" href="/corps?metrique={{ key }}#evolution"{% if key == chart.metric_key %} aria-current="true"{% endif %}>{{ show.metric_label(key) }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% if chart.days >= 2 %}
+  <ul class="chart-legend">
+    <li class="chart-legend__item chart-legend__item--1">{{ t("body.chart.reading") }}</li>
+    <li class="chart-legend__item chart-legend__item--2">{{ t("body.chart.trend") }}</li>
+  </ul>
+  <figure class="chart-figure">
+    <div class="chart" hidden><canvas data-chart-src="/api/corps/graphique?metrique={{ chart.metric_key }}" role="img" aria-labelledby="evolution-titre evolution-resume"></canvas></div>
+    <p class="chart__error" data-chart-error hidden>{{ t("body.chart.error") }}</p>
+    <figcaption id="evolution-resume" class="muted">{{ t("body.chart.span", count=chart.days, first=show.local_date(chart.first), last=show.local_date(chart.last)) }}</figcaption>
+  </figure>
+  <details class="chart-data">
+    <summary class="chart-data__summary">{{ t("body.chart.table_toggle") }}</summary>
+    <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="donnees-legende">
+      <table class="data-table">
+        <caption id="donnees-legende" class="visually-hidden">{{ t("body.chart.table_caption") }}</caption>
+        <thead><tr><th scope="col">{{ t("body.chart.column_date") }}</th>{% set unit = show.column_unit(chart.kind) %}<th scope="col" class="num">{{ t("progress.col.with_unit", label=t("body.chart.reading"), unit=unit) }}</th><th scope="col" class="num">{{ t("progress.col.with_unit", label=t("body.chart.trend"), unit=unit) }}</th></tr></thead>
+        <tbody>
+          {% for row in chart.rows %}
+          <tr><th scope="row">{{ show.local_date(row.local_date) }}</th><td class="num">{{ show.column_cell(chart.kind, row.value) }}</td><td class="num">{{ show.derived_cell(chart.kind, row.trend) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% else %}
+  <p class="muted chart-note">{{ t("body.chart.one_point") }}</p>
+  {% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}
