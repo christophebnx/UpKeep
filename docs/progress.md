@@ -31,9 +31,9 @@ Rules for sub-sessions:
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | F0 Upkeep foundation | done | 9d5031a | Built in sub-session (branch `claude/upkeep-f0`): package, CLI and derived names `upkeep` (D-090), YAML settings, migrations squashed into 0001 (only `seed_key` differs from the old chain), seed removed (`tests/support/catalog.build_catalog`).<br>Tests: 2785 passed, 177 skipped; ruff clean; duplicate-code 10/10.<br>Open: `tests/unit/test_export.py` keeps the literal old export name (test that 1.0.0 exports are refused); the one-year chart e2e test can flake under `-n auto` (passes alone); ui-spec wireframes still say « seed names ». |
-| C1 Shared core | in progress | | |
-| B1 Body | todo | | |
-| N1 Food reference | todo | | |
+| C1 Shared core | done | c95df15 | Built in sub-session (branch `claude/upkeep-c1`): provenance value type (D-100), closed metric catalogue (D-101), profile in `app_setting` `profile.*` (D-102), goals with revision 0002 and the « Objectifs » page (D-103); extension points for B1 / N1 in `docs/architecture/2026-12-16-c1-shared-core.md`.<br>Tests: 3326 passed, 201 skipped; ruff clean; duplicate-code 10/10.<br>Open: none blocking; the pairing page accepts the 8-digit code only without a space (unrelated, candidate `/fix`). |
+| B1 Body | in progress | | |
+| N1 Food reference | in progress | | |
 | N2 CIQUAL import | todo | | |
 | N3 Recipes and daily food log | todo | | |
 | N4 Nutrition goals and plans | todo | | |
@@ -63,6 +63,8 @@ None.
 
 Release 2.0.0:
 - F0 (D-090, default to confirm): the export format becomes `upkeep-export` and keeps `format_version` 1 (no 1.0.0 export exists in the wild).
+- C1 (defaults to confirm): girths and height stored in millimetres; sedentary factor default 1,20 within 1,00–1,50.
+- C1: create the four C1 goals on the iPhone.
 - F0: in `.claude/settings.json` (only the user edits it), replace `Bash(uv run rack:*)` with `Bash(uv run upkeep:*)` and add `Read(./config.yaml)` and `Edit(./config.yaml)` to `deny` (the hook already protects `config.yaml`).
 
 
