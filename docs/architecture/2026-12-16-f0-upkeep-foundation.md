@@ -1,6 +1,6 @@
 # F0 — Upkeep foundation (design note)
 
-Status: APPROVED FOR AUTONOMOUS MODE (applies D-080 to D-083, approved by the user with the 2.0.0 brief on 2026-12-16; the derived choices are recorded in D-090, one of them « default, to confirm »; no released data format changes in use, no user-visible behaviour beyond what the brief describes). One user action, not blocking: see "Impacts", `.claude/settings.json`.
+Status: APPROVED FOR AUTONOMOUS MODE (applies D-080 to D-083, approved by the user with the 2.0.0 brief on 2026-12-16; the derived choices are recorded in D-090, one of them a default, confirmed by the user on 2026-12-16; no released data format changes in use, no user-visible behaviour beyond what the brief describes). One user action, not blocking: see "Impacts", `.claude/settings.json`.
 
 ## Context
 
