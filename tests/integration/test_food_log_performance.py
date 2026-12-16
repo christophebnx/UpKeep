@@ -23,6 +23,8 @@ from upkeep.storage import schema
 from upkeep.web.app import CATALOG
 from upkeep.web.locale import load_catalog
 
+pytestmark = pytest.mark.timing
+
 TEXT = load_catalog(CATALOG).text
 USER = 1
 DAY_ROUNDS = 30

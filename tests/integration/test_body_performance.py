@@ -18,6 +18,8 @@ from upkeep.domain.metrics import get as metric
 from upkeep.domain.timestamps import to_text
 from upkeep.storage import body as queries
 
+pytestmark = pytest.mark.timing
+
 ROUNDS = 10
 MEDIAN_LIMIT_S = 1.0
 PAGE = {"accept": "text/html"}

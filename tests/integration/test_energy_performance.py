@@ -18,6 +18,8 @@ from sqlalchemy.engine import Engine
 from upkeep.services import energy
 from upkeep.storage import schema
 
+pytestmark = pytest.mark.timing
+
 USER = 1
 STAMP = "2026-11-03T18:04:05Z"
 LAST = date(2026, 11, 3)

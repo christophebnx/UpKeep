@@ -24,6 +24,8 @@ from support import history
 from upkeep.services import goal_progress
 from upkeep.storage import schema
 
+pytestmark = pytest.mark.timing
+
 USER = 1
 STAMP = "2026-11-03T18:04:05Z"
 TODAY = date(2026, 11, 3)

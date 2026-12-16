@@ -18,7 +18,7 @@ Release 2.0.0 (in progress) extends the training module with body, nutrition, go
 ```bash
 uv sync                                   # install (creates .venv and uv.lock)
 uv run pre-commit install                 # pre-commit and commit-msg hooks
-uv run pytest -q -n auto -m "not live"    # tests in parallel; drop -n auto to debug one test
+uv run pytest -q -n auto -m "not live"    # tests in parallel (timing tests skipped there, D-197); drop -n auto to debug one test
 uv run pytest -q -n auto -m "not live and not browser"   # skip the Playwright browser tests
 uv run pytest -q tests/e2e                # browser tests only; an engine not installed is skipped
 UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e        # fail instead of skip (Chromium and WebKit)

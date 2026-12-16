@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +35,13 @@ def pytest_configure(config: pytest.Config) -> None:
     """Record the real home before any redirection and install the audit hook (once per process)."""
     del config
     isolation.install(Path.home())
+
+
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """A `timing` test measures a time limit: inside a pytest-xdist worker other tests share the
+    CPU and the measure means nothing, so it is skipped there and run alone (D-197)."""
+    if item.get_closest_marker("timing") and os.environ.get("PYTEST_XDIST_WORKER"):
+        pytest.skip("timing test: run this file alone, without -n (D-197)")
 
 
 @pytest.fixture(autouse=True)

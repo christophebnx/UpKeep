@@ -18,6 +18,8 @@ from upkeep.domain.ciqual import CONSTITUENTS
 from upkeep.services import ciqual
 from upkeep.storage import schema
 
+pytestmark = pytest.mark.timing
+
 USER = 1
 NOW = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)
 FOODS = 3500

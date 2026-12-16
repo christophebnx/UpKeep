@@ -23,6 +23,8 @@ from upkeep.services import sessions
 from upkeep.services.sessions import SessionView
 from upkeep.storage import schema as s
 
+pytestmark = pytest.mark.timing
+
 CONFIRMATIONS = 30
 MEDIAN_LIMIT_S = 0.100
 

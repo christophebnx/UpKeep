@@ -123,6 +123,7 @@ def year_phone(browser: Browser, year_app: LiveApp) -> Iterator[Watched]:
     yield from watched_page(browser, year_app, PHONE)
 
 
+@pytest.mark.timing
 def test_chart_ready_under_one_second_on_a_year(year_phone: Watched) -> None:
     for key in ("squat", "run"):
         year_phone.goto(f"/progression/{YEAR[key]}")

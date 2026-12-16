@@ -15,6 +15,8 @@ from upkeep.domain.text import normalise
 from upkeep.services import foods
 from upkeep.storage import schema
 
+pytestmark = pytest.mark.timing
+
 USER = 1
 FOODS = 3500
 CALLS = 30

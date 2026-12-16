@@ -21,6 +21,8 @@ from upkeep.services import devices
 from upkeep.web.app import create_app
 from upkeep.web.auth import COOKIE_NAME
 
+pytestmark = pytest.mark.timing
+
 NOW = datetime(2026, 11, 3, 12, 0, 0, tzinfo=UTC)
 CALLS = 30
 MEDIAN_LIMIT_S = 1.0

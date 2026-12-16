@@ -54,6 +54,7 @@ markers = [
     "external_network(reason): the isolation guard lets the test reach non-loopback hosts (reason required)",
     "browser: drives Chromium and WebKit through Playwright; skipped per engine when not installed (UPKEEP_REQUIRE_BROWSER=1 makes it fail)",
     "real_fsync(reason): the test keeps real disk flushes (os.fsync, SQLite synchronous) (reason required)",
+    "timing: asserts a time limit; skipped inside a parallel worker (-n), run the file alone (D-197)",
 ]
 addopts = "-m 'not live'"
 
