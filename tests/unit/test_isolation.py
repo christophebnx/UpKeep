@@ -74,6 +74,9 @@ def test_read_secret_file():
 def test_read_config_file():
     (REPO / "config.toml").read_text()
 
+def test_read_yaml_config_file():
+    (REPO / ("config" + ".yaml")).read_text()
+
 def test_read_local_folder():
     os.listdir(REPO / ".local")
     (REPO / ".local" / "data.txt").read_text()
@@ -129,6 +132,7 @@ FAILING = {
     "test_write_home_in_thread",
     "test_read_secret_file",
     "test_read_config_file",
+    "test_read_yaml_config_file",
     "test_read_local_folder",
     "test_public_lookup",
     "test_public_connect",
@@ -154,7 +158,7 @@ def inner_outcomes(tmp_path_factory: pytest.TempPathFactory) -> dict[str, set[st
     (root / "test_inner.py").write_text(INNER_TESTS, encoding="utf-8")
     for folder in ("home", "repo/.local"):
         (root / folder).mkdir(parents=True)
-    for name in (".env", "config.toml", ".local/data.txt"):
+    for name in (".env", "config.toml", "config.yaml", ".local/data.txt"):
         (root / "repo" / name).write_text("secret", encoding="utf-8")
     return _run_inner(root)
 

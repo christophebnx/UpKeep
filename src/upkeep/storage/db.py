@@ -14,7 +14,7 @@ from sqlalchemy.engine import Engine
 SYNCHRONOUS = "FULL"
 """`PRAGMA synchronous` of every new connection; the test suite sets it to OFF (no disk flush)."""
 BUSY_TIMEOUT_MS = 5000
-READ_ONLY = "rack_read_only"
+READ_ONLY = "upkeep_read_only"
 """Execution option of a connection whose transactions only read (`read_transaction`)."""
 
 

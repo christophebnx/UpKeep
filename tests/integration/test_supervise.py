@@ -240,7 +240,7 @@ def test_upkeep_supervise_runs_serve_reexecs_on_sighup_and_stops_on_sigterm(sett
 def test_supervise_with_invalid_settings_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     from upkeep.cli import main
 
-    path = tmp_path / "settings.toml"
-    path.write_text("[server\n", encoding="utf-8")
+    path = tmp_path / "settings.yaml"
+    path.write_text("server: [\n", encoding="utf-8")
     assert main(["supervise", "--config", str(path)]) == 1
     assert capsys.readouterr().err.startswith("upkeep: error: ")

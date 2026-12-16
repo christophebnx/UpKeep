@@ -123,7 +123,7 @@ def test_upkeep_backup_applies_the_configured_retention(
 ) -> None:
     del migrated_engine
     settings_file.write_text(
-        settings_file.read_text(encoding="utf-8") + "\n[backup]\nretention_days = 5\n", encoding="utf-8"
+        settings_file.read_text(encoding="utf-8") + "\nbackup:\n  retention_days: 5\n", encoding="utf-8"
     )
     monkeypatch.setattr("upkeep.cli._now", lambda: NOW)
     _old_snapshots(settings.backups_dir, range(1, 11))

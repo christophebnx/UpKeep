@@ -59,13 +59,13 @@ class Run:
         )
 
     def __call__(self, repo: Path) -> None:
-        update(repo, repo / "settings.toml", repo / "data", self.tools)
+        update(repo, repo / "settings.yaml", repo / "data", self.tools)
 
 
 def test_full_sequence_and_restart(repo: Path) -> None:
     run = Run(FakeRunner())
     run(repo)
-    config = str((repo / "settings.toml").resolve())
+    config = str((repo / "settings.yaml").resolve())
     assert run.runner.calls == [
         ["git", "rev-parse", "--abbrev-ref", "HEAD"],
         ["git", "status", "--porcelain"],
@@ -83,7 +83,7 @@ def test_already_up_to_date_still_syncs_migrates_and_restarts(repo: Path) -> Non
     """D-052: rerunning `upkeep update` completes an update whose sync or migration had failed."""
     run = Run(FakeRunner(heads=("a", "a")))
     run(repo)
-    config = str((repo / "settings.toml").resolve())
+    config = str((repo / "settings.yaml").resolve())
     assert run.runner.calls[-2:] == [
         [UV, "sync", "--frozen"],
         [PYTHON, "-m", "upkeep", "migrate", "--config", config],
@@ -143,7 +143,7 @@ def test_missing_uv_is_refused_before_pulling(repo: Path) -> None:
 
 @pytest.mark.parametrize("failing", ["git pull --ff-only", f"{UV} sync --frozen", "migrate"])
 def test_a_failing_step_stops_without_restart(repo: Path, failing: str) -> None:
-    config = str((repo / "settings.toml").resolve())
+    config = str((repo / "settings.yaml").resolve())
     key = f"{PYTHON} -m upkeep migrate --config {config}" if failing == "migrate" else failing
     run = Run(FakeRunner({key: (1, "partial output\n")}))
     with pytest.raises(OpsError, match=r"step failed: .* \(exit 1\)"):

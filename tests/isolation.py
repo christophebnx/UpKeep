@@ -5,7 +5,8 @@ worker installs its own). It does nothing until `guard` (an autouse fixture body
 around a test. While active it refuses:
 
 - writes under the real home (outside the allowed roots) or under `<repo>/.local/`;
-- any open, read included, under `<repo>/.local/`, of `<repo>/.env` or `<repo>/config.toml`;
+- any open, read included, under `<repo>/.local/`, of `<repo>/.env`,
+  `<repo>/config.toml` or `<repo>/config.yaml`;
 - name lookups, TCP connects and binds that are not loopback (`AF_UNIX` allowed).
 
 A refusal raises `IsolationError` (an `AssertionError`, never swallowed as an `OSError`) and is
@@ -29,7 +30,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-SECRET_NAMES = (".env", "config.toml")
+SECRET_NAMES = (".env", "config.toml", "config.yaml")
 OPT_OUT_MARKERS = ("real_home", "external_network", "real_fsync")
 HOME_VARIABLES = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA")
 XDG_VARIABLES = ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")

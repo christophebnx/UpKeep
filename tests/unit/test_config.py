@@ -12,19 +12,19 @@ from upkeep.config import (
     load_settings,
 )
 
-VALID = """
-[server]
-host = "0.0.0.0"
-port = 8765
-public_host = "upkeep.example.net"
+VALID = """\
+server:
+  host: "0.0.0.0"
+  port: 8765
+  public_host: "upkeep.example.net"
 
-[storage]
-data_dir = "data"
+storage:
+  data_dir: "data"
 """
 
 
 def write(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "settings.toml"
+    path = tmp_path / "settings.yaml"
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -44,8 +44,8 @@ def test_valid_file_with_defaults(tmp_path: Path) -> None:
 
 def test_absolute_data_dir_and_optional_keys(tmp_path: Path) -> None:
     text = VALID.replace('"data"', f'"{(tmp_path / "abs").as_posix()}"')
-    text += "\n[backup]\nretention_days = 7\n"
-    settings = load_settings(write(tmp_path, text.replace("[storage]", "https = true\n\n[storage]")))
+    text = text.replace("\nstorage:", "  https: true\n\nstorage:") + "\nbackup:\n  retention_days: 7\n"
+    settings = load_settings(write(tmp_path, text))
     assert settings.storage.data_dir == tmp_path / "abs"
     assert settings.backup.retention_days == 7
     assert settings.server.https is True
@@ -61,17 +61,17 @@ def test_secrets_file_beside_is_read_without_touching_the_environment(tmp_path: 
 @pytest.mark.parametrize(
     ("change", "fragment"),
     [
-        (("port = 8765", "port = 0"), "server.port must be between"),
-        (("port = 8765", "port = 70000"), "server.port must be between"),
-        (("port = 8765", 'port = "8765"'), "server.port must be of type int"),
-        (("port = 8765", "port = true"), "server.port must be of type int"),
-        (('public_host = "upkeep.example.net"', 'public_host = " "'), "server.public_host must not be empty"),
-        (('public_host = "upkeep.example.net"', ""), "missing key server.public_host"),
-        (("[storage]", "[storage]\nextra = 1"), "unknown key storage.extra"),
-        (("[storage]", "[other]\n[storage]"), "unknown section [other]"),
-        (('[storage]\ndata_dir = "data"', ""), "missing section [storage]"),
-        (("[server]", "[server\n"), "malformed TOML"),
-        (("[storage]", "[backup]\nretention_days = 0\n[storage]"), "retention_days must be at least 1"),
+        (("port: 8765", "port: 0"), "server.port must be between"),
+        (("port: 8765", "port: 70000"), "server.port must be between"),
+        (("port: 8765", 'port: "8765"'), "server.port must be of type int"),
+        (("port: 8765", "port: true"), "server.port must be of type int"),
+        (('public_host: "upkeep.example.net"', 'public_host: " "'), "server.public_host must not be empty"),
+        (('  public_host: "upkeep.example.net"\n', ""), "missing key server.public_host"),
+        (("storage:", "storage:\n  extra: 1"), "unknown key storage.extra"),
+        (("storage:", "other: {}\nstorage:"), "unknown section 'other'"),
+        (('storage:\n  data_dir: "data"\n', ""), "missing section 'storage'"),
+        (("server:", "server: [\n"), "malformed YAML"),
+        (("storage:", "backup:\n  retention_days: 0\nstorage:"), "retention_days must be at least 1"),
     ],
 )
 def test_invalid_files(tmp_path: Path, change: tuple[str, str], fragment: str) -> None:
@@ -82,12 +82,12 @@ def test_invalid_files(tmp_path: Path, change: tuple[str, str], fragment: str) -
 
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="settings file not found"):
-        load_settings(tmp_path / "absent.toml")
+        load_settings(tmp_path / "absent.yaml")
 
 
 def test_example_file_is_valid(tmp_path: Path) -> None:
     # copied: loading it in place would read the developer's secrets file beside it
-    example = Path(__file__).resolve().parents[2] / "config.example.toml"
+    example = Path(__file__).resolve().parents[2] / "config.example.yaml"
     settings = load_settings(write(tmp_path, example.read_text(encoding="utf-8")))
     assert settings.storage.data_dir == tmp_path / ".local" / "dev-data"
     assert (settings.server.host, settings.server.port) == ("127.0.0.1", 8765)
@@ -96,18 +96,19 @@ def test_example_file_is_valid(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "fragment"),
     [
-        (("[storage]", "https = 1\n[storage]"), "server.https must be of type bool"),
-        (('host = "0.0.0.0"', 'host = ""'), "server.host must not be empty"),
-        (('data_dir = "data"', 'data_dir = "  "'), "storage.data_dir must not be empty"),
-        (('data_dir = "data"', "data_dir = 1"), "storage.data_dir must be of type str"),
-        (("port = 8765", "port = 8765.0"), "server.port must be of type int"),
+        (("\nstorage:", "  https: 1\n\nstorage:"), "server.https must be of type bool"),
+        (('host: "0.0.0.0"', 'host: ""'), "server.host must not be empty"),
+        (('data_dir: "data"', 'data_dir: "  "'), "storage.data_dir must not be empty"),
+        (('data_dir: "data"', "data_dir: 1"), "storage.data_dir must be of type str"),
+        (('data_dir: "data"', "data_dir: null"), "storage.data_dir must be of type str"),
+        (("port: 8765", "port: 8765.0"), "server.port must be of type int"),
         (
-            ("[storage]", "[backup]\nretention_days = true\n[storage]"),
+            ("storage:", "backup:\n  retention_days: true\nstorage:"),
             "backup.retention_days must be of type int",
         ),
-        (("[storage]", "[backup]\nretention_days = -3\n[storage]"), "retention_days must be at least 1"),
-        (("[storage]", "[backup]\nkeep = 3\n[storage]"), "unknown key backup.keep"),
-        (("[storage]", "[server.extra]\nx = 1\n[storage]"), "unknown key server.extra"),
+        (("storage:", "backup:\n  retention_days: -3\nstorage:"), "retention_days must be at least 1"),
+        (("storage:", "backup:\n  keep: 3\nstorage:"), "unknown key backup.keep"),
+        (("\nstorage:", "  extra: 1\n\nstorage:"), "unknown key server.extra"),
     ],
 )
 def test_more_invalid_files(tmp_path: Path, change: tuple[str, str], fragment: str) -> None:
@@ -118,25 +119,56 @@ def test_more_invalid_files(tmp_path: Path, change: tuple[str, str], fragment: s
     assert fragment in str(error.value)
 
 
-def test_section_that_is_not_a_table(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match=r"\[storage\] must be a table"):
-        load_settings(write(tmp_path, 'storage = "data"\n' + VALID.split("[storage]", 1)[0]))
+def test_section_that_is_not_a_mapping(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="storage must be a mapping"):
+        load_settings(write(tmp_path, 'storage: "data"\n' + VALID.split("storage:", 1)[0]))
 
 
 def test_missing_server_section(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match=r"missing section \[server\]"):
-        load_settings(write(tmp_path, "[storage]" + VALID.split("[storage]", 1)[1]))
+    with pytest.raises(ConfigError, match="missing section 'server'"):
+        load_settings(write(tmp_path, "storage:" + VALID.split("storage:", 1)[1]))
+
+
+@pytest.mark.parametrize("text", ["", "# only a comment\n", "- server\n- storage\n", "42\n", "just text\n"])
+def test_top_level_must_be_a_mapping(tmp_path: Path, text: str) -> None:
+    with pytest.raises(ConfigError, match="the settings must be a mapping of sections"):
+        load_settings(write(tmp_path, text))
+
+
+def test_two_documents_are_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="malformed YAML"):
+        load_settings(write(tmp_path, VALID + "---\n" + VALID))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        VALID + "server:\n  host: x\n",
+        VALID.replace("  port: 8765\n", "  port: 8765\n  port: 9000\n"),
+        VALID.replace('  host: "0.0.0.0"\n', '  host: "0.0.0.0"\n  host: "127.0.0.1"\n'),
+    ],
+)
+def test_duplicate_keys_are_refused(tmp_path: Path, text: str) -> None:
+    with pytest.raises(ConfigError, match=r"malformed YAML.*duplicate key"):
+        load_settings(write(tmp_path, text))
+
+
+def test_non_string_keys_are_reported_not_crashed_on(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="unknown section 1"):
+        load_settings(write(tmp_path, VALID + "1: {}\n"))
+    with pytest.raises(ConfigError, match=r"unknown key storage\.2"):
+        load_settings(write(tmp_path, VALID + "  2: x\n"))
 
 
 def test_unreadable_settings_path(tmp_path: Path) -> None:
-    folder = tmp_path / "folder.toml"
+    folder = tmp_path / "folder.yaml"
     folder.mkdir()
     with pytest.raises(ConfigError, match="cannot read settings file"):
         load_settings(folder)
 
 
 def test_not_utf8_settings_file(tmp_path: Path) -> None:
-    path = tmp_path / "settings.toml"
+    path = tmp_path / "settings.yaml"
     path.write_bytes(VALID.replace("upkeep.example.net", "upkeep\xe9").encode("latin-1"))
     with pytest.raises(ConfigError, match="not UTF-8 text"):
         load_settings(path)
@@ -150,7 +182,7 @@ def test_not_utf8_secrets_file(tmp_path: Path) -> None:
 
 def test_port_bounds_are_inclusive(tmp_path: Path) -> None:
     for port in (1, 65535):
-        settings = load_settings(write(tmp_path, VALID.replace("port = 8765", f"port = {port}")))
+        settings = load_settings(write(tmp_path, VALID.replace("port: 8765", f"port: {port}")))
         assert settings.server.port == port
 
 
@@ -164,10 +196,10 @@ def test_relative_data_dir_is_relative_to_the_settings_file_not_the_cwd(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "conf").mkdir()
-    path = tmp_path / "conf" / "settings.toml"
+    path = tmp_path / "conf" / "settings.yaml"
     path.write_text(VALID.replace('"data"', '"../data"'), encoding="utf-8")
     monkeypatch.chdir(tmp_path / "conf")
-    settings = load_settings(Path("settings.toml"))
+    settings = load_settings(Path("settings.yaml"))
     assert settings.storage.data_dir == (tmp_path / "data").resolve()
 
 
@@ -188,7 +220,7 @@ def test_settings_are_immutable(tmp_path: Path) -> None:
 
 def test_loading_creates_nothing(tmp_path: Path) -> None:
     load_settings(write(tmp_path, VALID))
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["settings.toml"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["settings.yaml"]
 
 
 def test_calendar_defaults_to_brussels(tmp_path: Path) -> None:
@@ -198,13 +230,13 @@ def test_calendar_defaults_to_brussels(tmp_path: Path) -> None:
 
 
 def test_calendar_time_zone_is_read(tmp_path: Path) -> None:
-    settings = load_settings(write(tmp_path, VALID + '\n[calendar]\ntime_zone = "America/Montreal"\n'))
+    settings = load_settings(write(tmp_path, VALID + '\ncalendar:\n  time_zone: "America/Montreal"\n'))
     assert settings.calendar.time_zone == "America/Montreal"
     assert settings.calendar.tz.utcoffset(datetime(2026, 1, 15)) == timedelta(hours=-5)
 
 
 def test_example_file_sets_the_calendar(tmp_path: Path) -> None:
-    example = Path(__file__).resolve().parents[2] / "config.example.toml"
+    example = Path(__file__).resolve().parents[2] / "config.example.yaml"
     settings = load_settings(write(tmp_path, example.read_text(encoding="utf-8")))
     assert settings.calendar.time_zone == "Europe/Brussels"
 
@@ -212,14 +244,14 @@ def test_example_file_sets_the_calendar(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("calendar", "fragment"),
     [
-        ('time_zone = "Mars/Olympus"', "calendar.time_zone: unknown time zone 'Mars/Olympus'"),
-        ('time_zone = ""', "calendar.time_zone: unknown time zone ''"),
-        ('time_zone = "../etc/passwd"', "calendar.time_zone: unknown time zone"),
-        ("time_zone = 1", "calendar.time_zone must be of type str"),
-        ('zone = "Europe/Paris"', "unknown key calendar.zone"),
+        ('time_zone: "Mars/Olympus"', "calendar.time_zone: unknown time zone 'Mars/Olympus'"),
+        ('time_zone: ""', "calendar.time_zone: unknown time zone ''"),
+        ('time_zone: "../etc/passwd"', "calendar.time_zone: unknown time zone"),
+        ("time_zone: 1", "calendar.time_zone must be of type str"),
+        ('zone: "Europe/Paris"', "unknown key calendar.zone"),
     ],
 )
 def test_invalid_calendar(tmp_path: Path, calendar: str, fragment: str) -> None:
     with pytest.raises(ConfigError) as error:
-        load_settings(write(tmp_path, VALID + f"\n[calendar]\n{calendar}\n"))
+        load_settings(write(tmp_path, VALID + f"\ncalendar:\n  {calendar}\n"))
     assert fragment in str(error.value)

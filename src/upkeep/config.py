@@ -1,14 +1,13 @@
 """Machine settings and secrets, loaded once by the CLI and passed down explicitly (D-044).
 
-The settings file is TOML (`--config`, default `config.toml` in the current folder); secrets come
+The settings file is YAML (`--config`, default `config.yaml` in the current folder); secrets come
 from the `.env` file in the same folder, read without touching `os.environ`. No other module
 reads the environment or these files.
 """
 
 from __future__ import annotations
 
-import tomllib
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, field
 from datetime import tzinfo
 from pathlib import Path
@@ -16,6 +15,7 @@ from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import yaml
 from dotenv import dotenv_values
 
 SECRETS_FILE_NAME = ".env"
@@ -41,7 +41,7 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class ServerSettings:
-    """`[server]`: where `upkeep serve` listens and which host name it answers to."""
+    """`server:` where `upkeep serve` listens and which host name it answers to."""
 
     host: str
     port: int
@@ -51,21 +51,21 @@ class ServerSettings:
 
 @dataclass(frozen=True)
 class StorageSettings:
-    """`[storage]`: the data folder (absolute)."""
+    """`storage:` the data folder (absolute)."""
 
     data_dir: Path
 
 
 @dataclass(frozen=True)
 class BackupSettings:
-    """`[backup]`: snapshot retention (D-045)."""
+    """`backup:` snapshot retention (D-045)."""
 
     retention_days: int = DEFAULT_RETENTION_DAYS
 
 
 @dataclass(frozen=True)
 class CalendarSettings:
-    """`[calendar]`: the IANA time zone giving a session its local date and times (D-065)."""
+    """`calendar:` the IANA time zone giving a session its local date and times (D-065)."""
 
     time_zone: str = DEFAULT_TIME_ZONE
 
@@ -98,7 +98,7 @@ class Settings:
 
 def load_settings(config_path: Path) -> Settings:
     """Read and validate the settings file, then the secrets file beside it."""
-    raw = _read_toml(config_path)
+    raw = _read_yaml(config_path)
     _check_shape(raw, config_path)
     base = config_path.resolve().parent
     server = raw["server"]
@@ -116,38 +116,58 @@ def load_settings(config_path: Path) -> Settings:
     )
 
 
-def _read_toml(config_path: Path) -> dict[str, Any]:
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """A safe loader that refuses a mapping holding the same key twice (YAML itself keeps the last)."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        seen: set[Any] = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=True)
+            if isinstance(key, Hashable) and key in seen:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"duplicate key {key!r}", key_node.start_mark
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def _read_yaml(config_path: Path) -> dict[str, Any]:
     try:
-        with open(config_path, "rb") as handle:
-            return tomllib.load(handle)
+        content = config_path.read_bytes().decode("utf-8")
+        raw = yaml.load(content, Loader=_UniqueKeyLoader)
     except FileNotFoundError:
         raise ConfigError(f"settings file not found: {config_path}") from None
-    except tomllib.TOMLDecodeError as error:
-        raise ConfigError(f"{config_path}: malformed TOML: {error}") from None
+    except yaml.YAMLError as error:
+        raise ConfigError(f"{config_path}: malformed YAML: {' '.join(str(error).split())}") from None
     except UnicodeDecodeError:
         raise ConfigError(f"{config_path}: not UTF-8 text") from None
     except OSError as error:
         raise ConfigError(f"cannot read settings file {config_path}: {error.strerror}") from None
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{config_path}: the settings must be a mapping of sections")
+    return raw
 
 
-def _check_shape(raw: dict[str, Any], config_path: Path) -> None:
+def _check_shape(raw: dict[Any, Any], config_path: Path) -> None:
     """Refuse unknown sections or keys, missing required ones and wrong types."""
-    for section in raw:
+    for section, values in raw.items():
         if section not in _SECTIONS:
-            raise ConfigError(f"{config_path}: unknown section [{section}]")
-        if not isinstance(raw[section], dict):
-            raise ConfigError(f"{config_path}: [{section}] must be a table")
+            raise ConfigError(f"{config_path}: unknown section {section!r}")
+        if not isinstance(values, dict):
+            raise ConfigError(f"{config_path}: {section} must be a mapping")
     for section in sorted(_REQUIRED_SECTIONS - raw.keys()):
-        raise ConfigError(f"{config_path}: missing section [{section}]")
+        raise ConfigError(f"{config_path}: missing section {section!r}")
     for section, values in raw.items():
         _check_section(section, values, config_path)
 
 
-def _check_section(section: str, values: dict[str, Any], config_path: Path) -> None:
+def _check_section(section: str, values: dict[Any, Any], config_path: Path) -> None:
     keys = _SECTIONS[section]
     for key, value in values.items():
         if key not in keys:
-            raise ConfigError(f"{config_path}: unknown key {section}.{key}")
+            raise ConfigError(
+                f"{config_path}: unknown key {section}.{key if isinstance(key, str) else repr(key)}"
+            )
         expected = keys[key][0]
         if not isinstance(value, expected) or (expected is int and isinstance(value, bool)):
             raise ConfigError(f"{config_path}: {section}.{key} must be of type {expected.__name__}")

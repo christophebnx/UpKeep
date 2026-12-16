@@ -35,7 +35,7 @@ def test_add_prints_the_code_and_the_pairing_url(config: str, capsys: pytest.Cap
 def test_pairing_url_uses_https_when_configured(
     settings_file: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    text = settings_file.read_text(encoding="utf-8").replace("[storage]", "https = true\n\n[storage]")
+    text = settings_file.read_text(encoding="utf-8").replace("\nstorage:", "\n  https: true\n\nstorage:")
     settings_file.write_text(text, encoding="utf-8")
     assert main(["migrate", "--config", str(settings_file)]) == 0
     capsys.readouterr()

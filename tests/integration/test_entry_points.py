@@ -68,7 +68,7 @@ def _pair(port: int, code: str) -> str:
 def test_serve_answers_the_home_page(settings_file: Path) -> None:
     port = _free_port()
     settings_file.write_text(
-        settings_file.read_text(encoding="utf-8").replace("port = 8765", f"port = {port}"), encoding="utf-8"
+        settings_file.read_text(encoding="utf-8").replace("port: 8765", f"port: {port}"), encoding="utf-8"
     )
     assert run_cli("migrate", "--config", str(settings_file)).returncode == 0
     server = subprocess.Popen(

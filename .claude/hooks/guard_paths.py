@@ -17,14 +17,14 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 # Files that hold secrets or machine-specific settings (relative to the repository).
-SECRET_FILES = (".env", "config.toml")
+SECRET_FILES = (".env", "config.toml", "config.yaml")
 # Folders whose whole content is off limits (OAuth grants, real user data…).
 PROTECTED_DIRS = (".local/credentials",)
 # Branches that never receive a commit or a push from Claude Code.
 PROTECTED_BRANCHES = frozenset({"main", "master"})
 
 SECRET_IN_COMMAND = re.compile(
-    r"(?<![\w.])\.env(?![\w.])|(?<![\w.])config\.toml(?![\w.])|\.local[/\\]+credentials"
+    r"(?<![\w.])\.env(?![\w.])|(?<![\w.])config\.(?:toml|yaml)(?![\w.])|\.local[/\\]+credentials"
 )
 GIT_COMMIT = re.compile(r"(^|[;&|(]\s*)git\s+commit\b")
 GIT_PUSH = re.compile(r"(^|[;&|(]\s*)git\s+push\b(?P<args>[^;&|]*)")

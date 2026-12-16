@@ -21,7 +21,7 @@ def test_migrate_creates_the_database_and_is_idempotent(
 
 
 def test_missing_settings_file_exits_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    missing = tmp_path / "missing.toml"
+    missing = tmp_path / "missing.yaml"
     assert main(["migrate", "--config", str(missing)]) == 1
     assert capsys.readouterr().err == f"upkeep: error: settings file not found: {missing}\n"
 
@@ -115,11 +115,11 @@ def test_non_database_file_is_a_clean_error(
 def test_invalid_settings_exit_1_for_every_command(
     tmp_path: Path, command: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = tmp_path / "settings.toml"
-    path.write_text("[server\n", encoding="utf-8")
+    path = tmp_path / "settings.yaml"
+    path.write_text("server: [\n", encoding="utf-8")
     assert main([command, "--config", str(path)]) == 1
     error = capsys.readouterr().err
-    assert error.startswith(f"upkeep: error: {path}: malformed TOML")
+    assert error.startswith(f"upkeep: error: {path}: malformed YAML")
     assert error.count("\n") == 1
 
 

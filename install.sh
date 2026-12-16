@@ -18,7 +18,7 @@ set -euo pipefail
 REPO_URL="${UPKEEP_REPO:-https://github.com/christophebnx/upkeep.git}"
 TARGET_DIR="${UPKEEP_DIR:-$HOME/upkeep}"
 DATA_DIR="${UPKEEP_DATA_DIR:-$HOME/Upkeep}"
-SETTINGS="config.toml"
+SETTINGS="config.yaml"
 
 say() { printf '==> %s\n' "$*"; }
 fail() { printf 'install.sh: error: %s\n' "$*" >&2; exit 1; }
@@ -74,7 +74,7 @@ else
   esac
   say "creating $SETTINGS (data folder: $DATA_DIR)"
   tmp="$(mktemp "$SETTINGS.XXXXXX")"
-  sed "s|^data_dir = .*|data_dir = \"$DATA_DIR\"|" config.example.toml >"$tmp"
+  sed "s|^\(  *\)data_dir:.*|\1data_dir: \"$DATA_DIR\"|" config.example.yaml >"$tmp"
   mv "$tmp" "$SETTINGS"
 fi
 

@@ -279,7 +279,7 @@ def test_several_formats_use_the_last_one_or_refuse(client: TestClient) -> None:
 
 
 def _config(settings: Settings) -> Path:
-    return settings.storage.data_dir.parent / "settings.toml"
+    return settings.storage.data_dir.parent / "settings.yaml"
 
 
 def _wal_set(dest: Path, scratch: Path) -> None:
@@ -322,7 +322,7 @@ def test_a_directory_snapshot_is_refused(
     folder = tmp_path / "folder.sqlite"
     folder.mkdir()
     statements, digest = dump(current), sha(current)
-    assert restore(current.parent.parent / "settings.toml", folder) == 1
+    assert restore(current.parent.parent / "settings.yaml", folder) == 1
     assert "snapshot not found" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
@@ -342,7 +342,7 @@ def test_a_snapshot_without_revision_is_refused(
         connection.commit()
         connection.close()
     statements, digest = dump(current), sha(current)
-    assert restore(current.parent.parent / "settings.toml", bad) == 1
+    assert restore(current.parent.parent / "settings.yaml", bad) == 1
     assert "not an Upkeep database" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
@@ -353,7 +353,7 @@ def test_a_symlink_to_the_database_is_refused(
     link = tmp_path / "link.sqlite"
     link.symlink_to(current)
     statements, digest = dump(current), sha(current)
-    assert restore(current.parent.parent / "settings.toml", link) == 1
+    assert restore(current.parent.parent / "settings.yaml", link) == 1
     assert "the snapshot is the database itself" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
@@ -374,7 +374,7 @@ def test_a_corrupt_current_database_is_kept_aside_intact(
 def test_two_restores_in_the_same_second_keep_both_databases(
     snapshot: Path, current: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = current.parent.parent / "settings.toml"
+    config = current.parent.parent / "settings.yaml"
     fresh = dump(current)
     assert restore(config, snapshot) == 0
     restored = dump(current)
@@ -392,7 +392,7 @@ def test_a_journal_side_file_moves_aside_too(
 ) -> None:
     journal = Path(f"{current}-journal")
     journal.write_bytes(b"hot journal")
-    assert restore(current.parent.parent / "settings.toml", snapshot) == 0
+    assert restore(current.parent.parent / "settings.yaml", snapshot) == 0
     assert not journal.exists()
     assert Path(f"{current.parent / ASIDE}-journal").read_bytes() == b"hot journal"
     assert f"kept {current.parent / ASIDE}-journal" in capsys.readouterr().out
@@ -453,7 +453,7 @@ def test_a_bare_name_prefers_the_backups_folder(
     decoy.mkdir()
     (decoy / snapshot.name).write_bytes(b"not this one")
     monkeypatch.chdir(decoy)
-    assert restore(current.parent.parent / "settings.toml", snapshot.name) == 0
+    assert restore(current.parent.parent / "settings.yaml", snapshot.name) == 0
     assert dump(current) == dump(source.database_path)
 
 
@@ -468,7 +468,7 @@ def test_restoring_a_wal_mode_aside_set_keeps_its_latest_rows(
     reference.mkdir()
     for path in sides:
         shutil.copyfile(path, reference / path.name.replace(aside.name, "copy.sqlite"))
-    assert restore(current.parent.parent / "settings.toml", aside) == 0
+    assert restore(current.parent.parent / "settings.yaml", aside) == 0
     capsys.readouterr()
     assert _latest(current) == ("in the wal",)
     assert dump(current) == dump(reference / "copy.sqlite")  # undoing a restore keeps every row
@@ -481,7 +481,7 @@ def test_restoring_a_wal_mode_file_leaves_no_temp_side_files(
 ) -> None:
     other = tmp_path / "other.sqlite"
     _wal_set(other, tmp_path / "scratch")
-    restore(current.parent.parent / "settings.toml", other)
+    restore(current.parent.parent / "settings.yaml", other)
     capsys.readouterr()
     assert [name.name for name in current.parent.iterdir() if name.name.startswith(".tmp-")] == []
 
@@ -553,7 +553,7 @@ def test_a_failed_snapshot_copy_changes_nothing(
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(shutil, "copyfile", failing)
-    assert restore(current.parent.parent / "settings.toml", snapshot) == 1
+    assert restore(current.parent.parent / "settings.yaml", snapshot) == 1
     assert f"cannot copy {snapshot}: No space left on device" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
@@ -570,7 +570,7 @@ def test_a_failed_staging_vacuum_changes_nothing(
         raise sqlite3.OperationalError("database or disk is full")
 
     monkeypatch.setattr(backup, "_vacuum_copy", failing)
-    assert restore(current.parent.parent / "settings.toml", snapshot) == 1
+    assert restore(current.parent.parent / "settings.yaml", snapshot) == 1
     assert "cannot stage a copy" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 

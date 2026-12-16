@@ -42,7 +42,7 @@ from upkeep.web.app import create_app
 from upkeep.web.auth import PAIRING_PATH
 
 PROG = "upkeep"
-DEFAULT_CONFIG = Path("config.toml")
+DEFAULT_CONFIG = Path("config.yaml")
 NEVER = "-"
 
 Handler = Callable[[Settings, argparse.Namespace], None]

@@ -30,19 +30,19 @@ from upkeep.storage.errors import BackupError, MigrationError
 NOW = datetime(2026, 11, 3, 18, 42, tzinfo=UTC)
 ASIDE = "upkeep.sqlite.before-restore-20261103T184200Z"
 SETTINGS = """\
-[server]
-host = "0.0.0.0"
-port = 8765
-public_host = "testserver"
+server:
+  host: "0.0.0.0"
+  port: 8765
+  public_host: "testserver"
 
-[storage]
-data_dir = "data"
+storage:
+  data_dir: "data"
 """
 
 
 def _settings_file(folder: Path) -> Path:
     folder.mkdir()
-    path = folder / "settings.toml"
+    path = folder / "settings.yaml"
     path.write_text(SETTINGS, encoding="utf-8")
     return path
 
@@ -77,7 +77,7 @@ def source(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Settings:
 @pytest.fixture
 def snapshot(source: Settings, capsys: pytest.CaptureFixture[str]) -> Path:
     """`upkeep backup` of the source."""
-    assert main(["backup", "--config", str(source.storage.data_dir.parent / "settings.toml")]) == 0
+    assert main(["backup", "--config", str(source.storage.data_dir.parent / "settings.yaml")]) == 0
     return Path(capsys.readouterr().out.strip())
 
 
@@ -299,7 +299,7 @@ def test_bad_snapshots_are_refused(
     bad = make(snapshot, tmp_path)  # type: ignore[operator]
     statements, digest = dump(current), sha(current)
     bad_digest = sha(bad) if bad.exists() else None
-    assert restore(current.parent.parent / "settings.toml", bad) == 1
+    assert restore(current.parent.parent / "settings.yaml", bad) == 1
     assert message in capsys.readouterr().err
     assert_untouched(current, statements, digest)
     if bad_digest is not None:
@@ -320,7 +320,7 @@ def _truncated(snapshot: Path, folder: Path) -> Path:
 
 def test_the_database_itself_is_refused(current: Path, capsys: pytest.CaptureFixture[str]) -> None:
     statements, digest = dump(current), sha(current)
-    assert restore(current.parent.parent / "settings.toml", current) == 1
+    assert restore(current.parent.parent / "settings.yaml", current) == 1
     assert "the snapshot is the database itself" in capsys.readouterr().err
     assert_untouched(current, statements, digest)
 
@@ -331,7 +331,7 @@ def test_running_supervisor_is_refused(
     statements, digest = dump(current), sha(current)
     held = supervise.acquire_lock(current.parent)
     try:
-        assert restore(current.parent.parent / "settings.toml", snapshot) == 1
+        assert restore(current.parent.parent / "settings.yaml", snapshot) == 1
     finally:
         os.close(held)
     assert (
@@ -355,7 +355,7 @@ def test_answering_server_is_refused(
 
     monkeypatch.setattr(restore_guard, "_connect", answering)
     statements, digest = dump(current), sha(current)
-    assert restore(current.parent.parent / "settings.toml", snapshot) == 1
+    assert restore(current.parent.parent / "settings.yaml", snapshot) == 1
     assert capsys.readouterr().err == "upkeep: error: a server answers on 127.0.0.1:8765; stop it first\n"
     assert probed == [("127.0.0.1", 8765)]
     assert_untouched(current, statements, digest)
@@ -372,7 +372,7 @@ def test_an_interrupted_swap_completes_on_a_rerun(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fresh = dump(current)
-    config = current.parent.parent / "settings.toml"
+    config = current.parent.parent / "settings.yaml"
 
     def power_cut(source_path: object, target_path: object) -> None:
         del source_path, target_path

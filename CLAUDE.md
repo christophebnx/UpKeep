@@ -27,24 +27,24 @@ uv run pytest -q tests/integration/test_progress_performance.py  # time progress
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
 uv run upkeep --version                                  # the CLI
-uv run upkeep migrate --config config.example.toml       # create / upgrade the dev database (.local/dev-data/), seed the exercise catalog and the four templates (versioned, idempotent, D-057, D-060)
-uv run upkeep backup --config config.example.toml        # snapshot the dev database now, prune expired snapshots
-uv run upkeep export PATH --config config.example.toml   # JSON export to a new file (--format csv: a zip); never overwrites
-uv run upkeep restore SNAPSHOT --config config.example.toml   # server stopped: snapshot path or bare name in <data_dir>/backups/; current db kept aside
-uv run upkeep serve --config config.example.toml         # dev server on http://127.0.0.1:8765 (run migrate first)
-uv run upkeep device add NAME --config config.example.toml     # print a one-time pairing code (also: list, revoke NAME)
-uv run upkeep supervise --config config.example.toml     # run serve, restart on crash, logs in <data_dir>/logs/ (POSIX)
-uv run upkeep update --config config.toml                # deployed clone only: pull main, sync, migrate, restart (D-052)
+uv run upkeep migrate --config config.example.yaml       # create / upgrade the dev database (.local/dev-data/), seed the exercise catalog and the four templates (versioned, idempotent, D-057, D-060)
+uv run upkeep backup --config config.example.yaml        # snapshot the dev database now, prune expired snapshots
+uv run upkeep export PATH --config config.example.yaml   # JSON export to a new file (--format csv: a zip); never overwrites
+uv run upkeep restore SNAPSHOT --config config.example.yaml   # server stopped: snapshot path or bare name in <data_dir>/backups/; current db kept aside
+uv run upkeep serve --config config.example.yaml         # dev server on http://127.0.0.1:8765 (run migrate first)
+uv run upkeep device add NAME --config config.example.yaml     # print a one-time pairing code (also: list, revoke NAME)
+uv run upkeep supervise --config config.example.yaml     # run serve, restart on crash, logs in <data_dir>/logs/ (POSIX)
+uv run upkeep update --config config.yaml                # deployed clone only: pull main, sync, migrate, restart (D-052)
 ```
 
-Always pass `--config config.example.toml` in development: the default `config.toml` is the machine's real settings file (invariant 4). For `upkeep device`, `--config` comes after the action (`upkeep device list --config …`); for `upkeep export` and `upkeep restore`, after the command (`upkeep restore NAME --config …`). Session dates and times use `[calendar] time_zone` of the settings file (default `Europe/Brussels`, D-065). Every page except `/appairage` needs a paired device: pair the dev browser with `upkeep device add`. NAS install: `docs/deployment/nas.md`.
+Always pass `--config config.example.yaml` in development: the default `config.yaml` is the machine's real settings file (invariant 4). For `upkeep device`, `--config` comes after the action (`upkeep device list --config …`); for `upkeep export` and `upkeep restore`, after the command (`upkeep restore NAME --config …`). Session dates and times use `[calendar] time_zone` of the settings file (default `Europe/Brussels`, D-065). Every page except `/appairage` needs a paired device: pair the dev browser with `upkeep device add`. NAS install: `docs/deployment/nas.md`.
 
 ## Invariants — never violate
 
 1. **Layering.** `domain/` is pure business logic: it imports nothing from other packages of `upkeep`, does no I/O, reads no clock or environment implicitly (pass `now`, paths and values in). Everything else may depend on `domain/`. `tests/unit/test_layering.py` enforces this.
 2. **One responsibility, one implementation.** Before writing a function, check the responsibility map in `docs/architecture.md` and search the codebase. Reuse or extend; write new code only when nothing fits, and say why in your summary. Similar-looking code with a different responsibility is fine.
 3. **File writes are atomic.** Every write of a user or state file goes through `storage/files.atomic_write` (temp file + fsync + rename). No partial state on failure.
-4. **Never read secrets.** Never read `.env`, `config.toml`, `.local/credentials/`, or any real user data. Work only with `.local/dev-data/` and `tests/fixtures/`. A hook enforces this.
+4. **Never read secrets.** Never read `.env`, `config.yaml`, `config.toml`, `.local/credentials/`, or any real user data. Work only with `.local/dev-data/` and `tests/fixtures/`. A hook enforces this.
 5. **Tests never call paid or remote services by default.** Such tests carry `@pytest.mark.live` and are excluded by `addopts`.
 6. **Decisions are recorded.** A decision that changes how the system behaves goes into `docs/decisions.md`. A decision is never reversed silently: add an entry that supersedes it.
 7. **Canonical integer units.** Weights in grams, durations in seconds, distances in metres, stored as integers; conversion to kg and km only on display (D-020). A `decimal` variable is an integer with the variable's scale; an `enum` value is stored by its stable key, never its label (D-032).
@@ -86,7 +86,7 @@ Always pass `--config config.example.toml` in development: the default `config.t
   Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`. Scope: the layer or area (`domain`, `storage`, `cli`, `docs`, `claude`, `ci`, `deps`…).
 - Code and the docs it changes go in the same commit. Milestone-wide doc updates (roadmap, progress, changelog) go in a final `docs` commit for that milestone.
 - To correct the last unpushed commit, use `git commit --amend`. Never rewrite earlier history, never force-push, never delete a branch.
-- Stage files explicitly (`git add <paths>`); never commit `.env`, `config.toml` or anything under `.local/`.
+- Stage files explicitly (`git add <paths>`); never commit `.env`, `config.yaml`, `config.toml` or anything under `.local/`.
 - Enforced: a Claude Code hook blocks `git commit` and `git push` on `main`; the `commit-msg` hook (`tools/check_commit_message.py`) rejects malformed messages; pre-commit runs ruff, duplicate detection and gitleaks.
 
 ## Out of scope (do not build unless asked)

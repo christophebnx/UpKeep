@@ -35,13 +35,13 @@ BROWSERS_PATH_VARIABLE = "PLAYWRIGHT_BROWSERS_PATH"
 _BROWSERS: dict[str, str] = {}
 
 SERVER_SETTINGS = """\
-[server]
-host = "127.0.0.1"
-port = {port}
-public_host = "127.0.0.1"
+server:
+  host: "127.0.0.1"
+  port: {port}
+  public_host: "127.0.0.1"
 
-[storage]
-data_dir = "data"
+storage:
+  data_dir: "data"
 """
 
 
@@ -83,7 +83,7 @@ def live_server(live_app: LiveApp) -> str:
 def _served(folder: Path, prepare: Callable[[Engine], None] | None = None) -> Iterator[LiveApp]:
     """The app served by uvicorn on a free loopback port, on a new migrated database in `folder`
     (`prepare` runs on it before the server starts)."""
-    settings_path = folder / "settings.toml"
+    settings_path = folder / "settings.yaml"
     settings_path.write_text(SERVER_SETTINGS.format(port=_free_port()), encoding="utf-8")
     settings = load_settings(settings_path)
     settings.storage.data_dir.mkdir()
