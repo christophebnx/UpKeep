@@ -1,6 +1,6 @@
 # A1 — AI ingestion: text meal parsing (design note)
 
-Status: APPROVED FOR AUTONOMOUS MODE (brief §10). Implements roadmap A1 and brief §6 / §7 under D-086. New decisions D-160 to D-167 (written in `docs/decisions.md`); none is superseded. D-086, D-122, D-142 and D-145 are refined. The new runtime dependency (httpx) is pre-approved by brief §10. No released data format changes meaning: the export gains one table, announced by `schema_revision` (D-072). No data is at risk: the feature writes only through existing services, in one transaction per commit. Every user-visible behaviour is in the roadmap or the brief.
+Status: IMPLEMENTED (branch `claude/upkeep-a1`; deviations in the last section). Was: APPROVED FOR AUTONOMOUS MODE (brief §10). Implements roadmap A1 and brief §6 / §7 under D-086. New decisions D-160 to D-167 (written in `docs/decisions.md`); none is superseded. D-086, D-122, D-142 and D-145 are refined. The new runtime dependency (httpx) is pre-approved by brief §10. No released data format changes meaning: the export gains one table, announced by `schema_revision` (D-072). No data is at risk: the feature writes only through existing services, in one transaction per commit. Every user-visible behaviour is in the roadmap or the brief.
 
 **Defaults to confirm** (reversible; recorded « default, to confirm » in the decisions named; the main session lists them under user validations):
 1. Volumes (`ml`, `cl`, `l`) are read as grams 1:1 at low confidence (D-163).
@@ -441,6 +441,17 @@ h1 « Repas ajouté », `p` « 2 éléments ajoutés le 16 décembre 2026, Déje
 ### Keyboard and focus order
 
 Capture: skip link, header, textarea, date, meal chips, « Analyser le texte », the recent rows. Draft: skip link, header, « Changer le jour ou le repas », then per row: include checkbox, portion chips, grams stepper `−` / input / `+`, « Changer d’aliment » (opens: alternatives, search, results), « Estimer avec l’IA », remember checkbox; then « Ajouter au journal », « Supprimer ce texte ». After a row re-render focus returns to the control used (the stepper button, the chip, or the row’s change summary after a pick); after an estimate form opens focus goes to its name field; after save to the row’s quantity; after a commit refusal to the first row with a message. Escape closes nothing (native elements only).
+
+## Deviations from this design (as implemented)
+
+- **Commit body**: `json-enc` does not nest, so the commit form posts flat fields (per-key names) alongside the nested `items` the service reads; unknown or duplicate keys are refused as `invalid_choice`.
+- **No `service.row()`**: the row route recomputes the draft (`draft(choices=…)`) and renders one row from it.
+- **Manual rows**: a row counts as manual (for `remember` corrections) only when its values differ from the automatic ones.
+- **Capture form**: `hx-disabled-elt` is limited to the buttons, not the textarea (a disabled field is not sent).
+- **Speed**: `domain/search` gains `prepare` / `Prepared` (candidates normalised once); the draft median is about 220 ms at CIQUAL size.
+- **Shared helpers**: `domain/meal_text.retry_request` (extraction and estimate retries) and `domain/food_log.readable_quantity`.
+- **Names**: exceptions end in `Error` (`AnswerError`, `MealTextError`, `EntriesRefusedError`, `LlmError`).
+- **Revision**: `0007_raw_input` (down `0006`), renumbered after N4 merged; head pins and migration tests follow.
 
 ### Notes for the architect and developer
 
