@@ -2643,3 +2643,119 @@ When `copied_from_id` is set: second muted line `p#aliment-origine`: « Copie de
 ### N2 — Style (`foods.css`)
 
 `.food-attribution` max width `--text-max`; `.food-origin a` inline-flex, `min-height: var(--target-min)`; `.page-head h1` `overflow-wrap: anywhere` on foods pages. Checked at 360 and 1280 px, light and dark, with the 191-character CIQUAL name; targets ≥ 48 px.
+
+## N4 — Nutrition plans and exclusions
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-16-n4-nutrition-plans.md`, « UI design ». In roadmap N4 and brief §4.4 / §4.6: no approval needed. No new dependency, script, colour, token or breakpoint; new file `pages/plans.css`, additions to `pages/food_log.css`. No header link: `/plans` is reached from the day view panel and « Objectifs », `/exclusions` from `/plans` and the day view.
+
+### N4 — Day view plan panel (`food_log_plan.html`, `section.panel#jour-plan`, appended by `day_panels`, out of band after every write)
+
+- With a plan: `h2` « Plan du jour », the plan title as a link to `/plans/{id}`, then one `li.plan-row[data-state]` per judged nutrient: label, « eaten / target » (« 1 640 / 2 200 kcal »; caps « 58 / ≤ 50 g », minimum « 12 / ≥ 30 g »), and a state line: « Restant : 560 kcal », « Dépassé de 120 kcal », « Sous le plafond : 12 g », « Plafond dépassé : 8 g », « Manque : 10 g », « Minimum atteint ». « partiel » is appended when the value is partial.
+- Not colour only: `over_cap` has a `⚠` glyph (`aria-hidden`), semibold text and a 4 px `--color-danger` left border; `exceeded` of a target stays neutral (D-152); `below_minimum` is neutral.
+- Energy, protein, carbohydrate, fat are shown; sugars, saturated fat, fibre, salt sit in `<details>` « Autres nutriments », open by default when a cap is exceeded.
+- Footer links « Gérer les plans » and « Aliments exclus ». No plan: « Aucun plan pour ce jour. » and « Définir un plan » (`/plans/nouveau?debut={date}`). A past or future day shows the plan covering it, titled by its period.
+
+### N4 — Exclusion warnings (`food_log_meal.html`, `food_log_results.html`, `food_log_entry_form.html`)
+
+- Tag after the name: « Refusé » (`tag--warn`: 1 px `--color-danger` border) or « À limiter » (plain `.tag`); « contient : {ingrédient} » in the muted line when matched through an ingredient.
+- Results: the tag shows before logging; chips still log in one tap (never blocking); chip `aria-label` gains « . Aliment refusé » / « . Aliment à limiter ».
+- Quantity form: `p.warning[role=note]` under the `h3`: « Aliment refusé. Vous pouvez l’ajouter quand même. » / « Aliment à limiter. », and the link « Voir les exclusions ».
+- After a log: `#annonce` gets « Attention : aliment refusé. » / « Attention : aliment à limiter. » appended; the write and its status are unchanged.
+
+### N4 — Plans (`GET /plans`, `GET /plans/nouveau`, `GET` / `PATCH /plans/{id}`, delete; `plans.html`, `plan_new.html`, `plan.html`, `plan_form.html`)
+
+- List: sections « En cours », « À venir », « Passés » (empty ones omitted); `a.row.row--plan` with title (name, else period), period, energy; primary « Nouveau plan »; link « Aliments exclus »; empty state; `?supprime=1` notice.
+- Form: « Nom » (optional, 60), « Début » (`type="date"`, required), « Fin » (`type="date"`, optional); fieldset « Cibles par jour » with eight decimal fields in `NUTRIENTS` order, hint = role (« Cible », « Plafond : à ne pas dépasser », « Minimum : à atteindre »); only energy is required. Successor note « Le plan en cours (depuis le …) se terminera le …. » when the new plan would close one. `plan_overlap` under « Début », `end_before_start` under « Fin », range errors under the target; success redirects to `/plans/{id}`; edit saved: « Modifications enregistrées. ». The edit page warns that past days are re-judged.
+- Delete: `confirm_delete.html` pattern, soft, `HX-Redirect: /plans?supprime=1`. Ending a plan is setting « Fin », not a button.
+- Two columns for the targets from 40rem; one column on the phone.
+
+### N4 — Exclusions (`GET /exclusions`, `GET /exclusions/recherche`, `POST` / `PATCH` / `DELETE`; `exclusions.html`, `exclusions_list.html`, `exclusion_results.html`)
+
+- Lists « Refusés » then « À limiter »; a row: food (tags « Archivé(e) », « Recette ») or « mot : porc », a kind `<select>` (hidden label, `hx-patch` on change, 48 px) and « Retirer » (no confirmation, reversible).
+- Add by food: search; each result has « Refuser » and « À limiter » submit buttons (48 px): one tap. Add by word: « Mot », « Type » chips (« Refusé » default), « Ajouter le mot ». Refusals under the field.
+- Focus: after a removal the list `h2`; after a kind change the same select; announcements below.
+
+### N4 — Goals page (`goals.html`, `goal_new.html`)
+
+- « Nutrition » family: the plan active today as a row (title, period, targets text, tag « En cours »), or « Aucun plan en cours. » and « Définir un plan »; link « Tous les plans ». Legacy nutrition goals follow. Chooser: « Définir un plan nutritionnel » instead of the nutrition metric rows.
+
+### N4 — Style (`pages/plans.css`, `pages/food_log.css`; tokens only)
+
+`.plan-rows`, `.plan-row` (grid label | value, tabular right), `.plan-row__state`, `.plan-row[data-state="over_cap"]`, `.tag--warn`, `.warning`, `.row--plan` (grid from 40rem), `.plan-targets` (two columns from 40rem), `.plan-today`. Checked at 360 and 1280 px, light and dark: no horizontal scroll, targets ≥ 48 px, focus ring visible.
+
+### N4 — Strings (`web/locales/fr.json`, additive)
+
+Reused: `action.save`, `action.cancel`, `action.remove`, `action.add`, `status.saved`, `form.optional`, `tag.archived_m`, `tag.archived_f`, `food_log.tag_recipe`, `food_log.more_nutrients`, `nutrient.*`, `goals.family.nutrition`.
+
+| Key | Text |
+|---|---|
+| `plan.panel_heading` | Plan du jour |
+| `plan.none_day` | Aucun plan pour ce jour. |
+| `plan.define` | Définir un plan |
+| `plan.manage` | Gérer les plans |
+| `plan.exclusions_link` | Aliments exclus |
+| `judgement.remaining` | Restant : {amount} |
+| `judgement.exceeded` | Dépassé de {amount} |
+| `judgement.under_cap` | Sous le plafond : {amount} |
+| `judgement.over_cap` | Plafond dépassé : {amount} |
+| `judgement.below_minimum` | Manque : {amount} |
+| `judgement.minimum_met` | Minimum atteint |
+| `plan.target_cap` / `plan.target_minimum` | ≤ {value} / ≥ {value} |
+| `plan.period_between` | du {start} au {end} |
+| `plan.period_since` | depuis le {start} |
+| `plan.current_tag` | En cours |
+| `plans.title` | Plans |
+| `plans.new` | Nouveau plan |
+| `plans.current` / `plans.upcoming` / `plans.past` | En cours / À venir / Passés |
+| `plans.empty_title` | Aucun plan. |
+| `plans.empty_text` | Un plan fixe vos cibles par jour : énergie, protéines, plafonds de sucres et de sel, minimum de fibres. |
+| `plans.all` | Tous les plans |
+| `plans.deleted_notice` | Plan supprimé. |
+| `plan.new_title` | Nouveau plan |
+| `plan.name` / `plan.name_hint` | Nom / Facultatif. Sans nom, la période sert de titre. |
+| `plan.start` / `plan.end` | Début / Fin |
+| `plan.start_hint` | Un plan en cours sans date de fin se termine la veille du nouveau. |
+| `plan.end_hint` | Laissez vide pour un plan sans fin. |
+| `plan.closes_note` | Le plan en cours (depuis le {start}) se terminera le {end}. |
+| `plan.targets_legend` | Cibles par jour |
+| `plan.role.target` / `.cap` / `.minimum` | Cible / Plafond : à ne pas dépasser / Minimum : à atteindre |
+| `plan.create` | Créer le plan |
+| `plan.edit_note` | Modifier ce plan change le jugement des jours déjà passés. Pour changer les cibles à partir d’une date, créez un plan qui commence ce jour-là. |
+| `plan.delete` | Supprimer le plan |
+| `plan.delete_confirm` | Supprimer le plan {title} ? Les journées passées ne seront plus jugées. Les aliments saisis restent. |
+| `exclusion_kind.refused` / `.limited` | Refusé / À limiter |
+| `exclusion.tag_via` | contient : {name} |
+| `exclusion.warning.refused` | Aliment refusé. Vous pouvez l’ajouter quand même. |
+| `exclusion.warning.limited` | Aliment à limiter. |
+| `exclusion.see` | Voir les exclusions |
+| `food_log.chip_excluded.refused` / `.limited` | Aliment refusé. / Aliment à limiter. |
+| `food_log.entry_excluded.refused` / `.limited` | aliment refusé / aliment à limiter |
+| `food_log.added_excluded.refused` / `.limited` | Attention : aliment refusé. / Attention : aliment à limiter. |
+| `exclusions.title` | Aliments exclus |
+| `exclusions.intro` | Un aliment refusé ou à limiter affiche un avertissement dans le journal. Il n’est jamais bloqué. |
+| `exclusions.refused_heading` / `exclusions.limited_heading` | Refusés / À limiter |
+| `exclusions.none` | Aucun. |
+| `exclusions.empty_title` | Aucune exclusion. |
+| `exclusions.term_label` | mot : {term} |
+| `exclusions.kind_label` | Type de {target} |
+| `exclusions.remove_aria` | Retirer l’exclusion {target} |
+| `exclusions.add_heading` | Ajouter une exclusion |
+| `exclusions.search` / `exclusions.search_hint` | Rechercher un aliment ou une recette / Nom ou alias, par ex. « lardons ». |
+| `exclusions.refuse` / `exclusions.limit` | Refuser / À limiter (aria: `exclusions.refuse_aria` Refuser {food}, `exclusions.limit_aria` Limiter {food}) |
+| `exclusions.term` / `exclusions.term_hint` | Mot / Un mot ou une expression, par ex. « porc » : il correspond aussi à « porcs » et aux recettes qui en contiennent. |
+| `exclusions.kind` | Type |
+| `exclusions.add_term` | Ajouter le mot |
+| `exclusions.added` | Exclusion ajoutée : {target}, {kind}. |
+| `exclusions.changed` | Type changé : {target}, {kind}. |
+| `exclusions.removed` | Exclusion retirée : {target}. |
+| `goals.nutrition_plan_none` | Aucun plan en cours. |
+| `goals.nutrition_plan_define` | Définir un plan nutritionnel |
+| `goals.nutrition_plan_hint` | Les cibles nutritionnelles se règlent dans un plan. |
+| `catalog.error.plan_overlap` | Ces dates chevauchent un autre plan. Terminez-le ou changez les dates. |
+| `catalog.error.end_before_start` | La fin ne peut pas précéder le début. |
+| `catalog.error.nutrition_in_plan` | Les cibles nutritionnelles se règlent dans un plan. |
+| `catalog.error.exclusion_target_required` | Cherchez un aliment ou tapez un mot. |
+| `catalog.error.exclusion_target_both` | Choisissez un aliment ou un mot, pas les deux. |
+| `catalog.error.exclusion_taken` | Déjà dans la liste. |
+| `catalog.error.out_of_range_energy` | Entre {min} et {max} kcal. |
+| `catalog.error.out_of_range_nutrient` | Entre {min} et {max} g. |

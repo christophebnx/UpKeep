@@ -521,3 +521,72 @@ Architect decision, 2026-12-16. Refines D-050, D-063 and D-066.
 - Performance: the day view (median of 30) and `day_totals` over a year (median of 10) each stay under 1 s on one simulated year (about 4 400 entries).
 - Migrations: revision `0005_food_log.py` (down `0004`) adds the four tables. The test helper `with_extra_revision` now derives its extra revision from the head.
 Rejected: a day view at `/` before E1 decides the home page, a keyboard-first add form, a cache of totals.
+
+### Nutrition plans and exclusions (N4, design note `docs/architecture/2026-12-16-n4-nutrition-plans.md`)
+
+**D-150 — Nutrition plans: one `nutrition_plan` table (revision 0006) holding an optional name, a local start date, an optional end date (both included), one target column per `metrics.NUTRIENTS` key (energy required, the others optional, `> 0`, canonical kcal / mg), `created_at` and `deleted_at`; live plans never overlap.**
+Architect decision, 2026-12-16. Refines D-021, D-065, D-087 and D-120. Two items are defaults, to confirm: the successor rule and re-judging on edit.
+- Columns come from `storage/schema.nutrient_columns(positive=True)`. Rows map to `domain/foods.Nutrients` through `storage/foods.nutrients_of` / `nutrient_values`.
+- Non-overlap is checked by `domain/nutrition_plans` inside the write transaction.
+- On creation, a plan starting strictly after the start of the single open-ended plan it overlaps ends that plan the day before, in the same transaction, and the form announces it (successor, default, to confirm). Any other overlap, and any overlap on an edit, is refused with `plan_overlap`.
+- Start and end may be in the past or the future.
+- Soft delete only.
+- Editing a plan re-judges the past days it covers (no versioning, like D-141; default, to confirm). A successor plan keeps the past.
+
+Rejected: a target row table (D-120's reasons), plan versions, a database exclusion constraint (not portable), refusing every overlap with no successor rule.
+
+**D-151 — The nutrition plan's targets are the user's nutrition goals: from N4 on, no standalone `goal` row of the `nutrition` family is created; « Objectifs » shows the plan active today in its « Nutrition » family.**
+Architect decision, 2026-12-16; default, to confirm. Supersedes D-103 for the nutrition family only (D-103 is unchanged for body and performance goals).
+- `domain/goals.check_creatable(metric)` refuses a nutrition metric with `nutrition_in_plan`. `services/goals.new_form` and `create` call it.
+- The chooser links the « Nutrition » family to `/plans`.
+- Nutrition `goal` rows created since C1 (development databases only; 2.0.0 is unreleased) are kept, listed, editable, closable and deletable. Nothing is migrated or deleted.
+- The `nutrition.<key>` metrics stay the definitions (kind, label, range) of plan targets.
+- G1 measures nutrition goals as plans: `services/nutrition_plans.plans_between` + `services/food_log.day_totals` + `domain/nutrition_plans.judge`.
+
+Rejected: standalone nutrition goals next to plans (two sources of truth), plan targets as `goal` rows with a `nutrition_plan_id` (meaningless status, deadline and name per target, plus special cases in every goal page).
+
+**D-152 — A day is judged against the plan covering its local date by `domain/nutrition_plans.judge(targets, eaten, *, energy=None)`: each nutrient has a fixed role and the role gives the states; the `energy` argument replaces the plan's base kcal; nutrition metrics get plausible ranges.**
+Architect decision, 2026-12-16. The roles and ranges are defaults, to confirm. Refines D-087, D-101, D-114 and D-145.
+
+Roles (`ROLES`):
+- energy, protein, carbohydrate, fat are targets: `remaining` or `exceeded`, shown neutrally;
+- sugars, saturated fat, salt are caps: `under_cap` or `over_cap`, the warning tone;
+- fibre is a minimum: `below_minimum` or `minimum_met`.
+
+Judging:
+- `amount` is the non-negative gap in the canonical unit.
+- A key of `Amounts.incomplete` is `partial`. Over states stay certain; the others are shown « partiel ».
+- E1 passes `energy = base + net exercise kcal` (D-087); there is no second judging function.
+- A past or future day uses the plan covering it (`plan_on`). A day without a plan has no judgement.
+
+Ranges (`MetricDefinition.value_range`):
+- energy 500–10 000 kcal;
+- every other nutrient 0,1–1 000 g (100–1 000 000 mg);
+- codes `out_of_range_energy` / `out_of_range_nutrient`, for plans and the remaining C1 nutrition goals alike.
+
+Rejected: a comparator per target chosen by the user, a stored daily target (invariant 9), no ranges (a 22 000 kcal typo).
+
+**D-153 — Food exclusions: one `food_exclusion` table (revision 0006) holding either a `food_id` (food or recipe) or a free `term` (1–60), a kind `refused` or `limited` (`vocabulary.EXCLUSION_KINDS`), `created_at` and `deleted_at`; an excluded food is tagged when listed, logged and announced, never blocked.**
+Architect decision, 2026-12-16. Term matching and the meaning of `limited` are defaults, to confirm. Refines D-140 and D-145.
+- The target (food or term) is fixed after creation; only the kind changes.
+- One live exclusion per food and per normalised term (`exclusion_taken`, a domain check).
+
+Matching (`domain/exclusions.match`):
+- a term matches when its normalised words are prefixes of consecutive words of the food's name or an alias;
+- a recipe also matches through its live ingredients (`via` the ingredient's name);
+- `refused` outranks `limited`, then a direct match outranks an ingredient match.
+
+Reading and writing:
+- `services/exclusions.matches(connection, user_id, food_ids)` is the one reader, in at most four queries. It feeds `EntryView`, `LoggableFood` and `EntryFormView` of `services/food_log`, and A1's drafts.
+- `add_entries` is unchanged: logging is never blocked.
+- `limited` carries no quantity in 2.0.
+
+Rejected: blocking, exact whole-word matching (misses plurals), a stored normalised term (D-056), checks inside the commit path.
+
+**D-154 — Pages: `/plans` (list, `/plans/nouveau`, `/plans/{id}`, soft delete after confirmation), `/exclusions` (list, food search, free term, kind switch, soft delete); the day view gains a plan panel through `web/routes/food_log.day_panels`, out of band after every write; revision `0006_nutrition_plans.py` (down `0005`).**
+Architect decision, 2026-12-16. Refines D-146 and D-050.
+- Writes are JSON (D-034); refusals answer `200` (D-050).
+- No new top-level navigation link (default, to confirm): `/plans` is reached from the day panel and from « Objectifs », `/exclusions` from `/plans` and the warnings.
+- The Pydantic body with one string per nutrient moves to `web/forms.nutrient_body`, shared by foods and plans.
+
+Rejected: plan pages under `/nutrition/…` (they would collide with `/nutrition/{date}`), a confirmation before removing an exclusion (reversible by adding it again).
