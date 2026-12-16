@@ -15,10 +15,10 @@ from pydantic import BaseModel, Field
 from upkeep import __version__
 from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError
-from upkeep.domain.indicators import Series
 from upkeep.services import export, progress
 from upkeep.services.progress import ChartData, RmView
 from upkeep.web.auth import device_user
+from upkeep.web.charts import aligned, chart_json
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors
 from upkeep.web.rendering import render
@@ -90,7 +90,7 @@ def _rm_context(request: Request, rm_section_view: RmView, **extra: Any) -> dict
 def exercise_progress(request: Request, exercise_id: RowId) -> HTMLResponse:
     """The progress page of an exercise (any of the user's, archived included)."""
     view = progress.exercise_progress(_engine(request), device_user(request), exercise_id)
-    dates = _aligned(view.series)[0]
+    dates = aligned(view.series)[0]
     chart = {"days": len(dates), "first": dates[0] if dates else "", "last": dates[-1] if dates else ""}
     context = _rm_context(
         request, view.rm, view=view, chart=chart, page_title=view.exercise.name, section=SECTION
@@ -101,86 +101,25 @@ def exercise_progress(request: Request, exercise_id: RowId) -> HTMLResponse:
 # --- chart JSON
 
 
-def _aligned(series: tuple[Series, ...]) -> tuple[list[str], list[list[int | None]]]:
-    """The dates of every series (ascending) and each series' canonical values on them."""
-    dates = sorted({point.local_date for item in series for point in item.points})
-    values = []
-    for item in series:
-        by_date = {point.local_date: point.value for point in item.points}
-        values.append([by_date.get(day) for day in dates])
-    return dates, values
-
-
-def _series_json(show: Display, item: Series, formula: str, values: list[int | None]) -> dict[str, Any]:
-    """One chart series: its label, line or points, the axis numbers and the tooltip texts
-    (« 102,5 », « 1:35 »: the unit stays in the JSON `tooltip`)."""
-    return {
-        "label": show.series_label(item, formula),
-        "kind": item.kind,
-        "values": [None if value is None else units.chart_number(item.unit_kind, value) for value in values],
-        "texts": [None if value is None else units.column_number(item.unit_kind, value) for value in values],
-    }
-
-
-SCALES = {units.WEIGHT: "decimal", units.DISTANCE: "decimal", units.DURATION: "duration"}
-"""Value kind of the main series → how the chart writes the axis ticks: decimals with the `fr`
-locale, whole counts (`count`), or durations m:ss / h:mm:ss (`duration`)."""
-
-
-def _duration_step(series: tuple[Series, ...]) -> int | None:
-    """The tick step of a duration axis in seconds, else None."""
-    if series[0].unit_kind != units.DURATION:
-        return None
-    found = [point.value for item in series for point in item.points]
-    return units.chart_duration_step(min(found), max(found))
-
-
-def _titles(show: Display, dates: list[str]) -> list[str]:
-    """Tooltip titles: the short date, the full date when the chart spans two years or more."""
-    if dates[0][:4] == dates[-1][:4]:
-        return [show.short_date(day) for day in dates]
-    return [show.local_date(day) for day in dates]
-
-
-def chart_json(show: Display, catalog: Any, data: ChartData) -> dict[str, Any]:
-    """The chart's JSON (D-068): labels « 03/11 », values in display units (durations in
-    seconds, ticks written m:ss by the script), tooltip texts ready, the axis scale and step,
-    French texts."""
-    if not data.series:
-        return {
-            "unit": "",
-            "axis": "",
-            "tooltip": "",
-            "scale": "",
-            "step": None,
-            "titles": [],
-            "labels": [],
-            "series": [],
-        }
-    axis_key, unit_key = AXES[data.series[0].key]
-    unit = catalog.text(unit_key) if unit_key else ""
-    tooltip = catalog.text("progress.chart_tooltip", label="{label}", value="{value}", unit=unit).rstrip()
-    dates, values = _aligned(data.series)
-    return {
-        "unit": unit,
-        "axis": catalog.text(axis_key),
-        "tooltip": tooltip,
-        "scale": SCALES.get(data.series[0].unit_kind, "count"),
-        "step": _duration_step(data.series),
-        "titles": _titles(show, dates),
-        "labels": [show.short_date(day) for day in dates],
-        "series": [
-            _series_json(show, item, data.formula, item_values)
-            for item, item_values in zip(data.series, values, strict=True)
-        ],
-    }
+def _chart(request: Request, data: ChartData) -> dict[str, Any]:
+    """The JSON of an exercise's chart: the axis and unit of its main series, labels from the formula."""
+    show, catalog = _show(request), request.app.state.catalog
+    axis_key, unit_key = AXES[data.series[0].key] if data.series else ("", None)
+    return chart_json(
+        show,
+        catalog,
+        data.series,
+        axis_key=axis_key,
+        unit_key=unit_key,
+        label_of=lambda item: show.series_label(item, data.formula),
+    )
 
 
 @router.get("/api/progression/{exercise_id}")
 def progress_data(request: Request, exercise_id: RowId) -> JSONResponse:
     """The JSON of the exercise's chart (`no-store`, same origin only: D-047)."""
     data = progress.chart_data(_engine(request), device_user(request), exercise_id)
-    return JSONResponse(chart_json(_show(request), request.app.state.catalog, data))
+    return JSONResponse(_chart(request, data))
 
 
 # --- RM
