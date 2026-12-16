@@ -1,6 +1,13 @@
 # G1 — Goal progress and forecast (design note)
 
-Status: APPROVED FOR AUTONOMOUS MODE (brief §10). Implements roadmap G1 and brief §1 (the three daily questions), §4.3 (performance goal semantics), §4.6 (forecast) and §8 (goals page under 1 s, every derived number explained). No decision is superseded; D-185 refines D-176 (the home page, which E1 left unchanged « until G1 adds its goal summary »). No migration, no new table or column, no stored value (invariant 9, D-085): the head stays `0008`. New decisions D-180 to D-185, recorded in `docs/decisions.md`.
+Status: IMPLEMENTED (commits 645e280, c9ef9bb). Deviations from the design below, as built:
+- Units trim trailing zeros: « 100 kg », not « 100,0 kg » (wireframes and examples below show the design-time text). Kcal are written without a thousands separator, 7700 included.
+- Saving a goal or changing its status refreshes « Progression » out of band (`goal_progress.html` with `oob`, from `goal_form.html` and `goal_status.html`).
+- `services/goal_progress.goal_page(engine, user_id, goal_id, today)` returns the goal detail, progress and reliability in a single snapshot (the route no longer reads the goal twice).
+- `Rate.rounded_kcal_per_day` and `Eta.weeks_min` / `weeks_max` are properties of `domain/forecast`, used by `Display`.
+- `.goal-flag` has the same style as `.rm-flag`.
+
+Original status: APPROVED FOR AUTONOMOUS MODE (brief §10). Implements roadmap G1 and brief §1 (the three daily questions), §4.3 (performance goal semantics), §4.6 (forecast) and §8 (goals page under 1 s, every derived number explained). No decision is superseded; D-185 refines D-176 (the home page, which E1 left unchanged « until G1 adds its goal summary »). No migration, no new table or column, no stored value (invariant 9, D-085): the head stays `0008`. New decisions D-180 to D-185, recorded in `docs/decisions.md`.
 
 **Defaults to confirm** (reversible; the main session lists them under user validations):
 1. **Minimum of complete days** for the recent average: **7** of the last 14 (D-181, D-182).

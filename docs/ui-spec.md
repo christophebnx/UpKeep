@@ -2114,7 +2114,7 @@ Tracking list gains « Objectifs » → `/objectifs` (`section = "goals"`, `aria
 ### C1 — Objectifs list (`GET /objectifs`, `templates/goals.html`)
 
 - h1 « Objectifs »; `.page-head` primary link-button « Ajouter un objectif » → `/objectifs/nouveau`. `?supprime=1`: `<p class="form-status" data-kind="ok" role="status">` « Objectif supprimé. ».
-- One section per family (h2: Corps, Performance, Nutrition), `<ul class="rows">`: active goals by deadline (none last), then h3 « Atteints et abandonnés » and the closed goals (muted, status `.tag`). A family without goal: « Aucun objectif. ». No goal at all: no sections, `.empty` « Aucun objectif. » + hint text + the add button. No progress value (G1).
+- One section per family (h2: Corps, Performance, Nutrition), `<ul class="rows">`: active goals by deadline (none last), then h3 « Atteints et abandonnés » and the closed goals (muted, status `.tag`). A family without goal: « Aucun objectif. ». No goal at all: no sections, `.empty` « Aucun objectif. » + hint text + the add button. Active rows gain their progress line (see « G1 — Objectifs rows »).
 - Row: `<a class="row row--goal" href="/objectifs/{id}">` (whole row one 48 px target; edit, status and delete are on the goal page). Title (`Display.goal_title`: the name, else « Poids » or « 1RM · Développé couché »), target (`Display.goal_target`: « ≤ 85 kg », « ≤ 20 % », « ≤ 6:00 /km sur ≥ 10 km », « ≥ 100 kg »), deadline « Échéance : 30/06/2027 » or « Sans échéance »; with a name, a further muted line with `Display.goal_subject` (« Meilleure allure · Course »); an archived exercise adds the « Archivé » tag. From 40rem a grid: title | target | deadline, last two right-aligned, tabular.
 - Tab order: header, « Ajouter un objectif », rows in page order.
 
@@ -2915,7 +2915,7 @@ Design reasons, wireframes at 360 and 1280 px, states and the full string table:
 
 ### G1 — Goal page « Progression » (`goal_progress.html`, before the form in `goal.html`)
 
-- `h2` « Progression », then `dl.goal-facts`: current value (large), origin (trend vs latest reading with dates; measured 1RM with date, estimate with formula and source set, the flag « estimation au-dessus du dernier test », link « Voir la progression »; qualifying set and minimum distance; legacy nutrition average), « Reste », « Cible atteinte » with its hint, the ETA range with « peu fiable » and the reliability, the deadline requirement when the latest date is after it. `<details>` « Comment c’est calculé »: remaining × 7 700 kcal/kg, rate and its source (plan or recent average), band ± 25 %, reliability rule, links to `/nutrition` and `/plans`. Missing data is a muted state, never an error.
+- `h2` « Progression », then `dl.goal-facts`: current value (large), origin (trend vs latest reading with dates; measured 1RM with date, estimate with formula and source set, the flag « estimation au-dessus du dernier test », link « Voir la progression »; qualifying set and minimum distance; legacy nutrition average), « Reste », « Cible atteinte » with its hint, the ETA range with « peu fiable » and the reliability, the deadline requirement when the latest date is after it. `<details>` « Comment c’est calculé »: remaining × 7 700 kcal/kg, rate and its source (plan or recent average), band ± 25 %, reliability rule, links to `/nutrition` and `/plans`. Missing data is a muted state, never an error. Units trim trailing zeros (« 100 kg », « reste 15 kg »; the examples in the design note keep one decimal); kcal have no thousands separator (« 7700 kcal/kg »). Saving the goal or changing its status swaps the section out of band, so it never shows a stale value.
 
 ### G1 — Home summary (`home_summary.html`, `GET /`)
 
@@ -2923,7 +2923,7 @@ Design reasons, wireframes at 360 and 1280 px, states and the full string table:
 
 ### G1 — Style (`pages/goals.css`, `pages/home.css`; tokens only)
 
-`.goal__progress`, `.goal-facts`, `.goal-flag`, `.goal-how`, `.summary`. `home.html` also loads `goals.css`. Checked at 360 and 1280 px, light and dark: no horizontal scroll, targets ≥ 48 px, focus ring visible, no state by colour alone.
+`.goal__progress`, `.goal-facts`, `.goal-flag` (same rules as `.rm-flag`), `.goal-how`, `.summary`. `home.html` also loads `goals.css`. Checked at 360 and 1280 px, light and dark: no horizontal scroll, targets ≥ 48 px, focus ring visible, no state by colour alone.
 
 ### G1 — Strings
 
