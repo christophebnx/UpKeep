@@ -75,7 +75,9 @@ def test_header_takes_three_rows_on_the_phone_without_overflow(watched: Watched,
         for index in range(lists.count()):
             links = lists.nth(index).locator("a")
             tops = {round(links.nth(i).bounding_box()["y"]) for i in range(links.count())}  # type: ignore[index]
-            assert len(tops) == 1, path  # the links of one group share one line
+            # the tracking links share one line; on the phone the catalog row, now with « Aliments »
+            # (N1, docs/ui-spec.md "N1 — Header"), wraps to a second line
+            assert len(tops) <= (2 if index == 1 and width < 640 else 1), path
             rows.append(tops.pop())
         assert (rows[0] < rows[1]) if width < 640 else (rows[0] == rows[1]), path
         assert_clean(watched)

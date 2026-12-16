@@ -1,0 +1,21 @@
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import oob_announce %}
+<section id="aliment-archivage" class="section" aria-labelledby="aliment-archivage-titre" data-request-scope>
+  {{ form_status() }}
+  <h2 id="aliment-archivage-titre">{{ t("food.section_archive") }}</h2>
+  <p class="section__intro">{{ t("food.archived_text") if detail.food.archived else t("food.archive_text") }}</p>
+  <div class="actions actions--inline">
+    {% if detail.food.archived %}
+    <button class="button button--primary" id="aliment-restaurer" hx-delete="/aliments/{{ detail.food.id }}/archive" hx-target="#aliment-archivage" hx-swap="outerHTML"{% if archive_focus == "restore" %} autofocus{% endif %}>{{ t("action.restore") }}</button>
+    {% else %}
+    <button class="button" id="aliment-archiver" hx-post="/aliments/{{ detail.food.id }}/archive" hx-target="#aliment-archivage" hx-swap="outerHTML"{% if archive_focus == "archive" %} autofocus{% endif %}>{{ t("action.archive") }}</button>
+    {% endif %}
+  </div>
+</section>
+{% if oob %}
+<span id="aliment-etat" hx-swap-oob="true">{% if detail.food.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span>
+{{ oob_announce(announce) }}
+{% include "food_edit.html" %}
+{% include "food_portions.html" %}
+{% include "food_aliases.html" %}
+{% endif %}

@@ -16,9 +16,9 @@ def test_migrate_creates_the_database_and_is_idempotent(
 ) -> None:
     database = settings_file.parent / "data" / "upkeep.sqlite"
     assert main(["migrate", "--config", str(settings_file)]) == 0
-    assert capsys.readouterr().out == f"database {database} at revision 0002\n"  # no seeded line
+    assert capsys.readouterr().out == f"database {database} at revision 0004\n"  # no seeded line
     assert main(["migrate", "--config", str(settings_file)]) == 0
-    assert capsys.readouterr().out == f"database {database} at revision 0002\n"  # no backup line
+    assert capsys.readouterr().out == f"database {database} at revision 0004\n"  # no backup line
     assert not (settings_file.parent / "data" / "backups").exists()
     engine = db.create_engine(database)
     try:

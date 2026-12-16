@@ -1,0 +1,60 @@
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
+{% set editing = detail is not none %}
+{% set CONFIDENCE_KEYS = {"low": "provenance.confidence.low", "medium": "provenance.confidence.medium", "high": "provenance.confidence.high"} %}
+<form id="aliment-formulaire" class="form food-form" {% if editing %}hx-patch="/aliments/{{ detail.food.id }}"{% else %}hx-post="/aliments"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#aliment-formulaire button">
+  {{ form_status(t("status.saved") if saved else "", "ok" if saved else "") }}
+  <div class="field">
+    <label class="field__label" for="aliment-nom">{{ t("food.name_label") }}</label>
+    <input class="input" id="aliment-nom" name="name" type="text" value="{{ form.name }}" maxlength="160" required autocomplete="off" autocapitalize="sentences"{{ described("aliment-nom", errors) }}{% if not editing and not errors %} autofocus{% endif %}>
+    {{ field_error("aliment-nom", errors) }}
+    {{ field_hint("aliment-nom", t("food.name_hint")) }}
+  </div>
+  <fieldset class="choices choices--row" id="aliment-etat">
+    <legend class="field__label">{{ t("food.state_legend") }}</legend>
+    {% for state in states %}
+    <label class="choice"><input type="radio" id="aliment-etat-{{ state }}" name="state" value="{{ state }}"{% if loop.first %} required{% if errors.get("aliment-etat-raw") %} aria-describedby="aliment-etat-raw-erreur" aria-invalid="true"{% endif %}{% if errors.first_id == "aliment-etat-raw" %} autofocus{% endif %}{% endif %}{% if form.state == state %} checked{% endif %}> {{ show.food_state(state) }}</label>
+    {% endfor %}
+    {{ field_error("aliment-etat-raw", errors) }}
+  </fieldset>
+  <fieldset class="food-nutrients" aria-describedby="aliment-valeurs-aide">
+    <legend class="field__label">{{ t("food.nutrients_legend") }}</legend>
+    <p id="aliment-valeurs-aide" class="field__hint">{{ t("food.nutrients_hint") }} {{ t("food.unknown_hint") }}</p>
+    {% for key in nutrient_keys %}
+    {% set input_id = "aliment-nutriment-" ~ key %}
+    <div class="nutrient{% if key in part_of %} nutrient--sub{% endif %}">
+      <label class="field__label" for="{{ input_id }}">{{ t("food.label_kcal" if key == "energy" else "food.label_g", nutrient=show.nutrient_label(key)) }}</label>
+      <input class="input" id="{{ input_id }}" name="{{ key }}" type="text" value="{{ form.nutrients[key] }}" maxlength="9" inputmode="{{ 'numeric' if key == 'energy' else 'decimal' }}" autocomplete="off" spellcheck="false" enterkeyhint="{{ 'done' if loop.last else 'next' }}"{% if key == "energy" %} required{% endif %}{{ described(input_id, errors, hint=false) }}>
+      {{ field_error(input_id, errors) }}
+    </div>
+    {% endfor %}
+  </fieldset>
+  <fieldset class="choices choices--row" id="aliment-confiance">
+    <legend class="field__label">{{ t("food.confidence_legend") }}{{ optional() }}</legend>
+    {% for level in confidences %}
+    <label class="choice"><input type="radio" id="aliment-confiance-{{ level }}" name="confidence" value="{{ level }}"{% if loop.first and errors.first_id == "aliment-confiance-low" %} autofocus{% endif %}{% if form.confidence == level %} checked{% endif %}> {{ t(CONFIDENCE_KEYS[level]) }}</label>
+    {% endfor %}
+    <label class="choice"><input type="radio" id="aliment-confiance-none" name="confidence" value=""{% if not form.confidence %} checked{% endif %}> {{ t("food.confidence_none") }}</label>
+    {{ field_error("aliment-confiance-low", errors) }}
+  </fieldset>
+  {% if editing %}
+  <p class="muted">{{ t("food.source_fixed", source=show.source_label(detail.food.provenance.source)) }}</p>
+  {% endif %}
+  <div class="actions">
+    {% if editing %}
+    <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+    {% else %}
+    <button class="button button--primary" type="submit">{{ t("food.create") }}</button>
+    <a class="button" href="/aliments">{{ t("action.cancel") }}</a>
+    {% endif %}
+  </div>
+</form>
+{{ oob_announce(announce) }}
+{% if refresh %}
+<span id="aliment-titre" hx-swap-oob="true">{{ detail.food.name }}</span>
+{% with oob=true %}
+{% include "food_meta.html" %}
+{% include "food_values.html" %}
+{% include "food_portions.html" %}
+{% endwith %}
+{% endif %}

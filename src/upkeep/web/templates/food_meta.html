@@ -1,0 +1,6 @@
+<p id="aliment-meta" class="muted"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {%- set f = detail.food -%}
+  {%- if f.state %}{{ show.food_state(f.state) }} · {% endif -%}
+  {{ show.provenance(f.provenance) }}
+  {%- if f.ciqual_code %} · {{ t("food.ciqual_code", code=f.ciqual_code) }}{% endif -%}
+</p>

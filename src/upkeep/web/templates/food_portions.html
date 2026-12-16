@@ -1,0 +1,64 @@
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+{% set base = "/aliments/" ~ detail.food.id ~ "/portions" %}
+{% set locked = detail.food.archived %}
+<section id="aliment-portions" class="section portions" aria-labelledby="aliment-portions-titre" data-request-scope{% if oob %} hx-swap-oob="true"{% endif %}>
+  {{ form_status() }}
+  <h2 id="aliment-portions-titre">{{ t("food.section_portions") }}</h2>
+  <p class="muted section__intro">{{ t("food.portions_intro") }}</p>
+  {% if detail.portions %}
+  <ul class="fields">
+    {% for portion in detail.portions %}
+    {% set prefix = "portion-" ~ portion.id %}
+    {% set is_open = edit_id == portion.id %}
+    {% set energy = portion.amounts.values["energy"] %}
+    <li class="field-row" id="{{ prefix }}">
+      <p class="field-row__head"><span class="field-row__name">{{ portion.label }}</span></p>
+      <p class="field-row__summary">{{ t("food.portion_line", grams=show.value("grams", portion.grams), energy=(t("food.portion_energy_unknown") if "energy" in portion.amounts.incomplete else show.nutrient("energy", energy))) }}</p>
+      {% if not locked %}
+      <div class="actions actions--inline">
+        <details class="field-row__edit"{% if is_open %} open{% endif %}>
+          <summary class="button" id="{{ prefix }}-modifier"{% if portion_focus == prefix ~ "-modifier" %} autofocus{% endif %}>{{ t("action.edit") }}<span class="visually-hidden"> {{ portion.label }}</span></summary>
+          <form id="{{ prefix }}-formulaire" class="portion-form" hx-patch="{{ base }}/{{ portion.id }}" hx-target="#aliment-portions" hx-swap="outerHTML" hx-disabled-elt="#{{ prefix }}-formulaire button">
+            <div class="field">
+              <label class="field__label" for="{{ prefix }}-libelle">{{ t("food.portion_label") }}</label>
+              <input class="input" id="{{ prefix }}-libelle" name="label" type="text" value="{{ edit_values.label if is_open else portion.label }}" maxlength="40" autocomplete="off"{{ described(prefix ~ "-libelle", edit_errors, hint=false) }}>
+              {{ field_error(prefix ~ "-libelle", edit_errors) }}
+            </div>
+            <div class="field">
+              <label class="field__label" for="{{ prefix }}-grammes">{{ t("food.portion_grams_label") }}</label>
+              <input class="input" id="{{ prefix }}-grammes" name="grams" type="text" value="{{ edit_values.grams if is_open else show.input_text("grams", portion.grams) }}" maxlength="9" inputmode="numeric" autocomplete="off"{{ described(prefix ~ "-grammes", edit_errors, hint=false) }}>
+              {{ field_error(prefix ~ "-grammes", edit_errors) }}
+            </div>
+            <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+          </form>
+        </details>
+        <button class="button" type="button" hx-delete="{{ base }}/{{ portion.id }}" hx-target="#aliment-portions" hx-swap="outerHTML" aria-label="{{ t('food.portion_remove', label=portion.label) }}">{{ t("action.remove") }}</button>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{{ t("food.no_portion") }} {{ t("food.no_portion_hint") }}</p>
+  {% endif %}
+  {% if not locked %}
+  <form id="portion-formulaire" class="portion-form portion-form--add" hx-post="{{ base }}" hx-target="#aliment-portions" hx-swap="outerHTML" hx-disabled-elt="#portion-formulaire button">
+    {{ form_status() }}
+    <div class="field">
+      <label class="field__label" for="portion-nouvelle">{{ t("food.portion_label") }}</label>
+      <input class="input" id="portion-nouvelle" name="label" type="text" value="{{ add_values.label }}" maxlength="40" autocomplete="off"{{ described("portion-nouvelle", add_errors) }}{% if portion_focus == "portion-nouvelle" and not add_errors %} autofocus{% endif %}>
+      {{ field_error("portion-nouvelle", add_errors) }}
+      {{ field_hint("portion-nouvelle", t("food.portion_label_hint")) }}
+    </div>
+    <div class="field">
+      <label class="field__label" for="portion-grammes">{{ t("food.portion_grams_label") }}</label>
+      <input class="input" id="portion-grammes" name="grams" type="text" value="{{ add_values.grams }}" maxlength="9" inputmode="numeric" autocomplete="off" enterkeyhint="done"{{ described("portion-grammes", add_errors) }}>
+      {{ field_error("portion-grammes", add_errors) }}
+      {{ field_hint("portion-grammes", t("unit.hint.grams")) }}
+    </div>
+    <button class="button" type="submit">{{ t("action.add") }}</button>
+  </form>
+  {% endif %}
+</section>
+{{ oob_announce(announce) if not oob else "" }}

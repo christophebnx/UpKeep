@@ -1,0 +1,30 @@
+{% from "_fields.html" import oob_announce %}
+{% macro row(food) -%}
+<li>
+  <a class="row row--food" href="/aliments/{{ food.id }}">
+    <span class="row__title">{{ food.name }}{% if food.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}{% if food.source and food.source != "manual" %}<span class="tag">{{ show.source_label(food.source) }}</span>{% endif %}</span>
+    <span class="row__meta food__state">{{ show.food_state(food.state) }}</span>
+    <span class="row__meta food__energy">{{ t("foods.row_energy", energy=show.nutrient("energy", food.energy)) }}</span>
+  </a>
+</li>
+{%- endmacro %}
+{% if count %}
+<ul class="rows">
+  {% for food in foods %}{{ row(food) }}{% endfor %}
+</ul>
+{% elif q.strip() %}
+<div class="empty">
+  <p class="empty__title">{{ t("foods.no_match", query=q) }}</p>
+  <p class="muted">{{ t("foods.no_match_hint") }}</p>
+  <a class="button" href="/aliments/nouveau">{{ t("foods.new") }}</a>
+</div>
+{% else %}
+<div class="empty">
+  <p class="empty__title">{{ t("foods.empty_title") }}</p>
+  <p class="muted">{{ t("foods.empty_text") }}</p>
+  <a class="button button--primary" href="/aliments/nouveau">{{ t("foods.new") }}</a>
+</div>
+{% endif %}
+{% if announce_count is defined and announce_count and q.strip() %}
+{{ oob_announce(t("foods.results", count=count)) }}
+{% endif %}

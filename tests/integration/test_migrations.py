@@ -13,6 +13,7 @@ from support.migrations import REAL_UPGRADE
 
 from upkeep.cli import main
 from upkeep.config import Settings
+from upkeep.domain import metrics
 from upkeep.storage import db, migrate, schema
 from upkeep.storage.errors import MigrationError
 
@@ -139,7 +140,7 @@ def test_transactions_take_the_write_lock_up_front(migrated_engine: Engine, sett
         other.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0003", "0004", "0005", "9999"])
+@pytest.mark.parametrize("revision", ["0003", "0005", "0006", "9999"])
 def test_unknown_revision_is_refused_before_any_write(settings: Settings, revision: str) -> None:
     engine = db.create_engine(settings.database_path)
     try:
@@ -158,7 +159,7 @@ def test_unknown_revision_is_refused_before_any_write(settings: Settings, revisi
         engine.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0003", "0004", "9999"])
+@pytest.mark.parametrize("revision", ["0003", "0005", "9999"])
 def test_migrate_refuses_an_unknown_revision_without_snapshot(
     settings: Settings, settings_file: Path, revision: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -189,8 +190,8 @@ def test_pending_is_true_for_an_empty_database_and_false_at_the_head(settings: S
 
 def test_check_known_names_the_subject() -> None:
     migrate.check_known("0001", "snapshot")
-    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0004, unknown"):
-        migrate.check_known("0004", "snapshot")
+    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0005, unknown"):
+        migrate.check_known("0005", "snapshot")
 
 
 def test_non_database_file_is_a_migration_error(settings: Settings) -> None:
@@ -214,11 +215,11 @@ def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
         connection.execute(sa.insert(schema.template).values({**row, "position": 1}))
 
 
-def test_head_is_0002_and_the_squash_plus_goals_ship() -> None:
-    assert migrate.head_revision() == "0002"
-    assert migrate.known_revisions() == ["0001", "0002"]
+def test_head_is_0004_and_the_squash_goals_and_foods_ship() -> None:
+    assert migrate.head_revision() == "0004"
+    assert migrate.known_revisions() == ["0001", "0002", "0004"]
     shipped = sorted(path.name for path in (migrate.MIGRATIONS / "versions").glob("*.py"))
-    assert shipped == ["0001_initial_schema.py", "0002_goals.py"]
+    assert shipped == ["0001_initial_schema.py", "0002_goals.py", "0004_foods.py"]
 
 
 def _description(engine: Engine) -> dict[str, Any]:
@@ -293,7 +294,7 @@ def test_downgrade_to_base_then_upgrade_again(migrated_engine: Engine) -> None:
     assert migrate.current_revision(migrated_engine) is None
     assert _tables(migrated_engine) == {"alembic_version"}
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0002"
+    assert migrate.current_revision(migrated_engine) == "0004"
     assert _tables(migrated_engine) == set(schema.metadata.tables) | {"alembic_version"}
 
 
@@ -366,7 +367,7 @@ def test_a_0001_database_upgrades_to_0002_keeping_its_data(settings: Settings) -
             connection.execute(sa.insert(schema.exercise).values(row))
         assert migrate.pending(engine)
         migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0002" and "goal" in _tables(engine)
+        assert migrate.current_revision(engine) == "0004" and "goal" in _tables(engine)
         with engine.connect() as connection:
             assert connection.execute(sa.select(schema.exercise.c.name)).scalars().all() == ["Squat"]
     finally:
@@ -380,3 +381,103 @@ def test_downgrade_to_0001_drops_goals_and_up_again_restores_them(migrated_engin
     assert "goal" not in _tables(migrated_engine)
     migrate.upgrade_to_head(migrated_engine)
     assert "goal" in _tables(migrated_engine)
+
+
+# --- 0004: foods (N1, D-120, D-122)
+
+FOOD_TABLES = {"food", "food_alias", "food_portion"}
+
+
+def _food(**values: object) -> dict[str, object]:
+    base = {"user_id": 1, "name": "Lentilles", "created_at": "2026-12-16T00:00:00Z", "source": "manual"}
+    return {**base, **values}
+
+
+def test_food_columns_include_every_nutrient() -> None:
+    assert set(metrics.NUTRIENTS) <= set(schema.food.c.keys())
+
+
+def test_a_0002_database_upgrades_to_0004_keeping_its_goals(settings: Settings) -> None:
+    engine = db.create_engine(settings.database_path)
+    try:
+        with engine.begin() as connection:
+            migrate.command.upgrade(migrate._config(connection), "0002")
+            connection.execute(sa.insert(schema.goal).values(_goal()))
+        assert FOOD_TABLES.isdisjoint(_tables(engine))
+        migrate.upgrade_to_head(engine)
+        assert _tables(engine) >= FOOD_TABLES
+        with engine.connect() as connection:
+            assert connection.execute(sa.select(sa.func.count()).select_from(schema.goal)).scalar_one() == 1
+    finally:
+        engine.dispose()
+
+
+def test_0004_downgrades_to_0002_and_back(migrated_engine: Engine) -> None:
+    with migrated_engine.connect() as connection:
+        driver = connection.connection.driver_connection
+        driver.execute("PRAGMA foreign_keys = OFF")
+        try:
+            with connection.begin():
+                migrate.command.downgrade(migrate._config(connection), "0002")
+        finally:
+            driver.execute("PRAGMA foreign_keys = ON")
+    assert migrate.current_revision(migrated_engine) == "0002"
+    assert FOOD_TABLES.isdisjoint(_tables(migrated_engine)) and "goal" in _tables(migrated_engine)
+    migrate.upgrade_to_head(migrated_engine)
+    assert _tables(migrated_engine) >= FOOD_TABLES
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"energy": -1},
+        {"salt": -1},
+        {"source": "ciqual"},
+        {"ciqual_code": "20502"},
+        {"ciqual_code": "20502", "source": "manual"},
+        {"source": "device"},
+        {"state": "frozen"},
+        {"confidence": "sure"},
+    ],
+)
+def test_food_checks_refuse_invalid_rows(migrated_engine: Engine, values: dict[str, object]) -> None:
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.food).values(_food(**values)))
+
+
+def test_food_accepts_valid_rows_and_checks_its_unique_code(migrated_engine: Engine) -> None:
+    ciqual = {"source": "ciqual", "ciqual_code": "20502"}
+    with migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.food).values(_food(energy=0, state="raw")))
+        connection.execute(sa.insert(schema.food).values(_food(source=None)))  # two NULL codes
+        connection.execute(sa.insert(schema.food).values(_food(**ciqual)))
+        connection.execute(sa.insert(schema.food).values(_food(user_id=2, **ciqual)))
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(sa.insert(schema.food).values(_food(**ciqual)))
+
+
+def test_food_children_checks(migrated_engine: Engine) -> None:
+    with migrated_engine.begin() as connection:
+        food_id = connection.execute(sa.insert(schema.food).values(_food())).inserted_primary_key[0]
+        connection.execute(
+            sa.insert(schema.food_alias).values(
+                food_id=food_id, alias="Lentilles", alias_normalised="lentilles"
+            )
+        )
+        connection.execute(
+            sa.insert(schema.food_portion).values(food_id=food_id, label="un bol", label_key="bol", grams=200)
+        )
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(
+            sa.insert(schema.food_alias).values(
+                food_id=food_id, alias="LENTILLES", alias_normalised="lentilles"
+            )
+        )
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(
+            sa.insert(schema.food_portion).values(food_id=food_id, label="rien", label_key="rien", grams=0)
+        )
+    with pytest.raises(sa.exc.IntegrityError), migrated_engine.begin() as connection:
+        connection.execute(
+            sa.insert(schema.food_portion).values(food_id=999, label="x", label_key="x", grams=1)
+        )
