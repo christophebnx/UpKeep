@@ -86,13 +86,14 @@ def provenance_columns(
     return items
 
 
-def nutrient_columns() -> list[sa.SchemaItem]:
+def nutrient_columns(*, positive: bool = False) -> list[sa.SchemaItem]:
     """One nullable integer column per key of `metrics.NUTRIENTS`, each `CHECK >= 0` (N1, D-120):
     the amount per 100 g in the canonical unit of the metric `nutrition.<key>` (kcal or mg).
-    `NULL` is unknown, never zero."""
+    `NULL` is unknown, never zero. `positive=True` makes it `CHECK > 0` (plan targets, D-150)."""
     items: list[sa.SchemaItem] = []
+    bound = ">" if positive else ">="
     for key in metrics.NUTRIENTS:
-        items += [_int(key), sa.CheckConstraint(f"{key} >= 0", name=key)]
+        items += [_int(key), sa.CheckConstraint(f"{key} {bound} 0", name=key)]
     return items
 
 
@@ -476,6 +477,35 @@ food_day = sa.Table(
     _text("local_date"),
     _text("completed_at", nullable=True),
     sa.UniqueConstraint("user_id", "local_date"),
+)
+
+nutrition_plan = sa.Table(
+    "nutrition_plan",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("name", nullable=True),
+    _text("start_date"),
+    _text("end_date", nullable=True),
+    *nutrient_columns(positive=True),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    sa.CheckConstraint("end_date IS NULL OR end_date >= start_date", name="period"),
+    sa.CheckConstraint("energy IS NOT NULL", name="energy_required"),
+)
+
+food_exclusion = sa.Table(
+    "food_exclusion",
+    metadata,
+    _id(),
+    _user_id(),
+    _fk("food_id", "food", nullable=True),
+    _text("term", nullable=True),
+    _text("kind"),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    _one_of("kind", vocabulary.EXCLUSION_KINDS),
+    _exactly_one("food_id", "term", "target"),
 )
 
 device = sa.Table(

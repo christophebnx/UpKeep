@@ -577,7 +577,7 @@ Matching (`domain/exclusions.match`):
 - `refused` outranks `limited`, then a direct match outranks an ingredient match.
 
 Reading and writing:
-- `services/exclusions.matches(connection, user_id, food_ids)` is the one reader, in at most four queries. It feeds `EntryView`, `LoggableFood` and `EntryFormView` of `services/food_log`, and A1's drafts.
+- `services/exclusions.matches(connection, user_id, food_ids)` is the one reader, in at most three queries. It feeds `EntryView`, `LoggableFood` and `EntryFormView` of `services/food_log`, and A1's drafts.
 - `add_entries` is unchanged: logging is never blocked.
 - `limited` carries no quantity in 2.0.
 

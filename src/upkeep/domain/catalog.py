@@ -106,18 +106,27 @@ def choice_input(
     return value
 
 
-def date_input(problems: list[Problem], name: str, raw: str | None, today: str) -> str | None:
-    """A required ISO date typed in field `name`, not after `today`: the ISO text, or None with
-    `required`, `bad_date` or `date_in_future` added to `problems`."""
+def date_input(
+    problems: list[Problem],
+    name: str,
+    raw: str | None,
+    today: str | None = None,
+    *,
+    required: bool = True,
+) -> str | None:
+    """An ISO date typed in field `name`, not after `today` when given: the ISO text, or None
+    with `required` (unless `required` is False and the field is blank, then no problem),
+    `bad_date` or `date_in_future` added to `problems`."""
     text = (raw or "").strip()
     if not text:
-        problems.append(Problem(name, "required"))
+        if required:
+            problems.append(Problem(name, "required"))
         return None
     day = parse_day(text)
     if day is None:
         problems.append(Problem(name, "bad_date"))
         return None
-    if day > date.fromisoformat(today):
+    if today is not None and day > date.fromisoformat(today):
         problems.append(Problem(name, "date_in_future"))
         return None
     return day.isoformat()

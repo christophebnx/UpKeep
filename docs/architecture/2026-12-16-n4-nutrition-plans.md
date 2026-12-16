@@ -57,7 +57,7 @@ Options weighed (see « Rejected options »):
 Concretely:
 - `domain/goals.check_creatable(metric)` refuses a metric of the `nutrition` family with `CatalogError([Problem("metric_key", "nutrition_in_plan")])`. `services/goals.new_form` and `create` call it. `update`, `set_status` and `delete` are unchanged, so legacy nutrition goals stay manageable.
 - `/objectifs/nouveau` (chooser): the « Nutrition » family shows a link to `/plans` instead of metric rows. A `?metrique=nutrition.*` request answers the chooser.
-- `/objectifs`: the « Nutrition » family shows the plan active today (name, period, targets as `Display.plan_target`: « 2 200 kcal », « ≤ 50 g », « ≥ 30 g ») with a link to it. With no active plan, it shows a link to create one. Legacy nutrition goals, if any, are listed under it as before.
+- `/objectifs`: the « Nutrition » family shows the plan active today (name, period, targets as `Display.plan_target`: « 2200 kcal », « ≤ 50 g », « ≥ 30 g ») with a link to it. With no active plan, it shows a link to create one. Legacy nutrition goals, if any, are listed under it as before.
 - The metric catalogue is unchanged: `nutrition.<key>` stays the definition of each target's kind, label and range. The plan reuses it through `metrics.get(f"nutrition.{key}")`.
 - G1 reads nutrition goals as plans: adherence over a range is `nutrition_plans.plans_between` + `food_log.day_totals` + `domain/nutrition_plans.judge`.
 
@@ -124,7 +124,7 @@ What an exclusion targets (food or term) is fixed after creation; only `kind` ch
   - `sugars`, `saturated_fat`, `salt` → `CAP`;
   - `fibre` → `MINIMUM`.
 
-  A test checks that its keys equal `metrics.NUTRIENTS`. `ROLE_COMPARATOR` (`CAP` → `at_most`, `MINIMUM` → `at_least`, `TARGET` → None) serves only the target text.
+  A test checks that its keys equal `metrics.NUTRIENTS`.
 - `NAME_MAX = 60`.
 - `PlanDraft(name, start: date, end: date | None, targets: foods.Nutrients)`.
 - `plan_draft(raw_name, raw_start, raw_end, raw_targets: Mapping[str, str | None]) -> PlanDraft`:
@@ -230,7 +230,7 @@ Rows map to `Nutrients` through `storage/foods.nutrients_of(row)`; no second map
   3. read `storage/foods.labels_of` for the foods and their ingredients;
   4. call `domain.exclusions.match` per food.
 
-  At most four queries, whatever the number of ids.
+  At most three queries, whatever the number of ids.
 
 **`services/food_log`** (extended, additive fields with default `None`, set last):
 - `EntryView.exclusion: Match | None`, set in `_entry_views` through `exclusions.matches` (one more call per day read);
@@ -254,7 +254,7 @@ Every write is JSON through `json-enc`. A refusal re-renders its fragment with `
 Content, laid out by the ui-designer:
 - with a plan:
   - the plan's name or period, linking to `/plans/{id}`;
-  - one row per judged nutrient: label, eaten / target (« 1 640 / 2 200 kcal »), and the state text with its amount: « restant 560 kcal », « dépassé de 120 kcal », « 12 g sous le plafond », « plafond dépassé de 8 g », « manque 10 g », « minimum atteint »;
+  - one row per judged nutrient: label, eaten / target (« 1640 / 2200 kcal »), and the state text with its amount: « restant 560 kcal », « dépassé de 120 kcal », « 12 g sous le plafond », « plafond dépassé de 8 g », « manque 10 g », « minimum atteint »;
   - « partiel » when the value is partial;
   - the over-cap state uses the warning tone (token only); `exceeded` stays neutral;
 - without a plan: « Aucun plan pour ce jour » and a link « Définir un plan » → `/plans/nouveau`.
@@ -292,7 +292,7 @@ The `/plans` prefix does not collide with `/nutrition/{date}`. `nutrient_body` (
 **Goals** (`web/routes/goals`): the chooser's « Nutrition » family links to `/plans`. `/objectifs` renders the current plan in the nutrition section (`nutrition_plans.active_on(today)`).
 
 **Display** (`web/display.Display`, extended):
-- `plan_target(key, value)`: « 2 200 kcal », « ≤ 50 g », « ≥ 30 g », through `metric_value` and `comparator` of `ROLE_COMPARATOR`;
+- `plan_target(key, value)`: « 2200 kcal », « ≤ 50 g », « ≥ 30 g », through `units.format` and the role of `ROLES`;
 - `plan_period(start, end)`: « du 01/01/2027 au 31/03/2027 », « depuis le 01/01/2027 »;
 - `plan_title(plan)`: the name, else the period;
 - `judgement(j)`: the state text with its amount, through `metric_value`;
@@ -395,7 +395,7 @@ Changed rows:
 
 | Criterion | Tests |
 |---|---|
-| A 2 200 kcal plan with a 50 g sugar cap shows « restant », and an over-cap state when exceeded | **Unit** `tests/unit/test_nutrition_plans.py::test_judge_*`: targets energy 2 200, sugars 50 000 mg; eaten energy 1 640, sugars 20 000 → energy `remaining` 560, sugars `under_cap` 30 000; eaten sugars 58 000 → `over_cap` 8 000; energy 2 300 → `exceeded` 100; a partial `over_cap` stays `over_cap` with `partial=True`; `energy=2 750` overrides the plan's 2 200 (E1 hook); keys without a target are absent. **Integration** `tests/integration/test_n4_done_when.py` (TestClient, paired device, clock fixed): `POST /plans {start: today, energy: "2200", sugars: "50"}`; create a food with 400 kcal and 25 g sugars per 100 g; `POST /nutrition/{today}/entrees` 100 g → the answer's out-of-band plan panel shows « 400 / 2 200 kcal » and the « restant » text with 1 800 kcal, and sugars under the cap with 25 g left; add 200 g more → sugars show the over-cap text (« plafond dépassé de 25 g ») and its state class. Same through `GET /nutrition/{today}` |
+| A 2 200 kcal plan with a 50 g sugar cap shows « restant », and an over-cap state when exceeded | **Unit** `tests/unit/test_nutrition_plans.py::test_judge_*`: targets energy 2200, sugars 50 000 mg; eaten energy 1640, sugars 20 000 → energy `remaining` 560, sugars `under_cap` 30 000; eaten sugars 58 000 → `over_cap` 8 000; energy 2 300 → `exceeded` 100; a partial `over_cap` stays `over_cap` with `partial=True`; `energy=2 750` overrides the plan's 2200 (E1 hook); keys without a target are absent. **Integration** `tests/integration/test_n4_done_when.py` (TestClient, paired device, clock fixed): `POST /plans {start: today, energy: "2200", sugars: "50"}`; create a food with 400 kcal and 25 g sugars per 100 g; `POST /nutrition/{today}/entrees` 100 g → the answer's out-of-band plan panel shows « 400 / 2200 kcal » and the « restant » text with 1 800 kcal, and sugars under the cap with 25 g left; add 200 g more → sugars show the over-cap text (« plafond dépassé de 25 g ») and its state class. Same through `GET /nutrition/{today}` |
 | Two plans cannot overlap; a past day is judged against the plan active that day | **Unit**: `to_close`: no overlap → None; inside an open-ended earlier plan → that plan; inside a closed plan, or before an open plan's start, or overlapping two → `plan_overlap`; equal starts → `plan_overlap`; `check_no_overlap` on edit (no auto close); adjacent periods (end D, start D+1) allowed; `plan_on` at both bounds and the open end. **Integration** `test_n4_done_when.py`: plan A from D−30, open; `POST /plans` B from D−10 → A's `end_date` = D−11 in the database, B open; `POST /plans` C from D−20 → `200`, message « plan_overlap », no row; `PATCH` B's start to D−15 → refused; log entries on D−20 and D−5 with different totals; `GET /nutrition/{D−20}` shows A's energy target, `/nutrition/{D−5}` shows B's; a day before A shows « Aucun plan pour ce jour »; soft-deleting B makes D−5 planless and lets a new plan take its period. **Service** `tests/integration/test_nutrition_plans_service.py`: `plans_between` returns A and B for the range, and `plan_on` picks per day |
 | Logging a refused food shows a warning but is not blocked | **Unit** `tests/unit/test_exclusions.py`: `term_matches` (prefix tokens, accents and case through `normalise`, multi-word contiguous, no match across non-consecutive tokens); `match` by food id, by alias, through an ingredient (`via` set), refused over limited, direct over ingredient. **Integration** `test_n4_done_when.py`: `POST /exclusions {food_id: lentils, kind: refused}`; the add panel results (`GET …/recherche?repas=lunch&q=lent`) tag it « Refusé »; `POST /nutrition/{today}/entrees` with its chip → `200`, the entry row exists in the database, the section shows the tag, `#annonce` holds the warning suffix, and the totals and plan panels include it. A term exclusion « porc » (limited) tags a recipe containing « Lardons fumés » (alias « porc fumé »), with « contient : Lardons fumés »; a soft-deleted exclusion tags nothing |
 
@@ -414,7 +414,7 @@ Other tests:
 - `tests/integration/test_exclusions_service.py`:
   - create by food (foreign food 404), by term;
   - `set_kind`, delete (soft);
-  - `matches` returns `{}` with no exclusion, and is checked in at most four queries on 50 ids (`sqlalchemy` event counter).
+  - `matches` returns `{}` with no exclusion, and is checked in at most three queries on 50 ids (`sqlalchemy` event counter).
 - `tests/integration/test_goals_service.py` (extended): `create` / `new_form` of `nutrition.energy` refused; an existing nutrition goal row is still updated, closed and deleted.
 - `tests/integration/test_migrations.py`:
   - head `0006`; upgrade from empty equals `create_all`; down to `0005` and back keeps the food log;
@@ -454,7 +454,7 @@ Mirrored in `docs/ui-spec.md` « N4 — » (exact French strings and `fr.json` k
 +-------------------------------+    +----------------------------+
 | Plan du jour             (h2) |    | Plan du jour               |
 | Maintien 2027 (link)          |    | Maintien 2027              |
-| Énergie    1 640 / 2 200 kcal |    | Énergie 1 640 / 2 200 kcal |
+| Énergie    1640 / 2200 kcal |    | Énergie 1640 / 2200 kcal |
 |  Restant : 560 kcal           |    |  Restant : 560 kcal        |
 | Protéines     82 / 120 g      |    | …                          |
 |  Restant : 38 g               |    | Autres nutriments v        |
@@ -466,7 +466,7 @@ Mirrored in `docs/ui-spec.md` « N4 — » (exact French strings and `fr.json` k
 +-------------------------------+
 ```
 
-- **Structure.** `h2` « Plan du jour »; under it the plan's title as `a` to `/plans/{id}` (`Display.plan_title`, 48 px target). `ul.plan-rows` of `li.plan-row[data-state]`, one per judged nutrient, `NUTRIENTS` order. Each row: line 1 the label left and « eaten / target » right (`show.nutrient` values, unit once: « 1 640 / 2 200 kcal », tabular, right-aligned); line 2 the state text (`Display.judgement`), muted `--text-sm`, with « partiel » appended when partial. A caps and minimum row writes its role in the target: « 58 / ≤ 50 g », « 12 / ≥ 30 g » (`Display.plan_target`), so the role is read, not guessed.
+- **Structure.** `h2` « Plan du jour »; under it the plan's title as `a` to `/plans/{id}` (`Display.plan_title`, 48 px target). `ul.plan-rows` of `li.plan-row[data-state]`, one per judged nutrient, `NUTRIENTS` order. Each row: line 1 the label left and « eaten / target » right (`show.nutrient` values, unit once: « 1640 / 2200 kcal », tabular, right-aligned); line 2 the state text (`Display.judgement`), muted `--text-sm`, with « partiel » appended when partial. A caps and minimum row writes its role in the target: « 58 / ≤ 50 g », « 12 / ≥ 30 g » (`Display.plan_target`), so the role is read, not guessed.
 - **Not colour only.** Every state has its own words (listed in Strings). `over_cap` additionally: a `⚠` glyph before the text (`aria-hidden`), semibold text, a 4 px left border in `--color-danger`, text colour `--color-text` (the red is decoration, contrast of the text unchanged). `exceeded` (energy, macros) stays neutral: no border, no glyph (D-152). `below_minimum` and `minimum_met` are neutral; a minimum not yet reached mid-day is not an alarm.
 - **Length.** Up to eight rows exceed the panel contract (about 8 rows on the phone). Energy, protein, carbohydrate, fat show; the others (sugars, saturated fat, fibre, salt) sit in `<details>` « Autres nutriments » (same label as the totals), **open by default when any of them is `over_cap`**, so a broken cap is never hidden. A plan with only energy shows one row and no details.
 - **Footer.** One line, two `a.inline-link`: « Gérer les plans » → `/plans`, « Aliments exclus » → `/exclusions`.
@@ -488,10 +488,10 @@ Mirrored in `docs/ui-spec.md` « N4 — » (exact French strings and `fr.json` k
 360 px                                  1280 px
 | Plans                       (h1)|     | Plans                       [Nouveau plan] |
 | [Nouveau plan]                  |     | En cours                                   |
-| En cours                   (h2) |     |  Maintien 2027  depuis le 01/01/2027  2 200 kcal |
+| En cours                   (h2) |     |  Maintien 2027  depuis le 01/01/2027  2200 kcal |
 | > Maintien 2027                 |     | À venir ...   Passés ...                   |
 |   depuis le 01/01/2027          |     | Aliments exclus (link)                     |
-|   2 200 kcal                    |
+|   2200 kcal                    |
 | À venir / Passés                |
 | Aliments exclus                 |
 ```
@@ -536,7 +536,7 @@ Mirrored in `docs/ui-spec.md` « N4 — » (exact French strings and `fr.json` k
 
 ### Goals page change (`goals.html`, `goal_new.html`)
 
-- `/objectifs`, « Nutrition » family: always rendered (even with no goal). A `div.plan-today` : the plan active today as one `a.row.row--goal` (title, period, then « 2 200 kcal · ≤ 50 g sucres · ≥ 30 g fibres », wrapped, no ellipsis) with the tag « En cours »; none: muted « Aucun plan en cours. » + `a.inline-link` « Définir un plan » → `/plans/nouveau`; always a link « Tous les plans » → `/plans`. Legacy nutrition goals follow as before. The page-level empty state (`any_goal` false) still applies when there is no goal in any family and no plan: the Nutrition section shows only inside the plan state.
+- `/objectifs`, « Nutrition » family: always rendered (even with no goal). A `div.plan-today` : the plan active today as one `a.row.row--goal` (title, period, then « 2200 kcal · ≤ 50 g sucres · ≥ 30 g fibres », wrapped, no ellipsis) with the tag « En cours »; none: muted « Aucun plan en cours. » + `a.inline-link` « Définir un plan » → `/plans/nouveau`; always a link « Tous les plans » → `/plans`. Legacy nutrition goals follow as before. The page-level empty state (`any_goal` false) still applies when there is no goal in any family and no plan: the Nutrition section shows only inside the plan state.
 - Chooser: the « Nutrition » family shows one `a.row` « Définir un plan nutritionnel » → `/plans/nouveau` in place of metric rows, with the muted line « Les cibles nutritionnelles se règlent dans un plan. ». A `?metrique=nutrition.*` request shows the chooser (architect §1); no error message.
 
 ### Keyboard and focus order

@@ -23,12 +23,14 @@ from upkeep.domain import recipes as recipe_rules
 from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.errors import NotFoundError
+from upkeep.domain.exclusions import Match
 from upkeep.domain.food_log import EntryDraft, PortionRef, Source
 from upkeep.domain.foods import UNKNOWN, Amounts
 from upkeep.domain.recipes import Composition
 from upkeep.domain.text import normalise
 from upkeep.domain.timestamps import to_text
 from upkeep.domain.vocabulary import MEALS
+from upkeep.services import exclusions as exclusion_service
 from upkeep.services import foods as food_service
 from upkeep.storage import food_log as queries
 from upkeep.storage import foods as food_queries
@@ -66,6 +68,7 @@ class EntryView:
     portion_label: str | None
     precision: str
     amounts: Amounts
+    exclusion: Match | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +133,7 @@ class LoggableFood:
     is_recipe: bool
     energy: int | None
     chips: tuple[PortionChip, ...]
+    exclusion: Match | None = None
 
 
 @dataclass(frozen=True)
@@ -147,6 +151,7 @@ class EntryFormView:
     servings: str | None
     precision: str
     meal: str | None
+    exclusion: Match | None = None
 
 
 # --- reading
@@ -161,6 +166,7 @@ def _entry_views(
 ) -> tuple[list[EntryView], dict[int, rules.Parts]]:
     sources = food_service.sources(connection, user_id, _ids(rows))
     labels = food_queries.portion_labels(connection, [r.portion_id for r in rows if r.portion_id])
+    excluded = exclusion_service.matches(connection, user_id, _ids(rows))
     views: list[EntryView] = []
     parts: dict[int, rules.Parts] = {}
     for row in rows:
@@ -178,6 +184,7 @@ def _entry_views(
                 labels.get(row.portion_id) if row.portion_id else None,
                 row.precision,
                 food_rules.amounts(parts[row.id]),
+                excluded.get(row.food_id),
             )
         )
     return views, parts
@@ -359,6 +366,7 @@ def _loggable(connection: sa.Connection, user_id: int, summaries: Sequence[sa.Ro
     portions = food_queries.portions_for(connection, ids)
     recipe_ids = [row.id for row in summaries if row.is_recipe]
     sources = food_service.sources(connection, user_id, recipe_ids) if recipe_ids else {}
+    excluded = exclusion_service.matches(connection, user_id, ids)
     return [
         LoggableFood(
             row.id,
@@ -366,6 +374,7 @@ def _loggable(connection: sa.Connection, user_id: int, summaries: Sequence[sa.Ro
             row.is_recipe,
             _energy_of(sources.get(row.id), row.energy),
             tuple(PortionChip(p.id, p.label, p.grams) for p in portions.get(row.id, [])),
+            excluded.get(row.id),
         )
         for row in summaries
     ]
@@ -427,6 +436,7 @@ def entry_form(
             PortionChip(p.id, p.label, p.grams)
             for p in food_queries.portions_for(connection, [food_id]).get(food_id, [])
         )
+        excluded = exclusion_service.matches(connection, user_id, [food_id]).get(food_id)
     grams, servings = (texts.get("grams"), texts.get("servings"))
     first = grams is None and servings is None
     if first:
@@ -451,4 +461,5 @@ def entry_form(
         moved["servings"],
         texts.get("precision") or (stored.precision if stored is not None else rules.DEFAULT_PRECISION),
         texts.get("meal") or (stored.meal if stored is not None else None),
+        excluded,
     )

@@ -78,9 +78,16 @@ def _body(name: str, kind: str, methods: tuple[str, ...], value_range: tuple[int
     return MetricDefinition(f"{BODY}.{name}", BODY, kind, BOTH, methods=methods, value_range=value_range)
 
 
+ENERGY_RANGE_KCAL = (500, 10_000)
+NUTRIENT_RANGE_MG = (100, 1_000_000)
+"""Plausible daily nutrition targets (D-152): 500 to 10 000 kcal, 0.1 to 1 000 g for the others."""
+
+
 def _nutrition(nutrient: str, comparators: tuple[str, ...] = BOTH) -> MetricDefinition:
-    kind = units.ENERGY if nutrient == "energy" else units.NUTRIENT
-    return MetricDefinition(f"{NUTRITION}.{nutrient}", NUTRITION, kind, comparators)
+    energy = nutrient == "energy"
+    kind = units.ENERGY if energy else units.NUTRIENT
+    value_range = ENERGY_RANGE_KCAL if energy else NUTRIENT_RANGE_MG
+    return MetricDefinition(f"{NUTRITION}.{nutrient}", NUTRITION, kind, comparators, value_range=value_range)
 
 
 METRICS: tuple[MetricDefinition, ...] = (

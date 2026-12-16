@@ -13,17 +13,18 @@
       <input type="hidden" name="meal" value="{{ key }}">
       <input type="hidden" name="food_id" value="{{ food.id }}">
       <button class="row__pick" type="button" hx-get="/nutrition/{{ local_date }}/saisie?repas={{ key }}&amp;aliment={{ food.id }}" hx-target="#ajout-{{ key }}" hx-swap="innerHTML" aria-label="{{ t('food_log.pick_aria', food=food.name) }}">
-        <span class="row__title">{{ food.name }}{% if food.is_recipe %}<span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}</span>
+        <span class="row__title">{{ food.name }}{% if food.is_recipe %}<span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}{% if food.exclusion %}<span class="tag{% if food.exclusion.kind == 'refused' %} tag--warn{% endif %}">{{ show.exclusion_tag(food.exclusion) }}</span>{% endif %}</span>
+        {% if food.exclusion and food.exclusion.via %}<span class="row__meta">{{ show.exclusion_via(food.exclusion) }}</span>{% endif %}
         <span class="row__meta pick__energy">{{ show.nutrient("energy", food.energy) }}</span>
       </button>
       {% if food.is_recipe %}
       <div class="chips chips--actions">
-        <button class="chip" type="submit" name="servings" value="1" aria-label="{{ t('food_log.chip_aria', food=food.name, portion=t('food_log.recipe_chip'), meal=show.meal(key).lower()) }}">{{ t("food_log.recipe_chip") }}</button>
+        <button class="chip" type="submit" name="servings" value="1" aria-label="{{ t('food_log.chip_aria', food=food.name, portion=t('food_log.recipe_chip'), meal=show.meal(key).lower()) }}{% if food.exclusion %} {{ show.exclusion_chip(food.exclusion) }}{% endif %}">{{ t("food_log.recipe_chip") }}</button>
       </div>
       {% elif food.chips %}
       <div class="chips chips--actions">
         {% for chip in food.chips %}
-        <button class="chip" type="submit" name="portion_id" value="{{ chip.id }}" aria-label="{{ t('food_log.chip_aria', food=food.name, portion=chip.label, meal=show.meal(key).lower()) }}">{{ t("food_log.chip_text", portion=chip.label, grams=show.value("grams", chip.grams)) }}</button>
+        <button class="chip" type="submit" name="portion_id" value="{{ chip.id }}" aria-label="{{ t('food_log.chip_aria', food=food.name, portion=chip.label, meal=show.meal(key).lower()) }}{% if food.exclusion %} {{ show.exclusion_chip(food.exclusion) }}{% endif %}">{{ t("food_log.chip_text", portion=chip.label, grams=show.value("grams", chip.grams)) }}</button>
         {% endfor %}
       </div>
       {% endif %}

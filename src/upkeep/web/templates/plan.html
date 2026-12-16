@@ -1,0 +1,13 @@
+{# A plan (docs/ui-spec.md "N4 — Plans"): its form in edit mode, the delete section. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/plans.css">{% endblock %}
+{% block content %}
+<h1>{{ show.plan_title(plan) }}</h1>
+<p class="muted">{{ t("plan.edit_note") }}</p>
+{% include "plan_form.html" %}
+<section class="section" aria-labelledby="plan-suppression-titre">
+  <h2 id="plan-suppression-titre">{{ t("plan.delete_heading") }}</h2>
+  {% include "plan_delete.html" %}
+</section>
+{% endblock %}

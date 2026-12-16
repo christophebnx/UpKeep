@@ -202,8 +202,10 @@ def active_goals(engine: Engine, user_id: int, metric_keys: Collection[str]) -> 
 
 
 def new_form(engine: Engine, user_id: int, metric_key: str) -> GoalFormView:
-    """The choices of the creation form of `metric_key` (an unknown key: `CatalogError`)."""
+    """The choices of the creation form of `metric_key` (an unknown key, or a nutrition metric,
+    which lives in the nutrition plan: `CatalogError`)."""
     metric = _metric(metric_key)
+    goals.check_creatable(metric)
     with engine.begin() as connection:
         return _form_view(connection, user_id, metric)
 
@@ -218,6 +220,7 @@ def get_detail(engine: Engine, user_id: int, goal_id: int) -> GoalDetail:
 def create(engine: Engine, user_id: int, metric_key: str, form: GoalForm, today: str, now: datetime) -> int:
     """Validate then insert an active goal; returns its id."""
     metric = _metric(metric_key)
+    goals.check_creatable(metric)
     draft = _draft(metric, form, today)
     with engine.begin() as connection:
         _check_exercise(connection, user_id, metric, draft, None)

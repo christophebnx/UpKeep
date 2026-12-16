@@ -1,0 +1,90 @@
+/* Nutrition plans (docs/ui-spec.md, N4 — Plans, Exclusions, Goals page): tokens only. */
+.plan-form,
+.plan-delete {
+  max-width: var(--text-max);
+}
+
+.plan-targets {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plan-targets > legend {
+  margin-bottom: var(--space-2);
+}
+
+.notice {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.row--plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-4);
+  align-items: baseline;
+}
+
+.row--plan > .row__title {
+  grid-column: 1 / -1;
+}
+
+.plan__energy {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.plan-today {
+  margin-bottom: var(--space-3);
+}
+
+.exclusions-list {
+  max-width: var(--text-max);
+}
+
+.exclusion-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--target-gap);
+  align-items: center;
+}
+
+.exclusion-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+}
+
+@media (min-width: 40rem) {
+  .plan-targets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+  }
+
+  .plan-targets > legend {
+    grid-column: 1 / -1;
+  }
+
+  .row--plan {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) auto;
+  }
+
+  .row--plan > .row__title {
+    grid-column: auto;
+  }
+
+  .field-row.exclusion-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

@@ -1,0 +1,49 @@
+{# The plan form, create and edit (docs/ui-spec.md "N4 — Plans"). Context: plan (PlanView or None),
+   texts (name, start, end, targets by key), closes / closes_end (the open-ended plan a new plan
+   would end), nutrient_keys, errors, saved, announce. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
+{% set editing = plan is not none %}
+<form id="plan-formulaire" class="form plan-form" {% if editing %}hx-patch="/plans/{{ plan.id }}"{% else %}hx-post="/plans"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#plan-formulaire button">
+  {{ form_status(t("status.saved") if saved else "", "ok" if saved else "") }}
+  <div class="field">
+    <label class="field__label" for="plan-nom">{{ t("plan.name") }}{{ optional() }}</label>
+    <input class="input" id="plan-nom" name="name" type="text" maxlength="60" autocomplete="off" autocapitalize="sentences" value="{{ texts.name }}"{{ described("plan-nom", errors) }}>
+    {{ field_error("plan-nom", errors) }}
+    {{ field_hint("plan-nom", t("plan.name_hint")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="plan-debut">{{ t("plan.start") }}</label>
+    <input class="input" id="plan-debut" name="start" type="date" required value="{{ texts.start }}"{{ described("plan-debut", errors) }}>
+    {{ field_error("plan-debut", errors) }}
+    {{ field_hint("plan-debut", t("plan.start_hint")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="plan-fin">{{ t("plan.end") }}{{ optional() }}</label>
+    <input class="input" id="plan-fin" name="end" type="date" value="{{ texts.end }}"{{ described("plan-fin", errors) }}>
+    {{ field_error("plan-fin", errors) }}
+    {{ field_hint("plan-fin", t("plan.end_hint")) }}
+    {% if closes %}<p class="notice">{{ t("plan.closes_note", start=show.local_date(closes.start.isoformat()), end=show.local_date(closes_end.isoformat())) }}</p>{% endif %}
+  </div>
+  <fieldset class="plan-targets">
+    <legend class="field__label">{{ t("plan.targets_legend") }}</legend>
+    {% for key in nutrient_keys %}
+    {% set input_id = "plan-cible-" ~ key %}
+    <div class="field">
+      <label class="field__label" for="{{ input_id }}">{{ t("food.label_kcal" if key == "energy" else "food.label_g", nutrient=show.plan_label(key)) }}{% if key != "energy" %}{{ optional() }}{% endif %}</label>
+      <input class="input" id="{{ input_id }}" name="{{ key }}" type="text" value="{{ texts.targets[key] }}" maxlength="9" inputmode="{{ 'numeric' if key == 'energy' else 'decimal' }}" autocomplete="off" spellcheck="false" enterkeyhint="{{ 'done' if loop.last else 'next' }}"{% if key == "energy" %} required{% endif %}{{ described(input_id, errors) }}>
+      {{ field_error(input_id, errors) }}
+      {{ field_hint(input_id, show.plan_role(key)) }}
+    </div>
+    {% endfor %}
+  </fieldset>
+  <div class="actions">
+    {% if editing %}
+    <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+    {% else %}
+    <button class="button button--primary" type="submit">{{ t("plan.create") }}</button>
+    <a class="button" href="/plans">{{ t("action.cancel") }}</a>
+    {% endif %}
+  </div>
+</form>
+{{ oob_announce(announce) }}

@@ -2650,7 +2650,7 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 
 ### N4 — Day view plan panel (`food_log_plan.html`, `section.panel#jour-plan`, appended by `day_panels`, out of band after every write)
 
-- With a plan: `h2` « Plan du jour », the plan title as a link to `/plans/{id}`, then one `li.plan-row[data-state]` per judged nutrient: label, « eaten / target » (« 1 640 / 2 200 kcal »; caps « 58 / ≤ 50 g », minimum « 12 / ≥ 30 g »), and a state line: « Restant : 560 kcal », « Dépassé de 120 kcal », « Sous le plafond : 12 g », « Plafond dépassé : 8 g », « Manque : 10 g », « Minimum atteint ». « partiel » is appended when the value is partial.
+- With a plan: `h2` « Plan du jour », the plan title as a link to `/plans/{id}`, then one `li.plan-row[data-state]` per judged nutrient: label, « eaten / target » (« 1640 / 2200 kcal »; caps « 58 / ≤ 50 g », minimum « 12 / ≥ 30 g »), and a state line: « Restant : 560 kcal », « Dépassé de 120 kcal », « Sous le plafond : 12 g », « Plafond dépassé : 8 g », « Manque : 10 g », « Minimum atteint ». « partiel » is appended when the value is partial.
 - Not colour only: `over_cap` has a `⚠` glyph (`aria-hidden`), semibold text and a 4 px `--color-danger` left border; `exceeded` of a target stays neutral (D-152); `below_minimum` is neutral.
 - Energy, protein, carbohydrate, fat are shown; sugars, saturated fat, fibre, salt sit in `<details>` « Autres nutriments », open by default when a cap is exceeded.
 - Footer links « Gérer les plans » and « Aliments exclus ». No plan: « Aucun plan pour ce jour. » and « Définir un plan » (`/plans/nouveau?debut={date}`). A past or future day shows the plan covering it, titled by its period.

@@ -56,3 +56,6 @@ MEALS: tuple[str, ...] = ("breakfast", "lunch", "snack", "dinner")
 
 ENTRY_PRECISIONS: tuple[str, ...] = ("weighed", "estimated")
 """How well a logged quantity is known (D-143)."""
+
+EXCLUSION_KINDS: tuple[str, ...] = ("refused", "limited")
+"""How an excluded food is warned about (D-153): refused outranks limited."""
