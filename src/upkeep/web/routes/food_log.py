@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import MEALS
+from upkeep.services import energy as energy_service
 from upkeep.services import food_log, nutrition_plans
 from upkeep.services.food_log import DayView, EntryChange, EntryFormView, EntryInput
 from upkeep.web.auth import device_user
@@ -50,10 +51,16 @@ class DayPanel:
 
 
 def day_panels(request: Request, view: DayView) -> list[DayPanel]:
-    """The panels beside the meals. N3: the day totals; N4: the day judged against its plan; E1
-    (energy balance) and G1 (goal summary) append theirs here, without touching the day template."""
-    plan = nutrition_plans.day_plan(_engine(request), device_user(request), view.date, view.totals)
-    return [DayPanel("food_log_totals.html"), DayPanel("food_log_plan.html", {"plan": plan})]
+    """The panels beside the meals. N3: the day totals; E1: the day's energy; N4: the day judged
+    against its plan; G1 (goal summary) appends its own here, without touching the day template."""
+    engine, user = _engine(request), device_user(request)
+    energy = energy_service.day_energy(engine, user, view.date)
+    plan = nutrition_plans.day_plan(engine, user, view.date, view.totals, energy=energy.target)
+    return [
+        DayPanel("food_log_totals.html"),
+        DayPanel("food_log_energy.html", {"energy": energy, "eaten": view.totals}),
+        DayPanel("food_log_plan.html", {"plan": plan}),
+    ]
 
 
 class EntryBody(BaseModel):

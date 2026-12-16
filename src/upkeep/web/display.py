@@ -7,9 +7,10 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import body, food_log, foods, metrics, units
+from upkeep.domain import body, energy, food_log, foods, metrics, units
 from upkeep.domain import nutrition_plans as plans
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
+from upkeep.domain.energy import Basal, ExerciseEnergy, SessionEnergy
 from upkeep.domain.exclusions import Match
 from upkeep.domain.foods import Amounts
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
@@ -669,3 +670,146 @@ class Display:
     def exclusion_via(self, match: Match) -> str:
         """« contient : Lardons » when the food is hit through an ingredient, else empty."""
         return self._catalog.text("exclusion.tag_via", name=match.via) if match.via else ""
+
+    # --- energy (E1, docs/architecture/2026-12-16-e1-energy.md "UI design")
+
+    def kcal(self, value: int | None) -> str:
+        """Whole kcal as « 1860 kcal »; « — » when unknown."""
+        return "—" if value is None else self.value(units.ENERGY, value)
+
+    def energy_formula(self, basal: Basal) -> str:
+        """The basal and how it was obtained: formula, inputs and their dates (D-173)."""
+        inputs = basal.inputs
+        kcal = self.kcal(basal.kcal)
+        if basal.formula == energy.KATCH_MCARDLE:
+            return self._catalog.text(
+                "energy_formula.katch_mcardle",
+                kcal=kcal,
+                lean=self.value(units.WEIGHT, int(inputs["lean_g"])),
+                weight_date=self.short_date(str(inputs["weight_on"])),
+                fat_date=self.short_date(str(inputs["body_fat_on"])),
+            )
+        return self._catalog.text(
+            "energy_formula.mifflin_st_jeor",
+            kcal=kcal,
+            weight=self.value(units.WEIGHT, int(inputs["weight_g"])),
+            height=units.format(units.LENGTH, int(inputs["height_mm"])).number_text,
+            age=inputs["age"],
+            sex=self._catalog.text(f"profile.sex.{inputs['sex']}"),
+        )
+
+    def sedentary_line(self, factor: int, kcal: int | None) -> str:
+        """« x 1,20 (sédentaire) = 2232 kcal »."""
+        return self._catalog.text(
+            "energy.sedentary_line",
+            factor=units.decimal_text(factor, 2, keep_zeros=True),
+            kcal=self.kcal(kcal),
+        )
+
+    def energy_method(self, key: str, met_tenths: int | None, *, default: bool = False) -> str:
+        """The detail line of an exercise's energy: « Énergie : MET 3,5 (catégorie) »."""
+        met = "" if met_tenths is None else units.decimal_text(met_tenths, 1, keep_zeros=True)
+        return self._catalog.text(f"energy_method.detail.{'default' if default else key}", met=met)
+
+    def energy_defaults(self) -> str:
+        """The category default METs: « musculation 3,5 · poids du corps 3,8 · … »."""
+        return VALUE_SEPARATOR.join(
+            f"{self._catalog.text(f'exercise.category.{category}').lower()} "
+            f"{units.decimal_text(tenths, 1, keep_zeros=True)}"
+            for category, tenths in energy.CATEGORY_DEFAULT_MET_TENTHS.items()
+        )
+
+    def met_bounds(self) -> dict[str, str]:
+        """The MET range as display texts, for the field hint."""
+        low, high = energy.MET_RANGE_TENTHS
+        return {
+            "min": units.decimal_text(low, 1, keep_zeros=True),
+            "max": units.decimal_text(high, 1, keep_zeros=True),
+        }
+
+    def exercise_energy_text(self, item: ExerciseEnergy) -> str:
+        """How one exercise's gross kcal came out: « Course : 100 kg x 8 km x 1 kcal = 800 kcal »."""
+        gross = self.kcal(None if item.gross_exact is None else energy.round_kcal(item.gross_exact))
+        weight = "—" if item.weight_g is None else self.value(units.WEIGHT, item.weight_g)
+        if item.method == energy.NONE:
+            return self._catalog.text("energy_method.line.none", name=item.name)
+        if item.method == energy.PER_KM:
+            return self._catalog.text(
+                "energy_method.line.per_km",
+                name=item.name,
+                weight=weight,
+                distance=self.value(units.DISTANCE, item.distance_m),
+                gross=gross,
+            )
+        return self._catalog.text(
+            "energy_method.line.met",
+            name=item.name,
+            met=units.decimal_text(item.met_tenths or 0, 1, keep_zeros=True),
+            weight=weight,
+            duration=self.duration_compact(item.duration_s),
+            gross=gross,
+        )
+
+    def session_energy_origin(self, result: SessionEnergy) -> str:
+        """« estimée », « mesurée · Appareil » or « mesurée · origine inconnue »."""
+        if result.origin == energy.ESTIMATED:
+            return self._catalog.text("energy.origin.estimated")
+        if result.source is None:
+            return self._catalog.text("energy.origin.measured")
+        return self._catalog.text("energy.origin.measured_source", source=self.energy_source(result.source))
+
+    def energy_source(self, key: str) -> str:
+        """« Appareil », « Saisie manuelle »."""
+        return self._catalog.text(f"energy.source.{key}")
+
+    def session_energy_how(self, result: SessionEnergy, title: str) -> list[str]:
+        """The sentences of « Comment c'est calculé » for one session: each exercise's formula, the
+        measured replacement, and the resting share subtracted."""
+        lines = [self.exercise_energy_text(item) for item in result.exercises if item.missing is None]
+        rest = (
+            ""
+            if result.resting is None or result.net is None
+            else ", "
+            + self._catalog.text(
+                "energy.rest_deducted", resting=self.kcal(result.resting), net=self.kcal(result.net)
+            )
+        )
+        if result.origin == energy.MEASURED:
+            source = self.session_energy_origin(result)
+            kcal = self.kcal(result.gross)
+            line = self._catalog.text(
+                "energy.measured_line", kcal=kcal, source=source, estimate=self.kcal(result.estimate)
+            )
+            return [f"{title} : {line}{rest}"]
+        if lines and rest:
+            lines[-1] += rest
+        return lines
+
+    def session_row_text(self, result: SessionEnergy, title: str) -> str:
+        """« Course (1 h) : 800 kcal brut, 707 kcal net »."""
+        net = self.kcal(result.net) if result.net is not None else self._catalog.text("energy.net_unknown")
+        return self._catalog.text(
+            "energy.session_row",
+            title=title,
+            duration=self.duration_compact(result.duration_s),
+            gross=self.kcal(result.gross),
+            net=net,
+        )
+
+    def balance_text(self, balance: int | None) -> str:
+        """« déficit de 1089 kcal », « excédent de … », « à l'équilibre »; « — » when unknown."""
+        if balance is None:
+            return "—"
+        if balance == 0:
+            return self._catalog.text("energy.balanced")
+        key = "energy.deficit" if balance < 0 else "energy.surplus"
+        return self._catalog.text(key, kcal=self.kcal(abs(balance)))
+
+    def energy_profile_note(self, keys: Sequence[str]) -> str:
+        """« Profil incomplet : taille, sexe. »"""
+        fields = ", ".join(self._catalog.text(f"energy.profile_field.{key}") for key in keys)
+        return self._catalog.text("energy.missing.profile", fields=fields)
+
+    def energy_missing_distance(self, name: str) -> str:
+        """« Course : distance manquante. »"""
+        return self._catalog.text("energy.missing.distance", name=name)

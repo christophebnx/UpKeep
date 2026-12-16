@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from upkeep.domain.profile import SETTING_KEYS, Profile, from_settings, profile_draft, to_settings
 from upkeep.storage import app_settings
@@ -26,7 +26,12 @@ class ProfileForm:
 def profile(engine: Engine, user_id: int) -> Profile:
     """The stored profile; a field never given (or stored unreadable) is None."""
     with engine.begin() as connection:
-        return from_settings(app_settings.get_many(connection, user_id, SETTING_KEYS))
+        return profile_in(connection, user_id)
+
+
+def profile_in(connection: Connection, user_id: int) -> Profile:
+    """The stored profile read on `connection` (the one reader of the `profile.*` keys)."""
+    return from_settings(app_settings.get_many(connection, user_id, SETTING_KEYS))
 
 
 def save_profile(engine: Engine, user_id: int, form: ProfileForm, today: str) -> Profile:

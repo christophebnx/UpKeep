@@ -57,8 +57,9 @@ def _height(problems: list[Problem], raw: str | None) -> int | None:
     return value
 
 
-def _age(birth: date, today: date) -> int:
-    return today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
+def age_on(birth: date, day: date) -> int:
+    """The age in whole years on `day` (the one age computation; E1 uses it for Mifflin-St Jeor)."""
+    return day.year - birth.year - ((day.month, day.day) < (birth.month, birth.day))
 
 
 def _birth_date(problems: list[Problem], raw: str | None, today: str) -> date | None:
@@ -73,7 +74,7 @@ def _birth_date(problems: list[Problem], raw: str | None, today: str) -> date | 
     if day > now:
         problems.append(Problem("birth_date", "date_in_future"))
         return None
-    if not AGE_RANGE[0] <= _age(day, now) <= AGE_RANGE[1]:
+    if not AGE_RANGE[0] <= age_on(day, now) <= AGE_RANGE[1]:
         problems.append(Problem("birth_date", "age_range"))
         return None
     return day

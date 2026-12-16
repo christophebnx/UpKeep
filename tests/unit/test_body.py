@@ -228,3 +228,16 @@ def test_coherence_verdict_uses_exact_masses_not_the_display_rounding() -> None:
     assert verdict.state == body.LEAN_LOSS_LARGE and verdict.is_flag
     assert body.rounded_to_step(verdict.goal.lean_g, 100) == 58_200
     assert body.LEAN_LOSS_TOLERANCE_PERMILLE * 60_000 == (60_000 - 58_200) * 1000
+
+
+def test_value_on_follows_the_b1_now_rule_as_of_a_day() -> None:
+    from upkeep.domain.indicators import Point
+
+    days = (Point("2026-12-01", 100_000), Point("2026-12-03", 99_000), Point("2026-12-10", 98_000))
+    shown = body.trend(days)
+    assert body.value_on(days, (), "2026-11-30") is None
+    assert body.value_on(days, shown, "2026-12-02") == days[0]
+    assert body.value_on(days, shown, "2026-12-03") == shown[1]
+    assert body.value_on(days, shown, "2026-12-09") == shown[1]
+    assert body.value_on(days, shown, "2026-12-31") == shown[2]
+    assert body.value_on(days[:1], (), "2026-12-31") == days[0]

@@ -4,13 +4,13 @@ transaction each. Exercises are archived, never deleted (invariant 8).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from upkeep.domain import catalog, ordering, search
+from upkeep.domain import catalog, energy, ordering, search
 from upkeep.domain.catalog import (
     CatalogError,
     ExerciseDraft,
@@ -39,6 +39,8 @@ class ExerciseForm:
     location: str | None
     movement_pattern: str | None = None
     equipment: str | None = None
+    energy_method: str | None = None
+    met: str | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +93,8 @@ class ExerciseDetail:
     aliases: tuple[AliasView, ...]
     addable_quantities: tuple[str, ...]
     addable_variables: tuple[VariableRef, ...]
+    energy: tuple[str, int | None] = ("met", None)
+    """The method in use and its MET x 10 (`energy.effective`): the category default when unset."""
 
 
 @dataclass(frozen=True)
@@ -119,7 +123,15 @@ def _row(connection: sa.Connection, user_id: int, exercise_id: int) -> sa.Row:
 
 
 def _draft_of(row: sa.Row) -> ExerciseDraft:
-    return ExerciseDraft(row.name, row.category, row.movement_pattern, row.equipment, row.location)
+    return ExerciseDraft(
+        row.name,
+        row.category,
+        row.movement_pattern,
+        row.equipment,
+        row.location,
+        row.energy_method,
+        row.met_tenths,
+    )
 
 
 def _summary(row: sa.Row) -> ExerciseSummary:
@@ -130,13 +142,20 @@ def _validated(
     connection: sa.Connection, user_id: int, form: ExerciseForm, except_id: int | None
 ) -> ExerciseDraft:
     """The form validated, its name unique, its pattern and equipment in their known spelling."""
-    draft = catalog.exercise_draft(
-        name=form.name,
-        category=form.category,
-        movement_pattern=form.movement_pattern,
-        equipment=form.equipment,
-        location=form.location,
-    )
+    problems: list[Problem] = []
+    setting = energy.energy_setting_draft(problems, form.energy_method, form.met)
+    try:
+        draft = catalog.exercise_draft(
+            name=form.name,
+            category=form.category,
+            movement_pattern=form.movement_pattern,
+            equipment=form.equipment,
+            location=form.location,
+        )
+    except CatalogError as error:
+        raise CatalogError([*error.problems, *problems]) from None
+    catalog.raise_if(problems)
+    draft = replace(draft, energy_method=setting.method, met_tenths=setting.met_tenths)
     catalog.check_name(draft.name, queries.names(connection, user_id, except_id=except_id))
     return catalog.with_known_spellings(
         draft, queries.movement_patterns(connection, user_id), queries.equipments(connection, user_id)
@@ -226,6 +245,7 @@ def get_detail(engine: Engine, user_id: int, exercise_id: int) -> ExerciseDetail
             aliases=tuple(AliasView(a.id, a.alias) for a in queries.aliases_of(connection, exercise_id)),
             addable_quantities=tuple(q for q in CORE_QUANTITIES if q not in used),
             addable_variables=tuple(addable),
+            energy=energy.effective(energy.EnergySetting(row.energy_method, row.met_tenths), row.category),
         )
 
 

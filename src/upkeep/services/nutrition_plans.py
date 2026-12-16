@@ -195,8 +195,11 @@ def active_on(engine: Engine, user_id: int, day: date) -> PlanView | None:
         return rules.plan_on(plans_between(connection, user_id, day, day), day)
 
 
-def day_plan(engine: Engine, user_id: int, local_date: date, eaten: Amounts) -> DayPlanView:
-    """The plan covering `local_date` and `eaten` (the day's totals) judged against it. E1 will
-    pass an `energy` of its own to `domain.nutrition_plans.judge`."""
+def day_plan(
+    engine: Engine, user_id: int, local_date: date, eaten: Amounts, *, energy: int | None = None
+) -> DayPlanView:
+    """The plan covering `local_date` and `eaten` (the day's totals) judged against it. `energy`,
+    when given, replaces the plan's kcal target (E1: base plus the day's exercise, D-087)."""
     plan = active_on(engine, user_id, local_date)
-    return DayPlanView(plan, rules.judge(plan.targets, eaten) if plan is not None else ())
+    judged = rules.judge(plan.targets, eaten, energy=energy) if plan is not None else ()
+    return DayPlanView(plan, judged)

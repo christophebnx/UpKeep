@@ -94,3 +94,13 @@ def test_unparseable_stored_text_reads_as_not_given() -> None:
     }
     assert from_settings(stored) == Profile()
     assert from_settings({}) == Profile()
+
+
+def test_age_on_the_birthday_and_the_day_before() -> None:
+    from datetime import date
+
+    from upkeep.domain.profile import age_on
+
+    birth = date(1979, 6, 1)
+    assert age_on(birth, date(2026, 6, 1)) == 47
+    assert age_on(birth, date(2026, 5, 31)) == 46

@@ -175,6 +175,18 @@ def trend(points: Sequence[Point], alpha: float = TREND_DAILY_ALPHA) -> tuple[Po
     return tuple(out)
 
 
+def value_on(days: Sequence[Point], trend: Sequence[Point], day: str) -> Point | None:
+    """The value « as of » `day` (D-173): the trend point of the last day up to `day` once
+    `MIN_TREND_DAYS` days exist up to it (the EMA is causal), else the raw daily value; None
+    before the first day. `days` and `trend` ascending; `trend` empty or aligned with `days`."""
+    count = sum(1 for point in days if point.local_date <= day)
+    if count == 0:
+        return None
+    if count >= MIN_TREND_DAYS and len(trend) >= count:
+        return trend[count - 1]
+    return days[count - 1]
+
+
 def stepped_value(metric: MetricDefinition, value: int | None, direction: str) -> int | None:
     """`value` moved one increment of the metric's kind (0,1 kg, 0,1 %, 0,5 cm) up or down."""
     return stepped(FieldParams(increment=STEP_BY_KIND[metric.kind]), value, direction)

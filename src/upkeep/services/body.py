@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from upkeep.domain import body, metrics, units
 from upkeep.domain.body import Coherence, Composition, Reading
@@ -194,7 +194,7 @@ def _row(connection: sa.Connection, user_id: int, measurement_id: int) -> sa.Row
 
 
 @dataclass(frozen=True)
-class _Daily:
+class DailySeries:
     """The days of a trended metric: the daily values and, from two days on, the trend."""
 
     days: tuple[Point, ...]
@@ -205,16 +205,26 @@ class _Daily:
         """The latest day with the value the page treats as « now »: the trend when shown."""
         if not self.days:
             return None
-        return self.trend[-1] if self.trend else self.days[-1]
+        return body.value_on(self.days, self.trend, self.days[-1].local_date)
+
+    def on(self, day: str) -> Point | None:
+        """The value as of `day` (B1 rule, D-173): the trend once two days exist, else the raw day."""
+        return body.value_on(self.days, self.trend, day)
 
 
-def _daily(rows: Sequence[sa.Row]) -> _Daily:
+def _daily(rows: Sequence[sa.Row]) -> DailySeries:
     days = body.daily_values(_readings(rows))
     shown = body.trend(days) if len(days) >= body.MIN_TREND_DAYS else ()
-    return _Daily(days, shown)
+    return DailySeries(days, shown)
 
 
-def _latest(row: sa.Row, daily: _Daily | None) -> LatestView:
+def series_in(connection: Connection, user_id: int) -> dict[str, DailySeries]:
+    """The weight and body fat day series (`body.WEIGHT`, `body.BODY_FAT`) read on `connection`:
+    the one reading path of the Corps page and of E1."""
+    return {key: _daily(queries.readings(connection, user_id, key)) for key in (body.WEIGHT, body.BODY_FAT)}
+
+
+def _latest(row: sa.Row, daily: DailySeries | None) -> LatestView:
     trend = daily.trend[-1] if daily and daily.trend else None
     return LatestView(
         row.metric_key,
@@ -226,7 +236,7 @@ def _latest(row: sa.Row, daily: _Daily | None) -> LatestView:
     )
 
 
-def _composition(weight: _Daily, fat: _Daily) -> CompositionView | None:
+def _composition(weight: DailySeries, fat: DailySeries) -> CompositionView | None:
     now_weight, now_fat = weight.now, fat.now
     if now_weight is None or now_fat is None:
         return None
@@ -246,7 +256,7 @@ def _quick(weight_rows: Sequence[sa.Row], today: str) -> QuickForm:
     )
 
 
-def _chart(key: str, daily: _Daily) -> ChartView | None:
+def _chart(key: str, daily: DailySeries) -> ChartView | None:
     if not daily.days:
         return None
     by_date = {point.local_date: point.value for point in daily.trend}

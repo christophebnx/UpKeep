@@ -104,7 +104,14 @@ def _catalog(engine: Engine, ids: dict[str, int]) -> int:
         exercises.add_field(engine, USER, press, variable_id=ids[key])
     exercises.add_alias(engine, USER, press, 'presse "maison"')
     variables.set_archived(engine, USER, ids["old"], NOW)
-    archived = exercises.create(engine, USER, ExerciseForm(name="Ancien", category="cardio", location="gym"))
+    archived = exercises.create(
+        engine, USER, ExerciseForm(name="Ancien", category="cardio", location="gym", energy_method="per_km")
+    )
+    exercises.create(
+        engine,
+        USER,
+        ExerciseForm(name="Vélo énergie", category="cardio", location="home", energy_method="met", met="8"),
+    )
     exercises.set_archived(engine, USER, archived, NOW)
     template = templates.create(engine, USER, TemplateForm(name="Essai", location="gym"))
     templates.add_slot(engine, USER, template, kind="exercise", exercise_id=press)
@@ -144,7 +151,9 @@ def _history(engine: Engine, press: int, ids: dict[str, int]) -> None:
         queries.soft_delete_set(connection, set_id, to_text(NOW - timedelta(days=2)))
         queries.close_session(connection, closed, to_text(NOW - timedelta(days=3, hours=-1)))
         connection.execute(
-            sa.update(schema.session).where(schema.session.c.id == closed).values(notes=QUOTED_NOTE)
+            sa.update(schema.session)
+            .where(schema.session.c.id == closed)
+            .values(notes=QUOTED_NOTE, measured_kcal=650, source="device")
         )
         deleted = _session(connection, 2, location="home")
         queries.insert_session_exercise(connection, deleted, press, None)

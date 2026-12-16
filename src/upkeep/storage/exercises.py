@@ -35,6 +35,8 @@ def _attributes(draft: ExerciseDraft) -> dict[str, object]:
         "movement_pattern": draft.movement_pattern,
         "equipment": draft.equipment,
         "location": draft.location,
+        "energy_method": draft.energy_method,
+        "met_tenths": draft.met_tenths,
     }
 
 

@@ -598,3 +598,67 @@ textarea.input {
     display: none;
   }
 }
+
+/* E1: the day energy panel and the session energy section (docs/ui-spec.md "E1 — "). */
+.energy-remaining {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.energy-remaining__label {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+}
+
+.energy-flag,
+.energy-missing,
+.energy-how {
+  color: var(--color-muted);
+}
+
+.energy-sessions,
+.energy-how {
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.energy-sessions a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--target-min);
+  color: inherit;
+  text-decoration: none;
+}
+
+.energy-sessions li + li {
+  margin-top: var(--space-2);
+}
+
+.energy-sessions__name {
+  font-weight: 600;
+}
+
+.energy-how li + li {
+  margin-top: var(--space-2);
+}
+
+.energy-figures {
+  margin: var(--space-2) 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.energy-missing {
+  margin: var(--space-3) 0;
+}
+
+#seance-energie summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  cursor: pointer;
+}

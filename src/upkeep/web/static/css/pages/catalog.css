@@ -304,3 +304,8 @@
 #variable-archivage > .actions--inline {
   margin-top: var(--space-4);
 }
+
+/* E1: the MET value is shown only when the « MET » method is selected (no script). */
+.exercise-form:not(:has(#energie-methode option[value="met"]:checked)) .energy-met {
+  display: none;
+}

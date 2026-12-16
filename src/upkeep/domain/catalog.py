@@ -332,6 +332,10 @@ class ExerciseDraft:
     movement_pattern: str | None
     equipment: str | None
     location: str
+    energy_method: str | None = None
+    met_tenths: int | None = None
+    """E1 (D-170): set by the exercise service from `energy.energy_setting_draft`; kept flat
+    because `energy` imports this module."""
 
 
 def exercise_draft(

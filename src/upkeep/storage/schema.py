@@ -135,9 +135,13 @@ exercise = sa.Table(
     _text("equipment", nullable=True),
     _text("location"),
     _text("archived_at", nullable=True),
+    _text("energy_method", nullable=True),
+    _int("met_tenths"),
     sa.UniqueConstraint("user_id", "name"),
     _one_of("category", vocabulary.EXERCISE_CATEGORIES),
     _one_of("location", vocabulary.LOCATIONS),
+    _one_of("energy_method", vocabulary.ENERGY_METHODS),
+    sa.CheckConstraint("met_tenths BETWEEN 10 AND 200", name="met_tenths"),
 )
 
 exercise_field = sa.Table(
@@ -238,8 +242,12 @@ session = sa.Table(
     _text("notes", nullable=True),
     _text("status"),
     _text("deleted_at", nullable=True),
+    _int("measured_kcal"),
+    *provenance_columns(sources=vocabulary.SESSION_ENERGY_SOURCES),
     _one_of("location", vocabulary.SESSION_LOCATIONS),
     _one_of("status", vocabulary.SESSION_STATUSES),
+    sa.CheckConstraint("measured_kcal BETWEEN 1 AND 5000", name="measured_kcal"),
+    sa.CheckConstraint("source IS NULL OR measured_kcal IS NOT NULL", name="source_needs_kcal"),
     sa.CheckConstraint(
         "(status = 'open' AND ended_at IS NULL) OR (status = 'closed' AND ended_at IS NOT NULL)",
         name="status_ended_at",
