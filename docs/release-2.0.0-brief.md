@@ -32,7 +32,7 @@ The app answers three questions every day: where am I against my goals, what did
 | Users | Single user; `user_id` on root tables stays (D-017). |
 | Offline | None (D-015). Data is entered in the app once home; free-form input (voice, text, photo) is a 2.x feature, except text meal parsing (section 6). |
 | Language | UI in French (D-027); briefs, decisions and dev docs in English; the conversation with the user in French; Claude sessions and agents talk to each other in English (D-089). |
-| AI services | Every LLM, speech-to-text and OCR call goes through the user's aiport gateway, behind a port / adapter (D-086). |
+| AI services | Every LLM, speech-to-text and OCR call goes through the user's aiport gateway, behind a port / adapter. Upkeep defines no AI provider: no provider setting, SDK, key or model name; aiport owns them (D-086). |
 | External integrations | **None.** No Garmin (scale or watch), no Apple Health, no Strava. Body measurements and exercise energy are entered by hand (D-084). |
 | Energy balance | Training expenditure feeds the daily balance: a 1 h run counts against intake (D-087). |
 | Provenance | A stored fact may carry its source, method and confidence; each is **optional** (a body-fat reading of unknown origin is valid). Derived numbers are computed, never stored, and shown with the formula or rule that produced them (D-085). |
@@ -143,6 +143,7 @@ Rules:
 
 - The LLM never supplies nutrients for a food that exists in the reference. It splits « pasta bolognese plate » into ingredients and quantities; numbers come from the reference. An LLM nutrient estimate is a last resort, flagged, and saved as a low-confidence food with source `llm_estimate`.
 - Raw inputs are kept so they can be reprocessed when prompts or models improve.
+- AI calls always go through aiport; Upkeep defines no provider (no provider setting, SDK, key or model name). Models are aiport aliases.
 - The aiport client sits behind a port in `services/` (protocol) with an HTTP adapter; tests use a fake adapter; a test calling the real gateway carries `@pytest.mark.live`.
 - AI is optional: with no aiport configured, the parsing entry is hidden and manual logging is complete.
 
