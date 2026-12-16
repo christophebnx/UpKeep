@@ -2,6 +2,24 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
+## Release 2.0.0
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| F0 Upkeep foundation | todo | | |
+| C1 Shared core | todo | | |
+| B1 Body | todo | | |
+| N1 Food reference | todo | | |
+| N2 CIQUAL import | todo | | |
+| N3 Recipes and daily food log | todo | | |
+| N4 Nutrition goals and plans | todo | | |
+| E1 Energy and daily balance | todo | | |
+| G1 Goal progress and forecast | todo | | |
+| A1 Text meal parsing | todo | | |
+| R2 Operations and release 2.0.0 | todo | | |
+
+## Release 1.0.0
+
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | B0 Bootstrap | done | 45ef5e4 | Package `rack_overflow`, CLI `rack`; approved brief, roadmap, decisions D-012 to D-043; hooks checked (secret read and push on `main` blocked, formatter runs); 52 tests, ruff and duplicate-code green locally. Commit on `main` not tried live; the hook code checks it like push, but `tests/unit/test_guard_paths.py` covers only the push case. |
@@ -18,6 +36,8 @@ Maintained by the `/build-roadmap` skill. Branch: the session's designated branc
 None.
 
 ## User validations pending
+
+Release 1.0.0 (still open; the NAS ones are replaced by the R2 install of 2.0.0, nothing of 1.0.0 is installed):
 
 - L1a: run the browser tests on WebKit (`RACK_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e` on a machine with WebKit installed); only Chromium ran in the build environment.
 - L1b: install on the NAS following `docs/deployment/nas.md`.

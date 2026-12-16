@@ -11,7 +11,7 @@ Rack Overflow is a personal training tracker (strength, kettlebell, bodyweight, 
 3. Log a session fast: prefilled sets and settings, steppers, one tap per unchanged set.
 4. Track progress: history, records, RM measured or estimated, charts.
 
-The V1 scope, milestones and settled questions are in `docs/release-1.0.0-brief.md` (approved). Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
+The product is being renamed **Upkeep** and extended with body, nutrition, goals, energy and forecast modules: release 2.0.0, scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16; milestone F0 renames the package, CLI and this file, D-080). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
 
 ## Commands
 
@@ -49,7 +49,7 @@ Always pass `--config config.example.toml` in development: the default `config.t
 6. **Decisions are recorded.** A decision that changes how the system behaves goes into `docs/decisions.md`. A decision is never reversed silently: add an entry that supersedes it.
 7. **Canonical integer units.** Weights in grams, durations in seconds, distances in metres, stored as integers; conversion to kg and km only on display (D-020). A `decimal` variable is an integer with the variable's scale; an `enum` value is stored by its stable key, never its label (D-032).
 8. **History is never physically deleted.** Exercises, variables and templates are archived; sessions and sets are soft-deleted with `deleted_at` (D-021). A variable linked to exercises with history cannot be deleted.
-9. **Facts are stored, indicators computed.** Last performance, e1RM, records and volume are computed from stored facts, never stored themselves; one write per fact (D-021, D-033).
+9. **Facts are stored, indicators computed.** Last performance, e1RM, records and volume are computed from stored facts, never stored themselves; one write per fact (D-021, D-033). Provenance on a fact is optional; lean mass, trends, energy and forecasts are computed too (D-085).
 10. **Schema changes go through Alembic migrations**, SQL kept Postgres-compatible, `user_id` on root tables (D-016, D-017).
 11. **Every non-GET request is JSON** and passes the security middleware; no form-encoded body, no inline script or style, no external resource in pages (D-034).
 12. **No French text in code.** User-facing strings come from `locales/fr.json` (D-036).
@@ -57,6 +57,7 @@ Always pass `--config config.example.toml` in development: the default `config.t
 ## Language convention
 
 - English: code, identifiers, JSON keys, file and folder names, every `.md` in the repo, prompts, skills, agents, commit messages.
+- Conversation with the user: French. Claude sessions and agents talk to each other in English (D-089).
 - User language, French only in V1 (D-027): UI strings, seed data, exported content, messages shown to the end user. URL paths seen by the user are in French; route functions stay in English. The CLI is a technical tool and stays in English (D-004).
 
 ## How to work
@@ -90,10 +91,11 @@ Always pass `--config config.example.toml` in development: the default `config.t
 
 ## Out of scope (do not build unless asked)
 
-V1 excludes (brief section 3.2):
+Release 2.0.0 excludes (brief `docs/release-2.0.0-brief.md` section 3.2):
 
 - Offline mode, PWA, service worker, separate mobile app (D-015).
-- HTTPS and reverse proxy (D-013): V2.
+- HTTPS and reverse proxy (D-013).
 - Rest timer, work / rest ratio of intervals, unit switch (D-028, D-041, D-029).
-- Excel import, %1RM targets (V1.x); AI features, body metrics, actual multi-user (V2).
-- External integrations (Garmin, Apple Health, Strava), scanned log import, social, nutrition, auto-progression programs.
+- Every external integration: Garmin (scale, watch, Connect), Apple Health, Strava, OpenFoodFacts (D-084). Body and energy data are typed by hand.
+- Voice and photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text meal parsing through aiport is the only AI feature (D-086).
+- Excel import, %1RM targets, exercise variants (2.x); actual multi-user; social; auto-progression programs.

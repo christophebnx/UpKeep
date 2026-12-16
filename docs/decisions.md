@@ -38,7 +38,7 @@ Enforced by `permissions.deny` in `.claude/settings.json` and by the PreToolUse 
 **D-010 — Conventional Commits with a `Milestone:` footer, checked by a commit-msg hook.**
 `tools/check_commit_message.py` (installed by `uv run pre-commit install`) rejects malformed messages. The footer ties every commit to a roadmap item. Git's own merge, revert and fixup messages pass unchecked.
 
-**D-011 — English for code and repository text; the user language for what the end user sees.**
+**D-011 — English for code and repository text; the user language for what the end user sees. (conversation language refined by D-089)**
 Code, identifiers, docs, prompts, agents, skills and commits in English. UI strings and exported content in the user language, from locale files.
 
 **D-078 — Agents and skills follow the `template_claude_core` framework, adapted by hand (2026-12-16).**
@@ -77,7 +77,7 @@ A setting (seat height, grip) is fixed for the exercise within a session and pre
 **D-020 — Canonical integer units: grams, seconds, metres.**
 Conversion to kg and km happens only on display. No rounding error in storage.
 
-**D-021 — Facts are stored, indicators are computed; history is never physically deleted.**
+**D-021 — Facts are stored, indicators are computed; history is never physically deleted. (provenance refined by D-085)**
 Sessions, sets, settings and measured RMs are stored; last performance, e1RM, records and volume are computed on the fly (low volume, no cache to invalidate). Exercises and variables are archived, sessions and sets soft-deleted (`deleted_at`).
 
 **D-022 — RM: measured or estimated origin is tracked; the estimation formula is a global setting.**
@@ -90,9 +90,10 @@ A slot is a specific exercise or a menu of proposed exercises chosen during the 
 `git` clone on `main`, `uv sync --frozen`, `rack migrate`, `rack serve`. SQLite on local storage only. The choice of host is reversible (backup, restore, URL change).
 
 **D-025 — AI features are deferred to V2, behind a module of domain tasks with a configurable provider.**
-V1 only keeps tracking computations reusable through `services/`.
+Superseded by D-084 and D-086 (text meal parsing through aiport is in 2.0; other AI features stay 2.x or later). V1 only keeps tracking computations reusable through `services/`.
 
 **D-026 — Name Rack Overflow: distribution `rack-overflow`, package `rack_overflow`, CLI `rack`.**
+Superseded by D-080 (renamed Upkeep: distribution, package and CLI `upkeep`).
 
 **D-027 — The user language is French, and only French, in V1.**
 Refines D-011: UI strings, messages, seed data and exports in French; code, docs and the CLI in English (D-004).
@@ -151,7 +152,7 @@ A process-wide audit hook, activated around each test, refuses writes under the 
 
 ### Technical foundation (L1a, design note `docs/architecture/2026-11-03-l1a-technical-foundation.md`)
 
-**D-044 — Configuration: one required TOML file passed with `--config`, secrets in the `.env` beside it, loaded once by the CLI.**
+**D-044 — Configuration: one required TOML file passed with `--config`, secrets in the `.env` beside it, loaded once by the CLI. (TOML format amended by D-081)**
 `--config` defaults to `config.toml` in the current folder; a missing or invalid file, an unknown key or a wrong type is an error (exit 1), never a silent default. Relative `data_dir` is resolved against the config file's folder; `.env` is read with `dotenv_values` without touching `os.environ`. The committed `config.example.toml` is the development configuration (`.local/dev-data`). Only `cli.py` calls the loader; every other layer receives values. Refines the configuration convention of `docs/architecture.md`. Rules out: environment variables read by inner layers, defaults that could put production data in a development folder.
 
 **D-045 — Backups: `rack-<UTC timestamp>.sqlite` snapshots by `VACUUM INTO` through the atomic writer, age-based retention keeping the newest, snapshot before a migration.**
@@ -203,7 +204,7 @@ Refinement (L3 UI design, 2026-11-03): indicative targets show durations in a co
 Tiers: exact, prefix, every token a token prefix, initials (stop-words ignored, « DC »), substring, edit distance 1–2 on token prefixes; ties by recency (L4) then name; 20 results. The catalog is about a hundred strings, so ranking in memory takes under a millisecond. Rules out: rapidfuzz (compiled dependency, not in brief §10), SQLite FTS5 (not Postgres-compatible, no accent folding), a `name_normalised` column (migration and a copy to keep in sync).
 
 **D-057 — The seed is a packaged JSON data file applied by `rack migrate` after the schema upgrade, in versioned steps recorded in `app_setting` `seed.version`.**
-Step 1 (L2) creates the 41 exercises of brief §6.1 with core-quantity fields and aliases for `SINGLE_USER_ID`; L3 adds step 2 (templates). Steps above the stored version run in one transaction, then the version is stored, so a second run adds nothing, and a seeded exercise the user renamed or archived never comes back; an exercise whose normalised name already exists is skipped. The data goes through the same domain validators as the UI. Rules out: an Alembic data migration (frozen, cannot be corrected, French data in a migration), a separate `rack seed` command, seeding at server start-up. Refined by D-060 (2026-11-03).
+Superseded by D-083 (no seed data: the exercises and templates are no longer seeded). Step 1 (L2) creates the 41 exercises of brief §6.1 with core-quantity fields and aliases for `SINGLE_USER_ID`; L3 adds step 2 (templates). Steps above the stored version run in one transaction, then the version is stored, so a second run adds nothing, and a seeded exercise the user renamed or archived never comes back; an exercise whose normalised name already exists is skipped. The data goes through the same domain validators as the UI. Rules out: an Alembic data migration (frozen, cannot be corrected, French data in a migration), a separate `rack seed` command, seeding at server start-up. Refined by D-060 (2026-11-03).
 
 ### Templates (L3, design note `docs/architecture/2026-11-03-l3-templates.md`)
 
@@ -214,7 +215,7 @@ Refines D-023 and D-021. Template name 1–60 chars, unique per user after case 
 Targets are typed in display units (one reps text « 8–10 », durations and distances through `domain/units`) and shown by one formatter (`web/display.Display.target`, « 3 × 0:30 / 12 · par côté »). A menu may carry parts for different exercises (plank duration and crunch reps); L4 uses the parts matching the chosen exercise's fields. No weight or %1RM target in V1 (V1.x). Rules out: new target columns, a JSON target, separate min / max inputs.
 
 **D-060 — Seed exercises carry a stable `seed_key` (revision 0003); step 2 of the seed creates the four templates of brief §6.1 referencing exercises by key.**
-Refines D-057. `exercise.seed_key` (nullable, unique per user) is set by step 1, and on an exercise the user had already created with the same normalised name (adopted). Databases seeded before keys existed get them once, by normalised name, at the start of step 2; from then on references are by key, so renaming a seeded exercise never breaks the template seed. A template whose normalised name exists is skipped; an unresolved key drops the option or slot (a menu left without option is not created). Template names are the brief's titles. Rules out: references by name only, a key map in `app_setting`.
+Superseded by D-083 (no seed data; `seed_key` dropped with the squashed revision of D-082). Refines D-057. `exercise.seed_key` (nullable, unique per user) is set by step 1, and on an exercise the user had already created with the same normalised name (adopted). Databases seeded before keys existed get them once, by normalised name, at the start of step 2; from then on references are by key, so renaming a seeded exercise never breaks the template seed. A template whose normalised name exists is skipped; an unresolved key drops the option or slot (a menu left without option is not created). Template names are the brief's titles. Rules out: references by name only, a key map in `app_setting`.
 
 ### Session logging (L4, design note `docs/architecture/2026-11-03-l4-session-logging.md`)
 
@@ -285,3 +286,37 @@ Superseded by D-079 (CI paused: manual dispatch only). Supersedes D-012. `.githu
 
 **D-079 — GitHub CI is paused: the workflow runs only on manual dispatch; checks run locally before every pull request (2026-12-16).**
 Supersedes D-077. `.github/workflows/ci.yml` keeps its job (ruff, pytest `not live`, gitleaks) but its only trigger is `workflow_dispatch`. Before opening a pull request, run locally: `uv run pytest -q -n auto -m "not live"`, `uv run ruff check . && uv run ruff format --check .`, `uv run pylint --disable=all --enable=duplicate-code src`; pre-commit runs gitleaks on every commit. Why: the user tests here before pull requests, and Actions minutes are not spent twice. Rules out: automatic runs on pull requests or pushes. Status: approved by the user on 2026-12-16.
+
+## Release 2.0.0 (brief `docs/release-2.0.0-brief.md`)
+
+The entries below come from the release 2.0.0 brief. Status of each: user decision, approved on 2026-12-16, unless marked otherwise.
+
+**D-080 — The product is Upkeep: distribution `upkeep`, package `upkeep`, CLI `upkeep`; the name « Rack Overflow » is dropped entirely.**
+Supersedes D-026. The repository is already renamed (no redirect needed, nothing is installed). The rename covers the package, the CLI, the export format name (`upkeep-export`), snapshot and log file names, the NAS and Jelastic guides (user and unit `upkeep`), every `CLAUDE.md`, agents, skills and hooks. No internal nickname for the training module. Done in milestone F0. Rejected: keeping `rack` as an alias command, keeping « Rack Overflow » as the training module's name.
+
+**D-081 — The settings file is YAML (`config.example.yaml`, default `config.yaml`); secrets stay in the `.env` beside it.**
+Amends the format part of D-044; everything else in D-044 holds (one required file, `--config`, unknown key or wrong type is an error, relative `data_dir` resolved against the file's folder, loaded once by the CLI). PyYAML `safe_load` only, validated by the same Pydantic settings model. The isolation guard and the secret-reading hook protect `config.yaml` as they protected `config.toml`. Why: the user's other services (aiport) use YAML. Done in F0. Rejected: keeping TOML, accepting both formats.
+
+**D-082 — Alembic revisions 0001–0004 are squashed into one fresh revision 0001; no data migration.**
+Nothing is installed (the NAS install of 1.0.0 was never validated), so no database at revision 0004 exists to upgrade. The new 0001 creates the schema of 1.0.0 minus `exercise.seed_key`. A database at an old revision is refused by `upkeep migrate` with a clear message. Later 2.0 milestones add revisions 0002 onwards as usual (invariant 10). Done in F0. Rejected: keeping the 1.0.0 chain, a conversion tool.
+
+**D-083 — No seed data: the 41 exercises and the four templates are removed; the user creates everything.**
+Supersedes D-057 and D-060. `upkeep migrate` creates the schema only; the seed data file, the seed steps and `seed.version` go. Tests that used seeded exercises build their own fixtures. If a later milestone needs reference data (CIQUAL), it is imported by its own command (D-088), not by `migrate`. Done in F0. Rejected: an optional seed command, keeping the templates without exercises.
+
+**D-084 — Release 2.0.0 adds body, nutrition, goals, energy and forecast modules; no external integration of any kind: body measurements and exercise energy are entered by hand.**
+Moves « body metrics » and « nutrition » from out of scope into 2.0 (amends brief 1.0.0 §3, section 3.2). No Garmin scale or watch, no Garmin Connect, no Apple Health, Strava or OpenFoodFacts; manual entry is the only input besides the CIQUAL import and text meal parsing. The 2.0 / 2.x / later cut is in `docs/release-2.0.0-brief.md` §3. Rejected: the unofficial Garmin wrapper (unstable, credentials to store), any scheduled pull.
+
+**D-085 — Provenance (source, method, confidence) is stored with a fact where it applies, each part optional; derived numbers are computed, never stored, and shown with their formula or rule.**
+Refines D-021 and D-033 without exception: last performance, records, e1RM, lean mass, trends, basal metabolism, exercise kcal, daily balance and ETA are computed on read. Stored facts that carry provenance: body measurements (method optional: a body-fat value of unknown origin is valid), foods (`ciqual`, `manual`, `llm_estimate`, with confidence), a manually typed measured kcal on a session. Keys are stable (D-032). An adaptive TDEE (2.x) that needs frozen weekly values will need its own decision. Rejected: mandatory provenance, stored `DerivedRecord` / `EnergyEntry` / `TdeeSnapshot` tables.
+
+**D-086 — AI calls go through the user's aiport gateway behind a port in `services/` with an HTTP adapter; calls are synchronous; Upkeep validates the LLM's JSON against its own Pydantic model and retries once; in 2.0 only text meal parsing uses it.**
+Supersedes D-025 (together with D-084). The port is a protocol; the adapter calls aiport's native `POST /api/runs` (exact contract read from the aiport repository at design time); a fake adapter serves the tests, a real call carries `@pytest.mark.live` (invariant 5). Settings: `aiport.base_url`, `aiport.model` (an aiport alias), timeout; the API key in `.env`. aiport has no structured-output field in its common request, so the schema goes in the prompt and validation is Upkeep's. Raw inputs are stored with the prompt and model versions for reprocessing. The LLM never supplies nutrients for a food in the reference; a last-resort estimate is saved as a low-confidence `llm_estimate` food. With no aiport configured, the feature is hidden. Rejected: calling providers directly, Pydantic AI in Upkeep, asynchronous jobs in 2.0, streaming.
+
+**D-087 — Energy: basal by Katch-McArdle from the latest lean mass (Mifflin-St Jeor from the profile when no body fat is known), one fixed sedentary factor, exercise kcal per session net of resting kcal; a typed measured value overrides the estimate; the daily target is the plan's base target plus the day's net exercise kcal.**
+Exercise estimation methods by exercise: running ≈ 1 kcal per kg per km, METs × kg × hours with a MET value on the exercise, a flat strength MET over the session time. Never an « active » factor on top of logged training. Training and rest days get different targets with one setting. ETA in 2.0 is a range from the plan's deficit or the recent average balance of complete days. Rejected: two configured targets (training / rest day), an activity factor that double-counts training, the static 7 700 kcal rule as a single date (a range is shown).
+
+**D-088 — The CIQUAL food table is imported in bulk by a CLI command from the official ANSES file; no lazy online lookup.**
+Default proposed by Claude and accepted with the brief (2026-12-16). The command reads a local file (path argument), is idempotent (stable CIQUAL code per food), and marks foods `source = ciqual`; imported foods are never edited in place, a correction creates a personal food. Attribution (Etalab open licence) in the UI and docs. Rejected: import at `migrate` (D-083), OpenFoodFacts or any online lookup at runtime (D-084).
+
+**D-089 — The conversation with the user is in French; docs, decisions, commits and every exchange between Claude sessions and agents are in English.**
+Refines D-011. Agents' prompts and returns, `SendMessage` between sessions and design notes stay English; only Claude's replies to the user switch to French. Rejected: French docs, French agent prompts.
