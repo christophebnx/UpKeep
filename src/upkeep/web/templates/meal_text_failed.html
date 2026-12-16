@@ -16,9 +16,9 @@
   {% endif %}
   <h2>{{ t("meal_text.your_text") }}</h2>
   <blockquote class="raw-text">{{ view.text }}</blockquote>
-  <p class="loading" role="status">{{ t("meal_text.loading") }}</p>
+  <p id="chargement-analyse" class="loading htmx-indicator" role="status">{{ t("meal_text.loading") }}</p>
   <div class="actions">
-    <button class="button button--primary" type="button" hx-post="/repas-texte/{{ view.id }}/analyse" hx-swap="none" hx-request='{"timeout": {{ timeout_ms }}}' hx-disabled-elt="this">{{ t("action.retry") }}</button>
+    <button class="button button--primary" type="button" hx-post="/repas-texte/{{ view.id }}/analyse" hx-swap="none" hx-request='{"timeout": {{ timeout_ms }}}' hx-indicator="#chargement-analyse" hx-disabled-elt="this">{{ t("action.retry") }}</button>
     <a class="button" href="/repas-texte?date={{ view.local_date }}&amp;repas={{ view.meal }}">{{ t("meal_text.another") }}</a>
   </div>
   {% include "meal_text_discard.html" %}

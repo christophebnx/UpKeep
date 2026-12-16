@@ -482,7 +482,7 @@ raw_input = sa.Table(
     "raw_input",
     metadata,
     _id(),
-    _user_id(),
+    sa.Column("user_id", sa.Integer, nullable=False),  # indexed by the (user_id, id) index below
     _text("kind"),
     _text("subject"),
     _text("text"),

@@ -110,3 +110,12 @@ def test_the_key_and_the_text_never_leak(caplog: pytest.LogCaptureFixture) -> No
         adapter.run(MESSAGES)
     seen = repr(adapter) + str(caught.value) + caplog.text
     assert KEY not in seen and "un yaourt" not in seen
+
+
+def test_any_other_http_error_is_a_generic_failure() -> None:
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise httpx.DecodingError("bad body", request=request)
+
+    with pytest.raises(LlmError) as caught:
+        client(httpx.MockTransport(broken)).run(MESSAGES)
+    assert caught.value.code == "ai_failed"

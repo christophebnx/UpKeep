@@ -28,8 +28,8 @@
   {% endfor %}
   {% else %}
   <p><span class="tag">{{ show.draft_state(row.state) }}</span></p>
-  {% if row.food is none %}<p class="muted">{{ t("meal_text.reason.no_food") }}</p>
-  {% elif row.quantity_confidence is none %}<p class="muted">{{ t("meal_text.reason.no_quantity") }}</p>{% endif %}
+  {% if row.food is none %}<p id="raison-{{ rid }}" class="muted">{{ t("meal_text.reason.no_food") }}</p>
+  {% elif row.quantity_confidence is none %}<p id="raison-{{ rid }}" class="muted">{{ t("meal_text.reason.no_quantity") }}</p>{% endif %}
   {% if row.food is not none and row.food_confidence == "medium" %}<p class="muted">{{ t("meal_text.reason.food_medium") }}</p>{% endif %}
   {% if row.food is not none and row.food_confidence == "low" %}<p class="muted">{{ t("meal_text.reason.food_low") }}</p>{% endif %}
   {% if row.quantity_confidence == "low" %}<p class="muted">{{ t("meal_text.reason.quantity_low") }}</p>{% endif %}
@@ -37,7 +37,7 @@
   <h3 class="draft-row__food">{{ row.food.name }}{% if row.food.is_recipe %} <span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}{% if row.food.source == "llm_estimate" %} <span class="tag">{{ t("meal_text.estimate_tag") }}</span>{% endif %}{% if row.food_confidence in ("medium", "low") %} <span class="tag">{{ show.match_confidence(row.food_confidence) }}</span>{% endif %}</h3>
   <input type="hidden" name="food_{{ key }}" value="{{ row.food.id }}">
   {% endif %}
-  <label class="choice draft-row__include"><input type="checkbox" name="include" value="{{ key }}"{% if row.state == "unresolved" %} disabled{% else %} checked{% endif %} aria-label="{{ t('meal_text.include_label', name=row.name) }}"> {{ t("meal_text.include") }}</label>
+  <label class="choice draft-row__include"><input type="checkbox" name="include" value="{{ key }}"{% if row.state == "unresolved" %} disabled aria-describedby="raison-{{ rid }}"{% else %} checked{% endif %} aria-label="{{ t('meal_text.include_label', name=row.name) }}"> {{ t("meal_text.include") }}</label>
   {% if row.food is not none %}
   {% if row.chips and not row.food.is_recipe %}
   <fieldset class="chips" hx-get="{{ base }}" hx-trigger="change" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace">
@@ -84,8 +84,8 @@
   </details>
   {% if not row.parts and row.state == "unresolved" %}
   <div class="draft-row__estimate">
-    <p class="loading" role="status">{{ t("meal_text.estimate_loading") }}</p>
-    <button class="button" type="button" hx-post="{{ base }}/estimation" hx-target="#estimation-{{ rid }}" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-disabled-elt="this">{{ t("meal_text.estimate_button") }}</button>
+    <p id="chargement-{{ rid }}" class="loading htmx-indicator" role="status">{{ t("meal_text.estimate_loading") }}</p>
+    <button class="button" type="button" hx-post="{{ base }}/estimation" hx-target="#estimation-{{ rid }}" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-indicator="#chargement-{{ rid }}" hx-disabled-elt="this">{{ t("meal_text.estimate_button") }}</button>
     <p class="muted">{{ t("meal_text.estimate_hint") }}</p>
     <div id="estimation-{{ rid }}"></div>
   </div>

@@ -65,11 +65,9 @@ def upgrade() -> None:
     )
     with op.batch_alter_table("raw_input", schema=None) as batch_op:
         batch_op.create_index(batch_op.f("ix_raw_input_user_id_id"), ["user_id", "id"], unique=False)
-        batch_op.create_index(batch_op.f("ix_raw_input_user_id"), ["user_id"], unique=False)
 
 
 def downgrade() -> None:
     with op.batch_alter_table("raw_input", schema=None) as batch_op:
-        batch_op.drop_index(batch_op.f("ix_raw_input_user_id"))
         batch_op.drop_index(batch_op.f("ix_raw_input_user_id_id"))
     op.drop_table("raw_input")

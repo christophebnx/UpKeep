@@ -119,19 +119,25 @@ def extraction_messages(text: str) -> list[Message]:
     return [(SYSTEM, system_prompt()), (USER, _user_message(text))]
 
 
-def retry_messages(text: str, bad_output: str, problem: str) -> list[Message]:
-    """The first two messages, the unusable answer and the request to fix it."""
-    messages = extraction_messages(text)
+def retry_request(messages: list[Message], bad_output: str, problem: str) -> list[Message]:
+    """`messages` (the first request), the unusable answer (left out when blank: aiport refuses a
+    blank message) and the request to fix it: the one retry builder of every prompt."""
+    retry = list(messages)
     if bad_output.strip():
-        messages.append((ASSISTANT, bad_output))
-    messages.append(
+        retry.append((ASSISTANT, bad_output))
+    retry.append(
         (
             USER,
             f"Your previous answer could not be used: {problem}. "
             "Reply again with only one JSON object that follows the schema.",
         )
     )
-    return messages
+    return retry
+
+
+def retry_messages(text: str, bad_output: str, problem: str) -> list[Message]:
+    """The extraction request, the unusable answer and the request to fix it."""
+    return retry_request(extraction_messages(text), bad_output, problem)
 
 
 def _json_of(output: str) -> object:

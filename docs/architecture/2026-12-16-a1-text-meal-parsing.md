@@ -203,11 +203,11 @@ For each item, key `"i"`; for each part of an item, key `"i.j"`:
   1. the row is `parsed` (`raw_input_committed`; `pending` / `failed` → `raw_input_not_parsed`);
   2. `domain/meal_resolution.commit_plan(extraction, body)`: known keys only, each at most once, never a dish and one of its parts (`dish_and_parts`), at least one item (`nothing_to_commit`); date and meal through `capture_draft`'s rules;
   3. for each item with `remember`: the corrections recomputed from `parse_json`, the automatic resolution and the final choice; an alias through `services/foods.add_alias_in`, a portion through `add_portion_in` / `update_portion_in`; a correction refused by its rule (alias taken or equal to the name, archived food) is skipped, never blocking the commit;
-  4. the entries through `services/food_log.add_entries_in(connection, …)` (precision `estimated`; a remembered portion's id when the grams equal it); a refusal raises `EntriesRefused(index, problems)` (a `CatalogError` subclass), mapped back to the item key;
+  4. the entries through `services/food_log.add_entries_in(connection, …)` (precision `estimated`; a remembered portion's id when the grams equal it); a refusal raises `EntriesRefusedError(index, problems)` (a `CatalogError` subclass), mapped back to the item key;
   5. the row `committed`, `committed_at = now`.
 - `discard(engine, user_id, raw_id, now)`: soft delete (a committed row too: its entries stay).
 
-**`services/food_log`** (extended, no copy): `add_entries_in(connection, user_id, local_date, inputs, now, today)` holds the current body of `add_entries`, which becomes `with engine.begin() as c: return add_entries_in(c, …)`; a refused input raises `EntriesRefused(index, problems)`, a `CatalogError` subclass with the same problems, so the day view is unchanged.
+**`services/food_log`** (extended, no copy): `add_entries_in(connection, user_id, local_date, inputs, now, today)` holds the current body of `add_entries`, which becomes `with engine.begin() as c: return add_entries_in(c, …)`; a refused input raises `EntriesRefusedError(index, problems)`, a `CatalogError` subclass with the same problems, so the day view is unchanged.
 
 **`services/foods`** (extended, no copy): `add_alias_in`, `add_portion_in`, `update_portion_in` on a caller's connection; the existing functions wrap them (the `goals.active_goals_in` pattern).
 
@@ -286,7 +286,7 @@ New map rows:
 
 ## Impacts
 
-- **Decisions** D-160 to D-167 (written in `docs/decisions.md`, section « AI ingestion (A1) »). None superseded; refined: D-086 (settings, call, retry), D-122 (A1 matches `label_key`, a remembered portion may rewrite grams), D-142 (`add_entries_in`, `EntriesRefused`), D-145 (`add_entries` API), D-123 (`ranked`).
+- **Decisions** D-160 to D-167 (written in `docs/decisions.md`, section « AI ingestion (A1) »). None superseded; refined: D-086 (settings, call, retry), D-122 (A1 matches `label_key`, a remembered portion may rewrite grams), D-142 (`add_entries_in`, `EntriesRefusedError`), D-145 (`add_entries` API), D-123 (`ranked`).
 - **Dependency**: httpx moves to `[project] dependencies` (brief §10); `uv.lock` updated.
 - **Migration** `0006_raw_input.py` (down `0005`); downgrade drops the table. Tests pinning the head move to `0006`; `with_extra_revision` derives from the head already. The main session renumbers if the other branch's `0006` merges first.
 - **Export**: no code (`exported_columns` picks the table up); `tests/support/populated.py` gains a committed, a failed and a soft-deleted raw input. R2 bumps `format_version`.

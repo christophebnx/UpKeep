@@ -269,7 +269,7 @@ def _portion(
     return PortionRef(row.id, row.grams)
 
 
-class EntriesRefused(CatalogError):  # noqa: N818
+class EntriesRefusedError(CatalogError):
     """`add_entries_in` refused the input at `index`; `problems` are its problems."""
 
     def __init__(self, index: int, problems: Sequence[Problem]) -> None:
@@ -286,15 +286,15 @@ def add_entries_in(
     today: date,
 ) -> list[int]:
     """`add_entries` on the caller's connection (A1 commits a meal with its remembered corrections
-    in one transaction); a refused input raises `EntriesRefused` carrying its index."""
+    in one transaction); a refused input raises `EntriesRefusedError` carrying its index."""
     drafts: list[EntryDraft] = []
     for index, item in enumerate(inputs):
         try:
             drafts.append(_entry_draft(connection, user_id, local_date, today, item))
-        except EntriesRefused:
+        except EntriesRefusedError:
             raise
         except CatalogError as error:
-            raise EntriesRefused(index, error.problems) from error
+            raise EntriesRefusedError(index, error.problems) from error
     return queries.insert_entries(connection, user_id, local_date.isoformat(), drafts, to_text(now))
 
 

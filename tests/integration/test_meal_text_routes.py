@@ -4,6 +4,7 @@ estimate, commit, failure and the absence of the feature without an AI adapter."
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
@@ -204,3 +205,22 @@ def test_discard_asks_then_removes(ai_client: TestClient) -> None:
     gone = ai_client.request("DELETE", url, json={}, headers=HTMX)
     assert gone.status_code == 204 and gone.headers["HX-Redirect"] == "/repas-texte"
     assert ai_client.get(url, headers=PAGE).status_code == 404
+
+
+def _indicator_wired(html: str) -> bool:
+    """Every `hx-indicator="#id"` points at an element of the page that carries `htmx-indicator`."""
+    targets = re.findall(r'hx-indicator="#([^"]+)"', html)
+    return bool(targets) and all(
+        re.search(rf'id="{t}" class="loading htmx-indicator"', html) for t in targets
+    )
+
+
+def test_the_long_waits_show_their_loading_text(ai_client: TestClient, llm: FakeLlm) -> None:
+    llm.script(LlmError("ai_timeout"), json.dumps(EXTRACTION), json.dumps({"items": []}))
+    failed = capture(ai_client)
+    assert _indicator_wired(ai_client.get(failed, headers=PAGE).text)
+    assert ai_client.post(f"{failed}/analyse", json={}, headers=HTMX).status_code == 204
+    assert _indicator_wired(ai_client.get(failed, headers=PAGE).text)  # the estimate button of a row
+    llm.script(json.dumps({"items": []}))
+    empty = capture(ai_client)
+    assert _indicator_wired(ai_client.get(empty, headers=PAGE).text)  # the zero-item « Réessayer »

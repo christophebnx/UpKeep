@@ -408,7 +408,7 @@ def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
     slot = ""
     try:
         result = service.commit(engine, user, raw_id, body.commit(), request.app.state.clock(), today)
-    except service.EntryRefused as error:
+    except service.EntryRefusedError as error:
         row_errors[error.key] = _first_message(request, error)
     except CatalogError as error:
         slot = _first_message(request, error)

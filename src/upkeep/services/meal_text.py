@@ -20,7 +20,7 @@ from upkeep.domain import meal_text as rules
 from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.errors import NotFoundError
-from upkeep.domain.food_log import ENTRY_MAX_G, entry_parts, step_texts, total
+from upkeep.domain.food_log import Source, entry_parts, readable_quantity, step_texts, total
 from upkeep.domain.foods import UNKNOWN, Amounts, amounts
 from upkeep.domain.meal_resolution import (
     CommitBody,
@@ -172,7 +172,7 @@ class _Reference:
     recent: list[int]
     facts: dict[int, FoodFacts]
     refs: dict[int, FoodRef]
-    sources: dict[int, object] = field(default_factory=dict)
+    sources: dict[int, Source] = field(default_factory=dict)
 
 
 # --- capture and parse
@@ -212,28 +212,40 @@ def _ask(llm: LlmPort, text: str) -> tuple[rules.MealExtraction, str, str | None
         raise MealTextError(INVALID_ANSWER) from None
 
 
+@dataclass(frozen=True)
+class _Outcome:
+    """What one attempt to parse produced, as `storage/raw_inputs.write_outcome` stores it."""
+
+    status: str
+    model: str
+    run_id: str | None = None
+    parse_json: str | None = None
+    error_code: str | None = None
+    upstream_code: str | None = None
+
+
 def _parse(engine: Engine, llm: LlmPort, raw_id: int, text: str, now: datetime) -> None:
     """Call the AI, then write the outcome (guarded: not once committed or discarded)."""
-    outcome: dict[str, object]
+    outcome = _Outcome("failed", llm.model)
     try:
         extraction, model, run_id = _ask(llm, text)
-        outcome = {
-            "status": "parsed",
-            "model": model,
-            "run_id": run_id,
-            "parse_json": extraction.model_dump_json(),
-        }
+        outcome = _Outcome("parsed", model, run_id=run_id, parse_json=extraction.model_dump_json())
     except LlmError as error:
-        outcome = {
-            "status": "failed",
-            "model": llm.model,
-            "error_code": error.code,
-            "upstream_code": error.upstream_code,
-        }
+        outcome = _Outcome("failed", llm.model, error_code=error.code, upstream_code=error.upstream_code)
     except MealTextError as error:
-        outcome = {"status": "failed", "model": llm.model, "error_code": error.code}
+        outcome = _Outcome("failed", llm.model, error_code=error.code)
     with engine.begin() as connection:
-        queries.write_outcome(connection, raw_id, processed_at=to_text(now), **outcome)  # type: ignore[arg-type]
+        queries.write_outcome(
+            connection,
+            raw_id,
+            status=outcome.status,
+            processed_at=to_text(now),
+            model=outcome.model,
+            run_id=outcome.run_id,
+            parse_json=outcome.parse_json,
+            error_code=outcome.error_code,
+            upstream_code=outcome.upstream_code,
+        )
 
 
 def _live(connection: sa.Connection, user_id: int, raw_id: int) -> sa.Row:
@@ -323,23 +335,11 @@ def _choice_ids(choices: Mapping[str, ItemChoice]) -> list[int]:
 
 
 def _parse_grams(text: str | None) -> int | None:
-    if not text:
-        return None
-    try:
-        grams = units.parse(units.GRAMS, text)
-    except units.UnitError:
-        return None
-    return grams if 1 <= grams <= ENTRY_MAX_G else None
+    return readable_quantity(text, None)[0]
 
 
 def _parse_servings(text: str | None) -> int | None:
-    if not text:
-        return None
-    try:
-        value = units.parse(units.DECIMAL, text, scale=2)
-    except units.UnitError:
-        return None
-    return value if value > 0 else None
+    return readable_quantity(None, text)[1]
 
 
 def _initial_texts(quantity: Quantity | None, is_recipe: bool) -> tuple[str | None, str | None]:
@@ -415,7 +415,7 @@ def _row_view(
     state = resolution.state_of(match, quantity)
     amount = None
     if food_id is not None and quantity is not None and food_id in ref.sources:
-        amount = amounts(entry_parts(ref.sources[food_id], quantity.grams, quantity.servings))  # type: ignore[arg-type]
+        amount = amounts(entry_parts(ref.sources[food_id], quantity.grams, quantity.servings))
     alternatives = tuple(ref.refs[i] for i in (row.food.alternatives if row.food else ()) if i in ref.refs)
     final_grams = quantity.grams if quantity else None
     return DraftRow(
@@ -462,7 +462,7 @@ def _flat(rows: Sequence[DraftRow]) -> list[DraftRow]:
 
 def _draft_total(rows: Sequence[DraftRow], ref: _Reference, choices: Mapping[str, ItemChoice]) -> Amounts:
     lists = [
-        entry_parts(ref.sources[r.food.id], _grams(r), _servings(r))  # type: ignore[arg-type]
+        entry_parts(ref.sources[r.food.id], _grams(r), _servings(r))
         for r in _flat(rows)
         if r.food and r.state != resolution.UNRESOLVED and r.food.id in ref.sources
     ]
@@ -555,14 +555,8 @@ def estimate(engine: Engine, llm: LlmPort, user_id: int, raw_id: int, key: str) 
         try:
             found = rules.read_estimate(answer.output)
         except rules.AnswerError as error:
-            retry = [
-                *messages,
-                LlmMessage("assistant", answer.output),
-                LlmMessage("user", _retry_text(error.problem)),
-            ]
-            found = rules.read_estimate(
-                llm.run(retry if answer.output.strip() else [*messages, retry[-1]]).output
-            )
+            retry = rules.retry_request(rules.estimate_messages(name), answer.output, error.problem)
+            found = rules.read_estimate(llm.run(_messages(retry)).output)
     except LlmError as error:
         raise MealTextError(error.code, error.upstream_code) from None
     except rules.AnswerError:
@@ -570,13 +564,6 @@ def estimate(engine: Engine, llm: LlmPort, user_id: int, raw_id: int, key: str) 
     texts = rules.estimate_form_texts(found)
     state = texts.pop("state")
     return food_service.FoodForm(name, state, food_rules.LOW, texts)
-
-
-def _retry_text(problem: str) -> str:
-    return (
-        f"Your previous answer could not be used: {problem}. "
-        "Reply again with only one JSON object that follows the schema."
-    )
 
 
 def create_estimated_food(
@@ -634,7 +621,7 @@ def commit(
     today: date,
 ) -> CommitResult:
     """Add the included rows to the day log with their remembered corrections, in one transaction;
-    the raw input becomes `committed`. A refusal raises `EntryRefused` (the row's key and problems)."""
+    the raw input becomes `committed`. A refusal raises `EntryRefusedError` (the row's key and problems)."""
     with engine.begin() as connection:
         raw = _live(connection, user_id, raw_id)
         if raw.status == "committed":
@@ -653,13 +640,13 @@ def commit(
             ids = log_service.add_entries_in(
                 connection, user_id, date.fromisoformat(local_date), inputs, now, today
             )
-        except log_service.EntriesRefused as error:
-            raise EntryRefused(items[error.index].key, error.problems) from error
+        except log_service.EntriesRefusedError as error:
+            raise EntryRefusedError(items[error.index].key, error.problems) from error
         queries.mark_committed(connection, raw_id, to_text(now))
     return CommitResult(date.fromisoformat(local_date), meal, tuple(ids))
 
 
-class EntryRefused(CatalogError):  # noqa: N818
+class EntryRefusedError(CatalogError):
     """A committed row was refused; `key` is its row."""
 
     def __init__(self, key: str, problems: Sequence[Problem]) -> None:
@@ -675,7 +662,8 @@ def _entry_input(meal: str, item: CommitItem) -> log_service.EntryInput:
 
 def _corrections_of(resolved: Sequence[Row], ref: _Reference, item: CommitItem) -> Corrections:
     found = _find(resolved, item.key)
-    assert found is not None and item.food_id is not None
+    if found is None or item.food_id is None:
+        raise NotFoundError(f"no row {item.key}")
     facts = ref.facts.get(item.food_id)
     grams = _parse_grams(item.grams)
     if facts is not None and item.portion_id is not None:

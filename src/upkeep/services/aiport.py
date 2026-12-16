@@ -86,6 +86,8 @@ class AiportClient:
             raise self._failure("ai_timeout", None, None) from None
         except httpx.TransportError:
             raise self._failure("ai_unreachable", None, None) from None
+        except httpx.HTTPError:
+            raise self._failure("ai_failed", None, None) from None
         if response.status_code == 200:
             return self._answer(response)
         raise self._failure(
