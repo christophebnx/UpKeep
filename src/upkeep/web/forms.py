@@ -14,9 +14,11 @@ from pydantic import AfterValidator, BaseModel
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.ordering import DIRECTIONS, DOWN, UP
 from upkeep.domain.text import is_digits
+from upkeep.web.display import needs_text
 from upkeep.web.locale import Catalog
 
 ERROR_KEY_PREFIX = "catalog.error."
+NEEDS_PARAM = "needs"  # a problem parameter holding core quantity keys, shown as words
 MAX_ID = 2**63 - 1  # largest SQLite INTEGER / Postgres BIGINT
 
 
@@ -109,7 +111,11 @@ NO_ERRORS = FormErrors()
 
 def problem_text(catalog: Catalog, problem: Problem) -> str:
     """The French message of one problem (`catalog.error.<code>`; a missing key shows the key)."""
-    return catalog.text(ERROR_KEY_PREFIX + problem.code, **problem.params)
+    params = {
+        name: needs_text(catalog, value) if name == NEEDS_PARAM else value
+        for name, value in problem.params.items()
+    }
+    return catalog.text(ERROR_KEY_PREFIX + problem.code, **params)
 
 
 def form_errors(catalog: Catalog, error: CatalogError, ids: Mapping[str, str], fallback: str) -> FormErrors:

@@ -1,0 +1,24 @@
+{# New goal (docs/ui-spec.md "C1 — Choose the metric", "C1 — Goal form"): the metric chooser when
+   `form` is None, else the creation form of that metric. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/goals.css">{% endblock %}
+{% block content %}
+<h1>{{ t("goal.new_title") }}</h1>
+{% if form is none %}
+<p class="muted">{{ t("goal.choose_metric") }}</p>
+{% for family, metric_list in families %}
+<section class="section" aria-labelledby="choix-{{ family }}">
+  <h2 id="choix-{{ family }}">{{ show.family(family) }}</h2>
+  <ul class="rows">
+    {% for metric in metric_list %}
+    <li><a class="row" href="/objectifs/nouveau?metrique={{ metric.key }}">{{ show.metric_label(metric.key) }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+<div class="actions"><a class="button" href="/objectifs">{{ t("action.cancel") }}</a></div>
+{% else %}
+{% include "goal_form.html" %}
+{% endif %}
+{% endblock %}

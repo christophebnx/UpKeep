@@ -143,12 +143,19 @@ def test_history_after_delete_shows_the_notice(client: TestClient) -> None:
     assert TEXT("history.deleted_notice") in html and 'data-kind="ok" role="status"' in html
 
 
-def test_nav_has_five_links_in_two_groups(client: TestClient) -> None:
+def test_nav_has_six_links_in_two_groups(client: TestClient) -> None:
     html = client.get("/exercices", headers=PAGE).text
     nav = html[html.index('<nav class="site-nav"') : html.index("</nav>")]
     assert nav.count("<ul") == 2 and "site-nav__list--tracking" in nav
     links = re.findall(r'href="([^"]+)"', nav)
-    assert links == ["/historique", "/progression", "/exercices", "/variables", "/seances-types"]
+    assert links == [
+        "/historique",
+        "/progression",
+        "/objectifs",
+        "/exercices",
+        "/variables",
+        "/seances-types",
+    ]
 
 
 # --- closed session detail

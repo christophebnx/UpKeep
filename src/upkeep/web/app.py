@@ -19,6 +19,7 @@ from upkeep.web.locale import load_catalog
 from upkeep.web.rendering import create_environment
 from upkeep.web.routes import (
     exercises,
+    goals,
     history,
     home,
     pairing,
@@ -71,6 +72,7 @@ def create_app(
     app.include_router(history.router)
     app.include_router(progress.router)
     app.include_router(settings_routes.router)
+    app.include_router(goals.router)
     # Starlette: the last middleware added is the outermost
     app.add_middleware(DeviceAuthMiddleware, engine=engine, clock=clock, https=settings.server.https)
     errors.install(app)

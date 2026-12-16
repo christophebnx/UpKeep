@@ -1,0 +1,258 @@
+"""Goal pages (docs/ui-spec.md "C1 — Objectifs list", "C1 — Choose the metric", "C1 — Goal form";
+D-103): the Objectifs list, the metric chooser, the goal form (create and edit), the status and
+the soft delete. Thin: request → `services.goals` → page or fragment. Refused input re-renders
+the form `200` (D-050); unknown, deleted or foreign goals are 404."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel, Field
+
+from upkeep.domain import metrics, units
+from upkeep.domain.catalog import CatalogError
+from upkeep.services import goals
+from upkeep.services.goals import GoalForm, GoalFormView, GoalView
+from upkeep.web.auth import device_user
+from upkeep.web.display import Display
+from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, select_id
+from upkeep.web.rendering import render
+from upkeep.web.routes.history import local_today
+
+router = APIRouter()
+
+SECTION = "goals"
+GOALS = "/objectifs"
+TEXT_MAX = 200
+FORM_ID = "objectif-formulaire"
+FORM_IDS = {
+    "comparator": "objectif-sens-at_most",
+    "target": "objectif-cible",
+    "exercise": "objectif-exercice",
+    "min_distance": "objectif-distance-min",
+    "deadline": "objectif-echeance",
+    "name": "objectif-nom",
+}
+
+
+class GoalBody(BaseModel):
+    """The goal form as typed: the metric key (create only), comparator, target, exercise id,
+    minimum distance, ISO deadline, name."""
+
+    metric_key: str | None = Field(default=None, max_length=TEXT_MAX)
+    comparator: str | None = Field(default=None, max_length=TEXT_MAX)
+    target: str | None = Field(default=None, max_length=TEXT_MAX)
+    exercise_id: str | None = Field(default=None, max_length=TEXT_MAX)
+    min_distance: str | None = Field(default=None, max_length=TEXT_MAX)
+    deadline: str | None = Field(default=None, max_length=TEXT_MAX)
+    name: str | None = Field(default=None, max_length=TEXT_MAX)
+
+    def form(self) -> GoalForm:
+        """The service form (the exercise id read from its select text)."""
+        return GoalForm(
+            self.comparator,
+            self.target,
+            select_id(self.exercise_id),
+            self.min_distance,
+            self.deadline,
+            self.name,
+        )
+
+    def texts(self) -> dict[str, str]:
+        """The typed values to show again after a refusal."""
+        return {
+            "comparator": self.comparator or "",
+            "target": self.target or "",
+            "exercise_id": self.exercise_id or "",
+            "min_distance": self.min_distance or "",
+            "deadline": self.deadline or "",
+            "name": self.name or "",
+        }
+
+
+class StatusBody(BaseModel):
+    """The status buttons: the wanted status key."""
+
+    status: str | None = Field(default=None, max_length=TEXT_MAX)
+
+
+def _engine(request: Request) -> Any:
+    return request.app.state.engine
+
+
+def _texts(goal: GoalView | None, view: GoalFormView) -> dict[str, str]:
+    """The form's initial texts: the metric's default comparator, or the stored goal in input units."""
+    if goal is None:
+        return {
+            "comparator": view.metric.comparators[0],
+            "target": "",
+            "exercise_id": "",
+            "min_distance": "",
+            "deadline": "",
+            "name": "",
+        }
+    return {
+        "comparator": goal.comparator,
+        "target": units.input_text(view.metric.kind, goal.target_value),
+        "exercise_id": "" if goal.exercise_id is None else str(goal.exercise_id),
+        "min_distance": ""
+        if goal.min_distance_m is None
+        else units.input_text(units.DISTANCE, goal.min_distance_m),
+        "deadline": goal.deadline or "",
+        "name": goal.name or "",
+    }
+
+
+def _form_context(
+    request: Request, view: GoalFormView, goal: GoalView | None, texts: dict[str, str], **extra: Any
+) -> dict[str, Any]:
+    today = local_today(request)
+    context: dict[str, Any] = {
+        "form": view,
+        "goal": goal,
+        "texts": texts,
+        "errors": NO_ERRORS,
+        "saved": None,
+        "announce": None,
+        "today": today,
+        "min_date": today if goal is None or not goal.deadline or goal.deadline >= today else "",
+    }
+    context.update(extra)
+    return context
+
+
+def _errors(request: Request, error: CatalogError) -> FormErrors:
+    return form_errors(request.app.state.catalog, error, FORM_IDS, FORM_ID)
+
+
+def _chooser(request: Request) -> HTMLResponse:
+    families = [(family, metrics.of_family(family)) for family in metrics.FAMILIES]
+    context = {"form": None, "families": families, "title_key": "goal.new_title", "section": SECTION}
+    return render(request, "goal_new.html", context)
+
+
+# --- pages
+
+
+@router.get(GOALS, response_class=HTMLResponse)
+def goals_page(request: Request, supprime: str | None = None) -> HTMLResponse:
+    """The Objectifs list (`?supprime=1`: the delete notice)."""
+    groups = goals.goals_page(_engine(request), device_user(request))
+    context = {
+        "groups": groups,
+        "any_goal": any(not group.is_empty for group in groups),
+        "deleted": supprime == "1",
+        "title_key": "goals.title",
+        "section": SECTION,
+    }
+    return render(request, "goals.html", context)
+
+
+@router.get(f"{GOALS}/nouveau", response_class=HTMLResponse)
+def new_goal(request: Request, metrique: str | None = None) -> HTMLResponse:
+    """The metric chooser, or the creation form of `?metrique=` (an unknown key: the chooser)."""
+    if metrique is None or metrique not in metrics.BY_KEY:
+        return _chooser(request)
+    view = goals.new_form(_engine(request), device_user(request), metrique)
+    context = _form_context(request, view, None, _texts(None, view))
+    context.update({"title_key": "goal.new_title", "section": SECTION})
+    return render(request, "goal_new.html", context)
+
+
+@router.post(GOALS, response_class=HTMLResponse)
+def create_goal(request: Request, body: GoalBody) -> Response:
+    """Create a goal → `HX-Redirect` to the list; refused → the form `200` with messages."""
+    user, key = device_user(request), body.metric_key or ""
+    try:
+        goals.create(
+            _engine(request), user, key, body.form(), local_today(request), request.app.state.clock()
+        )
+    except CatalogError as error:
+        errors = _errors(request, error)
+        if "metric_key" in {problem.field for problem in error.problems}:
+            return Response(status_code=422)
+        view = goals.new_form(_engine(request), user, key)
+        context = _form_context(
+            request, view, None, body.texts(), errors=errors, announce=errors.first_message
+        )
+        return render(request, "goal_form.html", context)
+    return Response(status_code=204, headers={"HX-Redirect": GOALS})
+
+
+@router.get(GOALS + "/{goal_id}", response_class=HTMLResponse)
+def goal_page(request: Request, goal_id: RowId) -> HTMLResponse:
+    """The edit page of a goal: form, status, delete."""
+    detail = goals.get_detail(_engine(request), device_user(request), goal_id)
+    context = _form_context(request, detail.form, detail.goal, _texts(detail.goal, detail.form))
+    context.update({"title_key": "goal.edit_title", "section": SECTION, **_status_context(detail.goal)})
+    return render(request, "goal.html", context)
+
+
+@router.patch(GOALS + "/{goal_id}", response_class=HTMLResponse)
+def save_goal(request: Request, goal_id: RowId, body: GoalBody) -> HTMLResponse:
+    """Save a goal → the form with its saved state, or refused with messages (`200`)."""
+    user = device_user(request)
+    try:
+        goals.update(_engine(request), user, goal_id, body.form(), local_today(request))
+    except CatalogError as error:
+        detail = goals.get_detail(_engine(request), user, goal_id)
+        errors = _errors(request, error)
+        context = _form_context(
+            request, detail.form, detail.goal, body.texts(), errors=errors, announce=errors.first_message
+        )
+        return render(request, "goal_form.html", context)
+    detail = goals.get_detail(_engine(request), user, goal_id)
+    message = request.app.state.catalog.text("status.saved")
+    context = _form_context(
+        request, detail.form, detail.goal, _texts(detail.goal, detail.form), saved=message, announce=message
+    )
+    return render(request, "goal_form.html", context)
+
+
+# --- status
+
+
+def _status_context(goal: GoalView, **extra: Any) -> dict[str, Any]:
+    context: dict[str, Any] = {"status_goal": goal, "status_saved": None, "status_announce": None}
+    context.update(extra)
+    return context
+
+
+@router.patch(GOALS + "/{goal_id}/statut", response_class=HTMLResponse)
+def set_goal_status(request: Request, goal_id: RowId, body: StatusBody) -> HTMLResponse:
+    """Change the status → the status section, with its saved text announced (reversible: no
+    confirmation); an unknown status is refused `200` with the section unchanged."""
+    user, engine = device_user(request), _engine(request)
+    try:
+        goal = goals.set_status(engine, user, goal_id, body.status, request.app.state.clock())
+    except CatalogError as error:
+        detail = goals.get_detail(engine, user, goal_id)
+        message = _errors(request, error).first_message
+        context = _status_context(detail.goal, status_announce=message)
+        return render(request, "goal_status.html", context)
+    show = Display(request.app.state.catalog)
+    message = request.app.state.catalog.text("goal.status_saved", status=show.goal_status(goal.status))
+    return render(
+        request, "goal_status.html", _status_context(goal, status_saved=message, status_announce=message)
+    )
+
+
+# --- delete
+
+
+@router.get(GOALS + "/{goal_id}/suppression", response_class=HTMLResponse)
+def delete_goal_confirm(request: Request, goal_id: RowId, annuler: str | None = None) -> HTMLResponse:
+    """The in-place confirmation of a goal delete (`?annuler=1` puts the button back)."""
+    goals.get_detail(_engine(request), device_user(request), goal_id)
+    if annuler == "1":
+        return render(request, "goal_delete.html", {"goal_id": goal_id, "focus": "objectif-supprimer"})
+    return render(request, "goal_delete_confirm.html", {"goal_id": goal_id})
+
+
+@router.delete(GOALS + "/{goal_id}", response_class=HTMLResponse)
+def delete_goal(request: Request, goal_id: RowId) -> Response:
+    """Soft delete a goal → the list with its notice."""
+    goals.delete(_engine(request), device_user(request), goal_id, request.app.state.clock())
+    return Response(status_code=204, headers={"HX-Redirect": f"{GOALS}?supprime=1"})

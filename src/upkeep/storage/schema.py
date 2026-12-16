@@ -310,6 +310,35 @@ rm_measured = sa.Table(
     sa.CheckConstraint("weight_g > 0", name="weight_g"),
 )
 
+goal = sa.Table(
+    "goal",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("metric_key"),
+    _text("comparator"),
+    _int("target_value", nullable=False),
+    _fk("exercise_id", "exercise", nullable=True),
+    _int("min_distance_m"),
+    _text("deadline", nullable=True),
+    _text("name", nullable=True),
+    sa.Column("status", sa.Text, nullable=False, server_default="active"),
+    _text("created_at"),
+    _text("status_changed_at", nullable=True),
+    _text("deleted_at", nullable=True),
+    _one_of("comparator", vocabulary.COMPARATORS),
+    _one_of("status", vocabulary.GOAL_STATUSES),
+    sa.CheckConstraint("target_value > 0", name="target_value"),
+    sa.CheckConstraint("min_distance_m > 0", name="min_distance_m"),
+    sa.CheckConstraint("min_distance_m IS NULL OR exercise_id IS NOT NULL", name="min_distance_exercise"),
+    sa.CheckConstraint(
+        "(status = 'active' AND status_changed_at IS NULL) OR "
+        "(status <> 'active' AND status_changed_at IS NOT NULL)",
+        name="status_changed_at",
+    ),
+    sa.Index("ix_goal_exercise_id", "exercise_id"),
+)
+
 device = sa.Table(
     "device",
     metadata,

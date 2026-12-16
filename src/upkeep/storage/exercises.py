@@ -256,3 +256,28 @@ def delete_alias(connection: sa.Connection, exercise_id: int, alias_id: int) -> 
         return None
     connection.execute(sa.delete(exercise_alias).where(exercise_alias.c.id == alias_id))
     return str(row.alias)
+
+
+def core_quantities(connection: sa.Connection, user_id: int) -> dict[int, frozenset[str]]:
+    """The core quantities each of the user's exercises records (archived included; an exercise
+    with no core field maps to an empty set), in one query: what decides which performance
+    metric an exercise allows (C1)."""
+    query = (
+        sa.select(exercise.c.id, exercise_field.c.core_quantity)
+        .select_from(
+            exercise.outerjoin(
+                exercise_field,
+                sa.and_(
+                    exercise_field.c.exercise_id == exercise.c.id,
+                    exercise_field.c.core_quantity.is_not(None),
+                ),
+            )
+        )
+        .where(exercise.c.user_id == user_id)
+    )
+    found: dict[int, set[str]] = {}
+    for row in connection.execute(query):
+        found.setdefault(row.id, set())
+        if row.core_quantity is not None:
+            found[row.id].add(row.core_quantity)
+    return {exercise_id: frozenset(quantities) for exercise_id, quantities in found.items()}

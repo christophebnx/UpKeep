@@ -1,0 +1,34 @@
+/* Goals (docs/ui-spec.md, C1 — Objectifs list, Goal form): the goal rows and the form pieces. */
+.goal-metric {
+  font-weight: var(--weight-semibold);
+}
+
+.goal__target {
+  font-variant-numeric: tabular-nums;
+}
+
+.goals-closed .row__title {
+  color: var(--color-muted);
+  font-weight: var(--weight-regular);
+}
+
+.goal-form,
+.goal-status,
+.goal-delete {
+  max-width: var(--text-max);
+}
+
+@media (min-width: 40rem) {
+  .row--goal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--space-4);
+    align-items: baseline;
+  }
+
+  .goal__target,
+  .goal__deadline {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -1,0 +1,7 @@
+{# « Supprimer l’objectif » at the end of the edit page (docs/ui-spec.md "C1 — Goal form"); the
+   in-place confirmation is goal_delete_confirm.html. #}
+{% from "_form_status.html" import form_status %}
+<div id="objectif-suppression" class="goal-delete" data-request-scope>
+  {{ form_status() }}
+  <button type="button" class="button button--danger" id="objectif-supprimer" hx-get="/objectifs/{{ goal_id }}/suppression" hx-target="#objectif-suppression" hx-swap="outerHTML" hx-disabled-elt="#objectif-suppression button"{% if focus is defined and focus == "objectif-supprimer" %} autofocus{% endif %}>{{ t("goal.delete") }}</button>
+</div>

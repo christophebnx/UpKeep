@@ -1,0 +1,83 @@
+{# The goal form, create and edit (docs/ui-spec.md "C1 — Goal form"). Context: form
+   (services.goals.GoalFormView), goal (GoalView or None), texts, errors, saved, announce, today,
+   min_date. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
+{% from "_exercise_select.html" import exercise_options %}
+{% set metric = form.metric %}
+{% set editing = goal is not none %}
+{% set single = metric.comparators | length == 1 %}
+<form id="objectif-formulaire" class="form goal-form" {% if editing %}hx-patch="/objectifs/{{ goal.id }}"{% else %}hx-post="/objectifs"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#objectif-formulaire button">
+  {{ form_status(t("status.saved") if saved else "", "ok" if saved else "") }}
+  <div class="goal-metric-block">
+    <p class="goal-metric">{{ show.metric_label(metric.key) }}</p>
+    {% if editing %}
+    <p class="muted section__intro">{{ t("goal.metric_fixed") }}</p>
+    {% else %}
+    <a class="inline-link" href="/objectifs/nouveau">{{ t("goal.change_metric") }}</a>
+    <input type="hidden" name="metric_key" value="{{ metric.key }}">
+    {% endif %}
+  </div>
+  {% if form.needs_exercise %}
+  {% if form.no_exercise_allowed %}
+  <div class="field">
+    <p class="muted">{{ t("goal.no_exercise_allowed", needs=show.needs(form.needs)) }}</p>
+    <a class="inline-link" href="/exercices">{{ t("goal.no_exercise_link") }}</a>
+  </div>
+  {% else %}
+  <div class="field">
+    <label class="field__label" for="objectif-exercice">{{ t("goal.exercise_label") }}</label>
+    <select class="input" id="objectif-exercice" name="exercise_id" required{{ described("objectif-exercice", errors, hint=false) }}>
+      <option value="">{{ t("form.choose") }}</option>
+      {{ exercise_options(form.groups, texts.exercise_id) }}
+    </select>
+    {{ field_error("objectif-exercice", errors) }}
+  </div>
+  {% endif %}
+  {% endif %}
+  {% if not single %}
+  <fieldset class="choices choices--row">
+    <legend class="field__label">{{ t("goal.comparator_legend") }}</legend>
+    {% for comparator in metric.comparators %}
+    <label class="choice"><input type="radio" id="objectif-sens-{{ comparator }}" name="comparator" value="{{ comparator }}"{% if texts.comparator == comparator %} checked{% endif %}{% if errors.first_id == "objectif-sens-at_most" and loop.first %} autofocus{% endif %}> {{ show.comparator(comparator) }}</label>
+    {% endfor %}
+    {{ field_error("objectif-sens-at_most", errors) }}
+  </fieldset>
+  {% endif %}
+  <div class="field">
+    <label class="field__label" for="objectif-cible">{% if single %}{{ t("goal.target_label_with", comparator=show.comparator(metric.comparators[0], lower=true)) }}{% else %}{{ t("goal.target_label") }}{% endif %}</label>
+    <input class="input" id="objectif-cible" name="target" type="text" inputmode="{{ 'text' if metric.kind == 'pace' else 'decimal' }}" autocomplete="off" spellcheck="false" enterkeyhint="done" maxlength="12" required value="{{ texts.target }}"{{ described("objectif-cible", errors) }}>
+    {{ field_error("objectif-cible", errors) }}
+    {{ field_hint("objectif-cible", show.target_hint(metric.kind)) }}
+  </div>
+  {% if metric.needs_min_distance %}
+  <div class="field">
+    <label class="field__label" for="objectif-distance-min">{{ t("goal.min_distance_label") }}</label>
+    <input class="input" id="objectif-distance-min" name="min_distance" type="text" inputmode="text" autocomplete="off" spellcheck="false" enterkeyhint="next" maxlength="12" required value="{{ texts.min_distance }}"{{ described("objectif-distance-min", errors) }}>
+    {{ field_error("objectif-distance-min", errors) }}
+    {{ field_hint("objectif-distance-min", t("unit.hint.distance") ~ " " ~ t("goal.min_distance_hint")) }}
+  </div>
+  {% endif %}
+  <div class="field">
+    <label class="field__label" for="objectif-echeance">{{ t("goal.deadline_label") }}{{ optional() }}</label>
+    <input class="input" id="objectif-echeance" name="deadline" type="date"{% if min_date %} min="{{ min_date }}"{% endif %} value="{{ texts.deadline }}"{{ described("objectif-echeance", errors, hint=false) }}>
+    {{ field_error("objectif-echeance", errors) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="objectif-nom">{{ t("goal.name_label") }}{{ optional() }}</label>
+    <input class="input" id="objectif-nom" name="name" type="text" maxlength="60" autocomplete="off" autocapitalize="sentences" value="{{ texts.name }}"{{ described("objectif-nom", errors) }}>
+    {{ field_error("objectif-nom", errors) }}
+    {{ field_hint("objectif-nom", t("goal.name_hint")) }}
+  </div>
+  <div class="actions">
+    {% if form.no_exercise_allowed %}
+    <a class="button" href="/objectifs">{{ t("action.cancel") }}</a>
+    {% elif editing %}
+    <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+    {% else %}
+    <button class="button button--primary" type="submit">{{ t("goal.create") }}</button>
+    <a class="button" href="/objectifs">{{ t("action.cancel") }}</a>
+    {% endif %}
+  </div>
+</form>
+{{ oob_announce(announce) }}
