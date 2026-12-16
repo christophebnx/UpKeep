@@ -60,6 +60,8 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Load settings and secrets | `config.load_settings` |
 | Time zone of session local dates and times | `config.Settings.calendar` (`[calendar] time_zone`, D-065) |
 | Allowed values of enumerated columns | `domain/vocabulary` |
+| Parse a form field into `Problem`s: free text, a choice among allowed keys, a number typed in display units (optional or `required=`) | `domain/catalog.text_input`, `choice_input`, `unit_input`; never a private copy in a module |
+| A metric's needed core quantities, in canonical order | `domain/metrics.MetricDefinition.needed_quantities` |
 | Open the database with the project pragmas | `storage/db.create_engine` |
 | A transaction that only reads (deferred: never blocks a writer) | `storage/db.read_transaction` |
 | Database schema | `storage/schema.metadata` |

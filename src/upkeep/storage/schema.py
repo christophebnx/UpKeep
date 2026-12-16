@@ -13,6 +13,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from upkeep.domain import vocabulary
+from upkeep.domain.provenance import PARTS
 
 NAMING_CONVENTION = {
     "pk": "pk_%(table_name)s",
@@ -79,7 +80,7 @@ def provenance_columns(
     `CHECK`. `NULL` is « unknown » and passes the check. Names never vary, so one mapper
     (`storage/provenance`) serves every table."""
     items: list[sa.SchemaItem] = []
-    for name, subset in (("source", sources), ("method", methods), ("confidence", confidences)):
+    for name, subset in zip(PARTS, (sources, methods, confidences), strict=True):
         if subset is not None:
             items += [_text(name, nullable=True), _one_of(name, subset)]
     return items

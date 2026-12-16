@@ -20,6 +20,7 @@ from upkeep.domain.catalog import (
     choice_input,
     raise_if,
     text_input,
+    unit_input,
 )
 from upkeep.domain.vocabulary import LOCATIONS
 
@@ -100,27 +101,16 @@ def target(
 ) -> Target:
     """Parse a target typed in display units (« 8-10 », « 0:30 », « 400 m ») and check it."""
     problems: list[Problem] = []
-    clean_sets = _number(problems, "sets", units.INT, sets)
+    clean_sets = unit_input(problems, "sets", units.INT, sets, required=False)
     reps_min, reps_max = _reps(problems, reps)
-    clean_duration = _number(problems, "duration", units.DURATION, duration)
-    clean_distance = _number(problems, "distance", units.DISTANCE, distance)
+    clean_duration = unit_input(problems, "duration", units.DURATION, duration, required=False)
+    clean_distance = unit_input(problems, "distance", units.DISTANCE, distance, required=False)
     clean_note = text_input(problems, "note", note, NOTE_MAX, required=False)
     result = Target(clean_sets, reps_min, reps_max, clean_duration, clean_distance, clean_note)
     refused = {problem.field for problem in problems}
     problems.extend(problem for problem in _target_problems(result) if problem.field not in refused)
     raise_if(sorted(problems, key=lambda problem: _PARTS.index(problem.field)))
     return result
-
-
-def _number(problems: list[Problem], name: str, kind: str, raw: str | None) -> int | None:
-    text = (raw or "").strip()
-    if not text:
-        return None
-    try:
-        return units.parse(kind, text)
-    except units.UnitError as error:
-        problems.append(Problem(name, error.code, {"value": text}))
-        return None
 
 
 def _reps(problems: list[Problem], raw: str | None) -> tuple[int | None, int | None]:

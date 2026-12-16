@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from upkeep.domain.catalog import Problem
+from upkeep.domain.catalog import Problem, choice_input
 
 SOURCE = "source"
 METHOD = "method"
@@ -32,17 +32,6 @@ class Provenance:
 UNKNOWN = Provenance()
 
 
-def _part(problems: list[Problem], name: str, raw: str | None, allowed: Sequence[str]) -> str | None:
-    """`raw` when it is one of `allowed`; empty or missing → None; anything else `invalid_choice`."""
-    value = (raw or "").strip()
-    if not value:
-        return None
-    if value not in allowed:
-        problems.append(Problem(name, "invalid_choice"))
-        return None
-    return value
-
-
 def provenance_draft(
     problems: list[Problem],
     raw_source: str | None,
@@ -56,7 +45,7 @@ def provenance_draft(
     """The provenance typed in a form: every part optional, a key outside the subset the caller
     allows is an `invalid_choice` on that part's field (problems are collected, not raised)."""
     return Provenance(
-        _part(problems, SOURCE, raw_source, sources),
-        _part(problems, METHOD, raw_method, methods),
-        _part(problems, CONFIDENCE, raw_confidence, confidences),
+        choice_input(problems, SOURCE, raw_source, sources, required=False),
+        choice_input(problems, METHOD, raw_method, methods, required=False),
+        choice_input(problems, CONFIDENCE, raw_confidence, confidences, required=False),
     )

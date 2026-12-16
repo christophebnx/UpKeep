@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from upkeep.domain import metrics, units
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
-from upkeep.domain.provenance import Provenance
+from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
@@ -300,11 +300,7 @@ class Display:
         """« origine inconnue », or the labels of the known parts joined by « · »."""
         if provenance.is_unknown:
             return self._catalog.text("provenance.unknown")
-        parts = (
-            ("source", provenance.source),
-            ("method", provenance.method),
-            ("confidence", provenance.confidence),
-        )
+        parts = zip(PARTS, (provenance.source, provenance.method, provenance.confidence), strict=True)
         labels = [self._catalog.text(f"provenance.{name}.{key}") for name, key in parts if key]
         return self._catalog.text("provenance.separator").join(labels)
 

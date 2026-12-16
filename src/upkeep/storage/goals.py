@@ -44,18 +44,22 @@ def get(connection: sa.Connection, user_id: int, goal_id: int) -> sa.Row | None:
     return connection.execute(sa.select(goal).where(_live(user_id, goal_id))).first()
 
 
+def _with_exercise() -> sa.Select:
+    return sa.select(
+        goal,
+        exercise.c.name.label("exercise_name"),
+        exercise.c.archived_at.label("exercise_archived_at"),
+    ).select_from(goal.outerjoin(exercise, exercise.c.id == goal.c.exercise_id))
+
+
+def get_with_exercise(connection: sa.Connection, user_id: int, goal_id: int) -> sa.Row | None:
+    """Like `get`, with the exercise's `exercise_name` and `exercise_archived_at`."""
+    return connection.execute(_with_exercise().where(_live(user_id, goal_id))).first()
+
+
 def list_live(connection: sa.Connection, user_id: int) -> Sequence[sa.Row]:
     """The user's live goals by id, with the exercise's `exercise_name` and `exercise_archived_at`."""
-    query = (
-        sa.select(
-            goal,
-            exercise.c.name.label("exercise_name"),
-            exercise.c.archived_at.label("exercise_archived_at"),
-        )
-        .select_from(goal.outerjoin(exercise, exercise.c.id == goal.c.exercise_id))
-        .where(goal.c.user_id == user_id, goal.c.deleted_at.is_(None))
-        .order_by(goal.c.id)
-    )
+    query = _with_exercise().where(goal.c.user_id == user_id, goal.c.deleted_at.is_(None)).order_by(goal.c.id)
     return connection.execute(query).all()
 
 

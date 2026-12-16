@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from upkeep.domain import units
 from upkeep.domain.errors import DomainError
+from upkeep.domain.vocabulary import CORE_QUANTITIES
 
 BODY = "body"
 PERFORMANCE = "performance"
@@ -56,6 +57,11 @@ class MetricDefinition:
     needs: frozenset[str] = frozenset()
     needs_min_distance: bool = False
     methods: tuple[str, ...] = ()
+
+    @property
+    def needed_quantities(self) -> tuple[str, ...]:
+        """`needs` in the canonical order of `vocabulary.CORE_QUANTITIES` (display and messages)."""
+        return tuple(quantity for quantity in CORE_QUANTITIES if quantity in self.needs)
 
 
 def _body(name: str, kind: str, method: str) -> MetricDefinition:

@@ -13,10 +13,10 @@ from datetime import date
 from typing import Protocol
 
 from upkeep.domain import metrics, units
-from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if, text_input
+from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if, text_input, unit_input
 from upkeep.domain.metrics import MetricDefinition
 from upkeep.domain.timestamps import parse_day
-from upkeep.domain.vocabulary import CORE_QUANTITIES, GOAL_STATUSES
+from upkeep.domain.vocabulary import GOAL_STATUSES
 
 NAME_MAX = 60
 ACTIVE = "active"
@@ -38,26 +38,14 @@ class GoalDraft:
 
 def _comparator(problems: list[Problem], metric: MetricDefinition, raw: str | None) -> str:
     """The metric's only comparator (imposed), else the chosen one; empty → the default."""
-    if len(metric.comparators) == 1 or not (raw or "").strip():
+    if len(metric.comparators) == 1:
         return metric.comparators[0]
-    chosen = choice_input(problems, "comparator", raw, metric.comparators)
+    chosen = choice_input(problems, "comparator", raw, metric.comparators, required=False)
     return chosen or metric.comparators[0]
 
 
-def _canonical(problems: list[Problem], field: str, kind: str, raw: str | None) -> int | None:
-    text = (raw or "").strip()
-    if not text:
-        problems.append(Problem(field, "required"))
-        return None
-    try:
-        return units.parse(kind, text)
-    except units.UnitError as error:
-        problems.append(Problem(field, error.code))
-        return None
-
-
 def _target(problems: list[Problem], metric: MetricDefinition, raw: str | None) -> int | None:
-    value = _canonical(problems, "target", metric.kind, raw)
+    value = unit_input(problems, "target", metric.kind, raw, required=True)
     if value is None:
         return None
     try:
@@ -83,7 +71,7 @@ def _min_distance(problems: list[Problem], metric: MetricDefinition, raw: str | 
         if (raw or "").strip():
             problems.append(Problem("min_distance", "invalid_choice"))
         return None
-    value = _canonical(problems, "min_distance", units.DISTANCE, raw)
+    value = unit_input(problems, "min_distance", units.DISTANCE, raw, required=True)
     if value is not None and value <= 0:
         problems.append(Problem("min_distance", "must_be_positive"))
         return None
@@ -146,8 +134,8 @@ def check_exercise(
     (`exercise_not_allowed`, with the quantity keys as `needs`) and not be archived
     (`exercise_unavailable`) unless it is the goal's current exercise (D-058 pattern)."""
     if not metrics.allows(metric, core_quantities):
-        needs = tuple(quantity for quantity in CORE_QUANTITIES if quantity in metric.needs)
-        raise CatalogError([Problem("exercise", "exercise_not_allowed", {"needs": needs})])
+        problem = Problem("exercise", "exercise_not_allowed", {"needs": metric.needed_quantities})
+        raise CatalogError([problem])
     if archived and exercise_id != current_id:
         raise CatalogError([Problem("exercise", "exercise_unavailable")])
 

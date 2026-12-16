@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from upkeep.domain import units
-from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if
+from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if, unit_input
 from upkeep.domain.indicators import MAX_ESTIMATION_REPS, RM_FORMULAS, STRENGTH
 from upkeep.domain.text import is_digits
 from upkeep.domain.timestamps import parse_day
@@ -36,16 +36,8 @@ def _reps(problems: list[Problem], raw: str | None) -> int | None:
 
 
 def _weight(problems: list[Problem], raw: str | None) -> int | None:
-    text = (raw or "").strip()
-    if not text:
-        problems.append(Problem("weight", "required"))
-        return None
-    try:
-        value = units.parse(units.WEIGHT, text)
-    except units.UnitError as error:
-        problems.append(Problem("weight", error.code))
-        return None
-    if value <= 0:
+    value = unit_input(problems, "weight", units.WEIGHT, raw, required=True)
+    if value is not None and value <= 0:
         problems.append(Problem("weight", "must_be_positive"))
         return None
     return value

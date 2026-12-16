@@ -18,7 +18,6 @@ from upkeep.domain.errors import NotFoundError
 from upkeep.domain.goals import ACTIVE, GoalDraft, GoalGroup
 from upkeep.domain.metrics import MetricDefinition
 from upkeep.domain.timestamps import to_text
-from upkeep.domain.vocabulary import CORE_QUANTITIES
 from upkeep.services.templates import ExerciseGroup, ExerciseRef, exercise_groups
 from upkeep.storage import exercises as exercise_queries
 from upkeep.storage import goals as queries
@@ -123,18 +122,17 @@ def _row(connection: sa.Connection, user_id: int, goal_id: int) -> sa.Row:
 
 
 def _detail_view(connection: sa.Connection, user_id: int, goal_id: int) -> GoalView:
-    for row in queries.list_live(connection, user_id):
-        if row.id == goal_id:
-            return _view(row)
-    raise NotFoundError(f"no goal {goal_id}")
+    row = queries.get_with_exercise(connection, user_id, goal_id)
+    if row is None:
+        raise NotFoundError(f"no goal {goal_id}")
+    return _view(row)
 
 
 def _form_view(
     connection: sa.Connection, user_id: int, metric: MetricDefinition, current_id: int | None = None
 ) -> GoalFormView:
-    needs = tuple(quantity for quantity in CORE_QUANTITIES if quantity in metric.needs)
     if metric.family != metrics.PERFORMANCE:
-        return GoalFormView(metric, [], needs)
+        return GoalFormView(metric, [], metric.needed_quantities)
     quantities = exercise_queries.core_quantities(connection, user_id)
     refs = [
         ExerciseRef(row.id, row.name, row.movement_pattern, row.archived_at is not None)
@@ -142,7 +140,7 @@ def _form_view(
         if metrics.allows(metric, quantities.get(row.id, frozenset()))
         and (row.archived_at is None or row.id == current_id)
     ]
-    return GoalFormView(metric, exercise_groups(refs), needs)
+    return GoalFormView(metric, exercise_groups(refs), metric.needed_quantities)
 
 
 def _check_exercise(

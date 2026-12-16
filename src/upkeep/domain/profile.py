@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from upkeep.domain import units
-from upkeep.domain.catalog import Problem, raise_if
+from upkeep.domain.catalog import Problem, choice_input, raise_if, unit_input
 from upkeep.domain.text import is_digits
 from upkeep.domain.timestamps import parse_day
 
@@ -50,15 +50,8 @@ class Profile:
 
 
 def _height(problems: list[Problem], raw: str | None) -> int | None:
-    text = (raw or "").strip()
-    if not text:
-        return None
-    try:
-        value = units.parse(units.LENGTH, text)
-    except units.UnitError as error:
-        problems.append(Problem("height", error.code))
-        return None
-    if not HEIGHT_RANGE_MM[0] <= value <= HEIGHT_RANGE_MM[1]:
+    value = unit_input(problems, "height", units.LENGTH, raw, required=False)
+    if value is not None and not HEIGHT_RANGE_MM[0] <= value <= HEIGHT_RANGE_MM[1]:
         problems.append(Problem("height", "height_range"))
         return None
     return value
@@ -86,26 +79,9 @@ def _birth_date(problems: list[Problem], raw: str | None, today: str) -> date | 
     return day
 
 
-def _sex(problems: list[Problem], raw: str | None) -> str | None:
-    text = (raw or "").strip()
-    if not text:
-        return None
-    if text not in SEXES:
-        problems.append(Problem("sex", "invalid_choice"))
-        return None
-    return text
-
-
 def _factor(problems: list[Problem], raw: str | None) -> int | None:
-    text = (raw or "").strip()
-    if not text:
-        return None
-    try:
-        value = units.parse(units.DECIMAL, text, scale=FACTOR_SCALE)
-    except units.UnitError as error:
-        problems.append(Problem("sedentary_factor", error.code))
-        return None
-    if not SEDENTARY_RANGE[0] <= value <= SEDENTARY_RANGE[1]:
+    value = unit_input(problems, "sedentary_factor", units.DECIMAL, raw, required=False, scale=FACTOR_SCALE)
+    if value is not None and not SEDENTARY_RANGE[0] <= value <= SEDENTARY_RANGE[1]:
         problems.append(Problem("sedentary_factor", "sedentary_range"))
         return None
     return value
@@ -126,7 +102,7 @@ def profile_draft(
     profile = Profile(
         _height(problems, raw_height),
         _birth_date(problems, raw_birth_date, today),
-        _sex(problems, raw_sex),
+        choice_input(problems, "sex", raw_sex, SEXES, required=False),
         _factor(problems, raw_factor),
     )
     raise_if(problems)
