@@ -30,8 +30,8 @@ Rules for sub-sessions:
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
-| F0 Upkeep foundation | in progress | | |
-| C1 Shared core | todo | | |
+| F0 Upkeep foundation | done | 9d5031a | Built in sub-session (branch `claude/upkeep-f0`): package, CLI and derived names `upkeep` (D-090), YAML settings, migrations squashed into 0001 (only `seed_key` differs from the old chain), seed removed (`tests/support/catalog.build_catalog`).<br>Tests: 2785 passed, 177 skipped; ruff clean; duplicate-code 10/10.<br>Open: `tests/unit/test_export.py` keeps the literal old export name (test that 1.0.0 exports are refused); the one-year chart e2e test can flake under `-n auto` (passes alone); ui-spec wireframes still say « seed names ». |
+| C1 Shared core | in progress | | |
 | B1 Body | todo | | |
 | N1 Food reference | todo | | |
 | N2 CIQUAL import | todo | | |
