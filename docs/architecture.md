@@ -4,7 +4,7 @@ How the system is built. Why it is built that way: `docs/decisions.md`. Design n
 
 ## Overview
 
-Upkeep is one FastAPI server and one SQLite database on the same host (Synology NAS, or an Infomaniak Jelastic Linux node, D-076), used from Safari on the iPhone and from a desktop browser (D-015, D-024). Full content and order of the build: `docs/release-1.0.0-brief.md` and `docs/roadmap.md`.
+Upkeep, a training, body and nutrition tracker (D-080), is one FastAPI server and one SQLite database on the same host (Synology NAS, or an Infomaniak Jelastic Linux node, D-076), used from Safari on the iPhone and from a desktop browser (D-015, D-024). The database starts empty: no seed data (D-083). Scope and order of the build: `docs/release-2.0.0-brief.md` (1.0.0, training only: `docs/release-1.0.0-brief.md`) and `docs/roadmap.md`.
 
 ```
 browser (iPhone / desktop)
@@ -158,3 +158,5 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 ## Configuration
 
 Settings live in a YAML settings file (D-044), given to every command by `--config PATH` (default `config.yaml` in the current folder, git-ignored): `server:` host, port, public host name, `https: false` in V1 (D-013); `storage: data_dir` (relative to the settings file's folder); `backup: retention_days`; `calendar: time_zone` (IANA name, default `Europe/Brussels`, checked at load through `zoneinfo`, which the `tzdata` dependency guarantees on uv's Python and on DSM; `Settings.calendar.tz` is passed to the session services, D-065). The committed `config.example.yaml` documents every key and is the development configuration (`uv run upkeep <command> --config config.example.yaml`, data in `.local/dev-data/`). Secrets go in the `.env` file beside the settings file (git-ignored, template in `.env.example`); V1 needs none. `config.load_settings` reads both once, in `cli.py`, and the frozen `Settings` are passed down explicitly; no other layer reads the environment or these files. A missing or invalid file is an error, never a silent default.
+
+YAML reading (D-081, D-090): the file is decoded as UTF-8 first (a BOM is tolerated; anything else, UTF-16 included, is refused as « not UTF-8 »), then parsed by PyYAML `safe_load` through a loader that refuses duplicate keys. An empty file or a top level that is not a mapping is refused; a non-string or unhashable key is refused and reported, never a crash. The optional sections `backup` and `calendar` may be present and empty (read as empty, defaults apply); `server` and `storage` are required. Write booleans as `true` / `false`.

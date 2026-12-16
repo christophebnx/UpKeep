@@ -2,8 +2,13 @@
 
 All notable changes are listed here, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow semantic versioning.
 
-## [Unreleased]
+## [Unreleased] (2.0.0)
 
+- The product is renamed Upkeep: package, distribution and CLI `upkeep` (was `rack`), database `upkeep.sqlite`, snapshots `upkeep-<ts>.sqlite`, log `upkeep.log`, cookie `upkeep_device`, export format `upkeep-export` (still `format_version` 1) with `upkeep-<ts>.json` / `-csv.zip` files, `UPKEEP_REQUIRE_BROWSER`, install variables `UPKEEP_DIR` / `UPKEEP_DATA_DIR` / `UPKEEP_REPO`, user and unit `upkeep` on Jelastic (D-080, D-090) (F0).
+- The settings file is YAML (`config.example.yaml`, default `config.yaml`): duplicate keys, an empty file, a top level that is not a mapping and non-UTF-8 content are refused; `config.yaml` is protected like `config.toml`; PyYAML added (D-081) (F0).
+- The Alembic chain is squashed into one fresh revision `0001` (schema of 1.0.0 without `exercise.seed_key`). A database or snapshot at another revision, a 1.0.0 one included, is refused by `upkeep migrate` and `upkeep restore` before any snapshot or write; 1.0.0 data cannot be upgraded (D-082, D-090) (F0).
+- No seed data: `upkeep migrate` creates an empty database, the exercises and templates are created in the app; tests build their catalog from `tests/fixtures/catalog/` (D-083) (F0).
+- Deployment guides and README rewritten for a from-scratch Upkeep install (F0).
 - GitHub CI paused: the workflow runs only on manual dispatch, checks run locally before pull requests (D-079, supersedes D-077).
 - Claude Code framework updated from `template_claude_core`: a model per agent, new `/fix` and `/audit` skills, decision supersede convention, stricter reviewer and tester on ignore comments and CI changes (D-078).
 - `install.sh`: one-command install on a Mac or Linux machine (uv, clone, dependencies, settings file, database), safe to run again.

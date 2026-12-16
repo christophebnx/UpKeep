@@ -153,3 +153,14 @@ Branch `claude/upkeep-f0`. Each commit leaves `uv run pytest -q -n auto -m "not 
 - **Names**: cookie `upkeep_device` (auth tests), log `upkeep.log` (supervise tests), snapshot prefix `upkeep-` and aside name (backup tests), page titles « … · Upkeep », pairing intro text.
 - **Seeded-catalog users**: the whole suite passes with `build_catalog`; performance tests (`test_session_performance.py`, `test_progress_performance.py`) keep their thresholds on `history.py` built over `build_catalog`; e2e flows that used the seeded app run on the catalog-built app (Chromium; WebKit skipped where not installed).
 - **Layering**: `tests/unit/test_layering.py` runs on `upkeep` (package name in its constants).
+
+## Implementation notes
+
+Where the build differs from or refines the design above (recorded in D-090):
+
+- `config._read_yaml` reads the file as bytes and decodes it as UTF-8 before handing the text to PyYAML (the design said to pass the bytes). This keeps the « not UTF-8 » message; UTF-16 is not accepted. A BOM is tolerated.
+- An optional section present but empty (`backup:` or `calendar:` with every key commented out, which YAML loads as `null`) is read as empty and the defaults apply. `server` and `storage` stay required.
+- `storage/migrate._known_current_revision(engine)` is the one helper that reads the current revision and refuses an unknown one through `check_known`; `pending` and `upgrade_to_head` both use it.
+- The boolean server default (`required`) in the new `0001` is `sa.false()` (portable), as in `schema.py`.
+- E2E: the fixtures are `catalog_built` (builds the catalog in the live app's database) and `catalog_live_app` (a live app on it); they replace `seeded_live_app`.
+- `tests/support/migrations.with_extra_revision(tmp_path, monkeypatch)` replaced the planned `upgrade_to`: it adds a no-op revision `0002` in a temporary copy of the migrations folder, to test the older-revision paths.

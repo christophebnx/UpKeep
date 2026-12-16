@@ -78,7 +78,7 @@ else
   mv "$tmp" "$SETTINGS"
 fi
 
-# 6. database: create or upgrade, seed the catalog and the templates
+# 6. database: create or upgrade the schema (no seed data, D-083)
 say "creating or upgrading the database"
 uv run upkeep migrate --config "$SETTINGS"
 

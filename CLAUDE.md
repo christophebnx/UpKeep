@@ -4,14 +4,14 @@ Read this file at the start of every session. It is the source of truth for how 
 
 ## What this is
 
-Upkeep is a personal training tracker (strength, kettlebell, bodyweight, cardio) for a single user. It is one responsive web app, rendered on the server with FastAPI, Jinja2 and htmx, backed by SQLite, and deployed natively (no Docker) on a Synology NAS; the user logs sessions from Safari on an iPhone at the gym or at home, and manages the catalog and reviews progress from a desktop browser. No offline mode in V1. Its main capabilities:
+Upkeep is a personal tracker for a single user: training (strength, kettlebell, bodyweight, cardio), body, nutrition, goals, energy and forecasts. It is one responsive web app, rendered on the server with FastAPI, Jinja2 and htmx, backed by SQLite, and deployed natively (no Docker) on a Synology NAS; the user logs sessions from Safari on an iPhone at the gym or at home, and manages the catalog and reviews progress from a desktop browser. No offline mode in V1. Its main capabilities:
 
 1. Create exercises and shared variables (measures and equipment settings).
 2. Create session templates as menus by movement pattern.
 3. Log a session fast: prefilled sets and settings, steppers, one tap per unchanged set.
 4. Track progress: history, records, RM measured or estimated, charts.
 
-The product is being renamed **Upkeep** and extended with body, nutrition, goals, energy and forecast modules: release 2.0.0, scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16; milestone F0 renames the package, CLI and this file, D-080). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
+Release 2.0.0 (in progress) extends the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
 
 ## Commands
 
@@ -37,7 +37,7 @@ uv run upkeep supervise --config config.example.yaml     # run serve, restart on
 uv run upkeep update --config config.yaml                # deployed clone only: pull main, sync, migrate, restart (D-052)
 ```
 
-Always pass `--config config.example.yaml` in development: the default `config.yaml` is the machine's real settings file (invariant 4). For `upkeep device`, `--config` comes after the action (`upkeep device list --config …`); for `upkeep export` and `upkeep restore`, after the command (`upkeep restore NAME --config …`). Session dates and times use `[calendar] time_zone` of the settings file (default `Europe/Brussels`, D-065). Every page except `/appairage` needs a paired device: pair the dev browser with `upkeep device add`. NAS install: `docs/deployment/nas.md`.
+Always pass `--config config.example.yaml` in development: the default `config.yaml` is the machine's real settings file (invariant 4). For `upkeep device`, `--config` comes after the action (`upkeep device list --config …`); for `upkeep export` and `upkeep restore`, after the command (`upkeep restore NAME --config …`). Session dates and times use `calendar.time_zone` of the settings file (default `Europe/Brussels`, D-065). Every page except `/appairage` needs a paired device: pair the dev browser with `upkeep device add`. NAS install: `docs/deployment/nas.md`.
 
 ## Invariants — never violate
 
