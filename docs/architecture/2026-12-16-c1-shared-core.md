@@ -1,6 +1,21 @@
 # C1 — Shared core: provenance, metrics, profile, goals (design note)
 
-Status: APPROVED FOR AUTONOMOUS MODE (implements roadmap C1 and brief §4.1 / §5 as approved on 2026-12-16; new decisions D-100 to D-103, two points of which are « default, to confirm »: girth and height in millimetres, the sedentary factor's default and range. No decision is superseded, no released data format changes meaning (the export gains a table, announced by `schema_revision`, D-072), no data is at risk, and every user-visible behaviour is in the roadmap or the brief.)
+Status: IMPLEMENTED (milestone C1, branch `claude/upkeep-c1`). Implements roadmap C1 and brief §4.1 / §5 as approved on 2026-12-16; new decisions D-100 to D-103. No decision is superseded, no released data format changes meaning (the export gains a table, announced by `schema_revision`, D-072), no data is at risk, and every user-visible behaviour is in the roadmap or the brief.
+
+**User validations pending (« default, to confirm »)**, both recorded in the decisions and easy to change:
+1. **Girths and height stored in millimetres** (D-101, D-102): shown and typed in cm with one decimal (« 95,5 cm », « 175,5 »). To confirm: that the tenth of a centimetre is the wanted precision.
+2. **Sedentary factor default 1,20, range 1,00–1,50** (D-102): read as 1,20 when absent; a value outside the range is refused (`sedentary_range`). To confirm: the default and the bounds (E1 multiplies the basal rate by it).
+
+**Deviations of the implementation from the text below** (the text keeps the original design; this list wins):
+- **Shared form helpers.** `domain/catalog.unit_input(problems, name, kind, raw, *, required, scale=None)` (a number typed in display units → canonical integer, unit code with the typed `value`) and `catalog.choice_input(..., required=True)` (`required=False`: empty → `None`, stripped) are the one parsers of every form; `provenance`, `profile`, `goals` and `progress` use them, no private copy.
+- **`MetricDefinition.needed_quantities`**: `needs` as a tuple in `CORE_QUANTITIES` order, the one source of the « needs » parameter of `exercise_not_allowed` and of the form's explanation.
+- **`needs_text`** (`web/display`): core quantity keys as words; `forms.problem_text` uses it for a `needs` problem parameter, `Display.needs` for the form.
+- **`PACE` parsing**: a bare number is refused with `bad_pace` (« 6 » would read as 6 s/km); only « m:ss » is accepted (D-101 amended after review).
+- **`GoalForm.exercise_id`** is an `int | None` (the route parses the select through `forms.select_id`), not text.
+- **`Profile.factor`** is a property (the stored factor, else `DEFAULT_SEDENTARY_FACTOR`); `Profile.sedentary_factor` stays `None` when not given.
+- **Per-field error override.** `web/forms.form_errors` looks for `catalog.error.<code>.<field>` before `catalog.error.<code>`: used for `not_a_number` on the profile height (« Nombre attendu en cm … »). Add such a key instead of a new error code.
+- **Goal form with no compatible exercise** hides the comparator, target, minimum distance, deadline and name fields (not only the submit button): only the explanation, the « Voir les exercices » link and « Annuler ».
+- **Test files**: `tests/unit/test_c1_catalogue.py` (catalogue, units, `parse_day`), `tests/integration/test_profile_settings.py` (profile page; the design's `test_profile.py` is the unit test), `tests/e2e/test_goal_pages.py` (browser; the design's `test_goals.py`), `tests/integration/test_c1_review_fixes.py` (review-round regressions, among them the bare pace); `test_c1_done_when.py`, `test_goals_service.py`, `test_metrics.py`, `test_provenance.py`, `test_goals.py`, `test_profile.py` as planned.
 
 ## Context
 
@@ -146,6 +161,12 @@ Plus `ix_goal_exercise_id` (G1 reads goals of an exercise; cheap). No `type` col
 **Error handling**: every refused input → the form `200` with messages (D-050); a failed request → « Non enregistré, réessayer » (D-053); unknown or deleted goal → 404 page; a race between two tabs on the same goal: last write wins (one user). Nothing is ever physically deleted.
 
 ### Extension points for B1 and N1
+
+Shared helpers B1 and N1 **must reuse** (invariant 2), never a copy:
+- Provenance: the value type `domain/provenance.Provenance` (and `provenance_draft`), `storage/schema.provenance_columns`, the mapper `storage/provenance.values` / `of`, display `Display.provenance`.
+- Metrics: `domain/metrics` (`METRICS`, `get`, `of_family`, `NUTRIENTS`, `MetricDefinition.methods`, `allows`, `check_value`); never a second list of body measures or nutrients.
+- Form parsing: `domain/catalog.unit_input` (a number in display units) and `catalog.choice_input` (`required=False` for optional parts), plus `raise_if`.
+- Display: `Display.metric_value(key, value)` and `Display.provenance(p)`; units through `units.format(metric.kind, value)`.
 
 1. **Provenance**: a fact table calls `*schema.provenance_columns(sources=…, methods=…, confidences=…)` with the subsets it accepts and maps rows with `storage/provenance.values` / `of`; forms call `domain/provenance.provenance_draft` with the same subsets; pages show `Display.provenance`. B1 `body_measurement`: `methods` = the metric's `MetricDefinition.methods` (union for the column check), `confidences` all, no `source` unless B1 finds a use (keep `manual` / `device` if it does). N1 `food`: `sources = ("manual", "ciqual", "llm_estimate")`, `confidences` all, no `method`. E1 session kcal override: `sources = ("manual", "device")`. A new key is appended to the vocabulary tuple (never renamed or removed) together with its `fr.json` label; tables created afterwards include it in their literal list; a table already created needs a migration to accept it (batch rebuild of the check).
 2. **Metrics**: B1 validates `metric.family == BODY` and stores `metric_key` plus a value in the metric's canonical unit; it reuses `units.PERCENT` / `LENGTH` / `WEIGHT` and `MetricDefinition.methods`. Lean mass is computed (D-085); if B1 wants it as a goal target, it adds `body.lean_mass` (kind `weight`) to `METRICS` — no migration. N1 uses `metrics.NUTRIENTS` as its nutrient keys (food columns or rows named after them) and the `NUTRIENT` (mg) / `ENERGY` (kcal) kinds for display; the per-100 g scale is N1's decision, and daily sums are rounded to the metric's canonical unit. N4 binds nutrition goals (`family == NUTRITION`) to plans (e.g. a nullable `nutrition_plan_id` on `goal`, its own revision).

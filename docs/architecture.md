@@ -104,7 +104,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Profile operations (the only reader / writer of the `profile.*` settings) | `services/profile` |
 | Settings page and its routes (profile, 1RM formula, export links) | `web/routes/settings` |
 | Goal rules (draft, exercise eligibility, status, grouping; D-103) | `domain/goals` |
-| Goal queries (soft delete, live list with the exercise) | `storage/goals` |
+| Goal queries (soft delete, one goal or the live list with the exercise) | `storage/goals` |
 | Core quantities each exercise records (decides the performance metrics it allows) | `storage/exercises.core_quantities` |
 | Goal operations (page, form choices, create, edit, status, delete) | `services/goals` |
 | Goal routes (list, chooser, form, status, delete) | `web/routes/goals` |
