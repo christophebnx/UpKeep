@@ -440,9 +440,21 @@ class Display:
         """The lean-mass formula as the catalog words it (brief section 8, how a value was obtained)."""
         return self._catalog.text("body.composition.formula")
 
-    def _mass(self, grams: float) -> str:
+    def mass(self, grams: float) -> str:
+        """A derived mass (lean, fat, a change or a rate) without sign, to the display step: « 69,0 kg »."""
         step = body.STEP_BY_KIND[units.WEIGHT]
-        return self.value(units.WEIGHT, body.rounded_to_step(round(abs(grams)), step))
+        return self.value(units.WEIGHT, body.rounded_to_step(abs(grams), step))
+
+    def derived_metric_value(self, key: str, value: int) -> str:
+        """A derived value (a trend) of the body metric `key`, to the display step of its kind."""
+        step = body.STEP_BY_KIND[metrics.get(key).kind]
+        return self.metric_value(key, body.rounded_to_step(value, step))
+
+    def derived_cell(self, kind: str, value: int | None) -> str:
+        """A derived value (a trend) in the chart data table, to the display step of its kind."""
+        if value is None:
+            return self.column_cell(kind, None)
+        return self.column_cell(kind, body.rounded_to_step(value, body.STEP_BY_KIND[kind]))
 
     def coherence_tag(self, verdict: body.Coherence) -> str:
         """The verdict's tag: « Cohérent », « À vérifier » (a flag) or « À savoir » (information)."""
@@ -456,8 +468,8 @@ class Display:
         if verdict.weight_change_g < 0 and verdict.fat_change_g < 0:
             return self._catalog.text(
                 "body.coherence.change_loss",
-                weight=self._mass(verdict.weight_change_g),
-                fat=self._mass(verdict.fat_change_g),
+                weight=self.mass(verdict.weight_change_g),
+                fat=self.mass(verdict.fat_change_g),
             )
         return self._catalog.text(
             "body.coherence.change_other",
@@ -467,25 +479,25 @@ class Display:
         )
 
     def _signed_mass(self, grams: int) -> str:
-        return ("+" if grams > 0 else "\u2212" if grams < 0 else "") + self._mass(grams)
+        return ("+" if grams > 0 else "\u2212" if grams < 0 else "") + self.mass(grams)
 
     def coherence_text(self, verdict: body.Coherence) -> str:
         """The reason of a verdict with its numbers (D-112), from the state's catalog text."""
         text = self._catalog.text
-        plausible = self._mass(verdict.plausible_g_per_month)
+        plausible = self.mass(verdict.plausible_g_per_month)
         if verdict.state == body.LEAN_GAIN_TOO_FAST:
             assert verdict.deadline is not None and verdict.required_g_per_month is not None
             return text(
                 "body.coherence.lean_gain_too_fast",
-                gain=self._mass(verdict.lean_change_g),
+                gain=self.mass(verdict.lean_change_g),
                 date=self.local_date(verdict.deadline),
-                rate=self._mass(verdict.required_g_per_month),
+                rate=self.mass(verdict.required_g_per_month),
                 plausible=plausible,
             )
         if verdict.state == body.LEAN_GAIN_NEEDS_TIME:
             return text(
                 "body.coherence.lean_gain_needs_time",
-                gain=self._mass(verdict.lean_change_g),
+                gain=self.mass(verdict.lean_change_g),
                 months=verdict.min_months,
                 plausible=plausible,
             )
@@ -493,8 +505,8 @@ class Display:
             assert verdict.now is not None and verdict.goal is not None
             return text(
                 "body.coherence.lean_loss_large",
-                loss=self._mass(verdict.lean_change_g),
-                now=self._mass(verdict.now.lean_g),
-                goal=self._mass(verdict.goal.lean_g),
+                loss=self.mass(verdict.lean_change_g),
+                now=self.mass(verdict.now.lean_g),
+                goal=self.mass(verdict.goal.lean_g),
             )
         return text(f"body.coherence.{verdict.state}")

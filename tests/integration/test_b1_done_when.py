@@ -71,9 +71,8 @@ def test_thirty_days_trend_beside_the_reading_with_a_gap(client: TestClient, mig
     values = [100_000 - 100 * index for index in range(len(days))]
     for day, value in zip(days, values, strict=True):
         add(migrated_engine, "body.weight", f"{value / 1000:.1f}".replace(".", ","), day.isoformat())
-    expected = body.trend(
-        [Point(day.isoformat(), value) for day, value in zip(days, values, strict=True)], step=100
-    )[-1]
+    exact = body.trend([Point(day.isoformat(), value) for day, value in zip(days, values, strict=True)])[-1]
+    expected = Point(exact.local_date, body.rounded_to_step(exact.value, 100))
     html = client.get("/corps", headers=PAGE).text
     shown = TEXT("body.trend", value=f"{expected.value / 1000:g}".replace(".", ",") + f"{NBSP}kg")
     assert f"{values[-1] / 1000:g}".replace(".", ",") + f"{NBSP}kg" in html

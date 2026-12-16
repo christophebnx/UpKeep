@@ -87,11 +87,11 @@ def test_page_latest_trend_quick_form_and_composition(migrated_engine: Engine) -
     page = service.body_page(migrated_engine, USER, TODAY)
     assert [item.metric_key for item in page.latest] == ["body.weight", "body.body_fat", "body.waist"]
     weight = page.latest[0]
-    assert weight.value == 99_600 and weight.trend == 100_000  # day mean 99 500 → 99 950, shown to 0,1 kg
+    assert weight.value == 99_600 and weight.trend == 99_950  # day mean 99 500 → 99 950, exact
     assert page.latest[1].trend_pending and page.latest[2].trend is None and not page.latest[2].trend_pending
     assert (page.quick.text, page.quick.has_today, page.quick.last_value) == ("99,6", True, 99_600)
     assert page.composition is not None
-    assert page.composition.composition.weight_g == 100_000
+    assert page.composition.composition.weight_g == 99_950
     assert page.composition.composition.body_fat_tenths == 310
     assert (
         page.chart is not None
@@ -169,4 +169,4 @@ def test_chart_series_points_and_trend(migrated_engine: Engine) -> None:
     add(migrated_engine, "body.weight", "99", day(0))
     two = service.chart_data(migrated_engine, USER, "body.weight")
     assert [item.kind for item in two] == ["points", "line"]
-    assert two[1].points[0].value == 100_000 and two[1].points[1].value == 99_800  # 99 810, rounded to 0,1 kg
+    assert two[1].points[0].value == 100_000 and two[1].points[1].value == 99_810  # exact

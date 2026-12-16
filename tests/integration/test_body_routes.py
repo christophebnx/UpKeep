@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import httpx
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
@@ -25,7 +26,7 @@ def rows(engine: Engine) -> list[sa.Row]:
         )
 
 
-def post(client: TestClient, **fields: object) -> object:
+def post(client: TestClient, **fields: object) -> httpx.Response:
     return client.post("/corps/mesures", json={"measured_on": TODAY, **fields}, headers=HTMX)
 
 
@@ -39,7 +40,7 @@ def test_every_page_renders(client: TestClient, migrated_engine: Engine) -> None
         assert_secure_page(client.get(path, headers=PAGE), 200)
     assert TEXT("body.empty_title") in client.get("/corps", headers=PAGE).text
     response = post(client, metric_key="body.weight", value="99,4")
-    assert response.status_code == 204 and response.headers["HX-Redirect"] == "/corps?enregistree=body.weight"  # type: ignore[attr-defined]
+    assert response.status_code == 204 and response.headers["HX-Redirect"] == "/corps?enregistree=body.weight"
     row_id = rows(migrated_engine)[0].id
     page = client.get("/corps?enregistree=body.weight", headers=PAGE)
     assert_secure_page(page, 200)
@@ -52,26 +53,26 @@ def test_every_page_renders(client: TestClient, migrated_engine: Engine) -> None
 
 def test_quick_log_refusal_returns_the_quick_form(client: TestClient, migrated_engine: Engine) -> None:
     response = post(client, metric_key="body.weight", value="abc")
-    assert response.status_code == 200 and 'id="corps-saisie"' in response.text  # type: ignore[attr-defined]
-    assert 'id="corps-poids-erreur"' in response.text  # type: ignore[attr-defined]
+    assert response.status_code == 200 and 'id="corps-saisie"' in response.text
+    assert 'id="corps-poids-erreur"' in response.text
     assert rows(migrated_engine) == []
 
 
 def test_full_form_refusal_and_redirect(client: TestClient, migrated_engine: Engine) -> None:
     refused = post(client, metric_key="body.body_fat", value="31", method="tape", retour="/corps/mesures")
-    assert refused.status_code == 200 and 'id="mesure-methode-inconnue-erreur"' in refused.text  # type: ignore[attr-defined]
-    assert '<details id="mesure-precisions" open>' in refused.text  # type: ignore[attr-defined]
+    assert refused.status_code == 200 and 'id="mesure-methode-inconnue-erreur"' in refused.text
+    assert '<details id="mesure-precisions" open>' in refused.text
     assert rows(migrated_engine) == []
     saved = post(client, metric_key="body.body_fat", value="31", retour="/corps/mesures")
-    assert saved.status_code == 204 and saved.headers["HX-Redirect"] == "/corps/mesures"  # type: ignore[attr-defined]
+    assert saved.status_code == 204 and saved.headers["HX-Redirect"] == "/corps/mesures"
     assert rows(migrated_engine)[0].method is None
     other = post(client, metric_key="body.waist", value="95", retour="//evil.example")
-    assert other.headers["HX-Redirect"] == "/corps?enregistree=body.waist"  # type: ignore[attr-defined]
+    assert other.headers["HX-Redirect"] == "/corps?enregistree=body.waist"
 
 
 def test_unknown_metric_and_ids(client: TestClient) -> None:
-    assert post(client, metric_key="performance.e1rm", value="1").status_code == 422  # type: ignore[attr-defined]
-    assert post(client, value="1").status_code == 422  # type: ignore[attr-defined]
+    assert post(client, metric_key="performance.e1rm", value="1").status_code == 422
+    assert post(client, value="1").status_code == 422
     for path in ("/corps/mesures/999", "/corps/mesures/999/suppression"):
         assert client.get(path, headers=PAGE).status_code == 404
     assert client.request("DELETE", "/corps/mesures/999", json={}, headers=HTMX).status_code == 404
@@ -152,7 +153,7 @@ def test_list_next_page_fragment(client: TestClient, migrated_engine: Engine) ->
 def test_chart_json(client: TestClient, unpaired_client: TestClient) -> None:
     for offset, value in ((2, "100"), (1, "99,5"), (0, "99")):
         day = f"2026-11-{3 - offset:02d}"
-        assert post(client, metric_key="body.weight", value=value, measured_on=day).status_code == 204  # type: ignore[attr-defined]
+        assert post(client, metric_key="body.weight", value=value, measured_on=day).status_code == 204
     data = client.get("/api/corps/graphique?metrique=body.weight")
     assert data.status_code == 200 and data.headers["cache-control"] == "no-store"
     body = data.json()
@@ -170,7 +171,7 @@ def test_chart_json(client: TestClient, unpaired_client: TestClient) -> None:
 
 def test_quick_form_prefill_after_two_saves_the_same_day_is_the_last_reading(client: TestClient) -> None:
     for value in ("99,4", "99,6"):
-        assert post(client, metric_key="body.weight", value=value).status_code == 204  # type: ignore[attr-defined]
+        assert post(client, metric_key="body.weight", value=value).status_code == 204
     page = client.get("/corps?enregistree=body.weight", headers=PAGE).text
     assert 'id="corps-poids"' in page and 'value="99,6"' in page and 'value="99,4"' not in page
     assert TEXT("body.quick.last", value=f"99,6{NBSP}kg", date="03/11") in page

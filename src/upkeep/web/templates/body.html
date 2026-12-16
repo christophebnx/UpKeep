@@ -40,7 +40,7 @@
       <span class="row__title">{{ show.metric_label(item.metric_key) }}</span>
       <span class="body-latest__value">{{ show.metric_value(item.metric_key, item.value) }}</span>
       {% if item.trend is not none %}
-      <span class="row__meta body-latest__trend">{{ t("body.trend", value=show.metric_value(item.metric_key, item.trend)) }}</span>
+      <span class="row__meta body-latest__trend">{{ t("body.trend", value=show.derived_metric_value(item.metric_key, item.trend)) }}</span>
       {% elif item.trend_pending %}
       <span class="row__meta body-latest__trend">{{ t("body.trend_later") }}</span>
       {% endif %}
@@ -63,15 +63,15 @@
       <tbody>
         <tr><th scope="row">{{ show.metric_label("body.weight") }}</th><td>{{ show.metric_value("body.weight", now.weight_g) }}</td><td>{{ show.metric_value("body.weight", goal.weight_g) }}</td></tr>
         <tr><th scope="row">{{ show.metric_label("body.body_fat") }}</th><td>{{ show.metric_value("body.body_fat", now.body_fat_tenths) }}</td><td>{{ show.metric_value("body.body_fat", goal.body_fat_tenths) }}</td></tr>
-        <tr><th scope="row">{{ t("body.composition.lean") }}</th><td>{{ show.value("weight", now.lean_g) }}</td><td>{{ show.value("weight", goal.lean_g) }}</td></tr>
-        <tr><th scope="row">{{ t("body.composition.fat") }}</th><td>{{ show.value("weight", now.fat_g) }}</td><td>{{ show.value("weight", goal.fat_g) }}</td></tr>
+        <tr><th scope="row">{{ t("body.composition.lean") }}</th><td>{{ show.mass(now.lean_g) }}</td><td>{{ show.mass(goal.lean_g) }}</td></tr>
+        <tr><th scope="row">{{ t("body.composition.fat") }}</th><td>{{ show.mass(now.fat_g) }}</td><td>{{ show.mass(goal.fat_g) }}</td></tr>
       </tbody>
     </table>
   </div>
   {% else %}
   <dl class="body-composition">
-    <dt>{{ t("body.composition.lean") }}</dt><dd>{{ show.value("weight", now.lean_g) }}</dd>
-    <dt>{{ t("body.composition.fat") }}</dt><dd>{{ show.value("weight", now.fat_g) }}</dd>
+    <dt>{{ t("body.composition.lean") }}</dt><dd>{{ show.mass(now.lean_g) }}</dd>
+    <dt>{{ t("body.composition.fat") }}</dt><dd>{{ show.mass(now.fat_g) }}</dd>
   </dl>
   {% endif %}
   <p class="muted">{{ t("body.composition.basis", weight_date=show.short_date(page.composition.weight_on), fat_date=show.short_date(page.composition.body_fat_on)) }}</p>
@@ -127,7 +127,7 @@
         <thead><tr><th scope="col">{{ t("body.chart.column_date") }}</th>{% set unit = show.column_unit(chart.kind) %}<th scope="col" class="num">{{ t("progress.col.with_unit", label=t("body.chart.reading"), unit=unit) }}</th><th scope="col" class="num">{{ t("progress.col.with_unit", label=t("body.chart.trend"), unit=unit) }}</th></tr></thead>
         <tbody>
           {% for row in chart.rows %}
-          <tr><th scope="row">{{ show.local_date(row.local_date) }}</th><td class="num">{{ show.column_cell(chart.kind, row.value) }}</td><td class="num">{{ show.column_cell(chart.kind, row.trend) }}</td></tr>
+          <tr><th scope="row">{{ show.local_date(row.local_date) }}</th><td class="num">{{ show.column_cell(chart.kind, row.value) }}</td><td class="num">{{ show.derived_cell(chart.kind, row.trend) }}</td></tr>
           {% endfor %}
         </tbody>
       </table>

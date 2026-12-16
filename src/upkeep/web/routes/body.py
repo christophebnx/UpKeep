@@ -378,5 +378,6 @@ def chart(request: Request, metrique: str | None = None) -> JSONResponse:
         axis_key=f"metric.{metrique}",
         unit_key=COLUMN_UNIT_KEYS[kind],
         label_of=lambda item: _series_label(request, item),
+        step_of=lambda item: body.STEP_BY_KIND[kind] if item.key.endswith(".trend") else 1,
     )
     return JSONResponse(data)

@@ -38,7 +38,8 @@ TREND_DAILY_ALPHA = 0.10
 MIN_TREND_DAYS = 2
 STEP_BY_KIND: dict[str, int] = {units.WEIGHT: 100, units.PERCENT: 1, units.LENGTH: 5}
 """Stepper increments in canonical units: 0,1 kg, 0,1 %, 0,5 cm (D-113). They are also the display
-step of a derived value (trend, lean and fat mass, changes): shown to 0,1 kg and 0,1 %."""
+step of a derived value (trend, lean and fat mass, changes), applied at presentation only through
+`rounded_to_step`: the domain computes exact values and rounding never feeds back."""
 PLAUSIBLE_LEAN_GAIN_G_PER_MONTH = 500
 LEAN_LOSS_TOLERANCE_PERMILLE = 30
 DAYS_PER_MONTH = 30.4375
@@ -146,16 +147,19 @@ def _half_up(value: float) -> int:
     return math.floor(value + 0.5)
 
 
-def rounded_to_step(value: int, step: int) -> int:
-    """`value` rounded half up to a multiple of `step` (the display step of a derived value)."""
-    return rounded_ratio(value, step) * step
+def rounded_to_step(value: float, step: int) -> int:
+    """`value` rounded half up to a multiple of `step`: the one display rounding of a derived value,
+    applied at presentation only (an integer is rounded exactly, a float by `floor(x + 0.5)`)."""
+    if isinstance(value, int):
+        return rounded_ratio(value, step) * step
+    return _half_up(value / step) * step
 
 
-def trend(points: Sequence[Point], alpha: float = TREND_DAILY_ALPHA, step: int = 1) -> tuple[Point, ...]:
+def trend(points: Sequence[Point], alpha: float = TREND_DAILY_ALPHA) -> tuple[Point, ...]:
     """The time-aware EMA of daily `points` (ascending, one per date; D-111): seeded by the first
     day, then `a = 1 - (1 - alpha) ** days` since the previous point. Carried as a float, each
-    output rounded half up to a multiple of `step` (the display step: rounding never feeds back);
-    a missing day is a larger gap, never interpolated."""
+    output rounded half up to the canonical integer only (never to the display step); a missing
+    day is a larger gap, never interpolated."""
     out: list[Point] = []
     carried = 0.0
     previous: date | None = None
@@ -167,7 +171,7 @@ def trend(points: Sequence[Point], alpha: float = TREND_DAILY_ALPHA, step: int =
             weight = 1 - (1 - alpha) ** (day - previous).days
             carried += weight * (point.value - carried)
         previous = day
-        out.append(Point(point.local_date, _half_up(carried / step) * step))
+        out.append(Point(point.local_date, _half_up(carried)))
     return tuple(out)
 
 
@@ -208,11 +212,10 @@ def lean_mass_g(weight_g: int, body_fat_tenths: int) -> int:
 
 
 def composition(weight_g: int, body_fat_tenths: int) -> Composition:
-    """The lean and fat masses of `weight_g` at `body_fat_tenths`, rounded to the display step
-    (0,1 kg), like every derived mass the page shows."""
-    step = STEP_BY_KIND[units.WEIGHT]
-    lean = rounded_to_step(lean_mass_g(weight_g, body_fat_tenths), step)
-    return Composition(weight_g, body_fat_tenths, lean, rounded_to_step(weight_g - lean, step))
+    """The exact lean and fat masses of `weight_g` at `body_fat_tenths`, to the gram (the coherence
+    verdict is computed on them; the page rounds them for display)."""
+    lean = lean_mass_g(weight_g, body_fat_tenths)
+    return Composition(weight_g, body_fat_tenths, lean, weight_g - lean)
 
 
 @dataclass(frozen=True)

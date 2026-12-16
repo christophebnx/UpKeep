@@ -198,11 +198,22 @@ def test_coherence_needs_time_past_deadline_loss_and_missing() -> None:
     assert body.coherence(None, None, 85_000, 200, None, TODAY).state == body.MISSING_MEASUREMENT
 
 
-def test_derived_values_round_to_the_display_step() -> None:
+def test_display_rounding_is_one_helper_and_the_domain_stays_exact() -> None:
     assert body.rounded_to_step(99_801, 100) == 99_800 and body.rounded_to_step(99_950, 100) == 100_000
-    points = [Point("2026-12-01", 80_000), Point("2026-12-02", 81_000)]
-    assert body.trend(points)[1].value == 80_100 and body.trend(points, step=100)[1].value == 80_100
+    assert body.rounded_to_step(99_849.9, 100) == 99_800 and body.rounded_to_step(99_850.0, 100) == 99_900
     odd = [Point("2026-12-01", 80_000), Point("2026-12-02", 80_333)]
-    assert body.trend(odd)[1].value == 80_033 and body.trend(odd, step=100)[1].value == 80_000
+    assert body.trend(odd)[1].value == 80_033
     mixed = body.composition(99_801, 313)
-    assert mixed.lean_g % 100 == 0 and mixed.fat_g % 100 == 0 and mixed.weight_g == 99_801
+    assert (mixed.lean_g, mixed.fat_g, mixed.weight_g) == (68_563, 99_801 - 68_563, 99_801)
+    assert mixed.lean_g % 100 != 0
+
+
+def test_coherence_verdict_uses_exact_masses_not_the_display_rounding() -> None:
+    # lean now 60 000 g, 3 % tolerance = 1 800 g; the goal lean is 58 199 g: a loss of 1 801 g.
+    # Rounded to 0,1 kg the goal lean would be 58 200 g, a loss of exactly 1 800 g: not flagged.
+    verdict = body.coherence(80_000, 250, 64_666, 100, None, TODAY)
+    assert verdict.goal is not None and verdict.now is not None
+    assert (verdict.now.lean_g, verdict.goal.lean_g, verdict.lean_change_g) == (60_000, 58_199, -1_801)
+    assert verdict.state == body.LEAN_LOSS_LARGE and verdict.is_flag
+    assert body.rounded_to_step(verdict.goal.lean_g, 100) == 58_200
+    assert body.LEAN_LOSS_TOLERANCE_PERMILLE * 60_000 == (60_000 - 58_200) * 1000

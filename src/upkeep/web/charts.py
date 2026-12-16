@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from upkeep.domain import units
+from upkeep.domain.body import rounded_to_step
 from upkeep.domain.indicators import Series
 from upkeep.web.display import Display
 
@@ -32,9 +33,12 @@ def aligned(series: Sequence[Series]) -> tuple[list[str], list[list[int | None]]
     return dates, values
 
 
-def _series_json(label: str, item: Series, values: list[int | None]) -> dict[str, Any]:
+def _series_json(label: str, item: Series, values: list[int | None], step: int) -> dict[str, Any]:
     """One chart series: its label, line or points, the axis numbers and the tooltip texts
-    (« 102,5 », « 1:35 »: the unit stays in the JSON `tooltip`)."""
+    (« 102,5 », « 1:35 »: the unit stays in the JSON `tooltip`); `step` is the display step a
+    derived series is rounded to (1: shown as stored)."""
+    if step > 1:
+        values = [None if value is None else rounded_to_step(value, step) for value in values]
     return {
         "label": label,
         "kind": item.kind,
@@ -66,9 +70,12 @@ def chart_json(
     axis_key: str,
     unit_key: str | None,
     label_of: Callable[[Series], str],
+    step_of: Callable[[Series], int] = lambda item: 1,
 ) -> dict[str, Any]:
     """The chart's JSON: the axis text `axis_key`, the unit text `unit_key` (None for none), the
-    series labelled by `label_of`; the scale and step come from the first series' value kind."""
+    series labelled by `label_of`, each rounded to the display step `step_of` gives (the one chart
+    rounding of a derived series, the body trend); the scale and step come from the first series'
+    value kind."""
     if not series:
         return {
             "unit": "",
@@ -92,7 +99,7 @@ def chart_json(
         "titles": _titles(show, dates),
         "labels": [show.short_date(day) for day in dates],
         "series": [
-            _series_json(label_of(item), item, item_values)
+            _series_json(label_of(item), item, item_values, step_of(item))
             for item, item_values in zip(series, values, strict=True)
         ],
     }
