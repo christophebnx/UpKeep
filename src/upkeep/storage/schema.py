@@ -68,6 +68,23 @@ def _values() -> list[sa.SchemaItem]:
     ]
 
 
+def provenance_columns(
+    *,
+    sources: Sequence[str] | None = None,
+    methods: Sequence[str] | None = None,
+    confidences: Sequence[str] | None = None,
+) -> list[sa.SchemaItem]:
+    """The provenance parts (D-100) a table embeds: for each subset given (keys of
+    `vocabulary.PROVENANCE_*`), a nullable `source` / `method` / `confidence` column and its
+    `CHECK`. `NULL` is « unknown » and passes the check. Names never vary, so one mapper
+    (`storage/provenance`) serves every table."""
+    items: list[sa.SchemaItem] = []
+    for name, subset in (("source", sources), ("method", methods), ("confidence", confidences)):
+        if subset is not None:
+            items += [_text(name, nullable=True), _one_of(name, subset)]
+    return items
+
+
 variable = sa.Table(
     "variable",
     metadata,

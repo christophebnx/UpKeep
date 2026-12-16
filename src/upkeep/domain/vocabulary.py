@@ -28,3 +28,19 @@ SESSION_STATUSES: tuple[str, ...] = ("open", "closed")
 
 SET_TYPES: tuple[str, ...] = ("warmup", "work", "rm_test")
 """Type of a set; warm-ups never count for records or volume, work and RM-test sets do (D-064)."""
+
+PROVENANCE_SOURCES: tuple[str, ...] = ("manual", "ciqual", "llm_estimate", "device")
+"""Where a fact comes from (D-085, D-100): typed by the user, CIQUAL import, last-resort LLM
+estimate, a number read on a device and typed by hand. Keys are appended, never renamed."""
+
+PROVENANCE_METHODS: tuple[str, ...] = ("scale", "impedance", "caliper", "dexa", "tape")
+"""How a body value was measured."""
+
+PROVENANCE_CONFIDENCES: tuple[str, ...] = ("low", "medium", "high")
+"""How far a fact can be trusted."""
+
+GOAL_STATUSES: tuple[str, ...] = ("active", "reached", "abandoned")
+"""Life cycle of a goal (D-103); any status can follow any other."""
+
+COMPARATORS: tuple[str, ...] = ("at_most", "at_least")
+"""Which side of its target a goal's value must reach."""

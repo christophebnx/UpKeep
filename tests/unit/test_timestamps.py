@@ -30,3 +30,13 @@ def test_malformed_text_is_refused(text: str) -> None:
 
 def test_parsed_value_is_aware_utc() -> None:
     assert from_text("2026-01-01T00:00:00Z").tzinfo is UTC
+
+
+def test_parse_day_reads_only_iso_ascii_dates() -> None:
+    from datetime import date
+
+    from upkeep.domain.timestamps import parse_day
+
+    assert parse_day("2026-12-16") == date(2026, 12, 16)
+    for bad in ("", "2026-13-01", "2026-02-30", "16/12/2026", "2026-1-1", "٢٠٢٦-١٢-١٦", "20261216"):
+        assert parse_day(bad) is None

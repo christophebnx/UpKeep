@@ -69,6 +69,13 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Log line format (UTC) of the server and the supervisor | `ops/logs.utc_formatter` |
 | `upkeep <command> --config <path>` run by a given Python in a new process | `ops/commands.self_command` |
 | Database timestamp text (UTC `YYYY-MM-DDTHH:MM:SSZ`) | `domain/timestamps` |
+| Local date text `YYYY-MM-DD` → date (RM entry, goals, profile) | `domain/timestamps.parse_day` |
+| Provenance of a fact (value, draft; D-100) | `domain/provenance` |
+| Provenance columns of a table (`source`, `method`, `confidence` and their checks) | `storage/schema.provenance_columns` |
+| Provenance row ↔ value mapping | `storage/provenance` (`values`, `of`) |
+| Provenance text (« origine inconnue », labels joined by « · ») | `web/display.Display.provenance` |
+| Metric catalogue (goal and measurement targets, canonical units, comparators; D-101) | `domain/metrics` |
+| A metric's value in display units | `web/display.Display.metric_value` |
 | The V1 user id | `domain/users.SINGLE_USER_ID` |
 | Device, pairing code and token rules | `domain/devices` |
 | Text normalisation (search, aliases, name uniqueness, codes) | `domain/text` |

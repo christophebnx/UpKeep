@@ -353,3 +353,61 @@ def test_chart_duration_step(low: int, high: int, step: int) -> None:
 )
 def test_column_number_keeps_one_unit_per_column(kind: str, value: int, text: str) -> None:
     assert units.column_number(kind, value) == text
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "value"),
+    [
+        (units.PERCENT, "20", 200),
+        (units.PERCENT, "20,5", 205),
+        (units.LENGTH, "95,5", 955),
+        (units.LENGTH, "95", 950),
+        (units.ENERGY, "2200", 2200),
+        (units.NUTRIENT, "50", 50000),
+        (units.NUTRIENT, "0,25", 250),
+        (units.NUTRIENT, "5,5", 5500),
+        (units.PACE, "6:00", 360),
+        (units.PACE, "5:20", 320),
+    ],
+)
+def test_catalogue_kinds_parse_and_read_back(kind: str, text: str, value: int) -> None:
+    assert units.parse(kind, text) == value
+    assert units.parse(kind, units.input_text(kind, value)) == value
+    assert units.format(kind, value).number_text == text
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "code"),
+    [
+        (units.PERCENT, "20,55", "too_many_decimals"),
+        (units.LENGTH, "95,55", "too_many_decimals"),
+        (units.ENERGY, "2200,5", "too_many_decimals"),
+        (units.NUTRIENT, "0,0005", "too_many_decimals"),
+        (units.PERCENT, "-1", "negative"),
+        (units.LENGTH, "abc", "not_a_number"),
+        (units.PACE, "6:5", "bad_duration"),
+        (units.PACE, "fast", "bad_duration"),
+        (units.ENERGY, "99999999999", "too_large"),
+    ],
+)
+def test_catalogue_kinds_refuse_bad_input(kind: str, text: str, code: str) -> None:
+    with pytest.raises(units.UnitError) as error:
+        units.parse(kind, text)
+    assert error.value.code == code
+
+
+@pytest.mark.parametrize("kind", [units.PERCENT, units.LENGTH, units.ENERGY, units.NUTRIENT, units.PACE])
+@pytest.mark.parametrize(
+    "value", [0, 1, 9, 10, 99, 205, 999, 1000, 3599, 3600, 86399, 123456, units.MAX_VALUE]
+)
+def test_catalogue_kinds_round_trip(kind: str, value: int) -> None:
+    assert units.parse(kind, units.input_text(kind, value)) == value
+
+
+def test_catalogue_kinds_unit_keys() -> None:
+    assert units.format(units.PERCENT, 205).unit_key == units.UNIT_PERCENT
+    assert units.format(units.LENGTH, 955).unit_key == units.UNIT_CM
+    assert units.format(units.ENERGY, 2200).unit_key == units.UNIT_KCAL
+    assert units.format(units.NUTRIENT, 250).unit_key == units.UNIT_G
+    assert units.input_unit_key(units.LENGTH) == units.UNIT_CM
+    assert units.input_unit_key(units.PACE) == units.UNIT_DURATION

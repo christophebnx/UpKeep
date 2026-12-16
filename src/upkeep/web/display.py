@@ -7,9 +7,10 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import units
+from upkeep.domain import metrics, units
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, RmRow, Series, Volume
+from upkeep.domain.provenance import Provenance
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
@@ -255,6 +256,28 @@ class Display:
         if not field.field.params.required:
             items.insert(0, ("", self._catalog.text("session.no_value")))
         return items
+
+    # --- shared core (C1, docs/ui-spec.md "C1 — Strings")
+
+    def metric_value(self, key: str, value: int) -> str:
+        """A canonical value of the metric `key` as shown: « 85 kg », « 20,5 % », « 95,5 cm »,
+        « 6:00 /km », « 2200 kcal » (the kind is the metric's, `domain.metrics`)."""
+        kind = metrics.get(key).kind
+        if kind in (units.PACE, units.PERCENT):
+            return self.rate(kind, value)
+        return self.value(kind, value)
+
+    def provenance(self, provenance: Provenance) -> str:
+        """« origine inconnue », or the labels of the known parts joined by « · »."""
+        if provenance.is_unknown:
+            return self._catalog.text("provenance.unknown")
+        parts = (
+            ("source", provenance.source),
+            ("method", provenance.method),
+            ("confidence", provenance.confidence),
+        )
+        labels = [self._catalog.text(f"provenance.{name}.{key}") for name, key in parts if key]
+        return self._catalog.text("provenance.separator").join(labels)
 
     # --- tracking (L5, docs/ui-spec.md "L5 — Progress of an exercise", "L5 — Units of computed values")
 

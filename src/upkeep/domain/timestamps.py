@@ -5,11 +5,13 @@ Pure: callers pass aware datetimes in; seconds precision (microseconds are dropp
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import re
+from datetime import UTC, date, datetime
 
 from upkeep.domain.errors import DomainError
 
 TEXT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 
 
 class TimestampError(DomainError):
@@ -29,3 +31,13 @@ def from_text(text: str) -> datetime:
         return datetime.strptime(text, TEXT_FORMAT).replace(tzinfo=UTC)
     except ValueError:
         raise TimestampError(f"not a database timestamp: {text!r}") from None
+
+
+def parse_day(text: str) -> date | None:
+    """The date of local `YYYY-MM-DD` text (ASCII digits, no other ISO form), else None."""
+    if not _ISO_DAY.fullmatch(text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
