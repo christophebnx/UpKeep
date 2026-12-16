@@ -1,0 +1,363 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<TABLE>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 327 </const_code>
+      <teneur> 500 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 328 </const_code>
+      <teneur> 116 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 25000 </const_code>
+      <teneur> 8,9 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 31000 </const_code>
+      <teneur> 20,1 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 32000 </const_code>
+      <teneur> 1,8 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 40000 </const_code>
+      <teneur> 0,4 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 40302 </const_code>
+      <teneur> 0,06 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 34100 </const_code>
+      <teneur> 7,9 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 10004 </const_code>
+      <teneur> 0,01 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1000 </alim_code>
+      <const_code> 25003 </const_code>
+      <teneur> 9 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 327 </const_code>
+      <teneur> 500 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 328 </const_code>
+      <teneur> 100 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 25000 </const_code>
+      <teneur> 0,0005 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 31000 </const_code>
+      <teneur> 0,000499 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 32000 </const_code>
+      <teneur> 0,000500 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 40000 </const_code>
+      <teneur> 12,3456789 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 40302 </const_code>
+      <teneur> 0,0005 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 34100 </const_code>
+      <teneur> 0 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 10004 </const_code>
+      <teneur> 0,5 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1001 </alim_code>
+      <const_code> 25003 </const_code>
+      <teneur> 9 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 327 </const_code>
+      <teneur> 500 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 328 </const_code>
+      <teneur> 59,5 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 25000 </const_code>
+      <teneur> 1,5 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 31000 </const_code>
+      <teneur> 2 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 32000 </const_code>
+      <teneur> 1 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 40000 </const_code>
+      <teneur> 3 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 40302 </const_code>
+      <teneur> 1 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 34100 </const_code>
+      <teneur> 0,5 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 10004 </const_code>
+      <teneur> 0,1 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1002 </alim_code>
+      <const_code> 25003 </const_code>
+      <teneur> 9 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 327 </const_code>
+      <teneur> 500 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 328 </const_code>
+      <teneur> 50 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 25000 </const_code>
+      <teneur> 2 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 31000 </const_code>
+      <teneur> 5 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 32000 </const_code>
+      <teneur> 1 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 40000 </const_code>
+      <teneur> 1 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 40302 </const_code>
+      <teneur> 0,5 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 34100 </const_code>
+      <teneur> 1 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 10004 </const_code>
+      <teneur> 0,1 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+   <COMPO>
+      <alim_code> 1010 </alim_code>
+      <const_code> 25003 </const_code>
+      <teneur> 9 </teneur>
+      <min missing=" " />
+      <max missing=" " />
+      <code_confiance> B </code_confiance>
+      <source_code> 1 </source_code>
+   </COMPO>
+</TABLE>

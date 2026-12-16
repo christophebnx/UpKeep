@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "release_date": "2026-06-01",
+  "applied_after": "ciqual-release",
+  "report": {
+    "read": 4,
+    "created": 1,
+    "updated": 2,
+    "unchanged": 1,
+    "absent": 6
+  },
+  "foods": {
+    "1000": {
+      "name": "Lentilles synthétiques, cuites",
+      "nutrients": {
+        "energy": 116,
+        "protein": 8900,
+        "carbohydrate": 20100,
+        "sugars": 1800,
+        "fat": 400,
+        "saturated_fat": 60,
+        "fibre": 7900,
+        "salt": 10
+      }
+    },
+    "1001": {
+      "name": "Arrondi synthétique, renommé",
+      "nutrients": {
+        "energy": 100,
+        "protein": 1,
+        "carbohydrate": 0,
+        "sugars": 1,
+        "fat": 12346,
+        "saturated_fat": 1,
+        "fibre": 0,
+        "salt": 500
+      }
+    },
+    "1002": {
+      "name": "Énergie à arrondir",
+      "nutrients": {
+        "energy": 60,
+        "protein": 1500,
+        "carbohydrate": 2000,
+        "sugars": 1000,
+        "fat": 3000,
+        "saturated_fat": 1000,
+        "fibre": 500,
+        "salt": 100
+      }
+    },
+    "1010": {
+      "name": "Aliment ajouté",
+      "nutrients": {
+        "energy": 50,
+        "protein": 2000,
+        "carbohydrate": 5000,
+        "sugars": 1000,
+        "fat": 1000,
+        "saturated_fat": 500,
+        "fibre": 1000,
+        "salt": 100
+      }
+    }
+  }
+}

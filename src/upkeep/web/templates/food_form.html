@@ -1,8 +1,8 @@
 {% from "_form_status.html" import form_status %}
 {% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
-{% set editing = detail is not none %}
+{% set editing = detail is not none and not copy_of %}
 {% set CONFIDENCE_KEYS = {"low": "provenance.confidence.low", "medium": "provenance.confidence.medium", "high": "provenance.confidence.high"} %}
-<form id="aliment-formulaire" class="form food-form" {% if editing %}hx-patch="/aliments/{{ detail.food.id }}"{% else %}hx-post="/aliments"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#aliment-formulaire button">
+<form id="aliment-formulaire" class="form food-form" {% if editing %}hx-patch="/aliments/{{ detail.food.id }}"{% elif copy_of %}hx-post="/aliments/{{ copy_of.id }}/copie"{% else %}hx-post="/aliments"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#aliment-formulaire button">
   {{ form_status(t("status.saved") if saved else "", "ok" if saved else "") }}
   <div class="field">
     <label class="field__label" for="aliment-nom">{{ t("food.name_label") }}</label>
@@ -44,8 +44,8 @@
     {% if editing %}
     <button class="button button--primary" id="aliment-enregistrer" type="submit"{% if saved %} autofocus{% endif %}>{{ t("action.save") }}</button>
     {% else %}
-    <button class="button button--primary" type="submit">{{ t("food.create") }}</button>
-    <a class="button" href="/aliments">{{ t("action.cancel") }}</a>
+    <button class="button button--primary" type="submit">{{ t("food.copy_action" if copy_of else "food.create") }}</button>
+    <a class="button" href="{{ '/aliments/' ~ copy_of.id if copy_of else '/aliments' }}">{{ t("action.cancel") }}</a>
     {% endif %}
   </div>
 </form>

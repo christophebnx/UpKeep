@@ -175,6 +175,7 @@ def _context(request: Request, detail: FoodDetail | None, **overrides: Any) -> d
         "alias_value": "",
         "alias_focus": False,
         "archive_focus": None,
+        "copy_of": None,
         "announce": None,
         "oob": False,
         "refresh": False,
@@ -203,6 +204,35 @@ def create_food(request: Request, body: FoodBody) -> Response:
         context = _context(request, None, form=values, errors=errors, announce=errors.first_message)
         return render(request, "food_form.html", context)
     return Response(status_code=204, headers={"HX-Redirect": f"{LIST_PATH}/{food_id}"})
+
+
+def _copy_context(request: Request, detail: FoodDetail, **overrides: Any) -> dict[str, Any]:
+    return _context(request, detail, copy_of=detail.food, **overrides)
+
+
+@router.get(LIST_PATH + "/{food_id}/copie", response_class=HTMLResponse)
+def copy_food_page(request: Request, food_id: RowId) -> HTMLResponse:
+    """The create form prefilled with a CIQUAL food's values (nothing is written until saved)."""
+    detail = foods.copy_form(_engine(request), device_user(request), food_id)
+    title = _text(request, "food.copy_title", name=detail.food.name)
+    return render(
+        request, "food_copy.html", _copy_context(request, detail, page_title=title, section="foods")
+    )
+
+
+@router.post(LIST_PATH + "/{food_id}/copie", response_class=HTMLResponse)
+def copy_food(request: Request, food_id: RowId, body: FoodBody) -> Response:
+    """Create the personal copy → its page; a refusal re-renders the form."""
+    engine, user = _engine(request), device_user(request)
+    detail = foods.copy_form(engine, user, food_id)
+    try:
+        copy_id = foods.create_copy(engine, user, food_id, body.form(), request.app.state.clock())
+    except CatalogError as error:
+        errors = form_errors(request.app.state.catalog, error, FOOD_IDS, "aliment-nom")
+        values = _form_values(request, None, body)
+        context = _copy_context(request, detail, form=values, errors=errors, announce=errors.first_message)
+        return render(request, "food_form.html", context)
+    return Response(status_code=204, headers={"HX-Redirect": f"{LIST_PATH}/{copy_id}"})
 
 
 @router.get(LIST_PATH + "/{food_id}", response_class=HTMLResponse)

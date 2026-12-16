@@ -1,0 +1,48 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<TABLE>
+   <ALIM>
+      <alim_code> 1000 </alim_code>
+      <alim_nom_fr> Lentilles synthétiques, cuites </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1001 </alim_code>
+      <alim_nom_fr> Arrondi synthétique </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1002 </alim_code>
+      <alim_nom_fr> Énergie à arrondir </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1003 </alim_code>
+      <alim_nom_fr> Valeurs non numériques </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1004 </alim_code>
+      <alim_nom_fr> Constituant manquant </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1005 </alim_code>
+      <alim_nom_fr> Tout inconnu </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1006 </alim_code>
+      <alim_nom_fr> Préparation culinaire synthétique très longue très longue très longue très longue très longue très longue très longue très longue très longue très longue très longue très longue très longue t </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1007 </alim_code>
+      <alim_nom_fr> Sucres au-dessus des glucides </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 01008 </alim_code>
+      <alim_nom_fr> Code à zéro initial </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+</TABLE>

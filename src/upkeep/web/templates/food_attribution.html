@@ -1,0 +1,3 @@
+{% if detail.food.ciqual_code or detail.food.copied_from_id %}
+<p class="muted food-attribution">{% if detail.ciqual_release %}{{ t("food.ciqual_attribution", date=show.local_date(detail.ciqual_release)) }}{% else %}{{ t("food.ciqual_attribution_undated") }}{% endif %}</p>
+{% endif %}

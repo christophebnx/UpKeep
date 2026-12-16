@@ -1,0 +1,124 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "release_date": "2025-11-03",
+  "foods": {
+    "1000": {
+      "name": "Lentilles synthétiques, cuites",
+      "nutrients": {
+        "energy": 116,
+        "protein": 8900,
+        "carbohydrate": 20100,
+        "sugars": 1800,
+        "fat": 400,
+        "saturated_fat": 60,
+        "fibre": 7900,
+        "salt": 10
+      }
+    },
+    "1001": {
+      "name": "Arrondi synthétique",
+      "nutrients": {
+        "energy": 100,
+        "protein": 1,
+        "carbohydrate": 0,
+        "sugars": 1,
+        "fat": 12346,
+        "saturated_fat": 1,
+        "fibre": 0,
+        "salt": 500
+      }
+    },
+    "1002": {
+      "name": "Énergie à arrondir",
+      "nutrients": {
+        "energy": 60,
+        "protein": 1000,
+        "carbohydrate": 2000,
+        "sugars": 1000,
+        "fat": 3000,
+        "saturated_fat": 1000,
+        "fibre": 500,
+        "salt": 100
+      }
+    },
+    "1003": {
+      "name": "Valeurs non numériques",
+      "nutrients": {
+        "energy": null,
+        "protein": null,
+        "carbohydrate": null,
+        "sugars": null,
+        "fat": null,
+        "saturated_fat": null,
+        "fibre": 2500,
+        "salt": null
+      }
+    },
+    "1004": {
+      "name": "Constituant manquant",
+      "nutrients": {
+        "energy": 250,
+        "protein": 10000,
+        "carbohydrate": 30000,
+        "sugars": null,
+        "fat": 5000,
+        "saturated_fat": 2000,
+        "fibre": 1000,
+        "salt": 300
+      }
+    },
+    "1005": {
+      "name": "Tout inconnu",
+      "nutrients": {
+        "energy": null,
+        "protein": null,
+        "carbohydrate": null,
+        "sugars": null,
+        "fat": null,
+        "saturated_fat": null,
+        "fibre": null,
+        "salt": null
+      }
+    },
+    "1006": {
+      "name": "Préparation culinaire synthétique très longue très longue très longue très longue très longue très longue très longue très longue très longue très longue très longue très longue très longue t",
+      "nutrients": {
+        "energy": 400,
+        "protein": 12500,
+        "carbohydrate": 60000,
+        "sugars": 3000,
+        "fat": 10000,
+        "saturated_fat": 4000,
+        "fibre": 5000,
+        "salt": 1200
+      }
+    },
+    "1007": {
+      "name": "Sucres au-dessus des glucides",
+      "nutrients": {
+        "energy": 300,
+        "protein": 1000,
+        "carbohydrate": 10000,
+        "sugars": 12000,
+        "fat": 1000,
+        "saturated_fat": 2000,
+        "fibre": 0,
+        "salt": 0
+      }
+    },
+    "1008": {
+      "name": "Code à zéro initial",
+      "nutrients": {
+        "energy": 900,
+        "protein": 0,
+        "carbohydrate": 0,
+        "sugars": 0,
+        "fat": 100000,
+        "saturated_fat": 100000,
+        "fibre": 0,
+        "salt": 0
+      }
+    }
+  }
+}
