@@ -389,3 +389,70 @@ Architect decision, 2026-12-16.
 - Used by N1 (nutrients of a portion), N3 (recipes, entries, day totals) and A1 (drafts).
 - Nothing it computes is stored (invariant 9).
 Rejected: rounding per entry before summing (a drift of up to 0,5 unit per entry), treating an unknown as zero silently.
+
+### Recipes and food log (N3, design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`)
+
+**D-140 — A recipe is a food: a `food` row (source `manual`; state, confidence and nutrient columns `NULL`) with one `recipe` row (servings 1–100, optional cooked weight) and `recipe_item` rows (a non-recipe food, whole grams, position, soft delete); its nutrients are computed from the ingredients through `amounts`, scaled by an exact fraction.**
+Architect decision, 2026-12-16.
+- Refines D-120, D-121 and D-124.
+- Reuse: search, aliases, archiving and name uniqueness come from the food row. `services/foods.search` finds recipes, except for ingredient search. Entries, N4 exclusions and A1 resolution point to one `food_id`.
+- The kind is the presence of the `recipe` row. There is no `kind` column, so `food` is not altered.
+- Yield: the total weight is the cooked weight when given, else the sum of the live ingredients. A quantity is a fraction `f` of the recipe (grams / total, or servings / recipe servings). Its nutrients are `amounts` over the ingredients' grams × `f`. `amounts` accepts `Fraction` grams and still rounds once. A recipe with no ingredient or a zero total contributes zero, every key incomplete, and cannot be logged (`recipe_empty`).
+- Ingredients cannot be recipes in 2.0. A food is unique among a recipe's live items. A recipe takes no personal portions in N3: its portion is its serving.
+Rejected:
+- a separate recipe entity: second search, duplicated aliases and archiving, two nullable foreign keys on entries;
+- recipe nutrients stored in the food columns: a stored derived value that goes stale;
+- a `kind` column: two sources of truth and a table rebuild;
+- nested recipes;
+- scaling the recipe's total: a second formula and a second rounding.
+
+**D-141 — Editing a recipe changes the past days that logged it: entries point to the recipe and store only their quantity.**
+Architect decision, 2026-12-16; the roadmap default, kept.
+- A grams entry follows the recipe's density. A servings entry stays the same fraction of the recipe.
+- Food edits behave the same (nutrients read live). Portion edits do not (D-122: entries store grams).
+- Why:
+  - totals are computed from facts (invariant 9);
+  - an edit is almost always a correction;
+  - to keep the past as it was, the user creates a new recipe and archives the old one, which stays readable.
+Rejected: a per-entry nutrient snapshot (a stored derived value), recipe versions (copies and a version table for one user).
+
+**D-142 — Food log entries: one `food_entry` row (revision 0005) per item eaten, with the local date (D-065), the meal, `food_id` (food or recipe), exactly one quantity (whole grams, or hundredths of a serving for a recipe), an optional display `portion_id`, a precision, `created_at` and `deleted_at`.**
+Architect decision, 2026-12-16. Refines D-021, D-065 and D-122.
+- A portion copies its grams into the entry. An edit keeps `portion_id` only while the grams equal the portion's stored grams. The portion label is read even when soft-deleted.
+- Servings use `units.DECIMAL` scale 2 (« 0,5 » → 50), up to 20.
+- Grams go from 1 to 5 000 per entry.
+- The food of an entry is fixed: to change it, delete the entry and add another.
+- An archived food cannot be newly logged, but its past entries are shown, edited and deleted.
+- Logging on a future date is refused (`date_in_future`). Viewing it is allowed.
+- `services/food_log.add_entries` writes several entries in one transaction, all or nothing (the day view adds one, A1 commits a meal).
+Rejected:
+- grams only for recipes (a serving rounded to grams is no longer an exact fraction);
+- whole servings only;
+- an editable food on an entry.
+
+**D-143 — Meals are a fixed list `breakfast`, `lunch`, `snack`, `dinner` (`vocabulary.MEALS`, a `CHECK`, labels `meal.<key>`); precisions are `weighed`, `estimated` (`vocabulary.ENTRY_PRECISIONS`), default `estimated`.**
+Architect decision, 2026-12-16. The meal list is a default, to confirm: adding a meal later is one migration and one string.
+- `estimated` is the default because a portion or a serving is an estimate; the form lets the user choose « Pesé ».
+Rejected: user-defined meals (a settings page and an ordering for one user), a free text meal.
+
+**D-144 — Day completion is one `food_day` row per user and local date (unique) with a nullable `completed_at`: set when marked, `NULL` when unmarked, the row kept; today and past days only.**
+Architect decision, 2026-12-16. Refines brief §4.6 (adherence).
+- Logging on a complete day does not unmark it.
+- An empty day can be marked complete (a fast).
+- E1 and G1 read completion only through `services/food_log.day_totals`.
+Rejected: a row per calendar day, a deleted row on unmark (D-021).
+
+**D-145 — Food totals are computed on read through `amounts`: each meal total and the day total round once (a day may differ by 1 unit from the sum of its meals' totals); a key unknown in any entry is shown « partiel »; `services/food_log.day`, `day_totals(first, last)` and `add_entries` are the API N4, E1, G1 and A1 reuse.**
+Architect decision, 2026-12-16. Refines D-124 and D-085.
+- `services/foods.sources(connection, user_id, ids)` is the one reader of what a food id contains (per-100 g nutrients or a recipe composition), in two queries for any number of ids.
+Rejected: totals stored per day (invariant 9), rounding per entry (D-124).
+
+**D-146 — The « Nutrition » day view is `GET /nutrition` (today in `calendar.time_zone`) and `/nutrition/{YYYY-MM-DD}`.**
+Architect decision, 2026-12-16. Refines D-050, D-063 and D-066.
+- Layout: one section per meal, plus a list of day panels built by `web/routes/food_log.day_panels`. N3 adds the totals panel; E1, N4 and G1 append theirs.
+- Fast path: portion and « 1 portion » chips are submit buttons in an add panel listing the meal's recent foods. A known food with a saved portion takes 2 taps, no keyboard. Recently logged foods are passed to `domain/search.rank` as `recent`.
+- Entry form steppers reuse `domain/sessions.step_values`, as GET re-renders with no write: grams ± 10, servings ± 0,5.
+- Recipes live at `/recettes`. `/aliments/{id}` of a recipe redirects there.
+- Performance: the day view (median of 30) and `day_totals` over a year (median of 10) each stay under 1 s on one simulated year (about 4 400 entries).
+- Migrations: revision `0005_food_log.py` (down `0004`) adds the four tables. The test helper `with_extra_revision` now derives its extra revision from the head.
+Rejected: a day view at `/` before E1 decides the home page, a keyboard-first add form, a cache of totals.
