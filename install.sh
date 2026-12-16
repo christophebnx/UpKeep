@@ -38,6 +38,7 @@ DATA_DIR_GIVEN=0
 SERVICE=0
 PAIR_NAME=""
 CLEANUP_DIR=""
+CLEANUP_FILE=""
 
 say() { printf '==> %s\n' "$*"; }
 warn() { printf 'install.sh: warning: %s\n' "$*" >&2; }
@@ -45,6 +46,7 @@ fail() { printf 'install.sh: error: %s\n' "$*" >&2; exit 1; }
 
 cleanup() {
   if [ -n "$CLEANUP_DIR" ]; then rm -rf "$CLEANUP_DIR"; fi
+  if [ -n "$CLEANUP_FILE" ]; then rm -f "$CLEANUP_FILE"; fi
   return 0
 }
 trap cleanup EXIT
@@ -54,6 +56,10 @@ usage_error() {
   exit 2
 }
 
+# Everything runs inside main, called on the last line: piped from curl, bash then has read
+# the whole script before running any step (no partial run on a cut download, and no child
+# command can read the rest of the script from stdin).
+main() {
 # 1. options
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -82,11 +88,13 @@ while [ "$#" -gt 0 ]; do
       ;;
     --pair)
       [ "$#" -ge 2 ] || usage_error "--pair needs a value"
+      [ -n "$2" ] || usage_error "--pair needs a non-empty name"
       PAIR_NAME="$2"
       shift 2
       ;;
     --pair=*)
       PAIR_NAME="${1#--pair=}"
+      [ -n "$PAIR_NAME" ] || usage_error "--pair needs a non-empty name"
       shift
       ;;
     *) usage_error "unknown option '$1'" ;;
@@ -106,6 +114,13 @@ case "$DATA_DIR" in
 esac
 if [ -n "${UPKEEP_CIQUAL_FILE:-}" ] && [ ! -e "$UPKEEP_CIQUAL_FILE" ]; then
   fail "UPKEEP_CIQUAL_FILE does not exist: $UPKEEP_CIQUAL_FILE"
+fi
+if [ -n "${UPKEEP_CIQUAL_FILE:-}" ]; then # absolute: the script changes folder before using it
+  if [ -d "$UPKEEP_CIQUAL_FILE" ]; then
+    UPKEEP_CIQUAL_FILE="$(cd "$UPKEEP_CIQUAL_FILE" && pwd)"
+  else
+    UPKEEP_CIQUAL_FILE="$(cd "$(dirname "$UPKEEP_CIQUAL_FILE")" && pwd)/${UPKEEP_CIQUAL_FILE##*/}"
+  fi
 fi
 case "${UPKEEP_SERVICE_MANAGER:-}" in
   "" | systemd | launchd | none) ;;
@@ -152,11 +167,13 @@ cd "$app_dir"
 if [ "$SERVICE" = 1 ]; then
   [[ "$app_dir" =~ ^[A-Za-z0-9/._-]+$ ]] \
     || fail "--service needs a clone path made of letters, digits and / . _ - only, got '$app_dir'"
+  [[ "$HOME" =~ ^[A-Za-z0-9/._-]+$ ]] \
+    || fail "--service needs a home folder path made of letters, digits and / . _ - only, got '$HOME'"
 fi
 
 # 5. dependencies (uv also installs Python 3.12 if needed)
 say "installing the dependencies"
-uv sync --frozen
+uv sync --frozen || fail "installing the dependencies failed (uv sync)"
 
 # 6. settings file, created once from the example
 if [ -e "$SETTINGS" ]; then
@@ -164,14 +181,15 @@ if [ -e "$SETTINGS" ]; then
   if [ "$DATA_DIR_GIVEN" = 1 ]; then say "the data folder given is ignored: $SETTINGS already sets it"; fi
 else
   say "creating $SETTINGS (data folder: $DATA_DIR)"
-  tmp="$(mktemp "$SETTINGS.XXXXXX")"
-  sed "s|^\(  *\)data_dir:.*|\1data_dir: \"$DATA_DIR\"|" config.example.yaml >"$tmp"
-  mv "$tmp" "$SETTINGS"
+  CLEANUP_FILE="$(mktemp "$SETTINGS.XXXXXX")"
+  sed "s|^\(  *\)data_dir:.*|\1data_dir: \"$DATA_DIR\"|" config.example.yaml >"$CLEANUP_FILE"
+  mv "$CLEANUP_FILE" "$SETTINGS"
+  CLEANUP_FILE=""
 fi
 
 # 7. database: create or upgrade the schema (no seed data, D-083)
 say "creating or upgrading the database"
-uv run upkeep migrate --config "$SETTINGS"
+uv run upkeep migrate --config "$SETTINGS" || fail "creating or upgrading the database failed"
 
 # 8. CIQUAL table (D-193)
 extract_archive() { # extract_archive ARCHIVE DIR
@@ -190,7 +208,7 @@ if [ -n "${UPKEEP_CIQUAL_FILE:-}" ]; then
     *.7z)
       CLEANUP_DIR="$(mktemp -d)"
       say "extracting $ciqual_path"
-      extract_archive "$ciqual_path" "$CLEANUP_DIR" >/dev/null
+      extract_archive "$ciqual_path" "$CLEANUP_DIR" >/dev/null || fail "could not extract $ciqual_path"
       ciqual_path="$CLEANUP_DIR"
       ;;
   esac
@@ -206,10 +224,10 @@ write_once() { # write_once FILE: content on stdin; never overwrites
     return 0
   fi
   mkdir -p "$(dirname "$1")"
-  local part
-  part="$(mktemp "$1.XXXXXX")"
-  cat >"$part"
-  mv "$part" "$1"
+  CLEANUP_FILE="$(mktemp "$1.XXXXXX")"
+  cat >"$CLEANUP_FILE"
+  mv "$CLEANUP_FILE" "$1"
+  CLEANUP_FILE=""
   say "wrote $1"
 }
 
@@ -317,3 +335,6 @@ if [ "$PAIRED" = 0 ]; then
   printf '  uv run upkeep device add NAME       # one-time code for /appairage (or rerun with --pair NAME)\n'
 fi
 printf '\nTo use it from the iPhone on the same Wi-Fi, set host and public_host in %s.\n' "$SETTINGS"
+}
+
+main "$@"

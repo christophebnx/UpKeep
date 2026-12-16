@@ -66,7 +66,7 @@ def test_help_exits_0_and_does_nothing(box: Sandbox) -> None:
     assert box.snapshot() == before
 
 
-@pytest.mark.parametrize("args", [("--bogus",), ("--data-dir",), ("--pair",)])
+@pytest.mark.parametrize("args", [("--bogus",), ("--data-dir",), ("--pair",), ("--pair", ""), ("--pair=",)])
 def test_usage_errors_exit_2(box: Sandbox, args: tuple[str, ...]) -> None:
     done = box.run(*args)
     assert done.returncode == 2
@@ -394,6 +394,25 @@ def test_ciqual_7z_falls_back_to_bsdtar(box: Sandbox, tmp_path: Path) -> None:
     assert _install(box, env={"UPKEEP_CIQUAL_FILE": str(archive)}).returncode == 0
     extracted = _import_calls(box)[0].split()[5]
     assert f"bsdtar -xf {archive} -C {extracted}" in box.calls
+
+
+def test_a_relative_ciqual_path_is_read_from_the_caller_folder(box: Sandbox) -> None:
+    (box.root / "ciqual").mkdir()  # the script runs from box.root, then changes to the clone
+    assert _install(box, env={"UPKEEP_CIQUAL_FILE": "ciqual"}).returncode == 0
+    assert _import_calls(box) == [
+        f"uv run upkeep food import-ciqual {box.root / 'ciqual'} --config config.yaml"
+    ]
+
+
+def test_a_failing_extraction_exits_1_with_a_message(box: Sandbox, tmp_path: Path) -> None:
+    archive = tmp_path / "ciqual.7z"
+    archive.write_bytes(b"7z")
+    box.add_stub("7zz", "exit 2")  # 7-Zip's own "fatal" code must not leak as a usage error
+    done = _install(box, env={"UPKEEP_CIQUAL_FILE": str(archive)})
+    assert done.returncode == 1
+    assert f"could not extract {archive}" in done.stderr
+    assert _import_calls(box) == []
+    assert list(box.tmp.iterdir()) == []
 
 
 def test_a_missing_ciqual_path_is_refused_before_uv(box: Sandbox, tmp_path: Path) -> None:
