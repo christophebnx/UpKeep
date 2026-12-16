@@ -124,6 +124,13 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Nutrition plan operations; the plan of a day with its judgement (read by the day view, E1, G1) | `services/nutrition_plans` (`day_plan`, `active_on`, `plans_between`) |
 | Whether foods are excluded (the one reader; never blocks a log) | `services/exclusions.matches` |
 | Plan and exclusion routes | `web/routes/nutrition_plans` (`/plans`), `web/routes/exclusions` (`/exclusions`) |
+| Energy rules: exercise setting and category default METs, basal (Katch-McArdle, Mifflin-St Jeor), exercise durations in a session, gross and net kcal, measured override draft, day expenditure, target and balance (D-170 to D-175) | `domain/energy` (`energy_setting_draft`, `basal`, `session_energy`, `day_energy`, `balance`; `round_kcal`, `met_text` are the one rounding and MET text) |
+| Age at a date | `domain/profile.age_on` |
+| Body value as of a day (trend or raw, B1 rule) | `domain/body.value_on` (`services/body.DailySeries.on`) |
+| Sessions of a date range; measured kcal write | `storage/sessions.sessions_between`, `set_measured_energy` |
+| Energy of a day, a day range (read by G1) or a session; measured kcal save | `services/energy` (`days_energy`, `day_energy`, `session_block`, `session_energy`, `save_measured_energy`) |
+| Energy texts (formula, method, origin, session lines, balance) | `web/display.Display.energy_formula`, `energy_method`, `exercise_energy_text`, `session_energy_origin`, `session_row_text`, `kcal` |
+| Energy panel of the day; session energy section and override route | `web/routes/food_log.day_panels` (`food_log_energy.html`), `web/routes/sessions` (`PATCH /seances/{id}/energie`, `session_energy.html`) |
 | Meal, precision, servings, day title, partial-total text | `web/display.Display.meal`, `precision`, `servings`, `day_title`, `amount` |
 | One year of simulated food log for performance tests | `tests/support/food_log.py` |
 | Nutrient columns of a table | `storage/schema.nutrient_columns` |

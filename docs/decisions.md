@@ -628,3 +628,30 @@ Architect decision, 2026-12-16. Refines D-146 and D-050.
 - The Pydantic body with one string per nutrient moves to `web/forms.nutrient_body`, shared by foods and plans.
 
 Rejected: plan pages under `/nutrition/…` (they would collide with `/nutrition/{date}`), a confirmation before removing an exclusion (reversible by adding it again).
+
+### Energy and daily balance (E1, design note `docs/architecture/2026-12-16-e1-energy.md`)
+
+Design note 2026-12-16. Refines D-085 and D-087, supersedes nothing. Decisions marked « default, to confirm » are reversible (brief §10).
+
+**D-170 — Stored energy facts: `exercise.energy_method` (`per_km`, `met`, `none`; `NULL` = the category default) and `met_tenths` (10–200), `session.measured_kcal` (1–5 000) and `session.source` (`device`, `manual`; `NULL` = unknown, only with a value); revision `0008_energy.py` (down `0007`). Nothing else about energy is stored.**
+Default, to confirm: the override is per session, not per session exercise, and is read as the gross kcal of the whole session (a watch reports one number per activity; gross does not inflate the day's target). Basal, gross and net kcal, target, expenditure and balance are computed on every read (invariant 9). Existing rows get `NULL`. A MET stays when the method changes and is ignored unless `met`. Rejected: an `energy_entry` table or a cached target, an override per session exercise, an override read as net or active kcal.
+
+**D-171 — Estimation methods: `per_km` = 1 kcal × kg × km, `met` = MET × kg × h, `none` = 0; an exercise with no method uses `met` at the MET of its category: strength 3,5, bodyweight 3,8, kettlebell 6,0, cardio 7,0, intervals 8,0. The weight is the body weight as of the session's local day.**
+Default, to confirm (the category values). Cardio's default is MET 7,0: a 1 h run at 100 kg gives about 700 kcal gross. The brief's about 800 kcal for a 8 km run at 100 kg comes from `per_km` (100 × 8 × 1), which the user sets on the exercise (running); nothing infers `per_km` from the fields. Rejected: inferring `per_km` from a distance field (a rower or bike with distance would be mis-estimated).
+
+**D-172 — Exercise duration in a session: a timed exercise (set durations) uses its own; the untimed ones share the session's wall time minus the timed ones, by live set count; with no wall time left, 180 s per set. The wall time (start to end of a closed session, to the last set of an open one) is capped at 3 h.**
+Default, to confirm (cap and fallback). Warm-ups count. This covers a back-filled session, started and closed within minutes. Rejected: wall time for every exercise (double-counts a run inside a strength session), first-to-last set span per exercise (a one-set run would get 0 s).
+
+**D-173 — Basal: Katch-McArdle (370 + 21,6 × lean kg, lean mass by `domain/body.lean_mass_g`) when weight and body fat are known as of the day, else Mifflin-St Jeor from the profile (height, birth date, sex; age on the day), else none. The formula and its inputs are shown.**
+Default, to confirm (« as of »). Weight and body fat are read as of the day with B1's rule (`domain/body.value_on`: the trend once two days exist, else the raw daily value, readings up to that day); a body fat of any age is used, with its date shown. Rejected: the latest values for every day (a past day would change with each new weight), Mifflin-St Jeor always (D-087 requires Katch-McArdle when body fat is known).
+
+**D-174 — Net exercise kcal = max(0, gross − basal × sedentary factor × seconds / 86 400): the resting share is subtracted. A measured value replaces the session's gross estimate (the estimate stays shown) and keeps its source. The seconds are the sum of the exercise durations (D-172); a measured session with no exercise seconds rests over its wall time, capped at 3 h.**
+Default, to confirm (gross reading of the override, see D-170). Arithmetic is exact (`Fraction`) and each number shown is rounded half up once, so a day's net may differ by 1 kcal from the sum of its sessions as shown. Rejected: floats (platform-dependent half cases).
+
+**D-175 — Day: expenditure = basal × factor + exercise net; target = plan base + exercise net (D-087, through `judge(energy=)`); balance = eaten − expenditure (negative is a deficit). A day without a plan has no target.**
+Default, to confirm (missing data). No weight on or before the day: no estimate, no basal, the target is the plan base flagged « sans l'exercice », and the panel asks for a weight. A weight but no basal (profile incomplete, no body fat): an estimate has no net, a measured value counts in full without resting share, flagged. A `per_km` exercise without distance counts 0 and says so. A soft-deleted session never counts.
+
+**D-176 — UI: a `food_log_energy.html` panel added by `web/routes/food_log.day_panels` (`day_plan(..., energy=)` carries the adjusted target into the plan panel); an « Énergie » section on a closed session page (and its history detail) with the override form `PATCH /seances/{id}/energie` (JSON `{measured_kcal, source}`, an empty value clears; open sessions are accepted by the server); « Méthode énergétique » and « Valeur MET » on the exercise form. `/` is unchanged.**
+Default, to confirm: the form on closed sessions only (the logging path stays untouched), the home page without a card (Nutrition is one tap away in the header), the MET field shown only for `met`. No A1 template is edited.
+
+**D-177 — API for G1: `services/energy.days_energy(connection, user_id, first, last) -> dict[date, DayEnergy]` (five queries for any range) and `domain/energy.balance(eaten, expenditure)`; `DayEnergy` carries `expenditure`, `target`, `exercise_net`, `basal` and `plan_base`. G1 applies the 7 700 kcal rule itself; E1 adds no ETA code.**
