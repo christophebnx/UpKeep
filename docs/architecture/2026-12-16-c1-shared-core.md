@@ -50,13 +50,13 @@ C1 creates no table with provenance (goals carry none); the helper, the mapper a
 ```python
 @dataclass(frozen=True)
 class MetricDefinition:
-    key: str                       # stable, "<family>.<name>", stored as is
-    family: str                    # BODY | PERFORMANCE | NUTRITION (= goal type)
-    kind: str                      # a domain/units kind: parse, format, canonical unit
-    comparators: tuple[str, ...]   # allowed; the first is the default
-    needs: frozenset[str] = frozenset()   # core quantities an exercise must record (performance)
-    needs_min_distance: bool = False      # best pace: a minimum distance per set
-    methods: tuple[str, ...] = ()         # provenance methods a measurement may carry (body)
+    key: str  # stable, "<family>.<name>", stored as is
+    family: str  # BODY | PERFORMANCE | NUTRITION (= goal type)
+    kind: str  # a domain/units kind: parse, format, canonical unit
+    comparators: tuple[str, ...]  # allowed; the first is the default
+    needs: frozenset[str] = frozenset()  # core quantities an exercise must record (performance)
+    needs_min_distance: bool = False  # best pace: a minimum distance per set
+    methods: tuple[str, ...] = ()  # provenance methods a measurement may carry (body)
 ```
 
 `METRICS` (ordered tuple, the display order), `BY_KEY`, `get(key)` (unknown → `MetricError("unknown_metric")`), `of_family(family)`, `FAMILIES = (BODY, PERFORMANCE, NUTRITION)`, `NUTRIENTS` (nutrient keys, below), `allows(metric, core_quantities) -> bool` (`metric.needs <= core_quantities`), `check_value(metric, value)` (canonical; `must_be_positive` when ≤ 0, `percent_too_large` above 100 %, `too_large` above `units.MAX_VALUE`).
