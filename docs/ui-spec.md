@@ -2214,3 +2214,125 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` under the target. A per-field text `catalog.error.<code>.<field>` overrides `catalog.error.<code>` when it exists (`catalog.error.not_a_number.height`: « Nombre attendu en cm, par ex. 175,5. »).
 
 `{needs}` = the quantity words (`quantity.*`) joined by « , » (« poids, répétitions »), given as the `Problem` parameter by the service. Dropped from the design note's list: `goals.intro`, `goals.add_family`, `goals.progress_later`, `goal.save`, `goal.saved`, `goal.delete_cancel`.
+
+## B1 — Body (« Corps »)
+
+Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-b1-body.md`, « UI design ». Everything here is in roadmap B1 and brief §4.2 / §5: no approval needed. No new dependency, script, colour or breakpoint.
+
+### B1 — Header (`templates/_nav.html`, `base.css`)
+
+Tracking list gains « Corps » → `/corps` (`section = "body"`, `aria-current="page"` on every `/corps…` page), after « Objectifs ». At 360 px the four links total about 299 px of text; below 40rem the tracking list alone uses a column gap of `--space-2` (8 px): 323 px of 328, one line; `flex-wrap: wrap` with no row gap stays as the designed fallback, so a further link (N1) goes to a second 48 px row, never a horizontal scroll. `.main--nav` uses `min-height`. Tab order: skip link, brand, Historique, Progression, Objectifs, Corps, Exercices, Variables, Séances types, main.
+
+### B1 — « Corps » (`GET /corps`, `templates/body.html`, `body_quick_form.html`)
+
+- Order: h1 « Corps », notice (`?enregistree=<metric_key>`: `form-status` ok « Mesure enregistrée : Poids, 99,3 kg. »), « Poids du jour » (quick log), « Dernières valeurs », « Composition », « Cohérence des objectifs », « Évolution ».
+- Quick log `form#corps-saisie.body-quick` (`hx-post="/corps/mesures"`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-disabled-elt`), slot first, hidden `metric_key=body.weight` and `measured_on` (today). L4 stepper markup: input `#corps-poids` (`name="value"`, text, `inputmode="decimal"`, `maxlength="8"`, prefilled with the last weight), buttons `hx-get="/corps/saisie?metrique=body.weight&pas=up|down"` (no write, 0,1 kg), primary « Enregistrer ». Taps: unchanged 1, ±0,1 kg 2, ±0,2 kg 3, no keyboard. Muted « Dernière mesure : … » above; « Poids déjà saisi aujourd’hui… » when a weight exists today. No reading: empty input, keyboard fallback. Refused: `200`, message under `#corps-poids`, focus and announcement (D-050); failed: D-053.
+- Latest values `ul.rows.body-latest` (non-link rows): label, value (right, tabular), « Tendance : … » (weight and body fat, from the second day, else « Tendance après deux jours de mesures. »), then « le 15/12 · Balance · Confiance élevée » or « le 02/12 · origine inconnue » (never omitted). Only metrics with a reading. `.actions`: « Ajouter une mesure », « Toutes les mesures ».
+- Composition: `dl` « Masse maigre » / « Masse grasse (kg) », muted basis with both dates, muted formula (« Masse maigre = poids × (1 − masse grasse) »); missing weight or body fat: one sentence and a link.
+- Coherence: with a goal pair and both measurements, `table.data-table.body-coherence` (columns Maintenant / Objectif; rows Poids, Masse grasse, Masse maigre, Masse grasse (kg)), the sentence « 15 kg à perdre, dont 14 kg de graisse. », then `.tag` + reason: « Cohérent » (`coherent`), « À vérifier » (`lean_gain_too_fast`, `lean_loss_large`), « À savoir » (`lean_gain_needs_time`): state by text, not colour. `missing_goal` / `missing_measurement`: sentence(s) and, for goals, link « Voir les objectifs ». Hidden with no measurement.
+- Chart: h2 `#evolution-titre`; switch `nav` of two `.button` links « Poids » / « Masse grasse » (`?metrique=`, `aria-current="true"`) only when both have readings; L5 legend, figure and canvas (`data-chart-src="/api/corps/graphique?metrique=…"`), `[data-chart-error]`, caption, `details.chart-data` table (Date, Mesure, Tendance). Scripts only with ≥ 2 days; one day: « Le graphique apparaît à partir de deux jours de mesures. ».
+- Empty (no measurement): `.empty` « Aucune mesure. » + hint, the quick form and the two links; nothing else.
+- Tab order: Diminuer, input, Augmenter, Enregistrer, Ajouter une mesure, Toutes les mesures, links in composition and coherence, chart switch, table summary.
+
+### B1 — Measurement list (`GET /corps/mesures`, `templates/body_measurements.html`, `body_measurements_page.html`)
+
+h1 « Mesures », `.page-head` link « Ajouter une mesure » (`/corps/mesures/nouvelle?retour=/corps/mesures`). Native GET filter form (`select#mesures-filtre` `name="metrique"`, « Afficher »). Month groups (h2 `show.month`) of `ul.rows` with `a.row.row--measurement` (whole row a link to the edit page): date, metric, value (right, tabular), origin (`Display.provenance`), note on one line truncated. 50 per page, « Voir plus de mesures » (`hx-get ?avant=`, first new link `autofocus`, count announced). `?supprimee=1`: « Mesure supprimée. ». Empty: « Aucune mesure. » + add link; filtered empty: « Aucune mesure de ce type. ».
+
+### B1 — Measurement form (`GET /corps/mesures/nouvelle`, `GET /corps/mesures/{id}`; `body_measurement_new.html`, `body_measurement.html`, `body_measurement_form.html`)
+
+- No or unknown `metrique`: chooser (`ul.rows` of links, weight and body fat first, « Annuler »).
+- `form#mesure-formulaire.form.measurement-form` (`hx-post="/corps/mesures"` / `hx-patch="/corps/mesures/{id}"`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-disabled-elt`), slot first; hidden `metric_key` and `retour` on create. Order: metric text (create: « Changer »; edit: muted `measurement.metric_fixed`), « Valeur » `#mesure-valeur` (text, `inputmode="decimal"`, `required`, hint by kind), « Date » `#mesure-date` (`type="date"`, `max` today, default today), `details#mesure-precisions` « Méthode, confiance, note » (closed on create; open on edit when one is set and after a refusal inside): « Méthode » `fieldset.choices.choices--row#mesure-methode` radios `name="method"` (« Non précisée » `""` first, then the metric's methods, ids `mesure-methode-inconnue`, `mesure-methode-<key>`), « Confiance » (same, ids `mesure-confiance-inconnue`, `-low`, `-medium`, `-high`), « Note » `#mesure-note` (`maxlength="200"`, optional).
+- Error to id: `value` → `mesure-valeur`, `measured_on` → `mesure-date`, `method` → `mesure-methode-inconnue`, `confidence` → `mesure-confiance-inconnue`, `note` → `mesure-note`. Refused: `200`, first invalid focused and announced; failed: D-053.
+- Create: « Enregistrer la mesure » and « Annuler » (to `retour`); success `HX-Redirect` to `retour`. Edit: link « Retour aux mesures », « Enregistrer », success slot « Modifications enregistrées. » + announce; section « Suppression » (`#mesure-suppression`, `goal_delete*` pattern): `.button--danger` « Supprimer la mesure » → `.confirm` (« Annuler » autofocus) → `DELETE` → `HX-Redirect: /corps/mesures?supprimee=1`. Unknown, deleted or foreign id: 404 error page.
+
+### B1 — States
+
+| Screen | State | User sees |
+|---|---|---|
+| Corps | no measurement | `.empty`, quick form empty, add links |
+| Corps | one day | latest values, « Tendance après deux jours de mesures. », composition from raw values, no chart |
+| Corps | saved | notice « Mesure enregistrée : Poids, 99,3 kg. » |
+| Corps | chart failed | `[data-chart-error]`, data table kept |
+| Quick log | refused / failed | message under the field, focus / « Non enregistré, réessayer » (D-053), value kept |
+| Coherence | missing goal / measurement | explanatory sentence (+ link) |
+| Coherence | flagged | tag « À vérifier » + reason with numbers |
+| List | empty / filtered empty / deleted | `.empty` / « Aucune mesure de ce type. » / notice |
+| Form | refused / saved / created | per-field message, `200` / slot « Modifications enregistrées. » / redirect |
+| Suppression | confirm | `.confirm`, « Annuler » focused |
+
+### B1 — Style (`pages/body.css`, `components.css`, `base.css`)
+
+Tokens only. Right-aligned tabular numbers on `.body-latest__value`, composition `dd`, coherence cells. Grids from 40rem: `.body-latest .row` `minmax(0,1fr) auto auto`; `.row--measurement` `auto minmax(0,1fr) auto minmax(0,1fr)`. `.row--static` = `.row` without link affordance. The `.stepper*` rules move from `session.css` to `components.css` (pure move). Tracking-list gap rule in `base.css` (see Header). 48 px targets, 8 px apart; light and dark from tokens.
+
+### B1 — Strings (`web/locales/fr.json`, additive)
+
+Typographic apostrophes (’); no-break space before « : » and between a value and its unit. Reused: `action.save`, `action.cancel`, `status.saved`, `form.optional`, `unit.hint.weight` / `percent` / `length`, `metric.body.*`, `provenance.*` (method and confidence labels, `provenance.unknown`), `goal.change_metric` not reused (own key below), `catalog.error.*` (`required`, unit codes, `must_be_positive`, `percent_too_large`, `too_large`, `bad_date`, `date_in_future`, `invalid_choice`, `too_long`, `unknown_metric`).
+
+| Key | Text |
+|---|---|
+| `nav.body` / `body.title` | Corps |
+| `body.empty_title` | Aucune mesure. |
+| `body.empty_text` | Saisissez votre poids du jour : la tendance et la masse maigre apparaissent après quelques jours de mesures. |
+| `body.saved_notice` | Mesure enregistrée : {metric}, {value}. |
+| `body.quick.heading` | Poids du jour |
+| `body.quick.label` | Poids (kg) |
+| `body.quick.last` | Dernière mesure : {value} le {date}. |
+| `body.quick.today_again` | Poids déjà saisi aujourd’hui : la valeur du jour sera la moyenne des mesures. |
+| `body.quick.decrease` / `.increase` | Diminuer de {step} / Augmenter de {step} |
+| `body.latest_heading` | Dernières valeurs |
+| `body.measured_on` | le {date} |
+| `body.trend` | Tendance : {value} |
+| `body.trend_later` | Tendance après deux jours de mesures. |
+| `body.add` | Ajouter une mesure |
+| `body.all_measurements` | Toutes les mesures |
+| `body.composition.heading` | Composition |
+| `body.composition.lean` / `.fat` | Masse maigre / Masse grasse (kg) |
+| `body.composition.basis` | D’après le poids du {weight_date} et la masse grasse du {fat_date}. |
+| `body.composition.formula` | Masse maigre = poids × (1 − masse grasse) |
+| `body.composition.needs_body_fat` | Ajoutez une mesure de masse grasse pour calculer la masse maigre. |
+| `body.composition.needs_weight` | Ajoutez une mesure de poids pour calculer la masse maigre. |
+| `body.composition.add_body_fat` | Ajouter la masse grasse |
+| `body.coherence.heading` | Cohérence des objectifs |
+| `body.coherence.col_now` / `.col_goal` | Maintenant / Objectif |
+| `body.coherence.change_loss` | {weight} à perdre, dont {fat} de graisse. |
+| `body.coherence.change_other` | Variation visée : poids {weight}, graisse {fat}, masse maigre {lean}. |
+| `body.coherence.tag.coherent` / `.flag` / `.info` | Cohérent / À vérifier / À savoir |
+| `body.coherence.coherent` | Les deux objectifs sont cohérents : la masse maigre visée reste proche de l’actuelle. |
+| `body.coherence.lean_gain_too_fast` | Gain de masse maigre de {gain} d’ici le {date} : {rate} par mois, au-delà du rythme plausible de {plausible} par mois. |
+| `body.coherence.lean_gain_needs_time` | Gain de masse maigre de {gain} sans échéance : comptez au moins {months} mois, au rythme plausible de {plausible} par mois. |
+| `body.coherence.lean_loss_large` | Perte de masse maigre de {loss} ({now} aujourd’hui, {goal} visés) : cela suppose de perdre du muscle. Revoyez la masse grasse ou le poids visés. |
+| `body.coherence.missing_goal` | Il faut un objectif de poids et un objectif de masse grasse pour vérifier leur cohérence. |
+| `body.coherence.missing_weight_goal` / `.missing_body_fat_goal` | Il manque un objectif de poids. / Il manque un objectif de masse grasse. |
+| `body.coherence.missing_measurement` | Il faut une mesure de poids et une de masse grasse pour vérifier les objectifs. |
+| `body.coherence.goals_link` | Voir les objectifs |
+| `body.chart.heading` | Évolution |
+| `body.chart.reading` / `.trend` | Mesure / Tendance |
+| `body.chart.switch` | Mesure affichée |
+| `body.chart.span` | {count} jours de mesures, du {first} au {last}. |
+| `body.chart.one_point` | Le graphique apparaît à partir de deux jours de mesures. |
+| `body.chart.error` | Le graphique n’a pas pu être chargé. Les valeurs sont dans le tableau. |
+| `body.chart.table_toggle` | Voir les valeurs en tableau |
+| `body.chart.column_date` | Date |
+| `body.measurements.title` | Mesures |
+| `body.measurements.filter_label` / `.filter_apply` | Mesure / Afficher |
+| `body.measurements.more` | Voir plus de mesures |
+| `body.measurements.loaded` | {count} mesures de plus affichées. |
+| `body.measurements.empty` / `.empty_filtered` | Aucune mesure. / Aucune mesure de ce type. |
+| `body.measurements.deleted_notice` | Mesure supprimée. |
+| `measurement.new_title` | Nouvelle mesure |
+| `measurement.choose_metric` | Que voulez-vous mesurer ? |
+| `measurement.edit_title` | Modifier la mesure |
+| `measurement.change_metric` | Changer |
+| `measurement.metric_fixed` | La mesure ne change pas : supprimez-la pour en saisir une autre. |
+| `measurement.value_label` / `.date_label` | Valeur / Date |
+| `measurement.details` | Méthode, confiance, note |
+| `measurement.method_label` / `.confidence_label` / `.note_label` | Méthode / Confiance / Note |
+| `measurement.method_unknown` | Non précisée (also used for the confidence group) |
+| `measurement.note_hint` | 200 caractères au plus. |
+| `measurement.create` | Enregistrer la mesure |
+| `measurement.back` | Retour aux mesures |
+| `measurement.delete_heading` | Suppression |
+| `measurement.delete` | Supprimer la mesure |
+| `measurement.delete_confirm_title` | Supprimer cette mesure ? |
+| `measurement.delete_confirm_text` | Elle disparaîtra de la liste, de la tendance et du graphique. La suppression ne peut pas être annulée. |
+| `measurement.delete_confirm` | Supprimer |
