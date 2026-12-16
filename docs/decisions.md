@@ -41,6 +41,9 @@ Enforced by `permissions.deny` in `.claude/settings.json` and by the PreToolUse 
 **D-011 — English for code and repository text; the user language for what the end user sees.**
 Code, identifiers, docs, prompts, agents, skills and commits in English. UI strings and exported content in the user language, from locale files.
 
+**D-078 — Agents and skills follow the `template_claude_core` framework, adapted by hand (2026-12-16).**
+Refines D-007. Each agent runs on the model set in its front matter (`model:`: architect and reviewer on `opus`, the others on `sonnet`); change it there, not per call. `/fix` delivers a small, local change (failing test first, then developer → tester → reviewer, no design note) and hands over to `/feature` when the change is not small. `/audit` checks the whole tree (duplicated responsibilities, layering, docs drift, untested modules) and writes `docs/architecture/<date>-audit.md`. A superseded decision starts with `Superseded by D-NNN (<what changed>).`; a partly changed one gets `(<part> amended by D-NNN)` in its title. Reviewer and tester refuse ignore comments a fix would remove, and no agent changes `.github/workflows/` without an explicit request. The project keeps its own commands, hooks and CI rules: it has no `.claude/template.json`, `.claude/stack.json` or `tools/ci.py`, so `/sync-template` does not apply; a later update is again a hand merge. Status: approved by the user on 2026-12-16.
+
 ## Project
 
 **D-012 — No automatic CI until V1 is done; checks run locally.**

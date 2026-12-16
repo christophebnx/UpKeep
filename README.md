@@ -51,7 +51,7 @@ CI (`.github/workflows/ci.yml`, D-077) runs pytest, ruff and gitleaks on pull re
 
 ## Claude Code workflow
 
-Changes go through `/feature` (architect → ui-designer → developer → tester → reviewer → documentation); `/build-roadmap` builds the milestones in order and resumes from `docs/progress.md`. Hooks keep secrets unread and `main` untouched. Details in `CLAUDE.md` and `.claude/`.
+Changes go through `/feature` (architect → ui-designer → developer → tester → reviewer → documentation), small local fixes through `/fix`, whole-tree checks through `/audit`; `/build-roadmap` builds the milestones in order and resumes from `docs/progress.md`. Hooks keep secrets unread and `main` untouched. Details in `CLAUDE.md` and `.claude/`.
 
 ## License
 
