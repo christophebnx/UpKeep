@@ -59,7 +59,7 @@
   {% set goal = verdict.goal %}
   <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="composition-titre">
     <table class="data-table body-coherence">
-      <thead><tr><td></td><th scope="col" class="num">{{ t("body.coherence.col_now") }}</th><th scope="col" class="num">{{ t("body.coherence.col_goal") }}</th></tr></thead>
+      <thead><tr><th scope="col"><span class="visually-hidden">{{ t("body.coherence.col_measure") }}</span></th><th scope="col" class="num">{{ t("body.coherence.col_now") }}</th><th scope="col" class="num">{{ t("body.coherence.col_goal") }}</th></tr></thead>
       <tbody>
         <tr><th scope="row">{{ show.metric_label("body.weight") }}</th><td>{{ show.metric_value("body.weight", now.weight_g) }}</td><td>{{ show.metric_value("body.weight", goal.weight_g) }}</td></tr>
         <tr><th scope="row">{{ show.metric_label("body.body_fat") }}</th><td>{{ show.metric_value("body.body_fat", now.body_fat_tenths) }}</td><td>{{ show.metric_value("body.body_fat", goal.body_fat_tenths) }}</td></tr>

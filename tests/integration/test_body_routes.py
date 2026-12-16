@@ -166,3 +166,13 @@ def test_chart_json(client: TestClient, unpaired_client: TestClient) -> None:
         "/api/corps/graphique?metrique=body.weight", headers={"origin": "http://evil.example"}
     )
     assert foreign.status_code == 403
+
+
+def test_quick_form_prefill_after_two_saves_the_same_day_is_the_last_reading(client: TestClient) -> None:
+    for value in ("99,4", "99,6"):
+        assert post(client, metric_key="body.weight", value=value).status_code == 204  # type: ignore[attr-defined]
+    page = client.get("/corps?enregistree=body.weight", headers=PAGE).text
+    assert 'id="corps-poids"' in page and 'value="99,6"' in page and 'value="99,4"' not in page
+    assert TEXT("body.quick.last", value=f"99,6{NBSP}kg", date="03/11") in page
+    assert TEXT("body.saved_notice", metric="Poids", value=f"99,5{NBSP}kg") in page  # the day's mean
+    assert TEXT("body.quick.today_again") in page

@@ -196,3 +196,13 @@ def test_coherence_needs_time_past_deadline_loss_and_missing() -> None:
     assert loss.state == body.LEAN_LOSS_LARGE and loss.is_flag
     assert body.coherence(100_000, 310, None, 200, None, TODAY).state == body.MISSING_GOAL
     assert body.coherence(None, None, 85_000, 200, None, TODAY).state == body.MISSING_MEASUREMENT
+
+
+def test_derived_values_round_to_the_display_step() -> None:
+    assert body.rounded_to_step(99_801, 100) == 99_800 and body.rounded_to_step(99_950, 100) == 100_000
+    points = [Point("2026-12-01", 80_000), Point("2026-12-02", 81_000)]
+    assert body.trend(points)[1].value == 80_100 and body.trend(points, step=100)[1].value == 80_100
+    odd = [Point("2026-12-01", 80_000), Point("2026-12-02", 80_333)]
+    assert body.trend(odd)[1].value == 80_033 and body.trend(odd, step=100)[1].value == 80_000
+    mixed = body.composition(99_801, 313)
+    assert mixed.lean_g % 100 == 0 and mixed.fat_g % 100 == 0 and mixed.weight_g == 99_801

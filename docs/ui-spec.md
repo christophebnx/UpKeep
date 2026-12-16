@@ -2230,7 +2230,8 @@ Tracking list gains « Corps » → `/corps` (`section = "body"`, `aria-current=
 - Latest values `ul.rows.body-latest` (non-link rows): label, value (right, tabular), « Tendance : … » (weight and body fat, from the second day, else « Tendance après deux jours de mesures. »), then « le 15/12 · Balance · Confiance élevée » or « le 02/12 · origine inconnue » (never omitted). Only metrics with a reading. `.actions`: « Ajouter une mesure », « Toutes les mesures ».
 - Composition: `dl` « Masse maigre » / « Masse grasse (kg) », muted basis with both dates, muted formula (« Masse maigre = poids × (1 − masse grasse) »); missing weight or body fat: one sentence and a link.
 - Coherence: with a goal pair and both measurements, `table.data-table.body-coherence` (columns Maintenant / Objectif; rows Poids, Masse grasse, Masse maigre, Masse grasse (kg)), the sentence « 15 kg à perdre, dont 14 kg de graisse. », then `.tag` + reason: « Cohérent » (`coherent`), « À vérifier » (`lean_gain_too_fast`, `lean_loss_large`), « À savoir » (`lean_gain_needs_time`): state by text, not colour. `missing_goal` / `missing_measurement`: sentence(s) and, for goals, link « Voir les objectifs ». Hidden with no measurement.
-- Chart: h2 `#evolution-titre`; switch `nav` of two `.button` links « Poids » / « Masse grasse » (`?metrique=`, `aria-current="true"`) only when both have readings; L5 legend, figure and canvas (`data-chart-src="/api/corps/graphique?metrique=…"`), `[data-chart-error]`, caption, `details.chart-data` table (Date, Mesure, Tendance). Scripts only with ≥ 2 days; one day: « Le graphique apparaît à partir de deux jours de mesures. ».
+- Chart: h2 `#evolution-titre`; switch `nav` of two `.button` links « Poids » / « Masse grasse » (`?metrique=`, `aria-current="true"`: the shown one has a 2 px accent border, bold weight and an underline, not colour alone) only when both have readings; L5 legend, figure and canvas (`data-chart-src="/api/corps/graphique?metrique=…"`), `[data-chart-error]`, caption, `details.chart-data` table (Date, Mesure, Tendance). Scripts only with ≥ 2 days; one day: « Le graphique apparaît à partir de deux jours de mesures. ».
+- Derived values (trend, lean and fat mass, changes, rate) are rounded to the display step in `domain/body` (`STEP_BY_KIND`: 0,1 kg, 0,1 %; `trend(step=)`, `composition`, `rounded_to_step`; `Display._mass` for the sentences): « 99,8 kg », never « 99,801 kg ». Stored readings and goal targets are shown as stored. The quick-form and weight hints use `body.hint.weight` (« En kg, par ex. 72,5. »); the coherence table's first header cell holds a visually hidden « Mesure ».
 - Empty (no measurement): `.empty` « Aucune mesure. » + hint, the quick form and the two links; nothing else.
 - Tab order: Diminuer, input, Augmenter, Enregistrer, Ajouter une mesure, Toutes les mesures, links in composition and coherence, chart switch, table summary.
 
@@ -2276,6 +2277,7 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 | `body.saved_notice` | Mesure enregistrée : {metric}, {value}. |
 | `body.quick.heading` | Poids du jour |
 | `body.quick.label` | Poids (kg) |
+| `body.hint.weight` | En kg, par ex. 72,5. |
 | `body.quick.last` | Dernière mesure : {value} le {date}. |
 | `body.quick.today_again` | Poids déjà saisi aujourd’hui : la valeur du jour sera la moyenne des mesures. |
 | `body.quick.decrease` / `.increase` | Diminuer de {step} / Augmenter de {step} |
@@ -2293,6 +2295,7 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 | `body.composition.needs_weight` | Ajoutez une mesure de poids pour calculer la masse maigre. |
 | `body.composition.add_body_fat` | Ajouter la masse grasse |
 | `body.coherence.heading` | Cohérence des objectifs |
+| `body.coherence.col_measure` | Mesure (visually hidden label of the table's first header cell) |
 | `body.coherence.col_now` / `.col_goal` | Maintenant / Objectif |
 | `body.coherence.change_loss` | {weight} à perdre, dont {fat} de graisse. |
 | `body.coherence.change_other` | Variation visée : poids {weight}, graisse {fat}, masse maigre {lean}. |

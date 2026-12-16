@@ -441,7 +441,8 @@ class Display:
         return self._catalog.text("body.composition.formula")
 
     def _mass(self, grams: float) -> str:
-        return self.value(units.WEIGHT, round(abs(grams)))
+        step = body.STEP_BY_KIND[units.WEIGHT]
+        return self.value(units.WEIGHT, body.rounded_to_step(round(abs(grams)), step))
 
     def coherence_tag(self, verdict: body.Coherence) -> str:
         """The verdict's tag: « Cohérent », « À vérifier » (a flag) or « À savoir » (information)."""

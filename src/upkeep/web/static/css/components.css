@@ -133,7 +133,9 @@
 .site-nav__link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: var(--target-min);
+  min-width: var(--target-min);
   padding-inline: 0;
   color: var(--color-text);
   font-weight: var(--weight-semibold);

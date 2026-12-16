@@ -13,6 +13,18 @@
   gap: var(--space-3);
 }
 
+.body-quick__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Phone: « Enregistrer » across the row, a 48 px target below the stepper. */
+.body-quick__row .button--primary {
+  width: 100%;
+  min-height: var(--target-min);
+}
+
 .body-quick__last,
 .body-quick__today {
   margin: 0;
@@ -81,6 +93,14 @@
   margin-bottom: var(--space-3);
 }
 
+/* The shown chart metric: a heavier weight, a thicker accent border and an underline (not colour alone). */
+.body-switch [aria-current] {
+  border-width: 2px;
+  border-color: var(--color-accent);
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+}
+
 .measurement-form,
 .measurement-delete {
   max-width: var(--text-max);
@@ -121,9 +141,13 @@
   }
 
   .body-quick__row {
-    display: flex;
+    flex-direction: row;
     gap: var(--space-4);
     align-items: flex-end;
+  }
+
+  .body-quick__row .button--primary {
+    width: auto;
   }
 
   .body-quick__row .stepper {

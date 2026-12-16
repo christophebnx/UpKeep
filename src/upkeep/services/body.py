@@ -208,9 +208,10 @@ class _Daily:
         return self.trend[-1] if self.trend else self.days[-1]
 
 
-def _daily(rows: Sequence[sa.Row]) -> _Daily:
+def _daily(rows: Sequence[sa.Row], kind: str) -> _Daily:
     days = body.daily_values(_readings(rows))
-    shown = body.trend(days) if len(days) >= body.MIN_TREND_DAYS else ()
+    step = body.STEP_BY_KIND[kind]
+    shown = body.trend(days, step=step) if len(days) >= body.MIN_TREND_DAYS else ()
     return _Daily(days, shown)
 
 
@@ -299,7 +300,7 @@ def body_page(
         found_goals = goals.active_goals_in(connection, user_id, body.TREND_METRICS)
         known = {body.WEIGHT: weight_rows, body.BODY_FAT: fat_rows}
         saved_day = _saved_day(connection, user_id, latest_rows.get(saved or ""), known)
-    daily = {body.WEIGHT: _daily(weight_rows), body.BODY_FAT: _daily(fat_rows)}
+    daily = {body.WEIGHT: _daily(weight_rows, units.WEIGHT), body.BODY_FAT: _daily(fat_rows, units.PERCENT)}
     latest = tuple(
         _latest(latest_rows[metric.key], daily.get(metric.key))
         for metric in metrics.of_family(metrics.BODY)
@@ -399,7 +400,8 @@ def chart_data(engine: Engine, user_id: int, metric_key: str) -> tuple[Series, .
         raise NotFoundError(f"no chart for {metric_key}")
     with db.read_transaction(engine) as connection:
         rows = queries.readings(connection, user_id, metric_key)
-    daily, kind = _daily(rows), metrics.get(metric_key).kind
+    kind = metrics.get(metric_key).kind
+    daily = _daily(rows, kind)
     if not daily.days:
         return ()
     series = [Series(f"{metric_key}.reading", kind, daily.days, POINTS)]

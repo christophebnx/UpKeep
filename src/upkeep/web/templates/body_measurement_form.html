@@ -4,7 +4,7 @@
 {% from "_form_status.html" import form_status %}
 {% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
 {% set editing = measurement is not none %}
-{% set hint_keys = {"weight": "unit.hint.weight", "percent": "unit.hint.percent", "length": "unit.hint.length"} %}
+{% set hint_keys = {"weight": "body.hint.weight", "percent": "unit.hint.percent", "length": "unit.hint.length"} %}
 {% set details_open = errors.first_id in details_ids or (editing and (texts.method or texts.confidence or texts.note)) %}
 <form id="mesure-formulaire" class="form measurement-form" {% if editing %}hx-patch="/corps/mesures/{{ measurement.id }}"{% else %}hx-post="/corps/mesures"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#mesure-formulaire button">
   {{ form_status(t("status.saved") if saved else "", "ok" if saved else "") }}

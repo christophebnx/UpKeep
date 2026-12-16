@@ -21,7 +21,7 @@
         <button type="button" class="button stepper__button" id="corps-poids-plus" name="pas" value="up" hx-get="/corps/saisie?metrique={{ quick.metric_key }}" hx-include="closest form" hx-target="#corps-saisie" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#corps-enregistrer" aria-label="{{ t('body.quick.increase', step=step) }}"{% if focus == "corps-poids-plus" %} autofocus{% endif %}>+</button>
       </div>
       {{ field_error("corps-poids", errors) }}
-      {{ field_hint("corps-poids", t("unit.hint.weight")) }}
+      {{ field_hint("corps-poids", t("body.hint.weight")) }}
     </div>
     <button type="submit" class="button button--primary" id="corps-enregistrer">{{ t("action.save") }}</button>
   </div>
