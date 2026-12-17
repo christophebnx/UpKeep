@@ -51,7 +51,7 @@ PRECISION = "estimated"
 
 
 class MealTextError(Exception):
-    """A raw input operation failed; `code` is a key of `catalog.error.*` or `meal_text.error.*`."""
+    """A raw input operation failed; `code` is a key of `catalog.error.*` or `ai.error.*`."""
 
     def __init__(self, code: str, upstream_code: str | None = None) -> None:
         super().__init__(code)

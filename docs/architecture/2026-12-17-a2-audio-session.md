@@ -15,7 +15,7 @@ Status: APPROVED FOR AUTONOMOUS MODE. Release 2.1.0 (2.0.0 stays frozen). Every 
 - **A2b — session from an audio dictation**: STT port and adapter, base64 JSON upload, `raw_input` generalised (revision `0010`), prompt `session-v1`, draft, commit into a closed session.
 
 **Defaults to confirm** (reversible; recorded « default, to confirm » in the decisions named):
-1. A stored connection replaces the YAML section as a whole; only the key falls back to the `.env` key named by the YAML section when the stored key is empty (D-201).
+1. A stored connection replaces the YAML section as a whole; only the key falls back to the `.env` key named by the YAML section when the stored key is empty and the stored URL has the same origin (scheme, host, port) as the file's URL; otherwise AI stays off and the test reports the key as required (D-201, D-219, `domain/ai_connection.usable_key`).
 2. Changing the URL's host (scheme, host or port) requires typing the key again, so a stored key is never sent to a new host (D-202).
 3. « Tester la connexion » makes three calls: `GET /api/models` (alias granted), one minimal `POST /api/runs` (« Reply with OK. », a few tokens, paid), `GET /api/stt/profiles` (profile granted, limits); no audio test (D-204).
 4. Audio at most 20 MiB (about 40 min of Voice Memos), transcript at most 30 000 characters; STT timeout default 180 s (10–900); language default `fr` (D-205, D-206).
@@ -70,8 +70,8 @@ Revision `0009_aiport_connection.py` (down `0008`), root table, Postgres-compati
 | `api_key_set_at` | Text | yes | UTC; shown as « Clé enregistrée le … » |
 | `updated_at` | Text | no | UTC |
 
-- The YAML `aiport:` section gains the optional keys `stt_profile`, `stt_language` (default `fr`, 2–3 letters), `stt_timeout_seconds` (10–900, default 180); `config.AiportSettings` carries them. The D-161 rule « section present without its key in the `.env` is a `ConfigError` » is kept: the file stays self-consistent.
-- **Precedence** (pure, `domain/ai_connection.effective(file, stored) -> AiConnection | None`): a stored row replaces the YAML section as a whole (default to confirm); `enabled = false` → None; the stored `api_key` null → the YAML section's key when there is one, else None (no key, no AI). No row → the YAML section as in 2.0. Neither → None.
+- The YAML `aiport:` section gains the optional keys `stt_profile`, `stt_language` (default `fr`, 2–3 letters), `stt_timeout_seconds` (10–900, default 180); `AiConnection` carries them (`Settings.aiport` is `AiConnection | None`; `config.AiportSettings` is removed). The D-161 rule « section present without its key in the `.env` is a `ConfigError` » is kept: the file stays self-consistent.
+- **Precedence** (pure, `domain/ai_connection.effective(file, stored) -> AiConnection | None`): a stored row replaces the YAML section as a whole (default to confirm); `enabled = false` → None; the stored `api_key` null → the YAML section's key only when the stored URL has the file URL's origin (`usable_key`, D-219), else None (no key, no AI). No row → the YAML section as in 2.0. Neither → None.
 - `domain/ai_connection.AiConnection(base_url, model, timeout_seconds, api_key, stt_profile, stt_language, stt_timeout_seconds)` (frozen dataclass, `api_key` `repr=False`; `audio_enabled` = `stt_profile is not None`). `connection_draft(raw…, *, current, file)` validates the form with the D-161 rules moved here (`base_url_problem`, `alias_problem`, ranges) so `config.py` and the page share one implementation (`config.py` calls them: invariant 2).
 - **Secret**: `api_key` is in `storage/export.SECRET_COLUMNS` (never exported, JSON or CSV); snapshots and restores carry it (same host as the `.env`; accepted, default to confirm); it is never logged, never in a `repr`, never rendered: the page shows « Clé enregistrée » / « Clé du fichier .env » / « Aucune clé » and the last four characters at most. An empty key field keeps the current key; « Supprimer la clé » (a checkbox `remove_key`) clears the stored one. A changed scheme, host or port refuses an empty key field (`key_required_for_new_host`, default to confirm), for saving and for testing. The app never writes `config.yaml` or `.env`.
 - **Accepted risk** (user decision): the key typed in the page crosses the LAN in clear (no HTTPS, D-013), like every other request.
@@ -167,38 +167,42 @@ Generalised, not copied:
 
 ```python
 class DictatedValue(Strict):
-    key: str            # a variable key of the chosen exercise (1–60)
-    value: StrictInt | StrictBool | StrictStr   # int canonical / scaled; enum key or text (<= 200); bool
+    key: str  # a variable key of the chosen exercise (1–60)
+    value: StrictInt | StrictBool | StrictStr  # int canonical / scaled; enum key or text (<= 200); bool
+
 
 class DictatedSet(Strict):
-    type: Literal["warmup", "work", "rm_test"] | None   # null reads "work"
-    reps: int | None        # 0..1 000
-    weight_g: int | None    # 0..1 000 000
+    type: Literal["warmup", "work", "rm_test"] | None  # null reads "work"
+    reps: int | None  # 0..1 000
+    weight_g: int | None  # 0..1 000 000
     duration_s: int | None  # 0..86 400
     distance_m: int | None  # 0..1 000 000
-    measures: list[DictatedValue]   # 0..20, scope "set" variables
+    measures: list[DictatedValue]  # 0..20, scope "set" variables
+
 
 class DictatedExercise(Strict):
-    order: int              # 0..79, position in the report across both lists
-    exercise: str           # ^e[0-9]{1,12}$, a catalog key
-    said: str               # 1..200, the words used
-    settings: list[DictatedValue]   # 0..20, scope "setting" variables
-    sets: list[DictatedSet]         # 0..50, in order
-    notes: str | None       # <= 1 000
+    order: int  # 0..79, position in the report across both lists
+    exercise: str  # ^e[0-9]{1,12}$, a catalog key
+    said: str  # 1..200, the words used
+    settings: list[DictatedValue]  # 0..20, scope "setting" variables
+    sets: list[DictatedSet]  # 0..50, in order
+    notes: str | None  # <= 1 000
+
 
 class UnmatchedItem(Strict):
     order: int
-    said: str               # 1..200
-    sets: list[DictatedSet] # 0..50, core fields only (measures empty)
+    said: str  # 1..200
+    sets: list[DictatedSet]  # 0..50, core fields only (measures empty)
+
 
 class SessionDictation(Strict):
-    date: str | None        # YYYY-MM-DD
+    date: str | None  # YYYY-MM-DD
     start_time: str | None  # HH:MM, 24 h
     duration_s: int | None  # 60..43 200
     location: Literal["gym", "home"] | None
-    exercises: list[DictatedExercise]   # with unmatched: at most 40 items
+    exercises: list[DictatedExercise]  # with unmatched: at most 40 items
     unmatched: list[UnmatchedItem]
-    notes: str | None       # <= 2 000
+    notes: str | None  # <= 2 000
 ```
 
 Model validators: `date` a real calendar date, `start_time` a real time, unmatched sets without measures, total items ≤ 40. Not checked here (needs the catalog): keys, scopes, kinds, enum keys (§B.8).
@@ -490,4 +494,161 @@ A2a (footer `Milestone: A2a`): 1. `docs(docs): add the A2 design note and decisi
 
 A2b (footer `Milestone: A2b`): 1. `refactor(domain): share LLM answer reading and the raw input pipeline`; 2. `feat(services): add the speech-to-text port and aiport adapter`; 3. `feat(storage): generalise raw_input for voice sessions (revision 0010)`; 4. `feat(domain): add session dictation schema, prompt and resolution`; 5. `feat(training): record a session from an audio dictation`; 6. `docs(docs): close milestone A2b`.
 
-<!-- ui-designer adds a "UI design" section here for user-visible changes. -->
+## UI design
+
+Designer: ui-designer, 2026-12-17. Nothing here contradicts the approved note: no new dependency, token, colour or breakpoint (`40rem`, `64rem` kept); A2a adds no script and no inline style. Binding text of the A2a screens and every key: `docs/ui-spec.md`, « A2a ». A2b is a sketch (§UI.B), to be confirmed when A2b starts. French texts only in `fr.json`.
+
+### UI.A — A2a
+
+#### UI.A.1 Task and decision
+
+- **Aiport page.** Task: make AI work (or stop it) and know that it works. Decisions: save or not; test or not; go back to the file. Information needed: where the values come from, whether a key exists (never its value), what each of the three checks says. Order of the page follows the task: origin, the values, the key, save; then test; then the rare « retour au fichier ».
+- **Navigation.** Task: reach any page in two taps from any page without a crowded phone header. Decision: which group, which page. Daily destinations stay one tap (Historique, Progression, Objectifs, Corps); the rest is behind three group names.
+
+#### UI.A.2 Navigation layout (D-212; supersedes L5 / N3 header)
+
+```
+360 px, groups closed (145 px)         360 px, « Nutrition » open (overlay, no layout shift)
++------------------------------+       +------------------------------+
+| Upkeep                       | 48    | Upkeep                       |
+| Historique Progression       | 48    | Historique Progression       |
+|  Objectifs Corps  (one line) |       |  Objectifs Corps             |
+| Entraînement⌄ Nutrition⌄     | 48    | Entraînement⌄ Nutrition⌃ ... |
+|   Réglages⌄  (one line)      |       | +--------------------------+ |
++------------------------------+       | | Journée                  | | 48 each
+| main                         |       | | Aliments                 | |
+                                       | | Recettes                 | |
+1280 px (one row, 56 px)               | | Plans                    | |
++--------------------------------------| | Exclusions               | |
+| Upkeep   Historique Progression      | | Décrire un repas         | |
+|  Objectifs Corps   Entraînement⌄     | +--------------------------+ |
+|  Nutrition⌄  Réglages⌄               +------------------------------+
++---------------------------------------
+```
+
+- `_nav.html`: one `<nav>`; `ul.site-nav__list.site-nav__list--tracking` with four links; then `ul.site-nav__list.site-nav__groups` of three `<li>`, each `<details class="site-nav__group" name="site-nav">` with `<summary class="site-nav__link">` and `<ul class="site-nav__panel">` of `<a class="site-nav__link">`. The two copies of the catalog list and `.site-nav__more` disappear: one markup at every width (less CSS, no duplicate tab stops).
+- **Panel is an overlay** (`position: absolute`, `z-index: 10`, surface background, 1 px `--color-border`, `--radius-md`, padding `--space-2`), so opening never moves the page or changes the 145 px header budget. Phone: anchored to `.site-nav` (`position: relative`), `left: 0; right: 0` (full width, 48 px rows). From 40rem: anchored to its `<details>` (`position: relative`), `left: 0; min-width: 16rem`; the last group opens `right: 0` so it never leaves the screen.
+- **Closed by default on every page**, even in the group holding the current page (an overlay open on load would hide the page). The current group is marked on the `summary`: `aria-current="true"`, accent text and the 3 px accent bottom bar of a current link (never colour alone); the current link inside has `aria-current="page"` and the same marker. Exclusive opening by `name` (Safari 17.2+; older engines may show several, harmless). No script: a group closes by its `summary` again; leaving to a link reloads the page, which closes it.
+- Chevron: `summary::after`, a 0.5rem border chevron rotated 45° (180° when open): no text node, nothing for a screen reader to read; `summary::marker` and `::-webkit-details-marker` hidden (`list-style: none`).
+- Fit at 360 px: top line 80 + 95 + 80 + 48 + 3 × 8 = 327 of 328 px; groups line 125 + 92 + 88 + 2 × 8 = 321 of 328 px. Both are nominal one-liners at the system font; `flex-wrap: wrap` with `gap: 0 var(--space-2)` lets a wider font take a second line, never a horizontal scroll (accepted worst case 193 px, to measure in the browser check; if either line wraps with the iPhone system font at default size, the developer reports it rather than shrinking text).
+- Contents and order (links absent when the feature is off, not hidden): « Entraînement » Exercices, Variables, Séances types, Dicter une séance (A2b); « Nutrition » Journée, Aliments, Recettes, Plans, Exclusions, Décrire un repas; « Réglages » Profil et calcul, Données, Connexion aiport. `section` → current: history, progress, goals, body at top level; exercises, variables, templates, audio_session → Entraînement; nutrition, foods, recipes, plans, exclusions, meal_text → Nutrition; settings, aiport → Réglages. « Données » (`/reglages#donnees`) is never marked current (the same page as « Profil et calcul », which is).
+- Tab order: skip link, brand, Historique, Progression, Objectifs, Corps, the three `summary` (Enter or Space opens; the links of an open group follow their `summary` in the tab order), main. Each `summary` is a native disclosure: its accessible name is its text, its state « expanded / collapsed » comes from `<details>`.
+- Removed keys: `nav.catalog`, `nav.nutrition` (the top-level « Nutrition » link becomes « Journée » inside the group; the group name is the new `nav.group_nutrition`).
+
+#### UI.A.3 Aiport page layout (`GET /reglages/aiport`)
+
+```
+360 px                                   1280 px (column max 40rem, left aligned)
++------------------------------+         +------------------------------------------+
+| Connexion à aiport           | h1      | Connexion à aiport                       |
+| intro (muted)                |         | intro                                    |
+| Origine : [Réglé dans l’app] |         | Origine : [Réglé dans l’application]     |
+| [status slot]                |         | [status slot]                            |
+| [x] Utiliser aiport          | 48      | [x] Utiliser aiport                      |
+|   hint                       |         |   hint                                   |
+| Adresse d’aiport             |         | Adresse d’aiport                         |
+| [http://192.168.1.20:8080 ]  |         | [ ...................................... ]|
+| Alias du modèle de langage   |         | Alias du modèle de langage               |
+| [fast                      ] |         | [fast]                                   |
+| Délai d’attente (secondes)   |         | Délai d’attente du modèle (secondes)     |
+| [60]                         |         | [60]                                     |
+| Reconnaissance vocale        | legend  | Reconnaissance vocale                    |
+| Profil  [dictation]  facult. |         | Profil  [dictation]  facultatif          |
+| Langue  [fr]                 |         | Langue [fr]    Délai [180]                |
+| Délai   [180]                |         | Clé d’accès                              |
+| Clé d’accès                  | legend  | Clé enregistrée le 17/12/2026, se        |
+| Clé enregistrée le 17/12/…,  |         | terminant par 1a2b.                      |
+| se terminant par 1a2b.       |         | La clé voyage en clair … (muted)         |
+| La clé voyage en clair …     |         | Clé d’API [•••••••••••••••••••]          |
+| Clé d’API [•••••••••••••••]  |         |   hint                                   |
+|   hint                       |         | [ ] Supprimer la clé enregistrée         |
+| [ ] Supprimer la clé enreg.  | 48      | [ Enregistrer ]                          |
+| [      Enregistrer       ]   | primary | ---------------------------------------- |
++------------------------------+         | Tester la connexion                      |
+| Tester la connexion          | h2      | hint (paid call)                         |
+| hint                         |         | [ Tester la connexion ]                  |
+| [  Tester la connexion   ]   | second. | Résultat du test                         |
+| Résultat du test             |         |  ✔ Modèle autorisé       Réussi          |
+|  ✔ Modèle autorisé  Réussi   |         |     L’alias « fast » est autorisé …      |
+|  ✖ Réponse du modèle  Échec  |         |  ✖ Réponse du modèle     Échec           |
+|     message                  |         |     message                              |
++------------------------------+         |  – Reconnaissance vocale  Non configurée |
+| Revenir au fichier de        |         | ---------------------------------------- |
+| réglages (only if a stored   |         | [ Revenir au fichier de réglages ]       |
+| row exists)                  |         +------------------------------------------+
++------------------------------+
+```
+
+- Template `settings_aiport.html` (page: h1, intro, the form fragment, the test block, the reset block), `settings_aiport_form.html` (swappable fragment: slot, origin, fields, key, save), `settings_aiport_test.html` (result fragment), `settings_aiport_reset.html` (in-place confirmation, `?annuler=1` answers the button block). One column, `max-width: var(--text-max)` at every width (no two-column layout: a form and its test belong together). `pages/aiport.css` (new, tokens only): `.aiport-origin`, `.checks`, `.check`.
+- Reuses: `.form`, `.field`, `.input`, `.field__hint`, `.field__error`, `.field__optional`, `.choice`, `fieldset.choices`, `.tag`, `.section`, `.form-status`, `.actions`, `.button--primary`, `.button--danger`, `.confirm`, `.inline-link`, `_form_status.html`, `_fields.html` macros, `oob_announce`, the A1 `.loading` text under `.htmx-request`.
+- **Origin line**: « Origine des valeurs : » then a `.tag` « Réglé dans l’application » / « Depuis le fichier de réglages » / « Non configuré », then one muted sentence (see strings).
+- **Fields** (order = importance; every field has a visible `<label>`, hint tied by `aria-describedby`, error by `aria-describedby` and `aria-invalid`):
+  - `enabled`: one `.choice` checkbox « Utiliser aiport ».
+  - `base_url`: `type="url"`, `inputmode="url"`, `autocomplete="off"`, `autocapitalize="off"`, `spellcheck="false"`, `required`.
+  - `model`: `type="text"`, same attributes, `required`.
+  - `timeout_seconds`: `type="number"`, `inputmode="numeric"`, `min=5 max=300`, tabular, width `8rem`.
+  - `<fieldset>` « Reconnaissance vocale » (legend `.field__label`, muted intro): `stt_profile` (text, facultatif), `stt_language` (text, `maxlength=3`, `pattern="[a-z]{2,3}"`, width `6rem`), `stt_timeout_seconds` (number 10–900). Stored and probed now, used from A2b.
+  - `<fieldset>` « Clé d’accès »: key state sentence (`<p>`, not a field), the clear-text warning (`.field__hint`), then `api_key`: `type="password"`, `autocomplete="new-password"`, `autocapitalize="off"`, `spellcheck="false"`, never a `value`, never `required`; hint « Laissez vide pour garder la clé actuelle… »; then, only when a stored key exists, the `.choice` checkbox `remove_key`. Native validation is a convenience only; the server is the authority and answers `200` with messages (D-050).
+- **Key states** (a sentence, always one of three, from the effective connection): stored → « Clé enregistrée le {date}, se terminant par {tail}. » ; file → « Clé du fichier .env, se terminant par {tail}. » ; none → « Aucune clé : les fonctions d’IA sont absentes. » `{tail}` is the last four characters at most; fewer characters than eight are not shown at all (« Clé enregistrée le {date}. »), so a short key is never half revealed. After a save the field is empty again.
+- **Save**: button « Enregistrer » (`hx-patch`, `hx-target` the form, `hx-swap="outerHTML"`, `hx-disabled-elt` on the form's buttons), no save-on-change (a secret and a host change must be deliberate). Success: the fragment returns with slot « Connexion enregistrée. » (`kind="ok"`, announced in `#annonce`), focus stays on « Enregistrer » (`id="aiport-enregistrer"`, `autofocus` in the fragment). With `enabled` unchecked the slot says « Connexion enregistrée. Les fonctions d’IA sont désactivées. ». The navigation is swapped out of band so the new links appear at once. Refusal: `200`, messages under the fields, slot empty, focus on the first invalid field (`autofocus`), plus a summary line in `#annonce`: « Des champs sont à corriger. » Request failure: D-053 (« Non enregistré, réessayer », values kept, focus on the first field).
+- **Test block** (`section.section#aiport-test-zone`, `data-request-scope`, own slot first): h2 « Tester la connexion », hint, button « Tester la connexion » (`type="button"`, `hx-post="/reglages/aiport/test"`, `hx-include="#aiport-formulaire"`, `hx-target="#aiport-test-result"`, `hx-swap="innerHTML"`, `hx-disabled-elt="this"`, long `hx-request` timeout from the last saved timeouts: (3 × timeout + 10) s). `#aiport-test-result` is `role="status"` `aria-live="polite"` and empty until a result; while a test runs the `.loading` text shows under `.htmx-request`; a new request empties the old result (`htmx:beforeRequest`, as the slot).
+- **Result fragment** (`<h3>` « Résultat du test », a `.checks` list of three `<li class="check">`): each = glyph (`aria-hidden`: ✔ ✖ –) + name (weight 600) + status tag **in words** (« Réussi », « Échec », « Non configurée ») + one message line (muted; danger text for a failure). A failing check never hides the next ones: the three always show, in order Modèle autorisé, Réponse du modèle, Reconnaissance vocale. The first line above the list states what was tested: « Résultat avec les valeurs saisies, non enregistrées. » Focus does not move (the live region reads it; the user is on the button). `#annonce` receives « Test terminé : {ok} réussi(s) sur {total}. ». Refused form values → the result area holds one line « {champ} : {message} » (no field-level swap; keeps the fragment simple), no call is made.
+- **Reset** (rare; shown only when a stored row exists; `section.section` with its own slot): button « Revenir au fichier de réglages » (secondary, `hx-get` the confirmation, `hx-target` its own block, `hx-swap="outerHTML"`); the L2 in-place confirmation « Revenir au fichier de réglages ? » / « Les valeurs saisies dans l’application, clé comprise, sont supprimées. Upkeep utilise de nouveau le fichier de réglages et son fichier .env. » / « Annuler » (`autofocus`) / « Revenir au fichier » (danger). Done: `HX-Redirect: /reglages/aiport?retabli=1`, page notice « Valeurs du fichier de réglages rétablies. » (the L5 success notice, `role="status"`).
+- **Routes the design adds to the table of §A.3** (small, same conventions): `GET /reglages/aiport/reinitialisation` (`?annuler=1` answers the button block) for the reset confirmation; `?retabli=1` on the page. Nothing else changes in §A.3. json-enc sends an unchecked checkbox as absent: `enabled` and `remove_key` read through `forms.checked`.
+- **`/reglages`** gains a fourth section, after « Données »: h2 « Connexion à aiport », one muted sentence, the origin tag, secondary link-button « Régler la connexion » → `/reglages/aiport`. The order of the page stays Profil, Formule, Données, then this one (a rare setting last).
+
+#### UI.A.4 States
+
+| Screen | Empty / first | Loading | Success | Refused | Error |
+|---|---|---|---|---|---|
+| Page | origin « Non configuré », defaults: enabled on, timeout 60, language `fr`, STT timeout 180, everything else empty, key state « Aucune clé… », no reset block | — | saved slot (`kind=ok`), nav out of band | messages under fields, `catalog.error.*` | D-053 slot |
+| Test | no result region content | « Test en cours. Cela peut prendre jusqu’à une minute. » under `.htmx-request`, button disabled | three lines | one « {champ} : {message} » line | D-053 slot with its own `data-message` `aiport.test_failed` « Test impossible, réessayer » (nothing is saved by a test; same device as the search form) |
+| Reset | block absent without a stored row | button disabled | redirect + notice | — | D-053 slot |
+
+Check failure sentences come from `ai.error.<code>` (the existing eight codes) plus `aiport.test.alias_not_granted`, `aiport.test.profile_not_granted` and `ai.error.ai_contract` (« Cette version d’aiport n’offre pas la reconnaissance vocale attendue. »). The `ai.error.*` rename of §B.5 is done in **A2a** (the test needs it first); A1 templates are updated then, A2b adds its three codes.
+
+#### UI.A.5 Keyboard, focus, accessibility
+
+- Whole page reachable by keyboard; tab order: header (see UI.A.2), `enabled`, `base_url`, `model`, `timeout_seconds`, `stt_profile`, `stt_language`, `stt_timeout_seconds`, `api_key`, `remove_key`, « Enregistrer », « Tester la connexion », « Revenir au fichier de réglages ».
+- Password field: the browser may offer to save it; `autocomplete="new-password"` limits that, and the field is never prefilled. `inputmode`, `autocapitalize`, `spellcheck` set so a URL or alias is not « corrected » by the phone.
+- Contrast and targets follow the global rules (≥ 48 px targets, 8 px gaps, 3 px focus ring); status is never colour alone (words and glyph); dark mode by tokens only.
+- Checked at 360 and 1280 px, light and dark: no horizontal scroll (long URLs wrap inside the input; the key tail and messages wrap with `overflow-wrap: anywhere`), the header budget of UI.A.2, groups open and closed.
+
+#### UI.A.6 Exact strings
+
+In `docs/ui-spec.md`, « A2a — Strings » (key and text, French). Style changes: `components.css` (`.site-nav__group`, `.site-nav__panel`, chevron, `[aria-current]` on `summary`; the `.site-nav__more` and `.site-nav__list--catalog` rules and the two-copies markup removed), `pages/aiport.css` (new). No token added.
+
+### UI.B — A2b sketch (not binding until A2b starts; routes of §B.10)
+
+Task: turn a dictation recorded in the car into a session, with the fewest taps and nothing written before a check. Decisions: which file, which exercise for an unmatched line, include or leave out, commit.
+
+```
+Upload /seance-audio (360)            Draft /seance-audio/{id} (360)
++----------------------------+        +-------------------------------+
+| Dicter une séance          |        | Vérifier la séance            |
+| intro + Voice Memos hint   |        | [Votre dictée ▸] (details)    |
+| [slot]                     |        | Séance                        |
+| Fichier audio              |        |  Date [17/12/2026]            |
+| [Choisir un fichier]       |        |  Début [18:00] Durée (min)[70]|
+| [ Analyser l’enregistrement]|       |  Lieu (Salle) (Maison)        |
+| (disabled until read)      |        |  Notes [..............]       |
+| Analyse en cours… (loading)|        | ┃ Vous avez dit : « rameur » |
+| Dictées récentes           |        | ┃ Rameur  [Reconnu]          |
+|  17 déc. · À valider · …   |        | ┃ Réglage  Résistance [6]    |
++----------------------------+        | ┃ [x] Série 1 Échauff. [300 s]|
+                                      | ┃ ...                         |
+                                      | ┃ Vous avez dit : « presse »  |
+                                      | ┃ [À compléter]  [x] Ajouter  |
+                                      | ┃ ▸ Choisir un exercice       |
+                                      | 5 exercices · 17 séries       |
+                                      | [   Enregistrer la séance   ] | sticky
+                                      +-------------------------------+
+```
+
+- **Upload**: `input[type=file][data-audio-upload]` with a visible `<label>`, hint « Dans Dictaphone : Partager, puis Enregistrer dans Fichiers. Jusqu’à 20 Mo, environ 40 minutes. » The button is `disabled` until `audio-upload.js` has read the file (no French in the script; the over-size message comes from a `data-` attribute). Long wait text: « Transcription et analyse en cours. Cela peut prendre quelques minutes. Si l’écran se verrouille, l’analyse se termine quand même : retrouvez-la dans « Dictées récentes ». » Refusals under the input (`catalog.error.audio_*`), STT failure in the form (`ai.error.*`, « Rien n’a été enregistré, envoyez le fichier à nouveau. »). Recent list: A1 `rows` pattern with the status tags (En cours, À valider, Échec, Enregistrée).
+- **Draft**: modelled on A1's draft (`fieldset.draft-row`, state by tag text + 4 px left border for `check` and `unresolved`, commit bar sticky below 64rem). Session fields in one `fieldset` (date `<input type="date">`, start `<input type="time">`, duration in minutes `inputmode="numeric"`, place as two chips, notes textarea); a muted line when a value is a default (« Heure estimée : non précisée dans la dictée. », « Date : jour de l’enregistrement. »). Transcript in a closed `<details>` « Votre dictée » (full text). Each row: legend « Vous avez dit : « … » », exercise name with `<details>` « Changer d’exercice » (search, A1 pattern), settings inputs, one line per set with the include checkbox (48 px), the set type select, and one labelled input per recorded quantity in display units (`raw_texts`, `inputmode` by kind); a dropped value as a muted line « Valeur ignorée : {clé} = {valeur} ». Flags (« À vérifier » with the reason in words: « poids très faible, en kilogrammes ? »). Unmatched row: state « À compléter », its dictated sets read-only, « Choisir un exercice » open, checkbox « Ajouter cette ligne » (on by default; included and unresolved is refused with « Choisissez un exercice ou décochez la ligne. », per the note). Every change is a `GET` re-render of the row, nothing written before the commit (A1).
+- **Commit bar**: « {n} exercices · {m} séries » and primary « Enregistrer la séance »; success `HX-Redirect` to the closed session page; refusal re-renders the draft `200` with the message on its row, picks kept.
+- **Failed / pending / empty / committed**: as A1 (« L’analyse a échoué », « Analyse non terminée », « Aucun exercice repéré dans cette dictée. », « Séance enregistrée » with « Voir la séance »); transcript always visible; « Réessayer » runs the LLM only. Delete: L2 confirmation « Supprimer cette dictée ? La séance déjà enregistrée reste. ».
+- **Entry points and tag**: « Dicter une séance » in the group, as a secondary link-button on the home page below the start / resume block and on `/historique`; « Dictée » `.tag` linking to `/seance-audio/{id}` on the closed session page.
+- **Script**: `static/js/audio-upload.js` is the third first-party script; add it to the list in the web `CLAUDE.md` and in « Platform » of `docs/ui-spec.md` when A2b lands.
+- Open points for A2b: whether per-set include checkboxes are worth their 48 px each on a 17-set session (alternative: one include per exercise, sets editable only); to settle with the user on the first real dictation. Not a blocker for A2a.

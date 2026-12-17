@@ -8,7 +8,7 @@ import itertools
 from collections.abc import Iterator
 
 import pytest
-from conftest import LiveApp
+from conftest import LiveApp, nav_link
 from playwright.sync_api import Browser, Page, expect
 from test_pages import SCHEMES, WIDTHS, Watched
 from test_variables import assert_clean
@@ -71,7 +71,7 @@ def big_menu(live_app: LiveApp) -> int:
 def test_template_pages_render_clean(watched: Watched, live_app: LiveApp) -> None:
     page = watched.page
     page.goto(live_app.url + "/seances-types")
-    expect(page.get_by_role("link", name=TEXT("nav.templates"), exact=True)).to_have_attribute(
+    expect(nav_link(page, TEXT("nav.templates"), TEXT("nav.group_training"))).to_have_attribute(
         "aria-current", "page"
     )
     expect(page.locator(".template-row").first).to_be_visible()
@@ -93,13 +93,13 @@ def test_template_pages_render_clean(watched: Watched, live_app: LiveApp) -> Non
     assert_clean(watched)
 
 
-def test_nav_has_three_links_that_fit_on_the_phone(watched: Watched, live_server: str) -> None:
+def test_training_group_has_three_links_that_fit_on_the_phone(watched: Watched, live_server: str) -> None:
     page = watched.page
     page.goto(live_server + "/seances-types")
     brand = page.locator(".brand").bounding_box()
     assert brand is not None
     for key in ("nav.exercises", "nav.variables", "nav.templates"):
-        box = page.get_by_role("link", name=TEXT(key), exact=True).bounding_box()
+        box = nav_link(page, TEXT(key), TEXT("nav.group_training")).bounding_box()
         assert box is not None and box["height"] >= 48
         if page.viewport_size and page.viewport_size["width"] < 640:
             assert box["y"] >= brand["y"] + brand["height"] - 1  # the nav has its own row under the brand

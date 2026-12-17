@@ -8,6 +8,7 @@ import itertools
 from collections.abc import Iterator
 
 import pytest
+from conftest import nav_link
 from playwright.sync_api import Browser, Page, Route, expect
 from test_exercises import row_link
 from test_pages import SCHEMES, WIDTHS, Watched
@@ -139,16 +140,17 @@ def test_server_error_clears_the_old_refusal_and_retry_clears_the_message(
 
 def test_nav_marks_the_section_on_detail_pages(page: Page, live_server: str) -> None:
     create_exercise(page, live_server, unique("Squat"), "strength")
-    exercises_link = page.get_by_role("link", name=TEXT("nav.exercises"), exact=True)
-    variables_link = page.get_by_role("link", name=TEXT("nav.variables"), exact=True)
-    expect(exercises_link).to_have_attribute("aria-current", "page")
-    expect(variables_link).not_to_have_attribute("aria-current", "page")
-    page.goto(live_server + "/variables/nouvelle")
-    expect(variables_link).to_have_attribute("aria-current", "page")
-    expect(exercises_link).not_to_have_attribute("aria-current", "page")
+    group = TEXT("nav.group_training")
+    summary = page.locator(".site-nav__group > summary", has_text=group)
+    expect(summary).to_have_attribute("aria-current", "true")
+    expect(nav_link(page, TEXT("nav.exercises"), group)).to_have_attribute("aria-current", "page")
+    expect(nav_link(page, TEXT("nav.variables"), group)).not_to_have_attribute("aria-current", "page")
+    page.goto(live_server + "/variables/nouvelle")  # a new page: the groups are closed again
+    expect(nav_link(page, TEXT("nav.variables"), group)).to_have_attribute("aria-current", "page")
+    expect(nav_link(page, TEXT("nav.exercises"), group)).not_to_have_attribute("aria-current", "page")
 
 
-@pytest.mark.parametrize("path", ["/exercices", "/variables", "/exercices/nouveau", "/variables/nouvelle"])
+@pytest.mark.parametrize("path", ["/exercices", "/exercices/nouveau", "/variables", "/variables/nouvelle"])
 def test_brand_and_title_share_the_left_edge_on_catalog_pages(
     page: Page, live_server: str, path: str
 ) -> None:

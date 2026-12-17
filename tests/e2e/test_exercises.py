@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
-from conftest import LiveApp, pairing_code
+from conftest import LiveApp, nav_link, pairing_code
 from playwright.sync_api import Browser, Locator, Page, expect
 from test_pages import SCHEMES, WIDTHS, Watched
 from test_variables import assert_clean, create_variable
@@ -72,7 +72,7 @@ def test_exercise_pages_render_clean(watched: Watched, live_server: str) -> None
     name = f"Kettlebell swing {next(_COUNTER)}"
     create_exercise(page, live_server, name, "kettlebell")
     assert_clean(watched)
-    expect(page.get_by_role("link", name=TEXT("nav.exercises"), exact=True)).to_have_attribute(
+    expect(nav_link(page, TEXT("nav.exercises"), TEXT("nav.group_training"))).to_have_attribute(
         "aria-current", "page"
     )
     page.goto(live_server + "/exercices")

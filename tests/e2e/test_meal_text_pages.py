@@ -15,7 +15,7 @@ import pytest
 from conftest import LiveApp, _served
 from playwright.sync_api import Browser, expect
 from sqlalchemy.engine import Engine
-from support.fake_llm import FakeLlm
+from support.fake_llm import FakeLlm, StaticGateway
 from test_food_log_pages import paired
 from test_food_pages import INLINE, SMALL_TARGETS, check_page
 from test_pages import SCHEMES, WIDTHS, Watched
@@ -58,7 +58,7 @@ def fake(browser: Browser) -> FakeLlm:
 def ai_app(browser: Browser, tmp_path_factory: pytest.TempPathFactory, fake: FakeLlm) -> Iterator[LiveApp]:
     """A live app with a fake AI, one per module and browser engine (the flows commit entries)."""
     del browser
-    yield from _served(tmp_path_factory.mktemp("mealtext"), prepare, fake)
+    yield from _served(tmp_path_factory.mktemp("mealtext"), prepare, StaticGateway(fake))
 
 
 @pytest.fixture(scope="module")
@@ -125,6 +125,7 @@ def test_the_day_view_offers_the_entry_point_and_the_ai_controls_wait_long_enoug
     page = watched.page
     page.goto(ai_app.url + "/nutrition")
     page.wait_for_load_state("load")
+    page.locator(".site-nav__group > summary", has_text=TEXT("nav.group_nutrition")).click()  # A2a group
     expect(page.locator("a[href^='/repas-texte']").first).to_be_visible()
     page.goto(ai_app.url + "/repas-texte")
     assert "timeout" in (page.locator("#texte-formulaire").get_attribute("hx-request") or "")

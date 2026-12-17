@@ -1,21 +1,32 @@
-"""The one HTTP adapter of the AI port (A1, D-162): `POST {base_url}/api/runs` on the user's aiport
-gateway. The only importer of httpx in `src/`. Never retries (only an invalid answer is retried,
-by `services/meal_text`), never logs the key or the text.
+"""The HTTP adapters of the AI port (A1, A2a, D-162, D-204): `AiportClient` (`POST {base_url}/api/runs`)
+and `AiportProbe` (the connection test of the settings page). The only importer of httpx in `src/`.
+One private `_Gateway` holds what every call shares (URL join, Bearer header, timeouts, the status
+table, the one log line). Never retries (only an invalid answer is retried, by `services/meal_text`),
+never logs the key or the text.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from upkeep.services.llm import LlmAnswer, LlmError, LlmMessage
 
 logger = logging.getLogger(__name__)
 
 CONNECT_TIMEOUT_S = 10
+STT_CONTRACT_HEADER = "X-AIport-STT-Contract"
+STT_CONTRACT_VERSION = "1"
+PROBE_PROMPT = "Reply with OK."
+CHECK_MODELS = "models"
+CHECK_RUN = "run"
+CHECK_STT = "stt"
+ALIAS_NOT_GRANTED = "alias_not_granted"
+PROFILE_NOT_GRANTED = "profile_not_granted"
 _STATUS_CODES = {
     401: "ai_auth",
     403: "ai_config",
@@ -46,6 +57,91 @@ class _ErrorBody(BaseModel):
     code: str
 
 
+class _Alias(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    alias: str
+
+
+class _Catalog(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    models: list[_Alias]
+
+
+class _Profile(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    profile: str
+
+
+class _Limits(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    max_file_bytes: int | None = None
+    media_types: list[str] = Field(default_factory=list)
+
+
+class _Profiles(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    profiles: list[_Profile]
+    limits: _Limits = Field(default_factory=_Limits)
+
+
+class _Gateway:
+    """What the calls to one aiport share: URL, credentials, timeouts, the status table."""
+
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: int,
+        api_key: str,
+        transport: httpx.BaseTransport | None,
+    ) -> None:
+        self._base = base_url.rstrip("/")
+        self._timeout = httpx.Timeout(timeout_seconds, connect=min(CONNECT_TIMEOUT_S, timeout_seconds))
+        self._api_key = api_key
+        self._transport = transport
+
+    def url(self, path: str) -> str:
+        """`path` joined to the base URL."""
+        return f"{self._base}{path}"
+
+    def call(self, method: str, path: str, body: Mapping[str, object] | None = None) -> httpx.Response:
+        """One request; the `200` response, or an `LlmError` for every failure."""
+        headers = {"Authorization": f"Bearer {self._api_key}", "Accept": "application/json"}
+        try:
+            with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
+                response = client.request(method, self.url(path), json=body, headers=headers)
+        except httpx.TimeoutException:
+            raise self.failure("ai_timeout", None, None) from None
+        except httpx.TransportError:
+            raise self.failure("ai_unreachable", None, None) from None
+        except httpx.HTTPError:
+            raise self.failure("ai_failed", None, None) from None
+        if response.status_code == 200:
+            return response
+        raise self.failure(
+            _STATUS_CODES.get(response.status_code, "ai_failed"),
+            response.status_code,
+            self._upstream_code(response),
+        )
+
+    @staticmethod
+    def _upstream_code(response: httpx.Response) -> str | None:
+        try:
+            return _ErrorBody.model_validate_json(response.content).code
+        except ValidationError:
+            return None
+
+    @staticmethod
+    def failure(code: str, status: int | None, upstream: str | None) -> LlmError:
+        """The `LlmError` of a failed call, with the one log line (code and statuses only)."""
+        logger.warning("aiport call failed: code=%s status=%s upstream=%s", code, status, upstream)
+        return LlmError(code, upstream)
+
+
 class AiportClient:
     """Calls `POST /api/runs` of an aiport gateway; satisfies `services.llm.LlmPort`."""
 
@@ -59,13 +155,10 @@ class AiportClient:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.model = model
-        self._url = f"{base_url.rstrip('/')}/api/runs"
-        self._timeout = httpx.Timeout(timeout_seconds, connect=min(CONNECT_TIMEOUT_S, timeout_seconds))
-        self._api_key = api_key
-        self._transport = transport
+        self.gateway = _Gateway(base_url, timeout_seconds, api_key, transport)
 
     def __repr__(self) -> str:
-        return f"AiportClient(url={self._url!r}, model={self.model!r})"
+        return f"AiportClient(url={self.gateway.url('/api/runs')!r}, model={self.model!r})"
 
     def run(self, messages: Sequence[LlmMessage]) -> LlmAnswer:
         """Send `messages` and read the answer; every failure is an `LlmError`."""
@@ -74,43 +167,99 @@ class AiportClient:
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": False,
         }
-        headers = {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        }
-        try:
-            with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
-                response = client.post(self._url, json=body, headers=headers)
-        except httpx.TimeoutException:
-            raise self._failure("ai_timeout", None, None) from None
-        except httpx.TransportError:
-            raise self._failure("ai_unreachable", None, None) from None
-        except httpx.HTTPError:
-            raise self._failure("ai_failed", None, None) from None
-        if response.status_code == 200:
-            return self._answer(response)
-        raise self._failure(
-            _STATUS_CODES.get(response.status_code, "ai_failed"),
-            response.status_code,
-            self._upstream_code(response),
-        )
-
-    def _answer(self, response: httpx.Response) -> LlmAnswer:
+        response = self.gateway.call("POST", "/api/runs", body)
         try:
             result = _RunResult.model_validate_json(response.content)
         except ValidationError:
-            raise self._failure("ai_failed", 200, None) from None
+            raise self.gateway.failure("ai_failed", 200, None) from None
         return LlmAnswer(result.output, result.model, result.id, result.finish_reason == "length")
 
-    @staticmethod
-    def _upstream_code(response: httpx.Response) -> str | None:
-        try:
-            return _ErrorBody.model_validate_json(response.content).code
-        except ValidationError:
-            return None
 
-    @staticmethod
-    def _failure(code: str, status: int | None, upstream: str | None) -> LlmError:
-        logger.warning("aiport call failed: code=%s status=%s upstream=%s", code, status, upstream)
-        return LlmError(code, upstream)
+@dataclass(frozen=True)
+class ProbeCheck:
+    """One check of the connection test: `ok` None = not run; `code` is an `ai_*` code or
+    `alias_not_granted` / `profile_not_granted`; `detail` carries the message parameters."""
+
+    name: str
+    ok: bool | None
+    code: str | None = None
+    detail: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ProbeReport:
+    """The checks in order: models, run, stt."""
+
+    checks: tuple[ProbeCheck, ...]
+
+    @property
+    def passed(self) -> int:
+        """How many checks succeeded."""
+        return sum(1 for check in self.checks if check.ok)
+
+
+class AiportProbe:
+    """The « Tester la connexion » checks (D-204): the alias is granted, one tiny run answers,
+    and (with a profile) the speech-to-text profile is granted. Writes nothing."""
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        timeout_seconds: int,
+        api_key: str,
+        stt_profile: str | None,
+        *,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._model = model
+        self._profile = stt_profile
+        self._client = AiportClient(base_url, model, timeout_seconds, api_key, transport=transport)
+        self._gateway = self._client.gateway
+
+    def __repr__(self) -> str:
+        return f"AiportProbe(model={self._model!r}, profile={self._profile!r})"
+
+    def run(self) -> ProbeReport:
+        """Every check, a failing one never hides the next."""
+        return ProbeReport((self._models(), self._run(), self._stt()))
+
+    def _models(self) -> ProbeCheck:
+        try:
+            granted = _Catalog.model_validate_json(self._gateway.call("GET", "/api/models").content)
+        except LlmError as error:
+            return ProbeCheck(CHECK_MODELS, False, error.code)
+        except ValidationError:
+            return ProbeCheck(CHECK_MODELS, False, "ai_failed")
+        if self._model not in {entry.alias for entry in granted.models}:
+            return ProbeCheck(CHECK_MODELS, False, ALIAS_NOT_GRANTED, {"model": self._model})
+        return ProbeCheck(CHECK_MODELS, True, None, {"model": self._model})
+
+    def _run(self) -> ProbeCheck:
+        try:
+            self._client.run([LlmMessage("user", PROBE_PROMPT)])
+        except LlmError as error:
+            return ProbeCheck(CHECK_RUN, False, error.code)
+        return ProbeCheck(CHECK_RUN, True)
+
+    def _stt(self) -> ProbeCheck:
+        if self._profile is None:
+            return ProbeCheck(CHECK_STT, None)
+        try:
+            response = self._gateway.call("GET", "/api/stt/profiles")
+            if response.headers.get(STT_CONTRACT_HEADER) != STT_CONTRACT_VERSION:
+                raise self._gateway.failure("ai_contract", 200, None)
+            profiles = _Profiles.model_validate_json(response.content)
+        except LlmError as error:
+            return ProbeCheck(CHECK_STT, False, error.code)
+        except ValidationError:
+            return ProbeCheck(CHECK_STT, False, "ai_contract")
+        if self._profile not in {entry.profile for entry in profiles.profiles}:
+            return ProbeCheck(CHECK_STT, False, PROFILE_NOT_GRANTED, {"profile": self._profile})
+        limits = profiles.limits
+        detail = {
+            "profile": self._profile,
+            "size": str(round((limits.max_file_bytes or 0) / (1024 * 1024))),
+            "types": ", ".join(limits.media_types),
+        }
+        return ProbeCheck(CHECK_STT, True, None, detail)

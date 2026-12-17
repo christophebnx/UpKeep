@@ -1,28 +1,51 @@
-{# Main navigation (docs/ui-spec.md "L5 — Tokens, components and header", "N3 — Header"): tracking
-   links, then the catalog; `section` marks the current one (`aria-current`). The catalog list is
-   rendered twice: a native <details> « Catalogue » on the phone, the plain list from 40rem (each
-   copy hidden by CSS where it does not apply). #}
+{# Main navigation (docs/ui-spec.md "A2a — Header and navigation", D-212): four top-level links, then
+   three native <details name="site-nav"> groups (one open at a time where `name` is supported, no
+   script). `section` marks the current link (`aria-current="page"`) and its group's summary
+   (`aria-current="true"`); groups are closed on load. Links of an AI feature that is off are not
+   rendered (absent, not hidden). #}
 {% set current_section = section if section is defined else "" %}
-{% macro catalog_links() -%}
-  <li><a class="site-nav__link" href="/exercices"{% if current_section == "exercises" %} aria-current="page"{% endif %}>{{ t("nav.exercises") }}</a></li>
-  <li><a class="site-nav__link" href="/variables"{% if current_section == "variables" %} aria-current="page"{% endif %}>{{ t("nav.variables") }}</a></li>
-  <li><a class="site-nav__link" href="/seances-types"{% if current_section == "templates" %} aria-current="page"{% endif %}>{{ t("nav.templates") }}</a></li>
-  <li><a class="site-nav__link" href="/aliments"{% if current_section == "foods" %} aria-current="page"{% endif %}>{{ t("nav.foods") }}</a></li>
-  <li><a class="site-nav__link" href="/recettes"{% if current_section == "recipes" %} aria-current="page"{% endif %}>{{ t("nav.recipes") }}</a></li>
+{% set features = ai_features(request) %}
+{% set training = ("exercises", "variables", "templates", "audio_session") %}
+{% set nutrition = ("nutrition", "foods", "recipes", "plans", "exclusions", "meal_text") %}
+{% set settings = ("settings", "aiport") %}
+{% macro link(href, section_key, label_key) -%}
+<li><a class="site-nav__link" href="{{ href }}"{% if current_section == section_key %} aria-current="page"{% endif %}>{{ t(label_key) }}</a></li>
+{%- endmacro %}
+{% macro group(label_key, sections) -%}
+<li>
+  <details class="site-nav__group" name="site-nav">
+    <summary class="site-nav__link"{% if current_section in sections %} aria-current="true"{% endif %}>{{ t(label_key) }}</summary>
+    <ul class="site-nav__panel">
+      {{ caller() }}
+    </ul>
+  </details>
+</li>
 {%- endmacro %}
 <ul class="site-nav__list site-nav__list--tracking">
-  <li><a class="site-nav__link" href="/historique"{% if current_section == "history" %} aria-current="page"{% endif %}>{{ t("nav.history") }}</a></li>
-  <li><a class="site-nav__link" href="/progression"{% if current_section == "progress" %} aria-current="page"{% endif %}>{{ t("nav.progress") }}</a></li>
-  <li><a class="site-nav__link" href="/nutrition"{% if current_section == "nutrition" %} aria-current="page"{% endif %}>{{ t("nav.nutrition") }}</a></li>
-  <li><a class="site-nav__link" href="/objectifs"{% if current_section == "goals" %} aria-current="page"{% endif %}>{{ t("nav.goals") }}</a></li>
-  <li><a class="site-nav__link" href="/corps"{% if current_section == "body" %} aria-current="page"{% endif %}>{{ t("nav.body") }}</a></li>
+  {{ link("/historique", "history", "nav.history") }}
+  {{ link("/progression", "progress", "nav.progress") }}
+  {{ link("/objectifs", "goals", "nav.goals") }}
+  {{ link("/corps", "body", "nav.body") }}
 </ul>
-<ul class="site-nav__list site-nav__list--catalog">
-  {{ catalog_links() }}
+<ul class="site-nav__list site-nav__groups">
+  {% call group("nav.group_training", training) %}
+    {{ link("/exercices", "exercises", "nav.exercises") }}
+    {{ link("/variables", "variables", "nav.variables") }}
+    {{ link("/seances-types", "templates", "nav.templates") }}
+  {% endcall %}
+  {% call group("nav.group_nutrition", nutrition) %}
+    {{ link("/nutrition", "nutrition", "nav.nutrition_day") }}
+    {{ link("/aliments", "foods", "nav.foods") }}
+    {{ link("/recettes", "recipes", "nav.recipes") }}
+    {{ link("/plans", "plans", "nav.plans") }}
+    {{ link("/exclusions", "exclusions", "nav.exclusions") }}
+    {% if features.text_meal %}
+    {{ link("/repas-texte", "meal_text", "nav.meal_text") }}
+    {% endif %}
+  {% endcall %}
+  {% call group("nav.group_settings", settings) %}
+    {{ link("/reglages", "settings", "nav.settings_profile") }}
+    <li><a class="site-nav__link" href="/reglages#donnees">{{ t("nav.settings_data") }}</a></li>
+    {{ link("/reglages/aiport", "aiport", "nav.settings_aiport") }}
+  {% endcall %}
 </ul>
-<details class="site-nav__more"{% if current_section in ("exercises", "variables", "templates", "foods", "recipes") %} open{% endif %}>
-  <summary class="site-nav__link">{{ t("nav.catalog") }}</summary>
-  <ul class="site-nav__list">
-    {{ catalog_links() }}
-  </ul>
-</details>

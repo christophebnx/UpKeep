@@ -15,7 +15,7 @@
     {% include "food_log_results.html" %}
   </div>
   <button class="button" type="button" id="fermer-{{ key }}" hx-get="/nutrition/{{ local_date }}/ajout?repas={{ key }}&amp;ferme=1" hx-target="#ajout-{{ key }}" hx-swap="innerHTML" hx-disabled-elt="this">{{ t("food_log.close") }}</button>
-  {% if meal_text_enabled %}
+  {% if ai_features(request).text_meal %}
   <a class="button" href="/repas-texte?date={{ local_date }}&amp;repas={{ key }}" aria-label="{{ t('meal_text.entry_panel_aria', meal=show.meal(key)) }}">{{ t("meal_text.entry_panel") }}</a>
   {% endif %}
 </div>

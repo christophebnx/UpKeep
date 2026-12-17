@@ -1,6 +1,7 @@
 """Text meal parsing pages (docs/ui-spec.md "A1 — "; D-050, D-160 to D-166). Thin: JSON body →
 `services.meal_text` → page or fragment. Every route answers 404 when no AI adapter is configured
-(`app.state.llm` is None): the feature is absent, not hidden. Refused input re-renders `200`.
+(no effective aiport connection, `web.ai.require_llm`): the feature is absent, not hidden. Refused
+input re-renders `200`.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from upkeep.services import meal_text as service
 from upkeep.services.food_log import LoggableFood
 from upkeep.services.foods import FoodForm
 from upkeep.services.meal_text import CaptureForm, DraftRow, DraftView, ItemChoice, MealTextError
+from upkeep.web.ai import llm_timeout_s, require_llm
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, as_list, checked, form_errors, row_id, select_id
@@ -32,19 +34,12 @@ from upkeep.web.routes.history import local_today
 TEXT_MAX = 2000
 FIELD_MAX = 200
 BASE = "/repas-texte"
-DEFAULT_TIMEOUT_S = 60
 LLM_CALLS = 2
 LLM_MARGIN_S = 10
-SECTION = "nutrition"
+SECTION = "meal_text"
 
 
-def _require_llm(request: Request) -> None:
-    """404 on every route of this module when no AI adapter is configured."""
-    if request.app.state.llm is None:
-        raise HTTPException(status_code=404)
-
-
-router = APIRouter(dependencies=[Depends(_require_llm)])
+router = APIRouter(dependencies=[Depends(require_llm)])
 
 
 class CaptureBody(BaseModel):
@@ -125,7 +120,7 @@ def _engine(request: Request) -> Any:
 
 
 def _llm(request: Request) -> Any:
-    return request.app.state.llm
+    return require_llm(request).llm
 
 
 def _t(request: Request, key: str, **params: object) -> str:
@@ -133,9 +128,7 @@ def _t(request: Request, key: str, **params: object) -> str:
 
 
 def _timeout_ms(request: Request) -> int:
-    aiport = request.app.state.settings.aiport
-    seconds = aiport.timeout_seconds if aiport else DEFAULT_TIMEOUT_S
-    return (LLM_CALLS * seconds + LLM_MARGIN_S) * 1000
+    return (LLM_CALLS * llm_timeout_s(request) + LLM_MARGIN_S) * 1000
 
 
 def _context(request: Request, **overrides: Any) -> dict[str, Any]:

@@ -8,6 +8,7 @@ import re
 from collections.abc import Iterator
 
 import pytest
+from conftest import nav_link
 from playwright.sync_api import Browser, Page, expect
 from test_pages import SCHEMES, WIDTHS, Watched
 
@@ -79,7 +80,7 @@ def test_variable_pages_render_clean(watched: Watched, live_server: str) -> None
     assert_clean(watched)
     expect(page.locator(".enum-value")).to_have_count(10)
     page.goto(live_server + "/variables")
-    expect(page.get_by_role("link", name=TEXT("nav.variables"), exact=True)).to_have_attribute(
+    expect(nav_link(page, TEXT("nav.variables"), TEXT("nav.group_training"))).to_have_attribute(
         "aria-current", "page"
     )
     # exact title: « Siège 1 » must not match « Siège 11 » created by another test
@@ -89,7 +90,7 @@ def test_variable_pages_render_clean(watched: Watched, live_server: str) -> None
     title = page.locator("h1").bounding_box()
     assert brand is not None and title is not None and brand["x"] == pytest.approx(title["x"], abs=1)
     for link in ("nav.exercises", "nav.variables"):
-        box = page.get_by_role("link", name=TEXT(link), exact=True).bounding_box()
+        box = nav_link(page, TEXT(link), TEXT("nav.group_training")).bounding_box()
         assert box is not None and box["height"] >= 48
 
 

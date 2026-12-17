@@ -17,6 +17,7 @@ LLM_ERROR_CODES: tuple[str, ...] = (
     "ai_unavailable",
     "ai_refused",
     "ai_failed",
+    "ai_contract",
 )
 
 

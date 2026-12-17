@@ -11,8 +11,10 @@ import sqlalchemy as sa
 
 from upkeep.storage import schema
 
-SECRET_COLUMNS = frozenset({("device", "token_hash"), ("pairing_code", "code_hash")})
-"""Credential material (D-049): no training fact, never exported; backups keep it for restore."""
+SECRET_COLUMNS = frozenset(
+    {("device", "token_hash"), ("pairing_code", "code_hash"), ("aiport_connection", "api_key")}
+)
+"""Credential material (D-049, D-202): no training fact, never exported; backups keep it for restore."""
 
 
 def _tables() -> list[sa.Table]:

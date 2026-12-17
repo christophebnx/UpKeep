@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from upkeep.domain.ai_connection import AiConnection
+from upkeep.services.ai_connection import AiClients, ProbeFactory, default_probe
 from upkeep.services.llm import LlmAnswer, LlmError, LlmMessage
+
+FAKE_URL = "http://aiport.test"
 
 
 class FakeLlm:
@@ -31,3 +35,25 @@ class FakeLlm:
         if isinstance(answer, LlmError):
             raise answer
         return LlmAnswer(answer, self.model, f"run-{len(self.calls)}", self._truncated)
+
+
+class StaticGateway:
+    """A gateway that always answers with one fake client (A2a): `create_app(..., ai=StaticGateway(llm))`."""
+
+    def __init__(
+        self,
+        llm: FakeLlm | None = None,
+        connection: AiConnection | None = None,
+        probe_factory: ProbeFactory | None = None,
+    ) -> None:
+        self.file_connection: AiConnection | None = connection
+        self.probe_factory: ProbeFactory = probe_factory or default_probe
+        self._clients = AiClients(llm or FakeLlm("{}"), connection or AiConnection(FAKE_URL, "fake", 60, "k"))
+        self.reloads: list[int] = []
+
+    def clients(self, user_id: int) -> AiClients | None:
+        del user_id
+        return self._clients
+
+    def reload(self, user_id: int) -> None:
+        self.reloads.append(user_id)

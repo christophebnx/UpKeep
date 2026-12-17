@@ -7,18 +7,19 @@ reads the environment or these files.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, field
 from datetime import tzinfo
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from dotenv import dotenv_values
+
+from upkeep.domain import ai_connection as rules
+from upkeep.domain.ai_connection import AiConnection
 
 SECRETS_FILE_NAME = ".env"
 DATABASE_FILE_NAME = "upkeep.sqlite"
@@ -26,10 +27,9 @@ BACKUPS_FOLDER_NAME = "backups"
 DEFAULT_RETENTION_DAYS = 30
 DEFAULT_TIME_ZONE = "Europe/Brussels"
 PORT_RANGE = (1, 65535)
-AIPORT_TIMEOUT_RANGE = (5, 300)
-AIPORT_DEFAULT_TIMEOUT = 60
+AIPORT_TIMEOUT_RANGE = rules.TIMEOUT_RANGE
+AIPORT_DEFAULT_TIMEOUT = rules.DEFAULT_TIMEOUT
 AIPORT_DEFAULT_KEY_NAME = "AIPORT_API_KEY"
-_AIPORT_ALIAS = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 _SECTIONS: dict[str, dict[str, tuple[type, bool]]] = {
     # section -> key -> (type, required)
@@ -42,6 +42,9 @@ _SECTIONS: dict[str, dict[str, tuple[type, bool]]] = {
         "model": (str, True),
         "timeout_seconds": (int, False),
         "api_key_secret": (str, False),
+        "stt_profile": (str, False),
+        "stt_language": (str, False),
+        "stt_timeout_seconds": (int, False),
     },
 }
 _REQUIRED_SECTIONS = frozenset({"server", "storage"})
@@ -88,16 +91,6 @@ class CalendarSettings:
 
 
 @dataclass(frozen=True)
-class AiportSettings:
-    """`aiport:` the user's aiport gateway (D-161); the key comes from the secrets file."""
-
-    base_url: str
-    model: str
-    api_key: str = field(repr=False)
-    timeout_seconds: int = AIPORT_DEFAULT_TIMEOUT
-
-
-@dataclass(frozen=True)
 class Settings:
     """Everything the application needs from the machine, immutable once loaded."""
 
@@ -106,7 +99,7 @@ class Settings:
     backup: BackupSettings
     secrets: Mapping[str, str]
     calendar: CalendarSettings = field(default_factory=CalendarSettings)
-    aiport: AiportSettings | None = None
+    aiport: AiConnection | None = None  # the `aiport:` section with its key (D-161, A2a)
 
     @property
     def database_path(self) -> Path:
@@ -217,7 +210,7 @@ def _non_empty(value: str, name: str, config_path: Path) -> str:
 
 def _in_range(value: int, bounds: tuple[int, int], name: str, config_path: Path) -> int:
     low, high = bounds
-    if not low <= value <= high:
+    if not rules.in_range(value, bounds):
         raise ConfigError(f"{config_path}: {name} must be between {low} and {high}")
     return value
 
@@ -244,13 +237,25 @@ def _time_zone(calendar: dict[str, Any], config_path: Path) -> str:
     return name
 
 
-def _aiport(section: dict[str, Any], secrets: Mapping[str, str], config_path: Path) -> AiportSettings | None:
+def _aiport(section: dict[str, Any], secrets: Mapping[str, str], config_path: Path) -> AiConnection | None:
     """The optional `aiport:` section; None when absent or empty."""
     if not section:
         return None
     model = section["model"]
-    if not _AIPORT_ALIAS.fullmatch(model):
+    if not rules.is_alias(model):
         raise ConfigError(f"{config_path}: aiport.model must be an aiport model alias")
+    stt_profile = section.get("stt_profile")
+    if stt_profile is not None and not rules.is_alias(stt_profile):
+        raise ConfigError(f"{config_path}: aiport.stt_profile must be an aiport profile name")
+    language = section.get("stt_language", rules.DEFAULT_LANGUAGE)
+    if not rules.is_language(language):
+        raise ConfigError(f"{config_path}: aiport.stt_language must be 2 or 3 lower-case letters")
+    stt_timeout = _in_range(
+        section.get("stt_timeout_seconds", rules.DEFAULT_STT_TIMEOUT),
+        rules.STT_TIMEOUT_RANGE,
+        "aiport.stt_timeout_seconds",
+        config_path,
+    )
     timeout = _in_range(
         section.get("timeout_seconds", AIPORT_DEFAULT_TIMEOUT),
         AIPORT_TIMEOUT_RANGE,
@@ -264,29 +269,26 @@ def _aiport(section: dict[str, Any], secrets: Mapping[str, str], config_path: Pa
         raise ConfigError(
             f"{config_path}: aiport needs the secret {key_name!r} in the {SECRETS_FILE_NAME} file"
         )
-    return AiportSettings(
+    return AiConnection(
         base_url=_base_url(section["base_url"], config_path),
         model=model,
         api_key=secrets[key_name],
         timeout_seconds=timeout,
+        stt_profile=stt_profile,
+        stt_language=language,
+        stt_timeout_seconds=stt_timeout,
     )
 
 
 def _base_url(value: str, config_path: Path) -> str:
-    """An http(s) URL with a host, no user info, query or fragment; the trailing slash dropped."""
-    message = (
-        f"{config_path}: aiport.base_url must be an http or https URL without user info, query or fragment"
-    )
-    try:
-        parts = urlsplit(value.strip())
-        _ = parts.port
-    except ValueError:
-        raise ConfigError(message) from None
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ConfigError(message)
-    if "@" in parts.netloc or parts.query or parts.fragment or "?" in value or "#" in value:
-        raise ConfigError(message)
-    return value.strip().rstrip("/")
+    """An http(s) URL with a host, no user info, query or fragment (`domain.ai_connection`)."""
+    url = rules.normalize_base_url(value)
+    if url is None:
+        raise ConfigError(
+            f"{config_path}: aiport.base_url must be an http or https URL "
+            "without user info, query or fragment"
+        )
+    return url
 
 
 def _read_secrets(path: Path) -> Mapping[str, str]:

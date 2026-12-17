@@ -1,0 +1,87 @@
+{# The aiport connection form (docs/ui-spec.md "A2a"), saved with « Enregistrer ». Context: values (a
+   mapping of the typed values), state (ConnectionView), key_date, errors, saved, announce, oob_nav. #}
+{% from "_form_status.html" import form_status %}
+{% set SOURCES = {"database": "aiport.source.database", "file": "aiport.source.file", "none": "aiport.source.none"} %}
+{% set HINTS = {"database": "aiport.source_hint.database", "file": "aiport.source_hint.file", "none": "aiport.source_hint.none"} %}
+{% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
+<form class="form aiport-form" id="aiport-formulaire" hx-patch="/reglages/aiport" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#aiport-formulaire button">
+  {{ form_status(saved or "", "ok" if saved else "") }}
+  <p class="aiport-origin">{{ t("aiport.origin_label") }} : <span class="tag">{{ t(SOURCES[state.source]) }}</span></p>
+  <p class="muted section__intro">{{ t(HINTS[state.source]) }}</p>
+  <div class="field">
+    <label class="choice" for="aiport-actif"><input type="checkbox" id="aiport-actif" name="enabled" value="on"{% if values.enabled %} checked{% endif %} aria-describedby="aiport-actif-aide"> {{ t("aiport.enabled_label") }}</label>
+    {{ field_hint("aiport-actif", t("aiport.enabled_hint")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="aiport-adresse">{{ t("aiport.base_url_label") }}</label>
+    <input class="input" id="aiport-adresse" name="base_url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="300" value="{{ values.base_url or "" }}"{{ described("aiport-adresse", errors) }}>
+    {{ field_error("aiport-adresse", errors) }}
+    {{ field_hint("aiport-adresse", t("aiport.base_url_hint")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="aiport-modele">{{ t("aiport.model_label") }}</label>
+    <input class="input" id="aiport-modele" name="model" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="64" value="{{ values.model or "" }}"{{ described("aiport-modele", errors) }}>
+    {{ field_error("aiport-modele", errors) }}
+    {{ field_hint("aiport-modele", t("aiport.model_hint")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="aiport-delai">{{ t("aiport.timeout_label") }}</label>
+    <input class="input input--short" id="aiport-delai" name="timeout_seconds" type="number" inputmode="numeric" min="5" max="300" required value="{{ values.timeout_seconds or "" }}"{{ described("aiport-delai", errors) }}>
+    {{ field_error("aiport-delai", errors) }}
+    {{ field_hint("aiport-delai", t("aiport.timeout_hint")) }}
+  </div>
+  <fieldset class="aiport-group">
+    <legend class="field__label">{{ t("aiport.stt_legend") }}</legend>
+    <p class="muted section__intro">{{ t("aiport.stt_intro") }}</p>
+    <div class="field">
+      <label class="field__label" for="aiport-profil">{{ t("aiport.stt_profile_label") }}{{ optional() }}</label>
+      <input class="input" id="aiport-profil" name="stt_profile" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" value="{{ values.stt_profile or "" }}"{{ described("aiport-profil", errors) }}>
+      {{ field_error("aiport-profil", errors) }}
+      {{ field_hint("aiport-profil", t("aiport.stt_profile_hint")) }}
+    </div>
+    <div class="field">
+      <label class="field__label" for="aiport-langue">{{ t("aiport.stt_language_label") }}</label>
+      <input class="input input--tiny" id="aiport-langue" name="stt_language" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="3" pattern="[a-z]{2,3}" value="{{ values.stt_language or "" }}"{{ described("aiport-langue", errors) }}>
+      {{ field_error("aiport-langue", errors) }}
+      {{ field_hint("aiport-langue", t("aiport.stt_language_hint")) }}
+    </div>
+    <div class="field">
+      <label class="field__label" for="aiport-delai-stt">{{ t("aiport.stt_timeout_label") }}</label>
+      <input class="input input--short" id="aiport-delai-stt" name="stt_timeout_seconds" type="number" inputmode="numeric" min="10" max="900" value="{{ values.stt_timeout_seconds or "" }}"{{ described("aiport-delai-stt", errors) }}>
+      {{ field_error("aiport-delai-stt", errors) }}
+      {{ field_hint("aiport-delai-stt", t("aiport.stt_timeout_hint")) }}
+    </div>
+  </fieldset>
+  <fieldset class="aiport-group">
+    <legend class="field__label">{{ t("aiport.key_legend") }}</legend>
+    {% if state.key_state == "database" %}
+    <p class="aiport-key">{{ t("aiport.key_state.database" if state.key_tail else "aiport.key_state.database_short", date=key_date, tail=state.key_tail) }}</p>
+    {% elif state.key_state == "file" %}
+    <p class="aiport-key">{{ t("aiport.key_state.file" if state.key_tail else "aiport.key_state.file_short", tail=state.key_tail) }}</p>
+    {% else %}
+    <p class="aiport-key">{{ t("aiport.key_state.none") }}</p>
+    {% endif %}
+    <p class="field__hint">{{ t("aiport.key_plain_warning") }}</p>
+    <div class="field">
+      <label class="field__label" for="aiport-cle">{{ t("aiport.key_label") }}</label>
+      <input class="input" id="aiport-cle" name="api_key" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="512" value=""{{ described("aiport-cle", errors) }}>
+      {{ field_error("aiport-cle", errors) }}
+      {{ field_hint("aiport-cle", t("aiport.key_hint")) }}
+    </div>
+    {% if state.has_stored_key %}
+    <div class="field">
+      <label class="choice" for="aiport-cle-supprimer"><input type="checkbox" id="aiport-cle-supprimer" name="remove_key" value="on" aria-describedby="aiport-cle-supprimer-aide"> {{ t("aiport.key_remove") }}</label>
+      {{ field_hint("aiport-cle-supprimer", t("aiport.key_remove_hint")) }}
+    </div>
+    {% endif %}
+  </fieldset>
+  <div class="actions">
+    <button class="button button--primary" id="aiport-enregistrer" type="submit"{% if saved %} autofocus{% endif %}>{{ t("action.save") }}</button>
+  </div>
+</form>
+{{ oob_announce(announce) }}
+{% if oob_nav %}
+<div id="aiport-retour-zone" hx-swap-oob="outerHTML">{% if state.has_stored %}{% include "settings_aiport_reset.html" %}{% endif %}</div>
+<div id="aiport-test-result" hx-swap-oob="innerHTML"></div>
+<nav class="site-nav" id="navigation" hx-swap-oob="outerHTML" aria-label="{{ t('layout.nav_label') }}">{% include "_nav.html" %}</nav>
+{% endif %}

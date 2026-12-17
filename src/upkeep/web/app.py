@@ -13,8 +13,9 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 
 from upkeep.config import Settings
-from upkeep.services.llm import LlmPort
+from upkeep.services.ai_connection import AiGateway, Gateway
 from upkeep.web import errors, scheduler
+from upkeep.web.ai import ai_features
 from upkeep.web.auth import DeviceAuthMiddleware
 from upkeep.web.locale import load_catalog
 from upkeep.web.rendering import create_environment
@@ -50,7 +51,7 @@ def create_app(
     *,
     clock: Callable[[], datetime],
     run_scheduler: bool = True,
-    llm: LlmPort | None = None,
+    ai: Gateway | None = None,
 ) -> FastAPI:
     """Build the app: static files, routes, lifespan, and middlewares from the outside in:
     security checks, unhandled errors, device authentication (deny by default)."""
@@ -74,9 +75,9 @@ def create_app(
     app.state.engine = engine
     app.state.catalog = catalog
     app.state.clock = clock
-    app.state.llm = llm
+    app.state.ai = ai if ai is not None else AiGateway(engine, None)
     app.state.templates = create_environment(catalog)
-    app.state.templates.globals["meal_text_enabled"] = llm is not None
+    app.state.templates.globals["ai_features"] = ai_features
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(home.router)
     app.include_router(pairing.router)

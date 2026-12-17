@@ -596,3 +596,27 @@ app_setting = sa.Table(
     _text("value"),
     sa.UniqueConstraint("user_id", "key"),
 )
+
+aiport_connection = sa.Table(
+    "aiport_connection",
+    metadata,
+    _id(),
+    sa.Column("user_id", sa.Integer, nullable=False),
+    sa.Column("enabled", sa.Boolean, nullable=False),
+    _text("base_url"),
+    _text("model"),
+    _int("timeout_seconds", nullable=False),
+    _text("stt_profile", nullable=True),
+    sa.Column("stt_language", sa.Text, nullable=False, server_default="fr"),
+    sa.Column("stt_timeout_seconds", sa.Integer, nullable=False, server_default="180"),
+    _text("api_key", nullable=True),
+    _text("api_key_set_at", nullable=True),
+    _text("updated_at"),
+    sa.CheckConstraint("timeout_seconds BETWEEN 5 AND 300", name="timeout"),
+    sa.CheckConstraint("stt_timeout_seconds BETWEEN 10 AND 900", name="stt_timeout"),
+    sa.CheckConstraint(
+        "length(stt_language) BETWEEN 2 AND 3 AND stt_language = lower(stt_language)", name="stt_language"
+    ),
+    sa.UniqueConstraint("user_id"),
+)
+"""The user's aiport connection edited in the app (A2a, D-201); `api_key` is never exported (D-202)."""

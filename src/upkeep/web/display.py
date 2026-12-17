@@ -408,7 +408,7 @@ class Display:
 
     def ai_error(self, code: str | None) -> str:
         """The sentence of a stored AI error code."""
-        return self._catalog.text(f"meal_text.error.{code or 'ai_failed'}")
+        return self._catalog.text(f"ai.error.{code or 'ai_failed'}")
 
     def items_count(self, count: int) -> str:
         """« 1 élément », « 2 éléments »."""

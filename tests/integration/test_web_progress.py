@@ -247,7 +247,10 @@ def test_settings_page_and_formula_change(client: TestClient, migrated_engine: E
     html = response.text
     assert html.count('name="rm_formula"') == 5 and 'id="formule-epley" checked' in html
     assert TEXT("rm.formula_text.brzycki") in html and TEXT("settings.default_tag") in html
-    assert "aria-current" not in html.split("</nav>")[0].split("<nav")[1]
+    nav = html.split("</nav>")[0].split("<nav")[1]
+    assert (
+        nav.count('aria-current="page"') == 1 and 'aria-current="page">' + TEXT("nav.settings_profile") in nav
+    )
     assert triggers_without_slot(html) == []
     saved = client.patch("/reglages", json={"rm_formula": "brzycki"}, headers=HTMX)
     assert saved.status_code == 200 and 'id="formule-brzycki" checked autofocus' in saved.text

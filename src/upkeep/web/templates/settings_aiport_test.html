@@ -1,0 +1,20 @@
+{# The connection test result (docs/ui-spec.md "A2a"): three checks, or one refusal line. Context: lines
+   (name, glyph, status, message, ok), refused (a line), announce. #}
+{% from "_fields.html" import oob_announce %}
+{% if refused %}
+<p class="field__error">{{ refused }}</p>
+{% else %}
+<h3>{{ t("aiport.test_result") }}</h3>
+<p class="muted">{{ t("aiport.test_unsaved") }}</p>
+<ul class="checks">
+  {% for line in lines %}
+  <li class="check{% if line.ok is false %} check--failed{% endif %}">
+    <span class="check__glyph" aria-hidden="true">{{ line.glyph }}</span>
+    <span class="check__name">{{ line.name }}</span>
+    <span class="check__status tag">{{ line.status }}</span>
+    <span class="check__message">{{ line.message }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{{ oob_announce(announce) }}

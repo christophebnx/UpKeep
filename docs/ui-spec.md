@@ -2224,6 +2224,8 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 
 ### N3 — Header (`templates/_nav.html`; supersedes the N1 phone header layout)
 
+Superseded by « A2a — Header and navigation » (grouped submenus, D-212).
+
 - Tracking list: « Historique », « Progression », « Nutrition » (`/nutrition…`, `section = "nutrition"`), « Objectifs », « Corps » (B1). Merged design, superseding the B1 header where it differs (B1's one-line tracking list at 360 px no longer holds with five links, about 380 px of text for 328): below 40rem the tracking list is **two lines on purpose**, three links then two (`gap: 0 var(--space-2)`, `flex-wrap`, 277 px on line 1), never a horizontal scroll; from 40rem one line with the catalog list. The tab order is unchanged.
 - Catalog list: « Exercices », « Variables », « Séances types », « Aliments », « Recettes » (`/recettes…`, `section = "recipes"`). Below 40rem it is a native `<details class="site-nav__more">` whose `<summary class="site-nav__link">` reads « Catalogue » (one 48 px row); from 40rem the plain list. The `ul` is rendered twice and each copy hidden with `display: none` where it does not apply. Phone header: four 48 px rows (brand, two tracking lines, « Catalogue »), 193 px, not sticky; an open `<details>` adds its five rows below; one row at 1280 px.
 
@@ -2928,3 +2930,134 @@ Design reasons, wireframes at 360 and 1280 px, states and the full string table:
 ### G1 — Strings
 
 Additive keys `goal.progress.*`, `goal.basis.*`, `goal.how`, `forecast.*`, `reliability.*`, `adherence.*`, `home.summary.*`; the table is in the design note, « UI design » §7.
+
+## A2a — aiport connection and grouped navigation
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-17-a2-audio-session.md`, « UI design ». User decisions 5 and 6 of 2026-12-17, D-201 to D-204, D-212: no approval needed. No new dependency, script, colour, token or breakpoint; new file `pages/aiport.css`.
+
+### A2a — Header and navigation (`templates/_nav.html`, `components.css`; supersedes the L5 and N3 header layouts, D-212)
+
+- Top level, one list: « Historique », « Progression », « Objectifs », « Corps » (`section` `history`, `progress`, `goals`, `body`). Then three native groups, `<details class="site-nav__group" name="site-nav">` with `<summary class="site-nav__link">` and `<ul class="site-nav__panel">`:
+  - « Entraînement »: Exercices, Variables, Séances types, Dicter une séance (A2b, only with `audio_session`).
+  - « Nutrition »: Journée (`/nutrition`), Aliments, Recettes, Plans, Exclusions, Décrire un repas (only with `text_meal`).
+  - « Réglages »: Profil et calcul (`/reglages`), Données (`/reglages#donnees`, never current), Connexion aiport (`/reglages/aiport`).
+  Links of a feature that is off are not rendered. `section` → group: exercises, variables, templates, audio_session → Entraînement; nutrition, foods, recipes, plans, exclusions, meal_text → Nutrition; settings, aiport → Réglages.
+- One markup at every width: the two copies of the catalog list, `.site-nav__more` and `.site-nav__list--catalog` are removed. Groups are closed on load on every page; the current page is shown by `aria-current="page"` on its link and by `aria-current="true"` on its group's `summary`, both with the accent text and the 3 px accent bottom bar of a current link (never colour alone). Opening is exclusive through `name` (Safari 17.2+; elsewhere several may be open). No script; a group closes with its `summary`.
+- The open panel is an overlay (`position: absolute`, `z-index: 10`, `--color-surface`, 1 px `--color-border`, `--radius-md`, padding `--space-2`, rows ≥ 48 px) so nothing moves: full width of `.site-nav` below 40rem; from 40rem under its own `summary` (`min-width: 16rem`; the last group opens to the left edge of its summary's right side, `right: 0`).
+- Chevron on the `summary` is a CSS-drawn border chevron (rotated when open), no text node; the default marker is hidden.
+- Phone header: brand, top-level row, groups row = 145 px, not sticky (nominal; a wider font wraps a row, 193 px at worst, never a horizontal scroll; measured in the browser check). From 40rem: one row, brand left, top level then groups on the right.
+- Tab order: skip link, brand, Historique, Progression, Objectifs, Corps, the three `summary` (Enter / Space toggles; an open group's links follow its `summary`), main.
+
+### A2a — Connexion à aiport (`GET /reglages/aiport`, `templates/settings_aiport.html`, `settings_aiport_form.html`, `settings_aiport_test.html`, `settings_aiport_reset.html`; `pages/aiport.css`)
+
+Task: set up the AI connection, know whether it works, undo. One column (`--text-max`) at every width.
+
+- h1 `aiport.title`, intro, « Origine des valeurs » with a `.tag` (`aiport.source.*`) and one muted sentence. Form `#aiport-formulaire` (slot first, `hx-patch`, explicit « Enregistrer », no save on change): `enabled` checkbox; `base_url` (`type=url`, `inputmode=url`, required); `model` (text, required); `timeout_seconds` (number 5–300); fieldset « Reconnaissance vocale » with `stt_profile` (facultatif), `stt_language` (2–3 letters), `stt_timeout_seconds` (10–900); fieldset « Clé d’accès » with the key state sentence, the clear-text warning, `api_key` (`type=password`, `autocomplete=new-password`, never prefilled) and, with a stored key, the checkbox `remove_key`. All text inputs: `autocapitalize=off`, `spellcheck=false`. Labels, hints (`aria-describedby`), errors (`aria-invalid` + `aria-describedby`) as every form (D-050); unchecked boxes are absent from the JSON (`forms.checked`).
+- Key state, one sentence of three: stored (« Clé enregistrée le {date}, se terminant par {tail}. »), file (« Clé du fichier .env, … »), none. `{tail}` is at most the last four characters and only when the key has eight or more; the key itself never reaches the browser.
+- Saved: slot `kind=ok` « Connexion enregistrée. » (« … Les fonctions d’IA sont désactivées. » when `enabled` is off), announced, navigation out of band, focus on « Enregistrer ». Refused: `200`, messages under the fields, focus on the first invalid field, `#annonce` « Des champs sont à corriger. ». Request failure: D-053.
+- « Tester la connexion » (own `section` with `data-request-scope` and slot): secondary button, `hx-post /reglages/aiport/test` with the form's values (nothing saved), long timeout, loading text under `.htmx-request`, result into `#aiport-test-result` (`role=status`, `aria-live=polite`): « Résultat avec les valeurs saisies, non enregistrées. » then three `.check` lines (glyph `aria-hidden`, name, status tag in words, message): Modèle autorisé, Réponse du modèle, Reconnaissance vocale (« Non configurée » without a profile). A failure does not hide the next lines. Refused values: one line « {champ} : {message} », no call. Failure of the request itself: slot « Test impossible, réessayer ».
+- « Revenir au fichier de réglages » (only with a stored row): L2 in-place confirmation, then `DELETE` and `HX-Redirect: /reglages/aiport?retabli=1` with the page notice « Valeurs du fichier de réglages rétablies. ». The confirmation route `GET /reglages/aiport/reinitialisation` (`?annuler=1`) is added to the routes of the design note §A.3.
+- `GET /reglages`: a fourth section after « Données »: h2 « Connexion à aiport », one sentence, the origin tag, link-button « Régler la connexion ».
+- Tab order: header, `enabled`, `base_url`, `model`, `timeout_seconds`, `stt_profile`, `stt_language`, `stt_timeout_seconds`, `api_key`, `remove_key`, « Enregistrer », « Tester la connexion », « Revenir au fichier de réglages ». Checked at 360 and 1280 px, light and dark: no horizontal scroll (`overflow-wrap: anywhere` on messages), targets ≥ 48 px, no state by colour alone.
+
+### A2a — Style (`components.css`, `pages/aiport.css`; tokens only)
+
+`components.css`: `.site-nav__group`, `.site-nav__panel`, the chevron, `summary[aria-current]`; removed: `.site-nav__more`, `.site-nav__list--catalog`. `pages/aiport.css`: `.aiport-origin`, `.checks`, `.check` (status tag danger-coloured on failure, always with its word).
+
+### A2a — Strings (`web/locales/fr.json`)
+
+Removed: `nav.catalog`, `nav.nutrition`. Renamed: `meal_text.error.*` → `ai.error.*` (same texts; A1 templates and `Display.ai_error` follow, done in A2a). Reused: `action.save`, `action.cancel`, `error.not_saved`, `catalog.error.required`, `settings.title`.
+
+| Key | Text |
+|---|---|
+| `nav.group_training` | Entraînement |
+| `nav.group_nutrition` | Nutrition |
+| `nav.group_settings` | Réglages |
+| `nav.nutrition_day` | Journée |
+| `nav.plans` | Plans |
+| `nav.exclusions` | Exclusions |
+| `nav.meal_text` | Décrire un repas |
+| `nav.audio_session` | Dicter une séance |
+| `nav.settings_profile` | Profil et calcul |
+| `nav.settings_data` | Données |
+| `nav.settings_aiport` | Connexion aiport |
+| `settings.aiport_heading` | Connexion à aiport |
+| `settings.aiport_intro` | Adresse, modèle et clé de la passerelle d’IA. |
+| `settings.aiport_link` | Régler la connexion |
+| `aiport.title` | Connexion à aiport |
+| `aiport.intro` | aiport est la passerelle qui relie Upkeep aux modèles d’IA. Upkeep n’appelle jamais un fournisseur directement. |
+| `aiport.origin_label` | Origine des valeurs |
+| `aiport.source.database` | Réglé dans l’application |
+| `aiport.source.file` | Depuis le fichier de réglages |
+| `aiport.source.none` | Non configuré |
+| `aiport.source_hint.database` | Ces valeurs remplacent celles du fichier de réglages. |
+| `aiport.source_hint.file` | Enregistrer ici remplace le fichier de réglages. |
+| `aiport.source_hint.none` | Sans connexion, les fonctions d’IA sont absentes. |
+| `aiport.enabled_label` | Utiliser aiport |
+| `aiport.enabled_hint` | Décochée, la connexion est conservée mais les fonctions d’IA disparaissent. |
+| `aiport.base_url_label` | Adresse d’aiport |
+| `aiport.base_url_hint` | Par ex. http://192.168.1.20:8080, sans identifiant, paramètre ni ancre. |
+| `aiport.model_label` | Alias du modèle de langage |
+| `aiport.model_hint` | Le nom du modèle défini dans aiport, par ex. « fast ». |
+| `aiport.timeout_label` | Délai d’attente du modèle (secondes) |
+| `aiport.timeout_hint` | Entre 5 et 300. |
+| `aiport.stt_legend` | Reconnaissance vocale |
+| `aiport.stt_intro` | Pour dicter une séance. Laissez le profil vide pour ne pas utiliser la voix. |
+| `aiport.stt_profile_label` | Profil de reconnaissance vocale |
+| `aiport.stt_profile_hint` | Le nom du profil défini dans aiport, par ex. « dictation ». |
+| `aiport.stt_language_label` | Langue parlée |
+| `aiport.stt_language_hint` | Deux ou trois lettres, par ex. « fr ». |
+| `aiport.stt_timeout_label` | Délai d’attente de la reconnaissance (secondes) |
+| `aiport.stt_timeout_hint` | Entre 10 et 900. |
+| `aiport.key_legend` | Clé d’accès |
+| `aiport.key_state.database` | Clé enregistrée le {date}, se terminant par {tail}. |
+| `aiport.key_state.database_short` | Clé enregistrée le {date}. |
+| `aiport.key_state.file` | Clé du fichier .env, se terminant par {tail}. |
+| `aiport.key_state.file_short` | Clé du fichier .env. |
+| `aiport.key_state.none` | Aucune clé : les fonctions d’IA sont absentes. |
+| `aiport.key_plain_warning` | La clé voyage en clair sur votre réseau local (HTTP). N’utilisez cette page que sur un réseau de confiance. |
+| `aiport.key_label` | Clé d’API |
+| `aiport.key_hint` | Laissez vide pour garder la clé actuelle. Elle n’est jamais réaffichée. Si vous changez l’adresse du serveur, saisissez-la à nouveau. |
+| `aiport.key_remove` | Supprimer la clé enregistrée |
+| `aiport.key_remove_hint` | La clé du fichier .env sera utilisée s’il y en a une. |
+| `aiport.saved` | Connexion enregistrée. |
+| `aiport.saved_off` | Connexion enregistrée. Les fonctions d’IA sont désactivées. |
+| `aiport.fix_fields` | Des champs sont à corriger. |
+| `aiport.test_heading` | Tester la connexion |
+| `aiport.test_hint` | Trois vérifications avec les valeurs saisies, sans rien enregistrer. L’une envoie une très courte requête au modèle, facturée par aiport (quelques jetons). |
+| `aiport.test_button` | Tester la connexion |
+| `aiport.test_loading` | Test en cours. Cela peut prendre jusqu’à une minute. |
+| `aiport.test_failed` | Test impossible, réessayer |
+| `aiport.test_result` | Résultat du test |
+| `aiport.test_unsaved` | Résultat avec les valeurs saisies, non enregistrées. |
+| `aiport.test_refused` | {field} : {message} |
+| `aiport.test_done` | Test terminé : {ok} réussi(s) sur {total}. |
+| `aiport.test.models` | Modèle autorisé |
+| `aiport.test.run` | Réponse du modèle |
+| `aiport.test.stt` | Reconnaissance vocale |
+| `aiport.test.status_ok` | Réussi |
+| `aiport.test.status_failed` | Échec |
+| `aiport.test.status_skipped` | Non configurée |
+| `aiport.test.models_ok` | L’alias « {model} » est autorisé pour cette clé. |
+| `aiport.test.run_ok` | Le modèle a répondu. |
+| `aiport.test.stt_ok` | Le profil « {profile} » est autorisé. Fichier de {size} Mo au plus. Formats : {types}. |
+| `aiport.test.stt_skipped` | Aucun profil renseigné : la dictée n’est pas disponible. |
+| `aiport.test.alias_not_granted` | L’alias « {model} » n’est pas autorisé pour cette clé. |
+| `aiport.test.profile_not_granted` | Le profil « {profile} » n’est pas autorisé pour cette clé. |
+| `ai.error.ai_contract` | Cette version d’aiport n’offre pas la reconnaissance vocale attendue. |
+| `aiport.reset_button` | Revenir au fichier de réglages |
+| `aiport.reset_question` | Revenir au fichier de réglages ? |
+| `aiport.reset_consequence` | Les valeurs saisies dans l’application, clé comprise, sont supprimées. Upkeep utilise de nouveau le fichier de réglages et son fichier .env. |
+| `aiport.reset_confirm` | Revenir au fichier |
+| `aiport.reset_done` | Valeurs du fichier de réglages rétablies. |
+| `catalog.error.bad_base_url` | L’adresse doit commencer par http:// ou https://, sans identifiant, paramètre ni ancre. |
+| `catalog.error.bad_alias` | Lettres minuscules, chiffres, points, tirets ou soulignés, 64 au plus. |
+| `catalog.error.bad_language` | Deux ou trois lettres minuscules, par ex. « fr ». |
+| `catalog.error.out_of_range_seconds` | Entre {min} et {max} secondes. |
+| `catalog.error.key_required_for_new_host` | L’adresse a changé de serveur : saisissez la clé à nouveau. |
+
+The error codes are those `domain/ai_connection.connection_draft` raises; the developer aligns the key suffixes with them (the rule set is the D-161 one) and the test audits that every code has a key.
+
+## A2b — Session from an audio dictation (sketch, not binding until A2b starts)
+
+Wireframes, states, focus and indicative strings: design note `docs/architecture/2026-12-17-a2-audio-session.md`, « UI design » §UI.B. Summary: `/seance-audio` (file input read by `static/js/audio-upload.js`, button disabled until read, long-wait text, « Dictées récentes »), `/seance-audio/{id}` (draft modelled on the A1 draft: « Votre dictée » details, session fields, rows with « Vous avez dit : « … » », per-set values, unmatched rows « À compléter » with « Choisir un exercice » or a cleared « Ajouter cette ligne », sticky « Enregistrer la séance »; failed, pending, empty and committed states as A1), entry points « Dicter une séance » (group, home, history) and the « Dictée » tag on the closed session page. Strings `session_dictation.*` and the `catalog.error.audio_*` codes are written into this file when A2b starts.

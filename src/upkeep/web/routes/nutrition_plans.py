@@ -27,7 +27,7 @@ from upkeep.web.routes.history import local_today
 
 router = APIRouter()
 
-SECTION = "nutrition"
+SECTION = "plans"
 PLANS = "/plans"
 TEXT_MAX = 200
 FORM_ID = "plan-formulaire"

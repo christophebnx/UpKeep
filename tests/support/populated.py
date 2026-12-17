@@ -1,13 +1,14 @@
-"""A small database holding a row in every table (L6 export and restore tests): the test
-catalog, variables of each kind (enum with a retired key, decimal, setting, text), an archived
-exercise, variable and template, a removed slot, closed, open and soft-deleted sessions with
-settings, set values and a soft-deleted set, live and deleted measured RMs, goals (live, reached,
-soft-deleted), body measurements (with and without provenance, a note, a soft-deleted one),
-nutrition plans (closed, open-ended, soft-deleted), food exclusions (food, term, soft-deleted),
-foods (one with every nutrient, two aliases, a live and a removed portion; one with unknown
-nutrients; one archived; a CIQUAL food and its personal copy), app settings (formula, profile), a
-paired device, a revoked one and their pairing codes, and text that CSV must quote (`;`, quotes, a
-newline). Written through the services and the storage queries, like the app writes them."""
+"""A small database holding a row in every table (L6 export and restore tests): the test catalog,
+variables of each kind (enum with a retired key, decimal, setting, text), an archived exercise,
+variable and template, a removed slot, closed, open and soft-deleted sessions with settings, set
+values and a soft-deleted set, live and deleted measured RMs, goals (live, reached, soft-deleted),
+body measurements (with and without provenance, a note, a soft-deleted one), nutrition plans
+(closed, open-ended, soft-deleted), food exclusions (food, term, soft-deleted), foods (one with
+every nutrient, two aliases, a live and a removed portion; one with unknown nutrients; one archived;
+a CIQUAL food and its personal copy), app settings (formula, profile), a stored aiport connection
+(with a key), a paired device, a revoked one and their pairing codes, and text that CSV must quote
+(`;`, quotes, a newline). Written through the services and the storage queries, like the app writes
+them."""
 
 from __future__ import annotations
 
@@ -18,13 +19,15 @@ import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
 from support.catalog import build_catalog
-from support.fake_llm import FakeLlm
+from support.fake_llm import FakeLlm, StaticGateway
+from upkeep.domain.ai_connection import ConnectionRaw
 from upkeep.domain.catalog import ValueInput
 from upkeep.domain.ciqual import CiqualFood
 from upkeep.domain.foods import Nutrients
 from upkeep.domain.meal_resolution import CommitBody, CommitItem
 from upkeep.domain.timestamps import to_text
 from upkeep.services import (
+    ai_connection,
     body,
     devices,
     exclusions,
@@ -391,6 +394,14 @@ def _optional_columns(engine: Engine, press: int) -> None:
         )
 
 
+def _aiport_connection(engine: Engine) -> None:
+    """A stored aiport connection with a key and a speech-to-text profile (A2a)."""
+    raw = ConnectionRaw(
+        True, "http://aiport.test:8080", "fast", "60", "dictation", "fr", "180", "aip_populated_secret_key"
+    )
+    ai_connection.save(engine, StaticGateway(), USER, raw, NOW)
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
@@ -402,6 +413,7 @@ def populate(engine: Engine) -> None:
     _body(engine)
     _foods(engine)
     _raw_inputs(engine)
+    _aiport_connection(engine)
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)
     _optional_columns(engine, press)

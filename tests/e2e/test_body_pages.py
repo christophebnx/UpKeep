@@ -82,13 +82,8 @@ def test_header_tracking_list_fits_and_targets_are_large(watched: Watched, seede
         "() => [...document.querySelectorAll('.site-nav__list--tracking a')]"
         ".map((a) => Math.round(a.getBoundingClientRect().top))"
     )
-    # N3 header (docs/ui-spec.md "N3 — Header"): five links; 360 px = three then two, 1280 px = one line
-    width = page.viewport_size["width"] if page.viewport_size else 0
-    if width < 640:
-        assert len(tops) == 5 and len(set(tops[:3])) == 1 and len(set(tops[3:])) == 1, tops
-        assert tops[3] > tops[0], tops
-    else:
-        assert len(set(tops)) == 1, tops
+    # A2a header (docs/ui-spec.md "A2a — Header and navigation"): four links on one line at every width
+    assert len(tops) == 4 and len(set(tops)) == 1, tops
     heights = page.evaluate(
         "() => [...document.querySelectorAll('.site-nav__list--tracking a')]"
         ".map((a) => a.getBoundingClientRect().height)"

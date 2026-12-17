@@ -1,0 +1,26 @@
+{# The aiport connection page (docs/ui-spec.md "A2a — Connexion à aiport"): origin, the form, the test,
+   the return to the settings file. Context: values, state (ConnectionView), errors, saved, announce,
+   focus, retabli, test_timeout_ms. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/aiport.css">{% endblock %}
+{% block content %}
+<div class="aiport">
+  <h1>{{ t("aiport.title") }}</h1>
+  <p class="muted">{{ t("aiport.intro") }}</p>
+  {% if retabli %}<p class="form-status" data-kind="ok" role="status">{{ t("aiport.reset_done") }}</p>{% endif %}
+  {% include "settings_aiport_form.html" %}
+  <section class="section" id="aiport-test-zone" aria-labelledby="aiport-test-titre" data-request-scope>
+    {% from "_form_status.html" import form_status %}
+    {{ form_status(data_message=t("aiport.test_failed")) }}
+    <h2 id="aiport-test-titre">{{ t("aiport.test_heading") }}</h2>
+    <p class="muted section__intro">{{ t("aiport.test_hint") }}</p>
+    <button class="button" id="aiport-tester" type="button" hx-post="/reglages/aiport/test" hx-include="#aiport-formulaire" hx-target="#aiport-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-request='{"timeout": {{ test_timeout_ms }}}'>{{ t("aiport.test_button") }}</button>
+    <p class="loading">{{ t("aiport.test_loading") }}</p>
+    <div id="aiport-test-result" role="status" aria-live="polite"></div>
+  </section>
+  <div id="aiport-retour-zone">
+    {% if state.has_stored %}{% include "settings_aiport_reset.html" %}{% endif %}
+  </div>
+</div>
+{% endblock %}

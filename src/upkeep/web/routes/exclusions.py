@@ -24,7 +24,7 @@ from upkeep.web.rendering import render
 
 router = APIRouter()
 
-SECTION = "nutrition"
+SECTION = "exclusions"
 EXCLUSIONS = "/exclusions"
 TEXT_MAX = 200
 TERM_FORM_ID = "exclusion-terme-formulaire"

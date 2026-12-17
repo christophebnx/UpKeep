@@ -1,6 +1,7 @@
 {# Settings (docs/ui-spec.md "L5 — Settings", "L6 — Settings: export", "C1 — Settings: Profil"): the
    profile, the 1RM formula and the data export (plain links: no htmx, no script, no `download` attribute, D-074). #}
 {% extends "base.html" %}
+{% set SOURCES = {"database": "aiport.source.database", "file": "aiport.source.file", "none": "aiport.source.none"} %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/progress.css">{% endblock %}
 {% block content %}
@@ -28,6 +29,11 @@
   </ul>
   <p class="muted export__note">{{ t("settings.export_units") }}</p>
   <p class="muted export__note">{{ t("settings.export_not_backup") }}</p>
+</section>
+<section class="section settings" id="aiport" aria-labelledby="aiport-titre">
+  <h2 id="aiport-titre">{{ t("settings.aiport_heading") }}</h2>
+  <p class="muted">{{ t("settings.aiport_intro") }} <span class="tag">{{ t(SOURCES[aiport_source]) }}</span></p>
+  <div class="actions"><a class="button" href="/reglages/aiport">{{ t("settings.aiport_link") }}</a></div>
 </section>
 <div class="actions"><a class="button" href="/progression">{{ t("progress.link") }}</a></div>
 {% endblock %}

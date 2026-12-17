@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from request_status import triggers_without_slot
 from sqlalchemy.engine import Engine
-from support.fake_llm import FakeLlm
+from support.fake_llm import FakeLlm, StaticGateway
 
 from upkeep.config import Settings
 from upkeep.services import devices, foods, recipes
@@ -56,7 +56,7 @@ def llm() -> FakeLlm:
 
 @pytest.fixture
 def ai_client(settings: Settings, migrated_engine: Engine, llm: FakeLlm) -> Iterator[TestClient]:
-    app = create_app(settings, migrated_engine, clock=lambda: NOW, run_scheduler=False, llm=llm)
+    app = create_app(settings, migrated_engine, clock=lambda: NOW, run_scheduler=False, ai=StaticGateway(llm))
     with TestClient(app) as test_client:
         test_client.cookies.set(COOKIE_NAME, pair(migrated_engine))
         yield test_client
@@ -178,7 +178,7 @@ def test_an_unavailable_ai_leaves_a_failed_text_that_can_be_retried(
     llm.script(LlmError("ai_unreachable"), json.dumps(EXTRACTION))  # the first call fails
     url = capture(ai_client)
     failed = ai_client.get(url, headers=PAGE)
-    assert TEXT("meal_text.error.ai_unreachable") in failed.text and TEXT("action.retry") in failed.text
+    assert TEXT("ai.error.ai_unreachable") in failed.text and TEXT("action.retry") in failed.text
     assert triggers_without_slot(failed.text) == []
     assert ai_client.post(f"{url}/analyse", json={}, headers=HTMX).status_code == 204
     assert TEXT("meal_text.state.unresolved") in ai_client.get(url, headers=PAGE).text

@@ -151,6 +151,13 @@ def test_the_lists_cover_every_l5_route() -> None:
     listed |= {("GET", real(path)) for path in PAGES + FRAGMENTS}
     listed |= {("GET", "/api/progression/{exercise_id}")}
     listed |= {("GET", "/api/export")}  # L6 route of the same router: tests/integration/test_web_export.py
+    listed |= {  # A2a: tests/integration/test_ai_connection_routes.py
+        ("GET", "/reglages/aiport"),
+        ("PATCH", "/reglages/aiport"),
+        ("POST", "/reglages/aiport/test"),
+        ("DELETE", "/reglages/aiport"),
+        ("GET", "/reglages/aiport/reinitialisation"),
+    }
     listed |= {("PATCH", "/reglages/profil")}  # C1: tests/integration/test_profile_settings.py
     assert found == listed
 

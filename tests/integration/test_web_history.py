@@ -143,14 +143,25 @@ def test_history_after_delete_shows_the_notice(client: TestClient) -> None:
     assert TEXT("history.deleted_notice") in html and 'data-kind="ok" role="status"' in html
 
 
-def test_nav_has_tracking_links_and_the_catalog_twice(client: TestClient) -> None:
+def test_nav_has_four_tracking_links_and_three_groups(client: TestClient) -> None:
     html = client.get("/exercices", headers=PAGE).text
     nav = html[html.index('<nav class="site-nav"') : html.index("</nav>")]
-    assert nav.count("<ul") == 3 and "site-nav__list--tracking" in nav and "site-nav__more" in nav
+    assert nav.count("<details") == 3 and nav.count('name="site-nav"') == 3
+    assert "site-nav__list--tracking" in nav and "site-nav__more" not in nav and "<script" not in nav
     links = re.findall(r'href="([^"]+)"', nav)
-    catalog = ["/exercices", "/variables", "/seances-types", "/aliments", "/recettes"]
-    # N3: the catalog list is rendered twice (plain list from 40rem, « Catalogue » below)
-    assert links == ["/historique", "/progression", "/nutrition", "/objectifs", "/corps", *catalog, *catalog]
+    assert links == [
+        "/historique", "/progression", "/objectifs", "/corps",
+        "/exercices", "/variables", "/seances-types",
+        "/nutrition", "/aliments", "/recettes", "/plans", "/exclusions",
+        "/reglages", "/reglages#donnees", "/reglages/aiport",
+    ]  # fmt: skip
+    marked = re.findall(r'<summary class="site-nav__link"( aria-current="true")?>([^<]+)</summary>', nav)
+    assert marked == [
+        (' aria-current="true"', TEXT("nav.group_training")),
+        ("", TEXT("nav.group_nutrition")),
+        ("", TEXT("nav.group_settings")),
+    ]
+    assert nav.count('aria-current="page"') == 1
 
 
 # --- closed session detail

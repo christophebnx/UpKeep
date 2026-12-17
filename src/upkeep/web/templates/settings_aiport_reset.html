@@ -1,0 +1,18 @@
+{# The return to the settings file with its in-place confirmation (L2 pattern). Context: confirming. #}
+{% from "_form_status.html" import form_status %}
+<section class="section" id="aiport-retour" aria-labelledby="aiport-retour-titre" data-request-scope>
+  {{ form_status() }}
+  {% if confirming is defined and confirming %}
+  <div class="confirm" role="group" aria-labelledby="aiport-retour-titre">
+    <p id="aiport-retour-titre" class="confirm__title">{{ t("aiport.reset_question") }}</p>
+    <p>{{ t("aiport.reset_consequence") }}</p>
+    <div class="actions actions--inline">
+      <button class="button" type="button" hx-get="/reglages/aiport/reinitialisation?annuler=1" hx-target="#aiport-retour" hx-swap="outerHTML" autofocus>{{ t("action.cancel") }}</button>
+      <button class="button button--danger" type="button" hx-delete="/reglages/aiport" hx-swap="none">{{ t("aiport.reset_confirm") }}</button>
+    </div>
+  </div>
+  {% else %}
+  <h2 id="aiport-retour-titre" class="visually-hidden">{{ t("aiport.reset_button") }}</h2>
+  <button class="button" type="button" hx-get="/reglages/aiport/reinitialisation" hx-target="#aiport-retour" hx-swap="outerHTML">{{ t("aiport.reset_button") }}</button>
+  {% endif %}
+</section>

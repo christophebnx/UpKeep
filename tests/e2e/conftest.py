@@ -19,13 +19,13 @@ from pathlib import Path
 
 import pytest
 import uvicorn
-from playwright.sync_api import Browser, BrowserType, Locator, Playwright, expect, sync_playwright
+from playwright.sync_api import Browser, BrowserType, Locator, Page, Playwright, expect, sync_playwright
 from sqlalchemy.engine import Engine
 from support.catalog import build_catalog
 
 from upkeep.config import load_settings
 from upkeep.services import devices
-from upkeep.services.llm import LlmPort
+from upkeep.services.ai_connection import Gateway
 from upkeep.storage import db, migrate
 from upkeep.web.app import create_app
 from upkeep.web.auth import COOKIE_NAME
@@ -82,10 +82,10 @@ def live_server(live_app: LiveApp) -> str:
 
 
 def _served(
-    folder: Path, prepare: Callable[[Engine], None] | None = None, llm: LlmPort | None = None
+    folder: Path, prepare: Callable[[Engine], None] | None = None, ai: Gateway | None = None
 ) -> Iterator[LiveApp]:
     """The app served by uvicorn on a free loopback port, on a new migrated database in `folder`
-    (`prepare` runs on it before the server starts; `llm` is the AI port of A1, none by default)."""
+    (`prepare` runs on it before the server starts; `ai` is the AI gateway, none by default)."""
     settings_path = folder / "settings.yaml"
     settings_path.write_text(SERVER_SETTINGS.format(port=_free_port()), encoding="utf-8")
     settings = load_settings(settings_path)
@@ -94,7 +94,7 @@ def _served(
     migrate.upgrade_to_head(engine)
     if prepare is not None:
         prepare(engine)
-    app = create_app(settings, engine, clock=lambda: datetime.now(UTC), run_scheduler=False, llm=llm)
+    app = create_app(settings, engine, clock=lambda: datetime.now(UTC), run_scheduler=False, ai=ai)
     config = uvicorn.Config(app, host="127.0.0.1", port=settings.server.port, log_config=None, lifespan="on")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
@@ -198,3 +198,12 @@ def settled(swapped: Locator) -> None:
     """
     expect(swapped).to_be_visible()
     expect(swapped.page.locator(".htmx-added, .htmx-settling")).to_have_count(0)
+
+
+def nav_link(page: Page, label: str, group: str | None = None) -> Locator:
+    """A navigation link; a link inside a group is only visible once that group's summary is open (A2a)."""
+    if group is not None:
+        details = page.locator(".site-nav__group", has=page.locator("summary", has_text=group))
+        if details.get_attribute("open") is None:
+            details.locator("summary").click()
+    return page.get_by_role("link", name=label, exact=True)

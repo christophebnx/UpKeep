@@ -26,7 +26,7 @@
       </form>
     </details>
   </div>
-  {% if meal_text_enabled and view.can_log %}
+  {% if ai_features(request).text_meal and view.can_log %}
   <p class="day-tools"><a class="button" href="/repas-texte?date={{ local_date }}">{{ t("meal_text.entry_day") }}</a></p>
   {% endif %}
   {% include "food_log_panels.html" %}

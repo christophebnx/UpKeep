@@ -54,9 +54,12 @@ def fresh_template(live_app: LiveApp) -> tuple[int, int, int]:
     return created, fixed, menu
 
 
-def test_header_takes_four_rows_on_the_phone_without_overflow(watched: Watched, live_app: LiveApp) -> None:
-    """N3 header (docs/ui-spec.md "N3 — Header", superseding L5 / B1 / N1): phone = brand, tracking
-    links on two lines (3 + 2), then the « Catalogue » summary; one row wide with the catalog list."""
+def test_header_is_compact_on_the_phone_and_groups_open_as_overlays(
+    watched: Watched, live_app: LiveApp
+) -> None:
+    """A2a header (docs/ui-spec.md "A2a — Header and navigation"): phone = brand, the four top-level
+    links, then the three group summaries (about 145 px, 193 px at worst); one row from 40rem. A group
+    opens as an overlay: nothing moves, one open at a time, no horizontal scroll."""
     page = watched.page
     created, _, _ = fresh_template(live_app)
     for path in ("/seances-types", "/seances-types/nouvelle", f"/seances-types/{created}", "/exercices"):
@@ -65,23 +68,22 @@ def test_header_takes_four_rows_on_the_phone_without_overflow(watched: Watched, 
         nav = page.locator(".site-nav").bounding_box()
         assert brand is not None and nav is not None
         width = page.viewport_size["width"] if page.viewport_size else 0
-        links = page.locator(".site-nav__list--tracking a")
-        tops = {round(links.nth(i).bounding_box()["y"]) for i in range(links.count())}  # type: ignore[index]
         assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), path
+        header = page.locator(".site-header").bounding_box()
+        assert header is not None
         if width < 640:
-            assert nav["y"] >= brand["y"] + brand["height"] - 1, path
-            assert nav["x"] + nav["width"] <= width, path
-            assert len(tops) == 2, path
-            summary = page.locator(".site-nav__more > summary")
-            assert summary.is_visible() and not page.locator(".site-nav__list--catalog").is_visible(), path
-            box = summary.bounding_box()
-            assert box is not None and box["height"] >= 48 and box["y"] > max(tops), path
+            assert nav["y"] >= brand["y"] + brand["height"] - 1 and header["height"] <= 193, path
         else:
             assert abs(nav["y"] - brand["y"]) < brand["height"], path  # one row
-            catalog = page.locator(".site-nav__list--catalog a")
-            assert not page.locator(".site-nav__more").is_visible(), path
-            catalog_tops = {round(catalog.nth(i).bounding_box()["y"]) for i in range(catalog.count())}  # type: ignore[index]
-            assert len(tops) == 1 and catalog_tops == tops, path
+        summaries = page.locator(".site-nav__group > summary")
+        assert summaries.count() == 3
+        assert all(summaries.nth(i).bounding_box()["height"] >= 48 for i in range(3)), path  # type: ignore[index]
+        before = page.locator("main").bounding_box()
+        summaries.nth(1).click()
+        assert page.locator(".site-nav__group[open]").count() == 1, path
+        assert page.locator("main").bounding_box() == before, path  # an overlay: nothing moves
+        assert page.locator(".site-nav__panel").nth(1).is_visible(), path
+        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), path
         assert_clean(watched)
 
 

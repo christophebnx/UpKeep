@@ -343,3 +343,33 @@ def test_a_missing_key_names_the_secret_and_never_a_value(tmp_path: Path) -> Non
     assert "aip_hidden" not in str(caught.value)
     with pytest.raises(ConfigError, match="'AIPORT_API_KEY'"):
         load_settings(with_secret(tmp_path, AIPORT, "AIPORT_API_KEY=\n"))
+
+
+def test_the_speech_keys_default_and_are_read(tmp_path: Path) -> None:
+    found = load_settings(with_secret(tmp_path, aiport())).aiport
+    assert found is not None and (found.stt_profile, found.stt_language, found.stt_timeout_seconds) == (
+        None,
+        "fr",
+        180,
+    )
+    text = aiport(stt_profile='"dictation"', stt_language='"en"', stt_timeout_seconds="300")
+    found = load_settings(with_secret(tmp_path, text)).aiport
+    assert found is not None and (found.stt_profile, found.stt_language, found.stt_timeout_seconds) == (
+        "dictation",
+        "en",
+        300,
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"stt_profile": '"Bad Profile"'}, "aiport.stt_profile must be an aiport profile name"),
+        ({"stt_language": '"FRA"'}, "aiport.stt_language must be 2 or 3 lower-case letters"),
+        ({"stt_timeout_seconds": "9"}, "aiport.stt_timeout_seconds must be between 10 and 900"),
+        ({"stt_timeout_seconds": "901"}, "aiport.stt_timeout_seconds must be between 10 and 900"),
+    ],
+)
+def test_a_bad_speech_key_is_refused(tmp_path: Path, values: dict[str, str], message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_settings(with_secret(tmp_path, aiport(**values)))

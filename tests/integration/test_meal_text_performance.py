@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
-from support.fake_llm import FakeLlm
+from support.fake_llm import FakeLlm, StaticGateway
 from test_food_search_performance import _insert
 
 from upkeep.config import Settings
@@ -36,7 +36,11 @@ EXTRACTION = {
 @pytest.fixture
 def ai_client(settings: Settings, migrated_engine: Engine) -> Iterator[TestClient]:
     app = create_app(
-        settings, migrated_engine, clock=lambda: NOW, run_scheduler=False, llm=FakeLlm(json.dumps(EXTRACTION))
+        settings,
+        migrated_engine,
+        clock=lambda: NOW,
+        run_scheduler=False,
+        ai=StaticGateway(FakeLlm(json.dumps(EXTRACTION))),
     )
     with TestClient(app) as client:
         token = devices.pair(

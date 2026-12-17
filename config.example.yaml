@@ -43,3 +43,8 @@ calendar:
 #   model: "fast"              # an aiport model alias
 #   timeout_seconds: 60        # optional, 5 to 300, default 60
 #   api_key_secret: "AIPORT_API_KEY"
+#   stt_profile: "dictation"   # optional, an aiport speech-to-text profile (A2b, dictation)
+#   stt_language: "fr"         # optional, 2 or 3 letters, default fr
+#   stt_timeout_seconds: 180   # optional, 10 to 900, default 180
+# The connection can also be edited in the app (Réglages, Connexion aiport); what is saved there
+# replaces this section as a whole (only its key falls back to the secrets file).

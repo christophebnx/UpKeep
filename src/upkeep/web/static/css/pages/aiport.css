@@ -1,0 +1,72 @@
+/* The aiport connection page (docs/ui-spec.md, A2a): tokens only. */
+.aiport,
+.aiport-form {
+  max-width: var(--text-max);
+}
+
+.aiport-origin {
+  margin: 0;
+}
+
+.aiport-group {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.aiport-key,
+.check__message {
+  overflow-wrap: anywhere;
+}
+
+.input--short {
+  max-width: 8rem;
+}
+
+.input--tiny {
+  max-width: 6rem;
+}
+
+.checks {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  align-items: baseline;
+}
+
+.check__name {
+  font-weight: var(--weight-semibold);
+}
+
+.check__message {
+  grid-column: 2 / -1;
+  color: var(--color-muted);
+}
+
+.check--failed .check__status,
+.check--failed .check__message {
+  color: var(--color-danger);
+}
+
+.aiport-group > legend {
+  padding: 0;
+}
+
+#aiport-tester {
+  margin-block: var(--space-3);
+}
+
+#aiport-test-result {
+  margin-top: var(--space-4);
+}
