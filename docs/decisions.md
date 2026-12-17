@@ -728,3 +728,32 @@ Architect decisions, 2026-12-17, refining D-200:
 5. Default, to confirm: in the discrete-values list field (exercise field editor), a regular space still separates values (D-054 behaviour). Only U+00A0 and U+202F group digits there, so « 1 000 » typed with a regular space reads as two values.
 
 Rejected: Jinja `finalize` (would group ids in URLs), plain-digit inputs (contradicts « stepper values »), relying on `Intl.NumberFormat('fr')` for ticks (engine-dependent U+00A0 / U+202F), stripping every space between digits (« 10 5 » would become 105).
+
+### Quick macro entry (N5, release 2.1.0, design note `docs/architecture/2026-12-17-n5-quick-macro-entry.md`)
+
+Architect decisions, 2026-12-17 (roadmap N5, user request). They refine D-145, D-146 and D-190 and supersede nothing. Items marked « default, to confirm » are reversible (brief §10).
+
+**D-230 — A quick entry is a row of a new root table `quick_entry` (revision `0009_quick_entry.py`, down `0008`). It holds the local date, the meal, an optional label (1–60), one nullable column per `metrics.NUTRIENTS` key for the whole entry (kcal or mg; energy required and > 0, `NULL` = unknown, never zero), `created_at` and `deleted_at`. No food row is created; it has no precision column, since it is always `estimated`.**
+The typed nutrients are the stored facts (invariants 7 and 9). The date is fixed; meal, label and nutrients can be edited; soft delete only (invariant 8). Nothing becomes searchable, recent or excludable. Rejected:
+- a nullable `food_id` on `food_entry`: a SQLite table rebuild, outer joins everywhere, and a meaning change for released v2 exports;
+- a hidden personal food per entry: catalogue rows the roadmap excludes;
+- a precision column with one possible value.
+
+**D-231 — A quick entry enters the totals as the parts `[(nutrients, 100)]` (`domain/food_log.quick_parts`), so `foods.amounts` returns the typed integers exactly and unknown keys become `incomplete`. `services/food_log.day` and `day_totals_in` read quick entries next to food entries (one more query each), and `DayTotals.entry_count` counts both. N4, E1 and G1 read them through `DayView.totals` / `day_totals_in` with no code of their own.**
+Extends D-145 (still one rounding per meal and per day) and D-124 (no second formula). An energy-only entry makes the other nutrients of its meal and day « partiel », as a food with unknown values does; N4 judges them `partial`, G1 counts them only when certain (D-152, D-183).
+
+**D-232 — Plausible ranges of a quick entry: energy 1 to 5 000 kcal (`quick_energy_too_high`, `must_be_positive`), every other nutrient 0 to 500 g (`quick_nutrient_too_large`), and a part never above its total (`part_exceeds_total`). They are parsed by `domain/foods.nutrients_draft(..., limits=NutrientLimits)`, whose default stays the per-100 g limits. Inputs accept the thousands separator through `units.parse` (D-200). Default, to confirm (the bounds).**
+As built: `NutrientLimits(energy_max_kcal, mass_max_mg, energy_code, mass_code, mass_param=True)`; `PER_100G` sets `mass_param=False` so the per-100 g message keeps no `max`.
+N4's daily ranges (D-152, energy from 500 kcal) are not reused: they would refuse a snack. Rejected: an energy / macro consistency check (estimates, alcohol and fibre make honest entries fail).
+
+**D-233 — UI: the quick form is reached in two taps: « Ajouter un aliment » on a meal, then « Saisie rapide » at the top of the add panel. Routes:**
+- **`GET /nutrition/{date}/rapide?repas=&entree=`: add or edit form, no write; a navigation gets a 303 to the day;**
+- **`POST /nutrition/{date}/rapides`;**
+- **`PATCH` / `DELETE /nutrition/rapides/{id}`.**
+
+**The JSON body is `forms.nutrient_body` plus `meal` and `label`. A write answers like a food entry: the meal section(s), the day panels out of band and `#annonce`. Quick entries are listed after the food entries of their meal, by id, tagged « Rapide »; without a label they read « Saisie rapide ». Default, to confirm: the order, the entry point in the panel, the default label.**
+As built: the buttons reuse `action.add` / `action.save` / `action.remove` and the energy label reuses `food.label_kcal`; `Display.quick_aria` names the row; the edit form answers 404 when the entry's date is not the path's date.
+Extends D-146. The energy field takes the focus (typing is expected), and there is no stepper. Removal needs no confirmation, as for a food entry. A future day is refused (`date_in_future`). Rejected: a second button per meal (four more rows on the phone), merging both kinds by `created_at` (changes `MealView.entries`; timestamps are to the second).
+
+**D-234 — The export keeps `format_version` 2. The `quick_entry` table is announced by `schema_revision` `0009`, and versions 1 and 2 stay readable. The version is bumped only when a released table or column is removed or renamed, or when a value changes meaning; an added table or nullable column is not a bump.**
+Refines D-190 and D-072. `tests/support/populated.py` holds a full, an energy-only and a soft-deleted quick entry (D-191), so the JSON / CSV round trips and the restore test cover the table. Rejected: a version 3 for an additive table (refused by readers of 2 for no reason).

@@ -114,6 +114,17 @@ def build(engine: Engine) -> YearLog:
                     )  # fmt: skip
         connection.execute(sa.insert(schema.food_entry), rows)
         connection.execute(
+            sa.insert(schema.quick_entry),
+            [
+                {
+                    "user_id": USER, "local_date": (first + timedelta(days=i)).isoformat(),
+                    "meal": "lunch", "label": None, "energy": 700 + i, "protein": 30_000,
+                    "created_at": STAMP,
+                }
+                for i in range(0, DAYS, 3)
+            ],
+        )  # fmt: skip
+        connection.execute(
             sa.insert(schema.food_day),
             [
                 {

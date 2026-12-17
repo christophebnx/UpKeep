@@ -45,7 +45,7 @@ from upkeep.services import (
 from upkeep.services.body import MeasurementForm
 from upkeep.services.exclusions import ExclusionForm
 from upkeep.services.exercises import ExerciseForm
-from upkeep.services.food_log import EntryInput
+from upkeep.services.food_log import EntryInput, QuickInput
 from upkeep.services.foods import FoodForm
 from upkeep.services.goals import GoalForm
 from upkeep.services.llm import LlmError
@@ -238,7 +238,8 @@ def _foods(engine: Engine) -> None:
 
 def _food_log(engine: Engine, lentils: int) -> None:
     """A recipe (two live ingredients, a removed one, a cooked weight), entries (grams with a
-    portion, a recipe in servings, a removed one, one of a food archived since) and two food days."""
+    portion, a recipe in servings, a removed one, one of a food archived since), three quick entries
+    (every nutrient and a label, energy only, a removed one) and two food days."""
     pain = next(f.id for f in foods.list_foods(engine, USER) if f.name == "Pain")
     spare = foods.create(engine, USER, FoodForm("Sel de table", "as_sold", None, {"energy": "1"}), NOW)
     stale = foods.create(engine, USER, FoodForm("Biscuit", "as_sold", None, {"energy": "450"}), NOW)
@@ -257,6 +258,13 @@ def _food_log(engine: Engine, lentils: int) -> None:
     ids = food_log.add_entries(engine, USER, day, inputs, NOW, today)
     food_log.delete_entry(engine, USER, ids[2], NOW)
     foods.set_archived(engine, USER, stale, NOW)
+    every = dict.fromkeys(("protein", "carbohydrate", "sugars", "fat", "saturated_fat", "fibre", "salt"), "5")
+    food_log.add_quick(
+        engine, USER, day, QuickInput("lunch", "Resto; midi", {"energy": "850", **every}), NOW, today
+    )
+    food_log.add_quick(engine, USER, day, QuickInput("dinner", None, {"energy": "600"}), NOW, today)
+    gone = food_log.add_quick(engine, USER, day, QuickInput("snack", None, {"energy": "200"}), NOW, today)
+    food_log.delete_quick(engine, USER, gone, NOW)
     food_log.set_complete(engine, USER, day, True, NOW, today)
     food_log.set_complete(engine, USER, date(2026, 11, 2), True, NOW, today)
     food_log.set_complete(engine, USER, date(2026, 11, 2), False, NOW, today)

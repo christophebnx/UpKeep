@@ -25,7 +25,7 @@ from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.errors import NotFoundError
 from upkeep.domain.exclusions import Match
 from upkeep.domain.food_log import EntryDraft, PortionRef, Source
-from upkeep.domain.foods import UNKNOWN, Amounts
+from upkeep.domain.foods import UNKNOWN, Amounts, Nutrients
 from upkeep.domain.recipes import Composition
 from upkeep.domain.text import normalise
 from upkeep.domain.timestamps import to_text
@@ -72,12 +72,33 @@ class EntryView:
 
 
 @dataclass(frozen=True)
+class QuickInput:
+    """A quick entry as typed (N5): raw texts, nutrients by key in display units."""
+
+    meal: str | None
+    label: str | None
+    nutrients: Mapping[str, str | None]
+
+
+@dataclass(frozen=True)
+class QuickEntryView:
+    """A quick entry: its typed totals and the `Amounts` of its single part (D-231)."""
+
+    id: int
+    meal: str
+    label: str | None
+    nutrients: Nutrients
+    amounts: Amounts
+
+
+@dataclass(frozen=True)
 class MealView:
-    """A meal's entries and total."""
+    """A meal's entries, its quick entries (listed after them) and total."""
 
     key: str
     entries: tuple[EntryView, ...]
     amounts: Amounts
+    quick_entries: tuple[QuickEntryView, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -190,17 +211,34 @@ def _entry_views(
     return views, parts
 
 
+def _quick_view(row: sa.Row) -> QuickEntryView:
+    nutrients = food_queries.nutrients_of(row)
+    return QuickEntryView(
+        row.id, row.meal, row.label, nutrients, food_rules.amounts(rules.quick_parts(nutrients))
+    )
+
+
 def day(engine: Engine, user_id: int, local_date: date, today: date) -> DayView:
     """The day's meals (all four, in order), totals and completion: one read of the entries,
-    `sources` for their foods and the completion."""
+    `sources` for their foods, the quick entries and the completion."""
     key = local_date.isoformat()
     with engine.begin() as connection:
         rows = queries.entries_of_day(connection, user_id, key)
         views, parts = _entry_views(connection, user_id, rows)
+        quick = [_quick_view(row) for row in queries.quick_of_day(connection, user_id, key)]
         complete = key in queries.completed_days(connection, user_id, key, key)
-    meal_totals, total = rules.day_totals((view.meal, parts[view.id]) for view in views)
+    meal_totals, total = rules.day_totals(
+        [(view.meal, parts[view.id]) for view in views]
+        + [(item.meal, rules.quick_parts(item.nutrients)) for item in quick]
+    )
     meals = tuple(
-        MealView(meal, tuple(v for v in views if v.meal == meal), meal_totals[meal]) for meal in MEALS
+        MealView(
+            meal,
+            tuple(v for v in views if v.meal == meal),
+            meal_totals[meal],
+            tuple(q for q in quick if q.meal == meal),
+        )
+        for meal in MEALS
     )
     return DayView(
         local_date,
@@ -216,8 +254,8 @@ def day(engine: Engine, user_id: int, local_date: date, today: date) -> DayView:
 
 def day_totals_in(connection: sa.Connection, user_id: int, first: date, last: date) -> dict[date, DayTotals]:
     """The totals of every day from `first` to `last` (both included; days without an entry are
-    empty): one read of the range on the caller's connection (three queries), each day rounded
-    once (D-145). G1 reads its window through it."""
+    empty): one read of the range on the caller's connection (four queries, quick entries
+    included), each day rounded once (D-145). G1 reads its window through it."""
     rows = queries.entries_between(connection, user_id, first.isoformat(), last.isoformat())
     sources = food_service.sources(connection, user_id, _ids(rows))
     completed = queries.completed_days(connection, user_id, first.isoformat(), last.isoformat())
@@ -225,6 +263,9 @@ def day_totals_in(connection: sa.Connection, user_id: int, first: date, last: da
     for row in rows:
         source = sources.get(row.food_id, UNKNOWN)
         by_day.setdefault(row.local_date, []).append(rules.entry_parts(source, row.grams, row.servings))
+    for quick in queries.quick_between(connection, user_id, first.isoformat(), last.isoformat()):
+        parts = rules.quick_parts(food_queries.nutrients_of(quick))
+        by_day.setdefault(quick.local_date, []).append(parts)
     found: dict[date, DayTotals] = {}
     for offset in range((last - first).days + 1):
         current = first + timedelta(days=offset)
@@ -374,6 +415,59 @@ def delete_entry(engine: Engine, user_id: int, entry_id: int, now: datetime) -> 
         assert food_row is not None
         queries.soft_delete_entry(connection, entry_id, to_text(now))
     return _change(row, row.meal, food_row.name)
+
+
+# --- quick entries (N5)
+
+
+def _quick_stored(connection: sa.Connection, user_id: int, entry_id: int) -> sa.Row:
+    row = queries.get_quick(connection, user_id, entry_id)
+    if row is None:
+        raise NotFoundError(f"no quick entry {entry_id}")
+    return row
+
+
+def _quick_change(row: sa.Row, meal: str, label: str | None) -> EntryChange:
+    return EntryChange(row.id, date.fromisoformat(row.local_date), row.meal, meal, label or "")
+
+
+def add_quick(
+    engine: Engine, user_id: int, local_date: date, item: QuickInput, now: datetime, today: date
+) -> int:
+    """Log a meal by its overall nutrients (energy required, D-232); returns the new id."""
+    draft = rules.quick_draft(item.meal, item.label, item.nutrients, local_date=local_date, today=today)
+    with engine.begin() as connection:
+        return queries.insert_quick(connection, user_id, local_date.isoformat(), draft, to_text(now))
+
+
+def update_quick(engine: Engine, user_id: int, entry_id: int, item: QuickInput, today: date) -> EntryChange:
+    """Change a quick entry's meal, label and nutrients (its day is fixed). `name` is the label,
+    empty when none."""
+    draft = rules.quick_edit_draft(item.meal, item.label, item.nutrients, today=today)
+    with engine.begin() as connection:
+        row = _quick_stored(connection, user_id, entry_id)
+        queries.update_quick(connection, entry_id, draft)
+    return _quick_change(row, draft.meal, draft.label)
+
+
+def delete_quick(engine: Engine, user_id: int, entry_id: int, now: datetime) -> EntryChange:
+    """Soft delete a quick entry."""
+    with engine.begin() as connection:
+        row = _quick_stored(connection, user_id, entry_id)
+        queries.soft_delete_quick(connection, entry_id, to_text(now))
+    return _quick_change(row, row.meal, row.label)
+
+
+def quick_date(engine: Engine, user_id: int, entry_id: int) -> date:
+    """The local day of a live quick entry (the web layer re-renders its day after a refusal)."""
+    with engine.begin() as connection:
+        return date.fromisoformat(_quick_stored(connection, user_id, entry_id).local_date)
+
+
+def quick_entry(engine: Engine, user_id: int, entry_id: int) -> QuickEntryView:
+    """A live quick entry as stored (prefills the edit form)."""
+    with engine.begin() as connection:
+        return _quick_view(_quick_stored(connection, user_id, entry_id))
 
 
 def set_complete(

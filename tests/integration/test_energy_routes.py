@@ -379,7 +379,7 @@ def test_only_the_five_energy_columns_exist() -> None:
         for column in table.c
         if any(word in column.name for word in words)
     }
-    nutrition = {"food", "nutrition_plan"}  # nutrient columns, not expenditure
+    nutrition = {"food", "nutrition_plan", "quick_entry"}  # nutrient columns, not expenditure
     assert {pair for pair in found if pair[0] not in nutrition} == {
         ("exercise", "energy_method"),
         ("exercise", "met_tenths"),

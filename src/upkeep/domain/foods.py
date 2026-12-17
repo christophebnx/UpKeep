@@ -83,14 +83,40 @@ class Nutrients:
 UNKNOWN = Nutrients((None,) * len(metrics.NUTRIENTS))
 
 
-def _range_problem(key: str, value: int) -> Problem | None:
+@dataclass(frozen=True)
+class NutrientLimits:
+    """The plausible maxima of typed nutrients and the problem codes that report them."""
+
+    energy_max_kcal: int
+    mass_max_mg: int
+    energy_code: str
+    mass_code: str
+    mass_param: bool = True
+
+
+PER_100G = NutrientLimits(
+    ENERGY_MAX_KCAL, MASS_MAX_MG, "energy_too_high", "nutrient_above_100g", mass_param=False
+)
+"""The limits of nutrients per 100 g (foods, meal text estimates): the default."""
+
+
+def _range_problem(key: str, value: int, limits: NutrientLimits) -> Problem | None:
     if key == "energy":
-        return Problem(key, "energy_too_high", {"max": ENERGY_MAX_KCAL}) if value > ENERGY_MAX_KCAL else None
-    return Problem(key, "nutrient_above_100g") if value > MASS_MAX_MG else None
+        if value <= limits.energy_max_kcal:
+            return None
+        return Problem(key, limits.energy_code, {"max": limits.energy_max_kcal})
+    if value <= limits.mass_max_mg:
+        return None
+    params = {"max": limits.mass_max_mg // 1000} if limits.mass_param else {}
+    return Problem(key, limits.mass_code, params)
 
 
 def nutrients_draft(
-    problems: list[Problem], raw: Mapping[str, str | None], *, energy_required: bool
+    problems: list[Problem],
+    raw: Mapping[str, str | None],
+    *,
+    energy_required: bool,
+    limits: NutrientLimits = PER_100G,
 ) -> Nutrients:
     """The nutrients typed in a form (`raw` by key, display units): empty is unknown, never zero.
     Problems are collected on the nutrient's key; a part above its total is refused."""
@@ -99,7 +125,7 @@ def nutrients_draft(
         value = unit_input(
             problems, key, nutrient_kind(key), raw.get(key), required=energy_required and key == "energy"
         )
-        problem = _range_problem(key, value) if value is not None else None
+        problem = _range_problem(key, value, limits) if value is not None else None
         if problem is not None:
             problems.append(problem)
         values[key] = value

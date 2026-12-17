@@ -2272,7 +2272,7 @@ Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`,
 | `food_log.totals_heading` | Total du jour |
 | `food_log.more_nutrients` | Autres nutriments |
 | `food_log.partial` | partiel |
-| `food_log.partial_hint` | Partiel : au moins un aliment saisi n’a pas cette valeur. |
+| `food_log.partial_hint` | Partiel : au moins une entrée n’a pas cette valeur. (N5; was « au moins un aliment saisi ») |
 | `food_log.empty_meal` | Rien de saisi. |
 | `food_log.add` | Ajouter un aliment |
 | `food_log.add_label` | Ajouter un aliment : {meal} |
@@ -2930,3 +2930,27 @@ Design reasons, wireframes at 360 and 1280 px, states and the full string table:
 ### G1 — Strings
 
 Additive keys `goal.progress.*`, `goal.basis.*`, `goal.how`, `forecast.*`, `reliability.*`, `adherence.*`, `home.summary.*`; the table is in the design note, « UI design » §7.
+
+## N5 — Quick macro entry
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-17-n5-quick-macro-entry.md`, « UI design ». Covered by roadmap N5 and D-230 to D-234; the defaults marked there stay « default, to confirm ». No new dependency, script, colour, token, breakpoint or CSS file (rules go in `pages/food_log.css`).
+
+### N5 — Entry point (`food_log_add.html`)
+
+- « Saisie rapide » (secondary `.button`, 48 px) is the first control of a meal's add panel, above the search: « Ajouter un aliment » then « Saisie rapide » = two taps. `GET /nutrition/{date}/rapide?repas=` replaces the panel with the form (navigation: 303 to the day); no write.
+
+### N5 — Form (`food_log_quick_form.html`, `POST /nutrition/{date}/rapides`, `PATCH` / `DELETE /nutrition/rapides/{id}`)
+
+- Order: status slot, heading « Saisie rapide : Déjeuner », one-line intro, « Énergie (kcal) » (required, focused, numeric keyboard), « Protéines (g) », « Glucides (g) », « Lipides (g) » (decimal keyboard; three columns from 40rem), `<details>` « Autres nutriments » (dont sucres, dont acides gras saturés, Fibres, Sel; open when filled or in error), « Libellé » (optional, 60 characters), then « Ajouter » (`button--confirm`) and « Retour à la recherche ». Edit mode adds « Repas » and ends with « Enregistrer » and « Retirer » (`button--danger`, no confirmation, soft delete).
+- Text inputs, no stepper; the thousands separator is accepted (« 1 200 », D-200); empty means unknown, never zero.
+- Refusal: `200`, form re-rendered, typed values kept, one message per invalid field, first invalid field focused. Ranges per entry: energy 1 to 5 000 kcal, other nutrients 0 to 500 g; « Au plus 5 000 kcal pour une saisie rapide. », « Au plus 500 g pour une saisie rapide. ».
+- Success: meal section, day panels and `#annonce` refresh out of band; focus on « Ajouter un aliment » (edit: the row).
+
+### N5 — Meal row (`food_log_meal.html`)
+
+- After the food entries of the meal, same `details.entry` markup: label or « Saisie rapide », tag « Rapide », energy right; muted line « Estimé · P 40 g · G 90 g · L 30 g » with known macros only (unknown left out, never « 0 g »). Edit form loads on `toggle once`. The meal's « Rien de saisi. » and total follow `entries or quick_entries`.
+- Totals panel: an energy-only entry makes the macros « partiel »; `food_log.partial_hint` becomes « Partiel : au moins une entrée n’a pas cette valeur. ».
+
+### N5 — Strings (`web/locales/fr.json`)
+
+Additive except `food_log.partial_hint`: `food_log.quick_*` and `catalog.error.quick_energy_too_high` / `quick_nutrient_too_large`; the table with French texts is in the design note, « UI design », « Strings ».

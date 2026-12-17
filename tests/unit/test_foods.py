@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from upkeep.domain import foods, metrics, units
-from upkeep.domain.catalog import CatalogError
+from upkeep.domain import food_log, foods, metrics, units
+from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.vocabulary import FOOD_SOURCES, FOOD_STATES, PROVENANCE_SOURCES
 
 ENERGY_ONLY = {"energy": "116"}
@@ -248,3 +248,21 @@ def test_fraction_grams_keep_incomplete_keys() -> None:
 
     result = foods.amounts([(nutrients(energy=100, fat=1000), Fraction(1, 4)), (nutrients(energy=100), 1)])
     assert "fat" in result.incomplete and result.values["fat"] == 3  # 1000 * 1/4 / 100 = 2,5
+
+
+def test_nutrients_draft_limits_default_and_quick() -> None:
+    raw = {"energy": "901", "protein": "101"}
+    default: list[Problem] = []
+    foods.nutrients_draft(default, raw, energy_required=True)
+    assert [(p.code, dict(p.params)) for p in default] == [
+        ("energy_too_high", {"max": 900}),
+        ("nutrient_above_100g", {}),
+    ]
+    quick: list[Problem] = []
+    foods.nutrients_draft(
+        quick, {"energy": "5001", "protein": "501"}, energy_required=True, limits=food_log.QUICK_LIMITS
+    )
+    assert [(p.code, dict(p.params)) for p in quick] == [
+        ("quick_energy_too_high", {"max": 5000}),
+        ("quick_nutrient_too_large", {"max": 500}),
+    ]
