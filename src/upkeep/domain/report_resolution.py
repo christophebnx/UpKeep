@@ -7,17 +7,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from fractions import Fraction
 
 from upkeep.domain import search
-from upkeep.domain.ai_answer import LOW, MEDIUM, NameMatch, match_name
+from upkeep.domain.ai_answer import CHECK, LOW, MEDIUM, OK, UNRESOLVED, NameMatch, exact_decimal, match_name
 from upkeep.domain.catalog import CatalogError, Problem, choice_input, date_input, raise_if
 from upkeep.domain.indicators import half_up
 from upkeep.domain.session_report import ReportedExercise, ReportedSets, SessionReport
 from upkeep.domain.sessions import WORK, SessionField, raw_texts
 from upkeep.domain.vocabulary import SESSION_LOCATIONS
 
-OK, CHECK, UNRESOLVED = "ok", "check", "unresolved"
 OPEN, NEW = "open", "new"
 TARGETS = (OPEN, NEW)
 QUANTITIES = (
@@ -100,7 +98,7 @@ def matched_ids(found: Sequence[ExerciseMatch]) -> list[int]:
 
 def grams_of(kg: float) -> int:
     """A reported load in kilograms as canonical grams (half up on the exact decimal)."""
-    return half_up(Fraction(repr(kg)) * 1000)
+    return half_up(exact_decimal(kg) * 1000)
 
 
 def set_texts(line: ReportedSets, measures: Sequence[SessionField]) -> SetTexts:

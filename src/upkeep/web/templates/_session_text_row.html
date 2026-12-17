@@ -44,7 +44,7 @@
   <label class="choice draft-row__include"><input type="checkbox" name="include" value="{{ s.key }}" id="inclure-{{ sid }}"{% if row.exercise is none %} disabled aria-describedby="raison-{{ rid }}"{% elif s.included %} checked{% endif %} aria-label="{{ t('session_text.include_label', n=number, name=row.said_name) }}"> {{ t("session_text.include") }}</label>
   {% if s.state != "ok" and row.exercise is not none %}<p><span class="tag">{{ show.report_state(s.state) }}</span></p>{% endif %}
   {% if row.exercise is not none %}
-  <fieldset class="chips chips--row" id="type-{{ sid }}">
+  <fieldset class="chips" id="type-{{ sid }}">
     <legend class="visually-hidden">{{ t("session.set_type_legend") }}</legend>
     {% for kind in s.types %}
     <label class="chip"><input class="chip__input" type="radio" name="type_{{ s.key }}" value="{{ kind }}"{% if kind == s.type %} checked{% endif %}>{{ t({"warmup": "session.set_type.warmup", "work": "session.set_type.work", "rm_test": "session.set_type.rm_test"}[kind]) }}</label>

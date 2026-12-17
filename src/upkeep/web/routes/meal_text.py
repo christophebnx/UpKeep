@@ -24,16 +24,24 @@ from upkeep.services.ai_inputs import AiInputError
 from upkeep.services.food_log import LoggableFood
 from upkeep.services.foods import FoodForm
 from upkeep.services.meal_text import CaptureForm, DraftRow, DraftView, ItemChoice
-from upkeep.web.ai import base_context, redirect, reprocess_response, require_llm, timeout_ms
+from upkeep.web.ai import (
+    FIELD_MAX,
+    base_context,
+    first_message,
+    redirect,
+    reprocess_response,
+    require_llm,
+    text,
+    timeout_ms,
+)
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
-from upkeep.web.forms import FormErrors, RowId, as_list, checked, form_errors, row_id, select_id
+from upkeep.web.forms import RowId, as_list, checked, form_errors, row_id, select_id
 from upkeep.web.rendering import render
 from upkeep.web.routes.foods import FOOD_IDS, FoodBody, food_form_context
 from upkeep.web.routes.history import local_today
 
 TEXT_MAX = 2000
-FIELD_MAX = 200
 BASE = "/repas-texte"
 SECTION = "nutrition"
 
@@ -96,9 +104,9 @@ class CommitFormBody(BaseModel):
             CommitItem(
                 key,
                 _food(extra.get(f"food_{key}")),
-                _text(extra.get(f"grams_{key}")),
-                _text(extra.get(f"servings_{key}")),
-                select_id(_text(extra.get(f"portion_{key}"))),
+                text(extra.get(f"grams_{key}")),
+                text(extra.get(f"servings_{key}")),
+                select_id(text(extra.get(f"portion_{key}"))),
                 checked(extra.get(f"remember_{key}")),
             )
             for key in as_list(self.include)
@@ -106,12 +114,8 @@ class CommitFormBody(BaseModel):
         return CommitBody(self.local_date, self.meal, rows)
 
 
-def _text(value: Any) -> str | None:
-    return value[:FIELD_MAX] if isinstance(value, str) else None
-
-
 def _food(value: Any) -> int | None:
-    return select_id(_text(value))
+    return select_id(text(value))
 
 
 def _engine(request: Request) -> Any:
@@ -387,9 +391,9 @@ def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
     try:
         result = service.commit(engine, user, raw_id, body.commit(), request.app.state.clock(), today)
     except service.EntryRefusedError as error:
-        row_errors[error.key] = _first_message(request, error)
+        row_errors[error.key] = first_message(request, error)
     except CatalogError as error:
-        slot = _first_message(request, error)
+        slot = first_message(request, error)
     except AiInputError as error:
         slot = _t(request, f"catalog.error.{error.code}")
     else:
@@ -398,8 +402,3 @@ def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
     view = service.draft(engine, user, raw_id, choices)
     context = _view_context(request, view, row_errors=row_errors, slot=slot, announce=slot or None)
     return render(request, "meal_text_commit_form.html", context)
-
-
-def _first_message(request: Request, error: CatalogError) -> str:
-    errors: FormErrors = form_errors(request.app.state.catalog, error, {}, "general")
-    return errors.first_message or ""

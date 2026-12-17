@@ -135,5 +135,6 @@ def test_without_an_ai_adapter_nothing_is_offered(browser: Browser, plain_app: L
     page = context.new_page()
     page.goto(plain_app.url + "/")
     assert page.locator("a[href^='/seance-texte']").count() == 0
-    assert page.goto(plain_app.url + "/seance-texte").status == 404  # type: ignore[union-attr]
+    response = page.goto(plain_app.url + "/seance-texte")
+    assert response is not None and response.status == 404
     context.close()

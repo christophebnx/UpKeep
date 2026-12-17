@@ -581,8 +581,10 @@ def _remember(connection: sa.Connection, user_id: int, plan: resolution.ReportPl
             continue
         item = matched.get(pick.key)
         facts = ref.facts.get(pick.exercise_id)
-        if item is None or facts is None:
+        if item is None:
             raise NotFoundError(f"no row {pick.key}")
+        if facts is None:  # archived since: its live row takes the sets, no alias is offered
+            continue
         alias = alias_to_offer(
             item.reported.name,
             auto_id=item.match.id if item.match else None,

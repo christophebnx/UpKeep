@@ -91,12 +91,14 @@ def test_a_set_refusal_is_shown_on_its_set_and_writes_nothing(
 ) -> None:
     raw_id = capture(client, "tractions 1 fois 10")
     view = session_text.draft(migrated_engine, 1, raw_id, date(2026, 11, 3))
+    picked = view.rows[0].exercise
+    assert picked is not None
     body = {
         "target": "new",
         "location": "gym",
         "local_date": "2026-11-03",
         "include": ["0.0"],
-        "exercise_0": str(view.rows[0].exercise.id),  # type: ignore[union-attr]
+        "exercise_0": str(picked.id),
         "reps_0.0": "",
         "type_0.0": "work",
     }

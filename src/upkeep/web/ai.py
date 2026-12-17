@@ -10,12 +10,14 @@ from typing import Any
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
+from upkeep.domain.catalog import CatalogError
 from upkeep.services.ai_inputs import AiInputError
-from upkeep.web.forms import NO_ERRORS
+from upkeep.web.forms import NO_ERRORS, FormErrors, form_errors
 
 DEFAULT_TIMEOUT_S = 60
 LLM_CALLS = 2
 LLM_MARGIN_S = 10
+FIELD_MAX = 200
 
 
 def require_llm(request: Request) -> None:
@@ -59,3 +61,14 @@ def reprocess_response(
     except AiInputError as error:
         return again(str(request.app.state.catalog.text(f"catalog.error.{error.code}")))
     return redirect(f"{base}/{raw_id}")
+
+
+def text(value: Any) -> str | None:
+    """A form text clipped to `FIELD_MAX`; `None` when the field is not a string."""
+    return value[:FIELD_MAX] if isinstance(value, str) else None
+
+
+def first_message(request: Request, error: CatalogError) -> str:
+    """The first message of a catalog refusal, in French, for a row or the slot."""
+    errors: FormErrors = form_errors(request.app.state.catalog, error, {}, "general")
+    return errors.first_message or ""

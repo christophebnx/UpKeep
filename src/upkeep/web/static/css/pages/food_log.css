@@ -169,25 +169,6 @@
   outline: none;
 }
 
-.rows--pick .pick {
-  padding: var(--space-2) 0;
-}
-
-.row__pick {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  width: 100%;
-  min-height: var(--target-min);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
 .pick__energy {
   white-space: nowrap;
 }

@@ -9,6 +9,7 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -20,6 +21,7 @@ PROBLEM_MAX = 500
 PROBLEM_ERRORS = 3
 SYSTEM, USER, ASSISTANT = "system", "user", "assistant"
 HIGH, MEDIUM, LOW = "high", "medium", "low"
+OK, CHECK, UNRESOLVED = "ok", "check", "unresolved"
 ALTERNATIVES = 3
 MATCH_LIMIT = ALTERNATIVES + 1
 KEY_PATTERN = re.compile(r"^\d{1,2}(\.\d{1,2})?$")
@@ -34,6 +36,11 @@ _TIER_CONFIDENCE = {
 }
 
 Message = tuple[str, str]
+
+
+def exact_decimal(number: float) -> Fraction:
+    """The decimal a model wrote for a float (`0.1` is 1/10, not its binary approximation)."""
+    return Fraction(repr(number))
 
 
 class Strict(BaseModel):

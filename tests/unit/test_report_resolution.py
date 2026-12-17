@@ -109,7 +109,8 @@ def test_matches_never_create_and_prefer_recent_on_a_tie() -> None:
     assert found[0].match is not None and found[0].match.id == 2 and found[1].match is None
     assert [m.key for m in found] == ["0", "1"]
     assert res.matched_ids(found) == [2, 1]
-    assert res.matches(report(("curl", [line(reps=1)])), candidates, [1])[0].match.id == 1  # type: ignore[union-attr]
+    best = res.matches(report(("curl", [line(reps=1)])), candidates, [1])[0].match
+    assert best is not None and best.id == 1
 
 
 def pick(key: str, exercise: int | None, *sets: str, remember: bool = False) -> res.ExercisePick:

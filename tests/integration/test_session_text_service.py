@@ -15,7 +15,7 @@ from support.fake_llm import FakeLlm
 
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.report_resolution import CommitBody, ExercisePick, SetPick
-from upkeep.services import exercises, progress, session_text, sessions
+from upkeep.services import exercises, progress, session_text, sessions, templates
 from upkeep.services.ai_inputs import AiInputError
 from upkeep.services.session_text import ReportChoice, ReportForm, SetRefusedError
 from upkeep.storage import schema as s
@@ -357,6 +357,27 @@ def test_an_alias_refused_by_its_rule_is_skipped_but_the_commit_goes_through(
         len(rows(migrated_engine, s.set_entry)) == 1
         and rows(migrated_engine, s.raw_input)[0].status == "committed"
     )
+
+
+def test_remember_on_an_exercise_archived_with_a_live_row_skips_the_alias(
+    migrated_engine: Engine, ids: dict[str, int]
+) -> None:
+    template = next(
+        t.id for t in templates.list_templates(migrated_engine, USER) if t.draft.name.startswith("Salle A")
+    )
+    sessions.start(migrated_engine, USER, template, "gym", NOW, TZ)
+    first = submit(migrated_engine, "x", llm=FakeLlm(answer(("x", [{"reps": 1}]))))
+    commit(migrated_engine, first, [pick("0", ids["developpe_couche_barre"], 1, weight="80")], target="open")
+    exercises.set_archived(migrated_engine, USER, ids["developpe_couche_barre"], NOW)
+    raw_id = submit(migrated_engine, "x", llm=FakeLlm(answer(("zork", [{"reps": 5}]))))
+    commit(
+        migrated_engine,
+        raw_id,
+        [pick("0", ids["developpe_couche_barre"], 1, "5", "60", remember=True)],
+        target="open",
+    )
+    assert "zork" not in alias_names(migrated_engine, ids["developpe_couche_barre"])
+    assert rows(migrated_engine, s.raw_input)[-1].status == "committed"
 
 
 def test_remember_on_an_unmatched_row_with_the_automatic_pick_adds_no_alias(

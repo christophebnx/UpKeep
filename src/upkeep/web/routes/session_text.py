@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date
 from functools import partial
 from typing import Any
 
@@ -24,14 +24,21 @@ from upkeep.domain.vocabulary import SESSION_LOCATIONS
 from upkeep.services import session_text as service
 from upkeep.services.ai_inputs import AiInputError
 from upkeep.services.session_text import ReportChoice, ReportDraft, ReportForm, ReportRow
-from upkeep.web.ai import base_context, redirect, reprocess_response, require_llm
+from upkeep.web.ai import (
+    FIELD_MAX,
+    base_context,
+    first_message,
+    redirect,
+    reprocess_response,
+    require_llm,
+    text,
+)
 from upkeep.web.auth import device_user
-from upkeep.web.forms import FormErrors, RowId, as_list, checked, form_errors, row_id, select_id
+from upkeep.web.forms import RowId, as_list, checked, form_errors, row_id, select_id
 from upkeep.web.rendering import render
 from upkeep.web.routes.history import local_today
 
 TEXT_MAX = 2000
-FIELD_MAX = 200
 BASE = "/seance-texte"
 SECTION = "history"
 SET_FIELDS = frozenset({"reps", "weight", "duration", "distance"})
@@ -103,19 +110,15 @@ class CommitFormBody(BaseModel):
                 head,
                 _id(extra.get(f"exercise_{head}")),
                 checked(extra.get(f"remember_{head}")),
-                tuple(SetPick(k, _text(extra.get(f"type_{k}")), _set_texts(extra, k)) for k in sets),
+                tuple(SetPick(k, text(extra.get(f"type_{k}")), _set_texts(extra, k)) for k in sets),
             )
             for head, sets in by_exercise.items()
         )
         return CommitBody(self.target, self.local_date, self.location, picks)
 
 
-def _text(value: Any) -> str | None:
-    return value[:FIELD_MAX] if isinstance(value, str) else None
-
-
 def _id(value: Any) -> int | None:
-    return select_id(_text(value))
+    return select_id(text(value))
 
 
 def _set_texts(params: Mapping[str, Any], key: str) -> dict[str, str | None]:
@@ -124,7 +127,7 @@ def _set_texts(params: Mapping[str, Any], key: str) -> dict[str, str | None]:
     for name, value in params.items():
         found = _NAMED_KEY.match(name)
         if found and found["key"] == key and _is_field(found["name"]):
-            texts[found["name"]] = _text(value)
+            texts[found["name"]] = text(value)
     return texts
 
 
@@ -144,8 +147,8 @@ def _t(request: Request, key: str, **params: object) -> str:
     return str(request.app.state.catalog.text(key, **params))
 
 
-def _now(request: Request) -> datetime:
-    return request.app.state.clock()  # type: ignore[no-any-return]
+def _now(request: Request) -> Any:
+    return request.app.state.clock()
 
 
 def _today(request: Request) -> date:
@@ -174,9 +177,9 @@ def _choices(params: Mapping[str, Any], includes: list[str]) -> dict[str, Report
         if field_name == "exercise" and "." not in key:
             found[key] = ReportChoice(exercise_id=_id(value))
         elif field_name == "type" and "." in key:
-            sets.setdefault(key, {"texts": {}})["type"] = _text(value) or None
+            sets.setdefault(key, {"texts": {}})["type"] = text(value) or None
         elif _is_field(field_name) and "." in key:
-            sets.setdefault(key, {"texts": {}})["texts"][field_name] = _text(value)
+            sets.setdefault(key, {"texts": {}})["texts"][field_name] = text(value)
     for key, item in sets.items():
         found[key] = ReportChoice(type=item.get("type"), texts=item["texts"], included=key in includes)
     return found
@@ -210,7 +213,7 @@ def submit(request: Request, body: CaptureBody) -> Response:
             _llm(request),
             device_user(request),
             form,
-            request.app.state.clock(),
+            _now(request),
             _today(request),
         )
     except CatalogError as error:
@@ -330,11 +333,6 @@ def search_row(request: Request, raw_id: RowId, key: str, q: str = "") -> HTMLRe
 # --- commit
 
 
-def _first_message(request: Request, error: CatalogError) -> str:
-    errors: FormErrors = form_errors(request.app.state.catalog, error, {}, "general")
-    return errors.first_message or ""
-
-
 @router.post(BASE + "/{raw_id}/validation", response_class=HTMLResponse)
 def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
     """Add the included sets → the session page; a refusal re-renders the draft with the message on
@@ -349,15 +347,15 @@ def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
             user,
             raw_id,
             body.commit(),
-            request.app.state.clock(),
+            _now(request),
             _today(request),
             request.app.state.settings.calendar.tz,
         )
     except service.SetRefusedError as error:
-        row_errors[error.key] = _first_message(request, error)
+        row_errors[error.key] = first_message(request, error)
         slot = _t(request, "session_text.sets_refused")
     except CatalogError as error:
-        slot = _first_message(request, error)
+        slot = first_message(request, error)
         if any(p.code == "no_open_session" for p in error.problems):
             slot, chosen = _t(request, "session_text.target_closed"), {"target": resolution.NEW}
     except AiInputError as error:

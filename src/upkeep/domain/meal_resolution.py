@@ -10,15 +10,25 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from upkeep.domain import search
-from upkeep.domain.ai_answer import HIGH, KEY_PATTERN, LOW, MEDIUM, NameMatch, alias_to_offer, match_name
+from upkeep.domain.ai_answer import (
+    CHECK,
+    HIGH,
+    KEY_PATTERN,
+    LOW,
+    MEDIUM,
+    OK,
+    UNRESOLVED,
+    NameMatch,
+    alias_to_offer,
+    exact_decimal,
+    match_name,
+)
 from upkeep.domain.catalog import CatalogError, Problem, choice_input, date_input, raise_if
 from upkeep.domain.food_log import ENTRY_MAX_G, SERVINGS_MAX
 from upkeep.domain.foods import PORTION_MAX_G, portion_key
 from upkeep.domain.indicators import half_up
 from upkeep.domain.meal_text import MASS_UNITS, VOLUME_UNITS, ExtractedPart, MealExtraction
 from upkeep.domain.vocabulary import MEALS
-
-OK, CHECK, UNRESOLVED = "ok", "check", "unresolved"
 
 
 @dataclass(frozen=True)
@@ -76,10 +86,6 @@ class Row:
         return state_of(self.food, self.quantity)
 
 
-def _fraction(number: float) -> Fraction:
-    return Fraction(repr(number))
-
-
 def match_food(
     name: str, candidates: Sequence[search.Candidate | search.Prepared], recent: Sequence[int]
 ) -> FoodMatch | None:
@@ -103,7 +109,7 @@ def quantity_of(item: ExtractedPart, facts: FoodFacts, *, estimated: bool = Fals
     food, a recipe's servings, a count of a single portion; None when it cannot be read.
     `estimated` marks a quantity the AI made up (a part of a dish): never above `low`."""
     unit = (item.unit or "").strip().lower() or None
-    count = _fraction(item.quantity) if item.quantity is not None else None
+    count = exact_decimal(item.quantity) if item.quantity is not None else None
     if unit in MASS_UNITS or unit in VOLUME_UNITS:
         factor = MASS_UNITS.get(unit or "") or VOLUME_UNITS[unit or ""]
         if count is None:
@@ -265,7 +271,7 @@ def _portion_correction(item: ExtractedPart, grams: int | None, food: FoodFacts)
         return None
     if grams is None or food.is_recipe or not item.quantity:
         return None
-    each = half_up(Fraction(grams) / _fraction(item.quantity))
+    each = half_up(Fraction(grams) / exact_decimal(item.quantity))
     if not 1 <= each <= PORTION_MAX_G:
         return None
     existing = next((p for p in food.portions if p.label_key == portion_key(unit)), None)

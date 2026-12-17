@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import sqlalchemy as sa
+from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 
 from upkeep.domain.ai_answer import AnswerError, Message, retry_request
@@ -105,7 +106,7 @@ def parse_stored(
     llm: LlmPort,
     raw_id: int,
     messages: list[Message],
-    read: Callable[[str], object],
+    read: Callable[[str], BaseModel],
     now: datetime,
 ) -> None:
     """Call the AI, then write the outcome (guarded: not once committed or discarded). The value
@@ -113,7 +114,7 @@ def parse_stored(
     outcome = _Outcome("failed", llm.model)
     try:
         parsed = ask(llm, messages, read)
-        dump = parsed.value.model_dump_json()  # type: ignore[attr-defined]
+        dump = parsed.value.model_dump_json()
         outcome = _Outcome("parsed", parsed.model, parsed.run_id, dump)
     except LlmError as error:
         outcome = _Outcome("failed", llm.model, error_code=error.code, upstream_code=error.upstream_code)
@@ -149,7 +150,7 @@ def reprocess(
     subject: str,
     prompt_version: str,
     messages_of: Callable[[str], list[Message]],
-    read: Callable[[str], object],
+    read: Callable[[str], BaseModel],
     now: datetime,
 ) -> None:
     """Parse the text again (not once committed); the previous parse is replaced."""

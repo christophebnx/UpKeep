@@ -11,15 +11,6 @@
   margin-top: var(--space-2);
 }
 
-.empty {
-  margin-top: var(--space-6);
-  max-width: var(--text-max);
-}
-
-.empty__title {
-  font-weight: var(--weight-semibold);
-}
-
 @media (min-width: 40rem) {
   .row--variable {
     display: grid;

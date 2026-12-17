@@ -708,3 +708,31 @@ textarea.input--dictation {
   font-size: 1rem;
   resize: vertical;
 }
+
+.rows--pick .pick {
+  padding: var(--space-2) 0;
+}
+
+.row__pick {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.empty {
+  margin-top: var(--space-6);
+  max-width: var(--text-max);
+}
+
+.empty__title {
+  font-weight: var(--weight-semibold);
+}
