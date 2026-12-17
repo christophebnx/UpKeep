@@ -2,7 +2,7 @@
 
 # Release 2.1.0 (in progress)
 
-Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → N5 ∥ V1** (N5 added by the user on 2026-12-17; voice is iOS keyboard dictation, user choice 2026-12-17, so the former V2 is merged into V1) .
+Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → N5 ∥ V1 → R3** (N5 added by the user on 2026-12-17; voice is iOS keyboard dictation, user choice 2026-12-17, so the former V2 is merged into V1) .
 
 ## U1 — Thousands separator
 
@@ -35,6 +35,15 @@ Done when:
 - Plausible ranges refuse absurd values (e.g. 50 000 kcal) with a readable message; numbers accept the thousands separator (D-200).
 - Editing and deleting work like a food entry; export `format_version` stays readable and the round-trip and restore tests include a quick entry.
 - Two taps to reach the form from the day view on a phone.
+
+## R3 — Release 2.1.0
+
+`/audit` on the whole tree and fixes inside scope; the 2.0.0 open audit points (public domain functions without a named unit test, A1 estimate error paths and nested `items` commit body untested) closed or kept as open points with a reason; export and restore round-trip with the 2.1 tables (quick entries, session reports); deployment guides and CLAUDE.md true for 2.1 (the CLAUDE.md overview still says « Release 2.0.0 (in progress) »); version 2.1.0, `CHANGELOG.md` 2.1.0 entry, local annotated tag `v2.1.0` in the build container only (the user tags `main` after the merge).
+
+Done when:
+- `/audit` reports no blocking finding and no docs drift left open.
+- Tests green (`not live`), ruff clean, duplicate-code 10/10, `upkeep --version` prints 2.1.0.
+- An upgrade from a 2.0.0 database (head 0008) to 2.1.0 (head 0010) is tested.
 
 # Release 2.0.0 (done)
 

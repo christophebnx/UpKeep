@@ -4,13 +4,14 @@ Maintained by the `/build-roadmap` skill. Branch: the session's designated branc
 
 ## Release 2.1.0 (in progress, user request 2026-12-17)
 
-Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-229, N5 D-230–D-239. Alembic: next free revision `0009`.
+Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-229, N5 D-230–D-239, R3 D-240–D-249. Alembic: next free revision `0009`.
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | U1 Thousands separator | done | 520df90 | Built in sub-session (branch `claude/upkeep-u1`): narrow no-break space for numbers of four digits or more everywhere on screen (D-200, supersedes the D-185 « kcal without separator » clause); one server formatter `domain/units.grouped` / `ungrouped` and one chart tick formatter (D-201); inputs accept « 2200 » and « 2 200 » with a regular, no-break or narrow space; exports and CLI unchanged. No revision.<br>Tests: 4698 passed, 330 skipped (WebKit); ruff clean; duplicate-code 10/10.<br>Open: WebKit, 200 % zoom and VoiceOver not checked. |
 | N5 Quick macro entry | done | 11b6480 | User request, 2026-12-17. Built in sub-session (branch `claude/upkeep-n5`): `quick_entry` table, always `estimated`, no catalogue food (D-230); counted as one more part of the day and meal totals, so plan, energy and goals needed no change (D-231); plausible ranges (D-232); « Saisie rapide » form and routes under « /nutrition » (D-233); export stays `format_version` 2 with the new table (D-234); revision 0009 (down 0008).<br>Tests: 4739 passed, 336 skipped (WebKit); ruff clean; duplicate-code 10/10. |
 | V1 Voice input by dictation (session reports, meals) | done | 79edb58 | iOS keyboard dictation, user choice 2026-12-17; former V2 merged into V1. Built in sub-session (branch `claude/upkeep-v1`): no audio, HTTP kept (D-210); shared AI core for meals and session reports (D-211); `session-v1` prompt and schema (D-212); quantities mapped to exercise fields (D-213); resolution and aliases (D-214); raw input subject `session` (D-215); commit through `services/sessions.record_set_in` (D-216); « /seance-texte » (D-217); dictation-friendly text areas (D-218); revision 0010 (down 0009).<br>Tests: 4916 passed, 345 skipped (WebKit); ruff clean; duplicate-code 10/10.<br>Open: WebKit, contrast and VoiceOver not checked visually. |
+| R3 Release 2.1.0 | in progress | | |
 
 ## Coordination of the 2.0.0 build (user request, 2026-12-16)
 
