@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### 2.1.0
+
+- Thousands separator (U1, D-200, D-201): every number shown with 4 or more integer digits groups them with a narrow no-break space (« 2 200 kcal », « 12 345 kg », « 1 234,5 »), in pages, stepper and prefilled input values, error messages and chart ticks and tooltips. Inputs accept digits with or without a separator (space, U+00A0 or U+202F) and store the same integer; the measured kcal field no longer refuses a grouped value. In the discrete-values list a regular space still separates values. Exports and the CLI stay plain digits. No migration.
+
 - Text meal parsing: the « Repas ajouté » page now shows the day, the meal and the number of entries actually added (it showed the captured day and meal and the number of parsed items, so « Voir la journée » could open the wrong day after « Changer »); the raw input keeps the day and meal of the commit (D-169).
 - Text meal parsing: a recognised food whose quantity the text does not give now starts at 100 g (1 serving for a recipe), « À vérifier » and ticked, instead of a disabled line that dropped the quantity you typed; typing a quantity refreshes the line, and the default is never remembered as a portion (D-168).
 - The day view no longer answers an error on 9999-12-31 and 0001-01-01: the link past the calendar is hidden.
