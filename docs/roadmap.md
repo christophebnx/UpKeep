@@ -143,7 +143,7 @@ STT port and aiport adapter, base64 JSON upload on `/seance-audio`, `raw_input` 
 
 Done when: the A2b list of the design note, « Test plan ». *(user validation)* Dictate a real session on the iPhone, upload, commit.
 
-## N5 — Overlapping nutrition plans, default plan, progress bars
+## N5 — Overlapping nutrition plans, default plan, progress bars (done)
 
 Overlapping plans, one default plan, a plan select in the day view, progress bars for every nutrient with a target; revision `0011`.
 

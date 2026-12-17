@@ -45,13 +45,13 @@ Rules for sub-sessions:
 
 ## Release 2.1.0
 
-Decision ranges: A2 D-200–D-212, D-219 and D-220–D-225, N5 D-213–D-218.
+Decision ranges: A2 D-200–D-212, D-219 and D-220–D-225, N5 D-213–D-218, D-226–D-227.
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | A2a aiport connection and grouped navigation | done | 8ffc565 | `aiport_connection` (revision 0009), `AiConnection` replaces `config.AiportSettings` (`Settings.aiport` is `AiConnection \| None`), `AiGateway`, `/reglages/aiport` with the connection test, grouped navigation (D-200–D-212); the review added the same-origin key rule (D-219).<br>Open: WebKit run pending. Environment note: in the cloud environment the e2e tests need `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`. |
 | A2b Session from an audio dictation | done | d75e1c0 | STT port and `AiportSttClient` (own status table, D-222), base64 JSON upload on `/seance-audio` with a larger body cap for a paired device only (D-221), `raw_input` generalised (revision 0010), prompt `session-v1`, draft computed on read, include per row and per set (D-220), commit into one closed session (`record_closed_session_in`), « Dictée » tag, entry points (D-205–D-212, D-220–D-225).<br>Open: live STT test and WebKit run pending. |
-| N5 Plan overlap, default plan, bars | todo | | Design note and D-213–D-218 written; after A2b. |
+| N5 Plan overlap, default plan, bars | done | a168ffe | Live plans may overlap (D-213), one default plan (`is_default`, partial unique index, revision 0011, D-214), judging plan rule in `plan_on` (D-215), view-only plan select on the day view kept after writes through `HX-Current-URL` (D-216, D-226), CSP progress bars with class steps 0–30 (D-217), plans pages and routes (D-218), close-previous box (D-227).<br>Deviations from the note: `storage.insert` has no `is_default` argument (the flag is set by `set_default`); no `periods(except_id=)`; `delete(…, today)`; the « Chevauche : » label is the key `plan.overlaps_label`; `is_default` is the last column.<br>Open: WebKit run pending. |
 
 ## Release 1.0.0
 
@@ -106,7 +106,10 @@ Release 2.1.0:
 - A2b: dictate a real session in the car, upload it from Safari on the iPhone, check the draft and commit it.
 - A2b: run the live STT test (`UPKEEP_LIVE_AIPORT_URL`, `UPKEEP_LIVE_AIPORT_MODEL`, `UPKEEP_LIVE_AIPORT_KEY`, `UPKEEP_LIVE_AIPORT_STT_PROFILE`, `UPKEEP_LIVE_AUDIO_FILE` in your shell).
 - A2b: run the browser tests on WebKit; check the decimal keypad on the iPhone in the draft's flagged sets.
-- Next milestone: N5.
+- N5 (D-213–D-218, D-226, D-227, defaults to confirm): one default plan overall; judging plan = default when it covers the day, else latest start then highest id; the « Terminer le plan … la veille » box is pre-checked on creation only; deleting the default passes it to today's judging plan, else the latest start; bar scale 0–150 % in 5 % steps with the marker at two thirds; select shown only when at least two plans cover the day, a shown plan not judging gets its own energy target; edits never refused for overlap; N5 in release 2.1.0 after A2b.
+- N5: create two overlapping plans, mark one default, switch the displayed plan on the iPhone day view, check the bars and the over-cap warning.
+- N5: run the browser tests on WebKit (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e`).
+- All release 2.1.0 milestones are done. Next step: the user validations above, then release 2.1.0 (`/release`).
 
 Release 1.0.0: its validations are replaced by the 2.0.0 ones above (1.0.0 was never installed; the seed templates are gone since D-083; the commands are now `upkeep …`).
 
