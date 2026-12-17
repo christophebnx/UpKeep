@@ -113,3 +113,27 @@ def test_the_entry_points_exist_with_an_adapter(client: TestClient) -> None:
     started = client.post("/seances", json={"location": "gym", "template_id": ""}, headers=HTMX)
     session_page = client.get(started.headers["HX-Redirect"].split("#")[0], headers=PAGE).text
     assert TEXT("session_text.entry_session") in session_page
+
+
+def test_a_nested_exercises_commit_body_is_accepted(client: TestClient, migrated_engine: Engine) -> None:
+    raw_id = capture(client, "tractions 1 fois 10")
+    view = session_text.draft(migrated_engine, 1, raw_id, date(2026, 11, 3))
+    picked = view.rows[0].exercise
+    assert picked is not None
+    body = {
+        "target": "new",
+        "location": "gym",
+        "local_date": "2026-11-03",
+        "exercises": [
+            {
+                "key": "0",
+                "exercise_id": picked.id,
+                "sets": [{"key": "0.0", "type": "work", "texts": {"reps": "10"}}],
+            }
+        ],
+    }
+    reply = client.post(f"/seance-texte/{raw_id}/validation", json=body, headers=HTMX)
+    assert reply.status_code == 204 and reply.headers["HX-Redirect"].startswith("/seances/")
+    with migrated_engine.connect() as connection:
+        reps = connection.execute(sa.select(schema.set_entry.c.reps)).scalars().all()
+    assert reps == [10]
