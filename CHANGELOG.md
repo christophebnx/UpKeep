@@ -4,6 +4,8 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+- Text meal parsing: the « Repas ajouté » page now shows the day, the meal and the number of entries actually added (it showed the captured day and meal and the number of parsed items, so « Voir la journée » could open the wrong day after « Changer »); the raw input keeps the day and meal of the commit (D-169).
+- Text meal parsing: a recognised food whose quantity the text does not give now starts at 100 g (1 serving for a recipe), « À vérifier » and ticked, instead of a disabled line that dropped the quantity you typed; typing a quantity refreshes the line, and the default is never remembered as a portion (D-168).
 - The day view no longer answers an error on 9999-12-31 and 0001-01-01: the link past the calendar is hidden.
 
 ## [2.0.0] - 2026-12-16

@@ -7,7 +7,7 @@
   <label class="field__label" for="{{ id }}">{{ label_text }}</label>
   <div class="stepper__row">
     <button type="button" class="button stepper__button" name="pas" value="{{ name }}:down" hx-get="{{ base }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace" aria-label="{{ t('session.step_down', field=label_text, step=step_text) }}">−</button>
-    <input class="input stepper__input" id="{{ id }}" name="{{ name }}_{{ key }}" type="text" inputmode="{{ 'decimal' if name == 'servings' else 'numeric' }}" value="{{ value or '' }}" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="off">
+    <input class="input stepper__input" id="{{ id }}" name="{{ name }}_{{ key }}" type="text" inputmode="{{ 'decimal' if name == 'servings' else 'numeric' }}" value="{{ value or '' }}" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="off" hx-get="{{ base }}" hx-trigger="change" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace">
     <button type="button" class="button stepper__button" name="pas" value="{{ name }}:up" hx-get="{{ base }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace" aria-label="{{ t('session.step_up', field=label_text, step=step_text) }}">+</button>
   </div>
 </div>

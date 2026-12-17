@@ -178,7 +178,7 @@ For each item, key `"i"`; for each part of an item, key `"i.j"`:
    - another unit: `portion_key(unit)` equal to a live portion's `label_key` of that food → grams = quantity × portion grams (quantity null reads 1), `portion_id` kept when the quantity is 1: `high`;
    - a recipe with no mass unit: servings = quantity (null reads 1), hundredths rounded half up: `medium` (the unit word, « assiette » or « part », is not interpreted: no French in code);
    - no unit (a count): the food's only live portion when it has exactly one → grams = count × its grams: `medium` (default to confirm); otherwise unresolved;
-   - anything else, or grams outside 1–`food_log.ENTRY_MAX_G`: unresolved quantity.
+   - anything else, or grams outside 1–`food_log.ENTRY_MAX_G`: unresolved quantity; the draft then shows 100 g (1 serving for a recipe) at `low` as the row's default, never remembered as a portion (D-168).
 4. **State** of a row: `unresolved` (no food or no quantity), `check` (food or quantity `low`, or food `medium`), `ok` (both `high`, or quantity `medium` with food `high`). `check` and `unresolved` are highlighted.
 5. **Amounts** of each resolved row through `food_log.entry_parts` and `foods.amounts`, and the draft total through `food_log.total` (one rounding, D-145). Display only, never stored.
 
@@ -432,7 +432,7 @@ Behaviour and every French string with its key: `docs/ui-spec.md` « A1 — » (
 
 ### Committed (`meal_text_committed.html`)
 
-h1 « Repas ajouté », `p` « 2 éléments ajoutés le 16 décembre 2026, Déjeuner. » (`meal_text.committed_text`), the raw text, primary link « Voir la journée » (`/nutrition/{date}#repas-{meal}`), « Supprimer ce texte » as above. Read-only: no reprocess (the service refuses).
+h1 « Repas ajouté », `p` « 2 éléments ajoutés le 16 décembre 2026, Déjeuner. » (`meal_text.committed_text`: the entries written, on the day and meal of the commit, D-169), the raw text, primary link « Voir la journée » (`/nutrition/{date}#repas-{meal}`), « Supprimer ce texte » as above. Read-only: no reprocess (the service refuses).
 
 ### Style (`pages/meal_text.css`; tokens only)
 

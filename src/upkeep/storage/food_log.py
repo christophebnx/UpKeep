@@ -113,6 +113,17 @@ def entries_between(connection: sa.Connection, user_id: int, first: str, last: s
     return list(connection.execute(query))
 
 
+def count_written(connection: sa.Connection, user_id: int, created_at: str, precision: str) -> int:
+    """How many entries of that precision were written at `created_at`, deleted or moved ones
+    included: the entries of one A1 commit, written in one statement with its timestamp (D-169)."""
+    query = sa.select(sa.func.count()).where(
+        food_entry.c.user_id == user_id,
+        food_entry.c.created_at == created_at,
+        food_entry.c.precision == precision,
+    )
+    return int(connection.execute(query).scalar_one())
+
+
 def recent_food_ids(connection: sa.Connection, user_id: int, meal: str, limit: int) -> list[int]:
     """Distinct foods of the user's latest live entries, that meal's first then any meal's, most
     recent first in each; archived foods are left out."""

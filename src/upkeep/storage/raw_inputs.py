@@ -97,12 +97,14 @@ def write_outcome(
     return result.rowcount == 1
 
 
-def mark_committed(connection: sa.Connection, raw_id: int, committed_at: str) -> None:
-    """Mark the raw input committed."""
+def mark_committed(
+    connection: sa.Connection, raw_id: int, local_date: str, meal: str, committed_at: str
+) -> None:
+    """Mark the raw input committed on the day and meal its entries were written to (D-169)."""
     connection.execute(
         sa.update(raw_input)
         .where(raw_input.c.id == raw_id)
-        .values(status="committed", committed_at=committed_at)
+        .values(status="committed", local_date=local_date, meal=meal, committed_at=committed_at)
     )
 
 

@@ -2675,7 +2675,7 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 - `failed`: h1 « L’analyse a échoué », alert with the sentence for the stored code (`meal_text.error.*`), the kept text, primary « Réessayer », « Écrire un autre texte », « Supprimer ce texte ».
 - `pending`: h1 « Analyse non terminée », « Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. », same actions. No polling.
 - Parsed with no item: « Aucun aliment repéré dans ce texte. », « Réessayer », « Écrire un autre texte ».
-- `committed`: h1 « Repas ajouté », summary line, the text, link « Voir la journée »; read-only.
+- `committed`: h1 « Repas ajouté », summary line (the entries written, on the committed day and meal, D-169), the text, link « Voir la journée » to that day; read-only.
 
 ### A1 — Style (`pages/meal_text.css`)
 

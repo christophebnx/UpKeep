@@ -224,3 +224,83 @@ def test_the_long_waits_show_their_loading_text(ai_client: TestClient, llm: Fake
     llm.script(json.dumps({"items": []}))
     empty = capture(ai_client)
     assert _indicator_wired(ai_client.get(empty, headers=PAGE).text)  # the zero-item « Réessayer »
+
+
+def test_the_committed_page_shows_where_and_how_many_entries_were_written(
+    ai_client: TestClient, migrated_engine: Engine, llm: FakeLlm
+) -> None:
+    ids = [
+        foods.create(migrated_engine, USER, FoodForm(name, "cooked", None, {"energy": "100"}), NOW)
+        for name in ("Riz", "Pâtes", "Sauce tomate", "Parmesan", "Pomme")
+    ]
+    parts = [
+        {"name": "pâtes", "quantity": 200, "unit": "g"},
+        {"name": "sauce tomate", "quantity": 100, "unit": "g"},
+        {"name": "parmesan", "quantity": 10, "unit": "g"},
+    ]
+    llm.script(
+        json.dumps(
+            {
+                "items": [
+                    {"name": "pomme", "quantity": 1, "unit": None},
+                    {"name": "riz", "quantity": 150, "unit": "g"},
+                    {"name": "pâtes sauce tomate", "quantity": 1, "unit": "assiette", "parts": parts},
+                ]
+            }
+        )
+    )
+    url = capture(ai_client, "une pomme, du riz et des pâtes sauce tomate")
+    body = {"local_date": "2026-11-02", "meal": "dinner", "include": ["1", "2.0", "2.1", "2.2"]}
+    for key, food_id, grams in (
+        ("1", ids[0], "150"),
+        ("2.0", ids[1], "200"),
+        ("2.1", ids[2], "100"),
+        ("2.2", ids[3], "10"),
+    ):
+        body[f"food_{key}"], body[f"grams_{key}"] = str(food_id), grams
+    done = ai_client.post(f"{url}/validation", json=body, headers=HTMX)
+    assert done.status_code == 204
+    page = ai_client.get(url, headers=PAGE).text
+    expected = TEXT(
+        "meal_text.committed_text",
+        count=4,
+        date=TEXT("date.numeric", day="02", month="11", year=2026),
+        meal=TEXT("meal.dinner"),
+    )
+    assert "/nutrition/2026-11-02#repas-dinner" in page and expected in page
+
+
+def test_an_auto_matched_row_without_quantity_can_be_included_and_retyped(
+    ai_client: TestClient, migrated_engine: Engine, llm: FakeLlm
+) -> None:
+    foods.create(migrated_engine, USER, FoodForm("Pomme", "as_sold", None, {"energy": "50"}), NOW)
+    rice = foods.create(migrated_engine, USER, FoodForm("Riz", "cooked", None, {"energy": "130"}), NOW)
+    llm.script(
+        json.dumps(
+            {
+                "items": [
+                    {"name": "pomme", "quantity": 1, "unit": None},
+                    {"name": "riz", "quantity": None, "unit": None},
+                ]
+            }
+        )
+    )
+    url = capture(ai_client, "une pomme et du riz")
+    page = ai_client.get(url, headers=PAGE).text
+    box = re.search(r'<input type="checkbox" name="include" value="1"[^>]*>', page)
+    assert box is not None and "disabled" not in box.group(0) and "checked" in box.group(0)
+    stepper = re.search(r'<input class="input stepper__input" id="quantite-1"[^>]*>', page)
+    assert stepper is not None and 'hx-trigger="change"' in stepper.group(0)
+    row = ai_client.get(f"{url}/elements/1?food_1={rice}&grams_1=150", headers=HTMX).text
+    assert 'value="150"' in row and TEXT("meal_text.state.ok") in row
+    body = {
+        "local_date": "2026-11-03",
+        "meal": "lunch",
+        "include": ["1"],
+        "food_1": str(rice),
+        "grams_1": "150",
+    }
+    assert ai_client.post(f"{url}/validation", json=body, headers=HTMX).status_code == 204
+    with migrated_engine.connect() as connection:
+        grams = connection.execute(sa.select(schema.food_entry.c.grams)).scalars().all()
+    assert grams == [150]

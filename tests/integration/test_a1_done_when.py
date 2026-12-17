@@ -271,7 +271,8 @@ def test_a_bowl_correction_is_remembered_by_the_next_parse(
     llm.script(json.dumps({"items": [{"name": "lentilles", "quantity": 1, "unit": "bol"}]}))
     url, raw = capture(ai_client, "un bol de lentilles")
     row = meal_text.draft(migrated_engine, USER, raw).rows[0]
-    assert row.food is not None and row.food.id == lentils and row.quantity_confidence is None
+    assert row.food is not None and row.food.id == lentils
+    assert (row.state, row.grams_text, row.quantity_confidence) == ("check", "100", "low")  # D-168
     body = {
         "local_date": "2026-11-03",
         "meal": "lunch",

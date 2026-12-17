@@ -47,6 +47,7 @@ SNIPPET_CHARS = 80
 INVALID_ANSWER = "invalid_answer"
 DEFAULT_GRAMS = "100"
 DEFAULT_SERVINGS = "1"
+PRECISION = "estimated"
 
 
 class MealTextError(Exception):
@@ -350,15 +351,23 @@ def _initial_texts(quantity: Quantity | None, is_recipe: bool) -> tuple[str | No
     return None, units.decimal_text(quantity.servings or 0, 2)
 
 
+def _auto_quantity(item_row: Row, food_id: int, facts: FoodFacts) -> Quantity | None:
+    """What the text gives for the row's quantity of that food (the resolved one, or read again for
+    a food the user picked)."""
+    if item_row.food is not None and food_id == item_row.food.food_id:
+        return item_row.quantity
+    return resolution.quantity_of(item_row.item, facts, estimated="." in item_row.key)
+
+
 def _final_quantity(
     item_row: Row, food_id: int | None, facts: FoodFacts | None, choice: ItemChoice
-) -> tuple[Quantity | None, str | None, str | None]:
-    """The quantity after the page's choices, with the texts the steppers show."""
+) -> tuple[Quantity | None, str | None, str | None, bool]:
+    """The quantity after the page's choices, with the texts the steppers show, and whether it is
+    the default guess (D-168): a food whose quantity the text does not give, auto-matched or picked,
+    gets 100 g (1 serving for a recipe) at low confidence until the user sets one."""
     if food_id is None or facts is None:
-        return None, None, None
-    auto = item_row.quantity
-    if item_row.food is None or food_id != item_row.food.food_id:
-        auto = resolution.quantity_of(item_row.item, facts, estimated="." in item_row.key)
+        return None, None, None, False
+    auto = _auto_quantity(item_row, food_id, facts)
     initial = _initial_texts(auto, facts.is_recipe)
     auto_portion = auto.portion_id if auto else None
     untouched = (
@@ -368,20 +377,21 @@ def _final_quantity(
     )
     if untouched:
         if auto is not None:
-            return auto, initial[0], initial[1]
-        picked = item_row.food is None or food_id != item_row.food.food_id
-        default = _manual(*initial, facts, confidence=resolution.LOW) if picked else None
-        return default, initial[0], initial[1]
+            return auto, initial[0], initial[1], False
+        default = _manual(*initial, facts, confidence=resolution.LOW)
+        return default, initial[0], initial[1], True
     grams, servings = choice.grams, choice.servings
     portion = next((p for p in facts.portions if p.id == choice.portion_id), None)
     if portion is not None:
         grams, servings = str(portion.grams), None
     if grams is None and servings is None:
-        grams, servings = _initial_texts(auto, facts.is_recipe)
+        grams, servings = initial
     moved = step_texts(grams, servings, choice.step)
     grams, servings = moved["grams"], moved["servings"]
+    if auto is None and portion is None and (grams, servings) == initial:
+        return _manual(*initial, facts, confidence=resolution.LOW), grams, servings, True
     quantity = _manual(grams, servings, facts, portion.id if portion else None)
-    return quantity, grams, servings
+    return quantity, grams, servings, False
 
 
 def _manual(
@@ -411,13 +421,13 @@ def _row_view(
         food_id = None
     facts = ref.facts.get(food_id) if food_id is not None else None
     match = None if food_id is None else _match(row.food, food_id)
-    quantity, grams_text, servings_text = _final_quantity(row, food_id, facts, choice)
+    quantity, grams_text, servings_text, guessed = _final_quantity(row, food_id, facts, choice)
     state = resolution.state_of(match, quantity)
     amount = None
     if food_id is not None and quantity is not None and food_id in ref.sources:
         amount = amounts(entry_parts(ref.sources[food_id], quantity.grams, quantity.servings))
     alternatives = tuple(ref.refs[i] for i in (row.food.alternatives if row.food else ()) if i in ref.refs)
-    final_grams = quantity.grams if quantity else None
+    final_grams = quantity.grams if quantity and not guessed else None
     return DraftRow(
         key=row.key,
         name=row.item.name,
@@ -493,6 +503,9 @@ def draft(
             return DraftView(
                 row.id, row.text, row.local_date, row.meal, row.status, row.error_code, (), amounts([]), False
             )
+        written = None
+        if row.status == "committed":
+            written = log_queries.count_written(connection, user_id, row.committed_at, PRECISION)
         ref = _reference(connection, user_id, row, _choice_ids(picks))
     extraction = rules.MealExtraction.model_validate_json(row.parse_json)
     resolved = resolution.resolve(extraction, ref.candidates, ref.facts, ref.recent)
@@ -508,7 +521,7 @@ def draft(
         rows,
         _draft_total(rows, ref, picks),
         bool(included) and row.status == "parsed",
-        len(extraction.items) if row.status == "committed" else None,
+        written,
     )
 
 
@@ -642,7 +655,7 @@ def commit(
             )
         except log_service.EntriesRefusedError as error:
             raise EntryRefusedError(items[error.index].key, error.problems) from error
-        queries.mark_committed(connection, raw_id, to_text(now))
+        queries.mark_committed(connection, raw_id, local_date, meal, to_text(now))
     return CommitResult(date.fromisoformat(local_date), meal, tuple(ids))
 
 
@@ -657,7 +670,7 @@ class EntryRefusedError(CatalogError):
 def _entry_input(meal: str, item: CommitItem) -> log_service.EntryInput:
     if item.food_id is None:
         raise CatalogError([Problem("items", "invalid_choice")])
-    return log_service.EntryInput(meal, item.food_id, item.portion_id, item.grams, item.servings, "estimated")
+    return log_service.EntryInput(meal, item.food_id, item.portion_id, item.grams, item.servings, PRECISION)
 
 
 def _corrections_of(resolved: Sequence[Row], ref: _Reference, item: CommitItem) -> Corrections:
@@ -669,6 +682,12 @@ def _corrections_of(resolved: Sequence[Row], ref: _Reference, item: CommitItem) 
     if facts is not None and item.portion_id is not None:
         portion = next((p for p in facts.portions if p.id == item.portion_id), None)
         grams = portion.grams if portion else grams
+    elif (
+        facts is not None
+        and _auto_quantity(found, item.food_id, facts) is None
+        and item.grams == DEFAULT_GRAMS
+    ):
+        grams = None  # the default guess is never remembered as a portion (D-168)
     return resolution.corrections(
         found.item,
         auto_food_id=found.food.food_id if found.food else None,
