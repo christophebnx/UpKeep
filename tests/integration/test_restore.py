@@ -136,6 +136,14 @@ def test_restore_on_a_blank_instance_yields_identical_data(
     try:  # the 2.0 fact tables are populated, so the comparison above is not vacuous
         for table in FACT_TABLES:
             assert connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0] > 0, table
+        # the 2.1 rows (R3): live quick entries and a committed session report with its session
+        assert (
+            connection.execute("SELECT count(*) FROM quick_entry WHERE deleted_at IS NULL").fetchone()[0] > 0
+        )
+        assert connection.execute(
+            "SELECT count(*) FROM raw_input WHERE subject = 'session' AND status = 'committed' "
+            "AND session_id IN (SELECT id FROM session)"
+        ).fetchone() == (1,)
     finally:
         connection.close()
     connection = sqlite3.connect(restored)
