@@ -9,13 +9,19 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
-from datetime import date
 from typing import Protocol
 
 from upkeep.domain import metrics, units
-from upkeep.domain.catalog import CatalogError, Problem, choice_input, raise_if, text_input, unit_input
+from upkeep.domain.catalog import (
+    CatalogError,
+    Problem,
+    choice_input,
+    date_input,
+    raise_if,
+    text_input,
+    unit_input,
+)
 from upkeep.domain.metrics import MetricDefinition
-from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import GOAL_STATUSES
 
 NAME_MAX = 60
@@ -51,9 +57,16 @@ def _target(problems: list[Problem], metric: MetricDefinition, raw: str | None) 
     try:
         metrics.check_value(metric, value)
     except metrics.MetricError as error:
-        problems.append(Problem("target", error.code))
+        problems.append(Problem("target", error.code, error.params))
         return None
     return value
+
+
+def check_creatable(metric: MetricDefinition) -> None:
+    """Refuse a new goal on a nutrition metric (`nutrition_in_plan` on `metric_key`): nutrition
+    targets live in the nutrition plan (D-151). Existing nutrition goals stay manageable."""
+    if metric.family == metrics.NUTRITION:
+        raise CatalogError([Problem("metric_key", "nutrition_in_plan")])
 
 
 def _exercise(problems: list[Problem], metric: MetricDefinition, exercise_id: int | None) -> int | None:
@@ -79,17 +92,13 @@ def _min_distance(problems: list[Problem], metric: MetricDefinition, raw: str | 
 
 
 def _deadline(problems: list[Problem], raw: str | None, today: str, previous: str | None) -> str | None:
-    text = (raw or "").strip()
-    if not text:
+    value = date_input(problems, "deadline", raw, required=False)
+    if value is None:
         return None
-    day = parse_day(text)
-    if day is None:
-        problems.append(Problem("deadline", "bad_date"))
-        return None
-    if day < date.fromisoformat(today) and text != previous:
+    if value < today and (raw or "").strip() != previous:
         problems.append(Problem("deadline", "deadline_past"))
         return None
-    return day.isoformat()
+    return value
 
 
 def goal_draft(
@@ -105,7 +114,7 @@ def goal_draft(
     previous_deadline: str | None = None,
 ) -> GoalDraft:
     """The goal typed in the form, for `metric`: a comparator the metric allows (a single one is
-    imposed), a target in display units (unit codes, `must_be_positive`, `percent_too_large`),
+    imposed), a target in display units (unit codes, `must_be_positive`, `too_large`, `out_of_range_<kind>`),
     an exercise for a performance metric only (`exercise_required`), a minimum distance for the
     best pace only, an optional ISO deadline not before `today` (`bad_date`, `deadline_past`,
     unless it is the goal's `previous_deadline`), an optional name of 1 to 60 characters. Every

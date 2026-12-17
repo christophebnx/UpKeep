@@ -51,6 +51,7 @@ ACTIONS = [
     ("PATCH", "/series/{t}"),
     ("DELETE", "/series/{t}"),
     ("POST", "/seances/{s}/cloture"),
+    ("PATCH", "/seances/{s}/energie"),
 ]
 PAGES = ["/", "/seances/{s}"]
 FRAGMENTS = [
@@ -199,7 +200,7 @@ ID_ROUTES = _id_routes()
 
 
 def test_the_id_routes_are_found() -> None:
-    assert len(ID_ROUTES) == 14  # 11 routes with an id, 3 of them with two
+    assert len(ID_ROUTES) == 15  # 12 routes with an id, 3 of them with two
 
 
 @pytest.mark.parametrize(("method", "path", "which"), ID_ROUTES)

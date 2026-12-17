@@ -13,7 +13,9 @@ from collections.abc import Iterable, Mapping, Sequence
 import sqlalchemy as sa
 
 from upkeep.domain.indicators import RECORD_TYPES
+from upkeep.domain.provenance import Provenance
 from upkeep.storage import positions
+from upkeep.storage import provenance as provenance_rows
 from upkeep.storage.db import guarded_write
 from upkeep.storage.errors import SessionOpenError
 from upkeep.storage.schema import (
@@ -156,6 +158,8 @@ def sets_for_sessions(connection: sa.Connection, session_ids: Sequence[int]) -> 
             session_exercise.c.exercise_id,
             exercise.c.name.label("exercise_name"),
             exercise.c.category,
+            exercise.c.energy_method,
+            exercise.c.met_tenths,
         )
         .join(session_exercise, session_exercise.c.id == set_entry.c.session_exercise_id)
         .join(exercise, exercise.c.id == session_exercise.c.exercise_id)
@@ -169,6 +173,36 @@ def sets_for_sessions(connection: sa.Connection, session_ids: Sequence[int]) -> 
         )
     )
     return connection.execute(query).all()
+
+
+def sessions_between(connection: sa.Connection, user_id: int, first: str, last: str) -> Sequence[sa.Row]:
+    """The live sessions with `local_date` from `first` to `last` (ISO days, both included), by
+    date, start and id: `id`, `local_date`, `started_at`, `ended_at`, `status`, `measured_kcal`,
+    `source` and the template's `title` (E1)."""
+    query = (
+        sa.select(
+            session.c.id,
+            session.c.local_date,
+            session.c.started_at,
+            session.c.ended_at,
+            session.c.status,
+            session.c.measured_kcal,
+            session.c.source,
+            template.c.name.label("title"),
+        )
+        .outerjoin(template, template.c.id == session.c.template_id)
+        .where(_live_session(user_id), session.c.local_date.between(first, last))
+        .order_by(session.c.local_date, session.c.started_at, session.c.id)
+    )
+    return connection.execute(query).all()
+
+
+def set_measured_energy(
+    connection: sa.Connection, session_id: int, measured_kcal: int | None, provenance: Provenance
+) -> None:
+    """Write a session's measured kcal override and its source (both None clears it, E1)."""
+    values = {"measured_kcal": measured_kcal, **provenance_rows.values(provenance, session)}
+    connection.execute(sa.update(session).where(session.c.id == session_id).values(**values))
 
 
 def _holding_a_live_set(user_id: int) -> sa.Select:

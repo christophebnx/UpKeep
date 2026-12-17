@@ -10,10 +10,12 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import date
 
 from upkeep.domain import units
 from upkeep.domain.errors import DomainError
 from upkeep.domain.text import normalise, slug
+from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import (
     CORE_QUANTITIES,
     EXERCISE_CATEGORIES,
@@ -102,6 +104,32 @@ def choice_input(
         problems.append(Problem(name, "invalid_choice"))
         return None
     return value
+
+
+def date_input(
+    problems: list[Problem],
+    name: str,
+    raw: str | None,
+    today: str | None = None,
+    *,
+    required: bool = True,
+) -> str | None:
+    """An ISO date typed in field `name`, not after `today` when given: the ISO text, or None
+    with `required` (unless `required` is False and the field is blank, then no problem),
+    `bad_date` or `date_in_future` added to `problems`."""
+    text = (raw or "").strip()
+    if not text:
+        if required:
+            problems.append(Problem(name, "required"))
+        return None
+    day = parse_day(text)
+    if day is None:
+        problems.append(Problem(name, "bad_date"))
+        return None
+    if today is not None and day > date.fromisoformat(today):
+        problems.append(Problem(name, "date_in_future"))
+        return None
+    return day.isoformat()
 
 
 def unit_input(
@@ -304,6 +332,10 @@ class ExerciseDraft:
     movement_pattern: str | None
     equipment: str | None
     location: str
+    energy_method: str | None = None
+    met_tenths: int | None = None
+    """E1 (D-170): set by the exercise service from `energy.energy_setting_draft`; kept flat
+    because `energy` imports this module."""
 
 
 def exercise_draft(
@@ -599,8 +631,9 @@ class AliasDraft:
     normalised: str
 
 
-def alias_draft(raw: str | None, exercise_name: str, existing: Iterable[str]) -> AliasDraft:
-    """Validate an alias of an exercise; `existing` are its other aliases (any spelling)."""
+def alias_draft(raw: str | None, owner_name: str, existing: Iterable[str]) -> AliasDraft:
+    """Validate an alias of an owner (an exercise, a food); `existing` are the owner's other
+    aliases (any spelling)."""
     problems: list[Problem] = []
     alias = text_input(problems, "alias", raw, ALIAS_MAX, required=True)
     raise_if(problems)
@@ -608,7 +641,7 @@ def alias_draft(raw: str | None, exercise_name: str, existing: Iterable[str]) ->
     folded = normalise(alias)
     if not folded:
         raise _refuse("alias", "required")
-    if folded == normalise(exercise_name):
+    if folded == normalise(owner_name):
         raise _refuse("alias", "alias_is_name")
     if any(normalise(other) == folded for other in existing):
         raise _refuse("alias", "alias_taken")

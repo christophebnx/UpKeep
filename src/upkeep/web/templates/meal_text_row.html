@@ -1,0 +1,6 @@
+{# One row re-rendered (a pick, a chip or a stepper tap) and the total out of band. #}
+{% from "_meal_text_row.html" import draft_row with context %}
+{{ draft_row(row) }}
+{% with oob = true %}{% include "_meal_text_total.html" %}{% endwith %}
+{% from "_fields.html" import oob_announce %}
+{{ oob_announce(announce) }}

@@ -6,6 +6,7 @@ from __future__ import annotations
 import itertools
 import math
 from datetime import date
+from fractions import Fraction
 
 import pytest
 
@@ -28,6 +29,7 @@ from upkeep.domain.indicators import (
     estimable,
     estimate_1rm,
     formula_of,
+    half_up,
     latest_measures,
     load_for_reps,
     main_series,
@@ -660,3 +662,11 @@ def test_max_load_by_reps_boundary_12_and_13_plus() -> None:
     sets = [lift(12, 80), lift(13, 70), lift(25, 60), lift(12, 70, kind="warmup")]
     found = dict(max_load_by_reps(sets))
     assert found[12].value == 80000 and found[REPS_13_PLUS].value == 70000 and 25 not in found
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("5/2", 3), ("-5/2", -2), ("7/3", 2), ("-7/3", -2), ("0", 0), ("149/100", 1), ("3/2", 2)],
+)
+def test_half_up_rounds_an_exact_fraction_half_up(value: str, expected: int) -> None:
+    assert half_up(Fraction(value)) == expected

@@ -29,10 +29,15 @@ Main flows:
 - **Session logging**: home (`GET /`) resumes the open session or starts one (`POST /seances` → `HX-Redirect`) → session page (`GET /seances/{id}`, whole state read from the database) → « − » / « + » are GETs re-rendering the set form (no write) → ✓ (`POST /seances/{id}/series`) writes the set and missing settings in one transaction, then returns the block with ⭐ and the next prefill, both recomputed from stored facts → close (`POST …/cloture`) → summary. Rules: `domain/sessions`, `domain/indicators`; design note `docs/architecture/2026-11-03-l4-session-logging.md` (D-061 to D-066).
 - **History**: `GET /historique` (sessions per week, then month groups of 20 sessions by keyset, « Plus anciennes » appends the next page) → a closed `GET /seances/{id}` is the detail: sets and settings corrected through the L4 paths with `require_open=False`, answer the exercise section and the totals out of band; `DELETE /seances/{id}` sets `session.deleted_at` only, every reader filters it out (D-067, D-070).
 - **Progress**: `GET /progression` (exercises with history) → `GET /progression/{id}` (last performance, RM table for strength, chart caption and data table, records) → `progress-chart.js` fetches `GET /api/progression/{id}` (display numbers and French labels from the server) and draws it with vendored Chart.js; `POST /rm/{id}` and `DELETE /rm/mesures/{id}` re-render the RM section; `PATCH /reglages` stores the 1RM formula (`app_setting` `rm.formula`). Every indicator is recomputed from stored facts on each request (D-068, D-069). Design note `docs/architecture/2026-11-03-l5-tracking.md`.
-- **Goals** (C1): `GET /objectifs` (goals by family, active then reached / abandoned) → `GET /objectifs/nouveau` (choose a metric of `domain/metrics`, then `?metrique=` the form) → `POST /objectifs` (`HX-Redirect`) → `GET` / `PATCH /objectifs/{id}` (edit; the metric never changes), `PATCH …/statut` (reached, abandoned, reopened), `DELETE` (soft). A performance goal's exercise must record what the metric needs (`storage/exercises.core_quantities`).
+- **Goals** (C1): `GET /objectifs` (goals by family, active then reached / abandoned) → `GET /objectifs/nouveau` (choose a metric of `domain/metrics`, then `?metrique=` the form) → `POST /objectifs` (`HX-Redirect`) → `GET` / `PATCH /objectifs/{id}` (edit; the metric never changes), `PATCH …/statut` (reached, abandoned, reopened), `DELETE` (soft). A performance goal's exercise must record what the metric needs (`storage/exercises.core_quantities`). G1: the list, the goal page (`goal_progress.goal_page`) and `GET /` read progress through `services/goal_progress` in one snapshot; the « Progression » section is also swapped out of band after an edit or a status change. Current values, gaps, ETA (7 700 kcal/kg, ± 25 %) and adherence are computed on each read, never stored. Design note `docs/architecture/2026-12-16-g1-goal-progress.md` (D-180 to D-185).
+- **Body** (B1): `GET /corps` (quick weight form prefilled with the last weight, latest values with trend and provenance, composition, goal coherence, chart) → « − » / « + » are `GET /corps/saisie` (no write) → `POST /corps/mesures` writes one reading (`HX-Redirect` to `/corps`, so the page and the chart are re-read) → `GET /corps/mesures` (list by date, keyset pages grouped by month, metric filter), `GET /corps/mesures/nouvelle` (full form), `GET` / `PATCH /corps/mesures/{id}` (the metric never changes), `DELETE` (soft) → `progress-chart.js` fetches `GET /api/corps/graphique` (weight and body fat: readings as points, trend as a line). Trend, lean mass and coherence are computed on each read from the stored readings, never stored (D-085, D-110 to D-113). Design note `docs/architecture/2026-12-16-b1-body.md`.
+- **Foods** (N1): `GET /aliments` (personal foods by name, or ranked results for `?q=`; `?archives=1` lists active and archived) → `GET /aliments/recherche?q=` (results fragment) → `GET /aliments/nouveau` → `POST /aliments` (`HX-Redirect`) → `GET` / `PATCH /aliments/{id}` (a CIQUAL or archived food is not editable), `POST` / `DELETE …/archive`, aliases `…/alias`, portions `…/portions` (soft delete). Per-100 g nutrients are integers, `NULL` is unknown. Design note `docs/architecture/2026-12-16-n1-food-reference.md` (D-120 to D-124).
+- **Food log and recipes** (N3): `GET /nutrition[/{date}]` (the day in four meals, totals per meal and per day, « partiel » when a nutrient is unknown) → `GET …/ajout`, `…/recherche`, `…/saisie` (panel, search with recent foods, quantity form; no write) → `POST /nutrition/{date}/entrees` (one portion chip = one tap), `PATCH` / `DELETE /nutrition/entrees/{id}` (soft), `POST` / `DELETE …/complet`; each write answers the meal section, the day panels and `#annonce`. `GET /recettes`, `/recettes/{id}`: a recipe is a `food` row with a `recipe` row and ingredients; its nutrients are computed from the ingredients on every read (exact fraction through `domain/foods.amounts`), so a recipe edit changes past days (D-140, D-141). Totals are never stored (D-145); `services/food_log.day`, `day_totals` and `add_entries` are what N4, E1, G1 and A1 reuse. Design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md` (D-140 to D-146).
+- **Nutrition plans and exclusions** (N4): `GET /plans` (plans by period, the one active today first) → `GET /plans/nouveau` (`?debut=`) → `POST /plans` (`HX-Redirect`; a plan starting after the start of an open-ended one closes it the day before, in the same transaction; other overlaps are refused) → `GET` / `PATCH /plans/{id}`, `DELETE` (soft after a confirmation step). The plan's targets are the nutrition goals (D-151); the day view's plan panel judges the eaten totals against the plan active on that day (remaining, over, cap, minimum), recomputed on every read. `GET /exclusions` (+ `/recherche`), `POST` / `PATCH` / `DELETE`: a food or a term, kind refused or limited; a logged or about-to-be-logged excluded food shows a warning and is never blocked (D-153). Design note `docs/architecture/2026-12-16-n4-nutrition-plans.md` (D-150 to D-154).
+- **AI ingestion** (A1, only with an `aiport:` section): `GET /repas-texte` (capture: text, day, meal) → `POST /repas-texte` stores the raw input `pending`, calls aiport through `LlmPort` (outside any database transaction), validates the JSON answer (one retry if invalid) and stores `parsed` or `failed`, then `HX-Redirect` to `GET /repas-texte/{id}`. The draft is recomputed on every read from the stored parse and the user's foods, aliases and portions (`domain/meal_resolution`); picks, steppers and portion chips are GETs that write nothing; nutrients come only from the reference, an unknown item is searched or estimated on demand (`low` confidence, `llm_estimate`). `POST …/validation` writes the entries, the remembered aliases and portions and the `committed` status in one transaction. Without the section every route is 404 and the day view is unchanged. Design note `docs/architecture/2026-12-16-a1-text-meal-parsing.md` (D-160 to D-167).
 - **Settings** (C1): `GET /reglages` (Profil, 1RM formula, Données) → `PATCH /reglages/profil` (saved with a button, an emptied field is cleared), `PATCH /reglages` (formula, on change), plain links to `GET /api/export`.
 - **Pairing**: `upkeep device add NAME` prints a one-time code → the browser posts it to `/appairage` → hashed token stored, `upkeep_device` cookie set (D-040, D-049).
-- **Operations**: `upkeep migrate` (upgrade only, no seed data; an unknown revision is refused before any snapshot or write, D-082, D-083), `upkeep backup`, `upkeep export` (JSON or CSV to a new file, one read transaction; the same bytes as the « Réglages » download `GET /api/export`, D-074), `upkeep restore` (server stopped: supervisor lock and port probe; the current database kept aside, an older snapshot migrated, D-075), `upkeep device …`, `upkeep serve` (CLI calls the same services and storage); `upkeep supervise` runs `upkeep serve` as a child; `upkeep update` pulls `main`, syncs, migrates in a new process, then sends SIGHUP to the supervisor, which re-executes itself (D-051, D-052); on Jelastic, systemd runs `upkeep serve` instead of `upkeep supervise` (D-076). Install guides: `docs/deployment/nas.md`, `docs/deployment/jelastic.md`; moving between them: `docs/deployment/migration.md`.
+- **Operations**: `upkeep migrate` (upgrade only, no seed data; an unknown revision is refused before any snapshot or write, D-082, D-083), `upkeep backup`, `upkeep export` (JSON or CSV to a new file, one read transaction; the same bytes as the « Réglages » download `GET /api/export`, D-074), `upkeep restore` (server stopped: supervisor lock and port probe; the current database kept aside, an older snapshot migrated, D-075), `upkeep device …`, `upkeep serve` (CLI calls the same services and storage); `upkeep supervise` runs `upkeep serve` as a child; `upkeep update` pulls `main`, syncs, migrates in a new process, then sends SIGHUP to the supervisor, which re-executes itself (D-051, D-052); on Jelastic, systemd runs `upkeep serve` instead of `upkeep supervise` (D-076). The export is `format_version` 2; `read_json` reads 1 and 2 (D-190). `install.sh` (repository root, bash, tested with stubbed tools) installs on macOS or Linux: uv, clone, `uv sync`, settings, `migrate`, optional CIQUAL import (`UPKEEP_CIQUAL_FILE`), optional start-at-boot (`--service`: systemd user unit running `upkeep serve`, or launchd agent `dev.upkeep` running `upkeep supervise`) and pairing (`--pair NAME`); it never overwrites settings, data or a service file (D-192 to D-196). Install guides: `docs/deployment/mac.md`, `docs/deployment/nas.md`, `docs/deployment/jelastic.md`; moving between them: `docs/deployment/migration.md`.
 
 ## Layers
 
@@ -70,6 +75,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Restart delay policy of the supervisor | `domain/supervision` |
 | Supervise `upkeep serve` (restart, logs, single instance) | `ops/supervise` |
 | Self-update of a deployed clone (pull, sync, migrate, restart) | `ops/update` |
+| First install on a host (uv, clone, settings, database, CIQUAL, service, pairing code) | `install.sh` (D-192 to D-196) |
 | Log line format (UTC) of the server and the supervisor | `ops/logs.utc_formatter` |
 | `upkeep <command> --config <path>` run by a given Python in a new process | `ops/commands.self_command` |
 | Database timestamp text (UTC `YYYY-MM-DDTHH:MM:SSZ`) | `domain/timestamps` |
@@ -84,17 +90,65 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Device, pairing code and token rules | `domain/devices` |
 | Text normalisation (search, aliases, name uniqueness, codes) | `domain/text` |
 | Text read as a non-negative integer (ASCII digits only, before `int()`) | `domain/text.is_digits` |
-| Canonical integers ↔ display and input text (kg, km / m, m:ss; compact target durations; pace, speed, density, chart numbers `chart_number`, duration tick steps `chart_duration_step`, data-table numbers `column_number`, L5) | `domain/units` |
+| Canonical integers ↔ display and input text (kg, whole grams `GRAMS`, km / m, m:ss; compact target durations; pace, speed, density, chart numbers `chart_number`, duration tick steps `chart_duration_step`, data-table numbers `column_number`, L5) | `domain/units` |
 | Catalog rules (variables, exercises, fields, aliases) | `domain/catalog` |
 | Movement pattern and equipment of an exercise in their first-seen spelling | `domain/catalog.with_known_spellings` |
 | At least one measure per exercise (field removal, variable delete or scope change) | `domain/catalog.check_measures`, `check_linked_measures` |
 | Name uniqueness after normalisation (exercises, templates; error code as a parameter) | `domain/catalog.check_name` |
 | Template, menu, target and slot / option limit rules | `domain/templates` |
-| Fuzzy ranking of exercises | `domain/search` |
+| Fuzzy ranking of exercises and foods; tier scores (`ranked`, one ranking, `rank` built on it); a candidate set normalised once (`prepare`, `Prepared`, for speed) | `domain/search` |
+| Meal extraction and estimate schemas, prompts and their versions, answer reading, retry messages (A1, D-163) | `domain/meal_text` (`retry_request` shared by the two retries) |
+| Resolution of parsed items (food, quantity, confidence, state), corrections to remember, commit plan (A1, D-163, D-164) | `domain/meal_resolution` |
+| Readable text of a quantity in grams or servings | `domain/food_log.readable_quantity` |
+| aiport settings and the API key reference (`aiport:` section, key read from the `.env`) | `config.AiportSettings` (`Settings.aiport`) |
+| The AI port (messages, answer, error codes) | `services/llm` (`LlmPort`, `LlmMessage`, `LlmAnswer`, `LlmError`) |
+| The one HTTP call to aiport (`POST /api/runs`) and its error mapping; the only importer of httpx | `services/aiport.AiportClient` |
+| Raw input queries (text meals: pending, parsed, failed, committed) | `storage/raw_inputs` |
+| Text meal operations (submit, reprocess, draft, row, search, estimate, commit, discard) | `services/meal_text` |
+| Text meal routes (404 without aiport) | `web/routes/meal_text` |
+| A fake LLM for tests | `tests/support/fake_llm.py` |
+| Food, nutrient, portion rules; nutrients of a quantity (D-124) | `domain/foods` (`food_draft`, `nutrients_draft`, `check_editable`, `portion_key`, `portion_draft`, `amounts`; exact fractional grams, D-140) |
+| Recipe rules; a recipe's composition, yield and the parts of a fraction of it | `domain/recipes` (`recipe_draft`, `check_ingredient`, `Composition`, `parts`, `fraction_of`) |
+| Food log rules (entry draft, entry parts, meal and day totals, steppers of the entry form) | `domain/food_log` |
+| What a food id contains (nutrients per 100 g or a recipe composition), many ids at once | `services/foods.sources` (through `storage/foods.by_ids`, `storage/recipes.compositions`) |
+| Recipe and ingredient queries | `storage/recipes` |
+| Food entry, recent foods and completed-day queries | `storage/food_log` |
+| Recipe operations | `services/recipes` |
+| Food log operations; the day view and range totals read by N4, E1, G1; entry commit used by A1 | `services/food_log` (`day`, `day_totals`, `add_entries`; `add_entries_in` on a caller's connection, refusal `EntriesRefusedError`) |
+| Alias and portion writes on a caller's connection (one transaction with the entries, A1) | `services/foods.add_alias_in`, `add_portion_in`, `update_portion_in` |
+| Food log and recipe routes; the day view's panel list | `web/routes/food_log` (`day_panels`, adds the `food_log_plan.html` panel when a plan is active), `web/routes/recipes` |
+| Local date typed in a form (optional or `required=`; the one date field parser) | `domain/catalog.date_input` (over `timestamps.parse_day`) |
+| Nutrition plan rules (draft, plausible ranges, period overlap, successor closing, plan of a day, target judgement: target, cap, minimum) | `domain/nutrition_plans` (`plan_draft`, `check_no_overlap`, `to_close`, `plan_on`, `judge`; D-150 to D-152) |
+| Exclusion rules (kind check, draft, term matching, match of a food: refused before limited) | `domain/exclusions` (`exclusion_kind`, `exclusion_draft`, `term_matches`, `match`; D-153) |
+| Nutrition plan queries; row ↔ `Nutrients` | `storage/nutrition_plans` |
+| Exclusion queries | `storage/exclusions` |
+| Nutrition plan operations; the plan of a day with its judgement (read by the day view, E1, G1) | `services/nutrition_plans` (`day_plan`, `active_on`, `plans_between`) |
+| Whether foods are excluded (the one reader; never blocks a log) | `services/exclusions.matches` |
+| Plan and exclusion routes | `web/routes/nutrition_plans` (`/plans`), `web/routes/exclusions` (`/exclusions`) |
+| Energy rules: exercise setting and category default METs, basal (Katch-McArdle, Mifflin-St Jeor), exercise durations in a session, gross and net kcal, measured override draft, day expenditure, target and balance (D-170 to D-175) | `domain/energy` (`energy_setting_draft`, `basal`, `session_energy`, `day_energy`, `balance`; `round_kcal`, `met_text` are the one rounding and MET text) |
+| Age at a date | `domain/profile.age_on` |
+| Body value as of a day (trend or raw, B1 rule) | `domain/body.value_on` (`services/body.DailySeries.on`) |
+| Sessions of a date range; measured kcal write | `storage/sessions.sessions_between`, `set_measured_energy` |
+| Energy of a day, a day range (read by G1) or a session; measured kcal save | `services/energy` (`days_energy`, `day_energy`, `session_block`, `session_energy`, `save_measured_energy`) |
+| Energy texts (formula, method, origin, session lines, balance) | `web/display.Display.energy_formula`, `energy_method`, `exercise_energy_text`, `session_energy_origin`, `session_row_text`, `kcal` |
+| Energy panel of the day; session energy section and override route | `web/routes/food_log.day_panels` (`food_log_energy.html`), `web/routes/sessions` (`PATCH /seances/{id}/energie`, `session_energy.html`) |
+| Meal, precision, servings, day title, partial-total text | `web/display.Display.meal`, `precision`, `servings`, `day_title`, `amount` |
+| One year of simulated food log for performance tests | `tests/support/food_log.py` |
+| Nutrient columns of a table | `storage/schema.nutrient_columns` |
+| Food, alias, portion queries; row ↔ `Nutrients` | `storage/foods` |
+| Food, alias, portion and food-search operations (recipes found by search, `recent`) | `services/foods` |
+| Food routes | `web/routes/foods` |
+| CIQUAL constituent mapping, value reading and rounding, upsert plan | `domain/ciqual` (`CONSTITUENTS`, `amount`, `foods_of`, `plan`, `release_date`) |
+| Locating and reading the CIQUAL XML files | `storage/ciqual` |
+| CIQUAL rows of the food table (read by code, bulk insert, bulk update) | `storage/foods` (`ciqual_foods`, `insert_ciqual`, `update_ciqual`) |
+| CIQUAL import operation | `services/ciqual` (`read_release`, `import_release`) |
+| CIQUAL import from the CLI | `cli` (`food import-ciqual`) |
+| Personal copy of a CIQUAL food | `domain/foods.check_copyable`, `services/foods.copy_form` / `create_copy`, `web/routes/foods` (`/aliments/{id}/copie`) |
+| Nutrient value and food state text | `web/display.Display.nutrient`, `food_state` |
 | Session logging rules: start plan, plan order and current item, set prefill, steppers, set and settings validation | `domain/sessions` |
 | Records (⭐) and volume, computed from set facts (the only place; counted set types `RECORD_TYPES`, read by storage) | `domain/indicators` |
 | e1RM, RM table and formula, records by category, chart series, pace / speed / density, sessions per week (computed from facts, D-068 to D-070) | `domain/indicators` |
-| RM entry and formula form rules, month grouping of the history | `domain/progress` |
+| RM entry and formula form rules, month grouping of keyset lists (history, body measurements) | `domain/progress` |
 | Reorder a list by « Monter » / « Descendre » (fields, templates, slots, options) | `domain/ordering.moved` + `storage/positions.set_positions` |
 | Position of a row appended at the end of an ordered list (fields, templates, slots, options) | `storage/positions.next_position` |
 | Variable queries | `storage/variables` |
@@ -109,6 +163,23 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Goal operations (page, form choices, create, edit, status, delete) | `services/goals` |
 | Goal routes (list, chooser, form, status, delete) | `web/routes/goals` |
 | Goal target, title, subject, status; metric label, family, comparator and target hint texts | `web/display.Display.goal_target`, `goal_title`, `goal_subject`, `goal_status`, `metric_label`, `family`, `comparator`, `target_hint` |
+| Body measurement rules: draft, daily mean, trend EMA, display-step rounding `rounded_to_step`, steppers `stepped_value` / `step_text`, lean mass, `composition`, goal `coherence` (B1, D-110 to D-113) | `domain/body` |
+| A required ISO date not after today in a form | `domain/catalog.date_input` |
+| Integer division rounded half up | `domain/indicators.rounded_ratio` |
+| Body measurement schema (`body_measurement`, revision `0003`) | `storage/schema.body_measurement`, `storage/migrations/versions/0003_body_measurement.py` |
+| Body measurement queries (soft delete, latest per metric, keyset page) | `storage/body` |
+| Active goals of given metrics, in goal order | `services/goals.active_goals` (`active_goals_in` on a caller's connection) |
+| Body operations (page, quick form, create, edit, delete, list, chart data) | `services/body` |
+| Body routes (page, stepper, list, form, delete, chart JSON) | `web/routes/body` |
+| Derived values (lean mass, trend) at their display step; coherence reason text; lean-mass formula text | `web/display.Display.mass`, `derived_metric_value`, `derived_cell`, `coherence_text`, `lean_formula` |
+| Goal current value, gap, nutrition adherence (`on_target`, `adherence`), body / 1RM / pace / distance progress (G1, D-180, D-183) | `domain/goal_progress` |
+| 7 700 kcal/kg rule, reliability (complete days of the last 14), rate (`Rate.rounded_kcal_per_day`), ETA range (`Eta.weeks_min` / `weeks_max`) (G1, D-181, D-182) | `domain/forecast` |
+| Best qualifying pace set (distance at least the minimum), longest set | `domain/indicators.best_pace_set`, `longest_set` |
+| Goal progress, goals overview, goal page data, home summary (one read snapshot, batched window reads; D-184) | `services/goal_progress` |
+| Food totals of a range on a caller's connection | `services/food_log.day_totals_in` |
+| Formula, history and RM rows on a caller's connection | `services/progress.formula_in`, `history_in`, `rm_rows_in` |
+| Live goals, one goal, goal detail on a caller's connection | `services/goals.live_goals_in`, `goal_in`, `detail_in` |
+| Goal progress, ETA, reliability, adherence texts (G1) | `web/display.Display.goal_current`, `goal_gap`, `progress_basis`, `eta_text`, `eta_how`, `rate_text`, `reliability`, `adherence_text` |
 | Core quantity keys of a problem as words (`needs` parameter) | `web/display.needs_text` (through `web/forms.problem_text`) |
 | An id from a request within the database integer range (path, body), else 404 | `web/forms.RowId`, `row_id`, `select_id` (text from a select or button) |
 | Unique-constraint guard of a write (savepoint) | `storage/db.guarded_write` |
@@ -167,7 +238,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Refused catalog input → messages per input | `web/forms.form_errors` |
 | Show a failed htmx request (« Non enregistré, réessayer », focus back) | `web/static/js/request-errors.js` + `web/templates/_form_status.html` |
 | Draw a progress chart from its JSON (no text, no rule, no conversion) | `web/static/js/progress-chart.js` (Chart.js vendored) |
-| Chart JSON shape (labels, display numbers, French labels) | `web/routes/progress.chart_json` |
+| Chart JSON shape (labels, display numbers, French labels), shared by progress and body | `web/charts.chart_json` |
 | Computed values, table cells, formula names, series labels, RM origin text (L5) | `web/display.Display.rate`, `cell`, `formula`, `series_label`, `rm_origin` |
 | Today's local date in a route | `web/routes/history.local_today` (through `domain/sessions.local_start`) |
 | HTTP error → error page or JSON code; « Réessayer » link of a 5xx page (path and query kept) | `web/errors` (`_retry_path`) |
@@ -178,6 +249,8 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 
 ## Configuration
 
-Settings live in a YAML settings file (D-044), given to every command by `--config PATH` (default `config.yaml` in the current folder, git-ignored): `server:` host, port, public host name, `https: false` in V1 (D-013); `storage: data_dir` (relative to the settings file's folder); `backup: retention_days`; `calendar: time_zone` (IANA name, default `Europe/Brussels`, checked at load through `zoneinfo`, which the `tzdata` dependency guarantees on uv's Python and on DSM; `Settings.calendar.tz` is passed to the session services, D-065). The committed `config.example.yaml` documents every key and is the development configuration (`uv run upkeep <command> --config config.example.yaml`, data in `.local/dev-data/`). Secrets go in the `.env` file beside the settings file (git-ignored, template in `.env.example`); V1 needs none. `config.load_settings` reads both once, in `cli.py`, and the frozen `Settings` are passed down explicitly; no other layer reads the environment or these files. A missing or invalid file is an error, never a silent default.
+Settings live in a YAML settings file (D-044), given to every command by `--config PATH` (default `config.yaml` in the current folder, git-ignored): `server:` host, port, public host name, `https: false` in V1 (D-013); `storage: data_dir` (relative to the settings file's folder); `backup: retention_days`; `calendar: time_zone` (IANA name, default `Europe/Brussels`, checked at load through `zoneinfo`, which the `tzdata` dependency guarantees on uv's Python and on DSM; `Settings.calendar.tz` is passed to the session services, D-065). The committed `config.example.yaml` documents every key and is the development configuration (`uv run upkeep <command> --config config.example.yaml`, data in `.local/dev-data/`). Secrets go in the `.env` file beside the settings file (git-ignored, template in `.env.example`); the only one is the aiport API key.
+
+Optional `aiport:` section (A1, D-161): `base_url` (http or https, no user info or query), `model` (an aiport model alias), `timeout_seconds` (5–300, default 60), `api_key_secret` (the NAME of the key in the `.env`, default `AIPORT_API_KEY`; the key itself is never in the YAML). Without the section, `Settings.aiport` is `None`, `cli.serve` builds no adapter and text meal parsing is absent (404, no link). With the section but no key in the `.env`, loading fails naming the key, never its value. `config.load_settings` reads both once, in `cli.py`, and the frozen `Settings` are passed down explicitly; no other layer reads the environment or these files. A missing or invalid file is an error, never a silent default.
 
 YAML reading (D-081, D-090): the file is decoded as UTF-8 first (a BOM is tolerated; anything else, UTF-16 included, is refused as « not UTF-8 »), then parsed by PyYAML `safe_load` through a loader that refuses duplicate keys. An empty file or a top level that is not a mapping is refused; a non-string or unhashable key is refused and reported, never a crash. The optional sections `backup` and `calendar` may be present and empty (read as empty, defaults apply); `server` and `storage` are required. Write booleans as `true` / `false`.

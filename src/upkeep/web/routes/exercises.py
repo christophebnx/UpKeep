@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from upkeep.domain import energy
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.text import is_digits
 from upkeep.domain.vocabulary import EXERCISE_CATEGORIES, LOCATIONS
@@ -50,6 +51,8 @@ EXERCISE_IDS = {
     "location": "lieu-gym",
     "movement_pattern": "mouvement",
     "equipment": "equipement",
+    "energy_method": "energie-methode",
+    "met": "energie-met",
 }
 ADD_ID = "champ-ajout"
 ALIAS_ID = "alias-nouveau"
@@ -64,10 +67,20 @@ class ExerciseBody(BaseModel):
     location: str | None = Field(default=None, max_length=TEXT_MAX)
     movement_pattern: str | None = Field(default=None, max_length=TEXT_MAX)
     equipment: str | None = Field(default=None, max_length=TEXT_MAX)
+    energy_method: str | None = Field(default=None, max_length=TEXT_MAX)
+    met: str | None = Field(default=None, max_length=TEXT_MAX)
 
     def form(self) -> ExerciseForm:
         """The service form."""
-        return ExerciseForm(self.name, self.category, self.location, self.movement_pattern, self.equipment)
+        return ExerciseForm(
+            self.name,
+            self.category,
+            self.location,
+            self.movement_pattern,
+            self.equipment,
+            self.energy_method,
+            self.met,
+        )
 
 
 class AddFieldBody(BaseModel):
@@ -156,6 +169,8 @@ def _form_values(draft: Any = None, body: ExerciseBody | None = None) -> dict[st
             "location": DEFAULT_LOCATION,
             "movement_pattern": "",
             "equipment": "",
+            "energy_method": "",
+            "met": "",
         }
     return {
         "name": draft.name,
@@ -163,6 +178,8 @@ def _form_values(draft: Any = None, body: ExerciseBody | None = None) -> dict[st
         "location": draft.location,
         "movement_pattern": draft.movement_pattern or "",
         "equipment": draft.equipment or "",
+        "energy_method": draft.energy_method or "",
+        "met": "" if draft.met_tenths is None else energy.met_text(draft.met_tenths),
     }
 
 

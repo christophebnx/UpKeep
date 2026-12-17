@@ -1,0 +1,50 @@
+"""The shared chart JSON builder (B1, D-113)."""
+
+from __future__ import annotations
+
+from upkeep.domain.indicators import POINTS, Point, Series
+from upkeep.web import charts
+from upkeep.web.app import CATALOG
+from upkeep.web.display import Display
+from upkeep.web.locale import Catalog, load_catalog
+
+
+def _show() -> tuple[Display, Catalog]:
+    catalog = load_catalog(CATALOG)
+    return Display(catalog), catalog
+
+
+def test_empty_series_gives_the_empty_shape() -> None:
+    show, catalog = _show()
+    data = charts.chart_json(show, catalog, (), axis_key="", unit_key=None, label_of=lambda item: item.key)
+    assert data["series"] == [] and data["labels"] == [] and data["scale"] == ""
+
+
+def test_body_series_pair() -> None:
+    show, catalog = _show()
+    readings = Series(
+        "body.weight.reading", "weight", (Point("2026-12-01", 99_400), Point("2026-12-03", 99_000)), POINTS
+    )
+    line = Series("body.weight.trend", "weight", (Point("2026-12-01", 99_400), Point("2026-12-03", 99_360)))
+    data = charts.chart_json(
+        show,
+        catalog,
+        (readings, line),
+        axis_key="progress.axis.weight",
+        unit_key="unit.kg",
+        label_of=lambda s: s.key,
+    )
+    assert data["labels"] == ["01/12", "03/12"]
+    assert data["scale"] == "decimal"
+    assert [item["kind"] for item in data["series"]] == ["points", "line"]
+    assert data["series"][0]["values"] == [99.4, 99.0]
+    assert data["series"][1]["texts"] == ["99,4", "99,36"]
+
+
+def test_percent_and_length_axes_are_decimal() -> None:
+    show, catalog = _show()
+    fat = Series("f", "percent", (Point("2026-12-01", 310),), POINTS)
+    data = charts.chart_json(
+        show, catalog, (fat,), axis_key="progress.axis.weight", unit_key=None, label_of=lambda s: s.key
+    )
+    assert data["scale"] == "decimal" and data["series"][0]["values"] == [31.0]

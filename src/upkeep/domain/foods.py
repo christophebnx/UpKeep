@@ -1,0 +1,231 @@
+"""Rules of the food reference (D-120 to D-124): foods, their nutrients per 100 g, portions, and
+the nutrients of a quantity. Refusals are `catalog.CatalogError` (codes map to `catalog.error.*`
+strings in `web/`); form fields go through the shared validators of `domain/catalog`.
+
+Nutrients are canonical integers per 100 g (whole kcal for energy, mg for the others);
+`None` means unknown, never zero.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from fractions import Fraction
+
+from upkeep.domain import metrics, units
+from upkeep.domain.catalog import (
+    CatalogError,
+    Problem,
+    check_name,
+    choice_input,
+    raise_if,
+    text_input,
+    unit_input,
+)
+from upkeep.domain.indicators import half_up
+from upkeep.domain.provenance import Provenance, provenance_draft
+from upkeep.domain.search import STOP_WORDS
+from upkeep.domain.text import normalise
+from upkeep.domain.vocabulary import FOOD_STATES, PROVENANCE_CONFIDENCES
+
+NAME_MAX = 160
+PORTION_LABEL_MAX = 40
+PORTION_MAX_G = 5000
+ENERGY_MAX_KCAL = 900
+"""Pure fat: nothing holds more energy per 100 g."""
+MASS_MAX_MG = 100_000
+"""100 g of a nutrient in 100 g of food."""
+PART_OF: dict[str, str] = {"sugars": "carbohydrate", "saturated_fat": "fat"}
+"""A nutrient that is a part of another: it cannot exceed it."""
+MANUAL = "manual"
+CIQUAL = "ciqual"
+LLM_ESTIMATE = "llm_estimate"
+FORM_SOURCES: tuple[str, ...] = (MANUAL, LLM_ESTIMATE)
+"""The sources a food can be created with by a form or the service: never `ciqual` (N2 imports)."""
+LOW = "low"
+
+
+def nutrient_kind(key: str) -> str:
+    """The unit kind of a nutrient per 100 g: the kind of the metric `nutrition.<key>`, the one
+    mapping from a nutrient to its unit."""
+    return metrics.get(f"{metrics.NUTRITION}.{key}").kind
+
+
+@dataclass(frozen=True)
+class Nutrients:
+    """The nutrients per 100 g, in `metrics.NUTRIENTS` order; each `int | None` (None: unknown)."""
+
+    values: tuple[int | None, ...]
+
+    def __post_init__(self) -> None:
+        if len(self.values) != len(metrics.NUTRIENTS):
+            raise ValueError("one value per nutrient")
+
+    @classmethod
+    def from_mapping(cls, data: Mapping[str, int | None]) -> Nutrients:
+        """The nutrients of `data` (a missing key is unknown)."""
+        return cls(tuple(data.get(key) for key in metrics.NUTRIENTS))
+
+    def of(self, key: str) -> int | None:
+        """The value of nutrient `key`."""
+        return self.values[metrics.NUTRIENTS.index(key)]
+
+    def items(self) -> tuple[tuple[str, int | None], ...]:
+        """`(key, value)` for every nutrient, in order."""
+        return tuple(zip(metrics.NUTRIENTS, self.values, strict=True))
+
+    @property
+    def is_complete(self) -> bool:
+        """True when no nutrient is unknown."""
+        return all(value is not None for value in self.values)
+
+
+UNKNOWN = Nutrients((None,) * len(metrics.NUTRIENTS))
+
+
+def _range_problem(key: str, value: int) -> Problem | None:
+    if key == "energy":
+        return Problem(key, "energy_too_high", {"max": ENERGY_MAX_KCAL}) if value > ENERGY_MAX_KCAL else None
+    return Problem(key, "nutrient_above_100g") if value > MASS_MAX_MG else None
+
+
+def nutrients_draft(
+    problems: list[Problem], raw: Mapping[str, str | None], *, energy_required: bool
+) -> Nutrients:
+    """The nutrients typed in a form (`raw` by key, display units): empty is unknown, never zero.
+    Problems are collected on the nutrient's key; a part above its total is refused."""
+    values: dict[str, int | None] = {}
+    for key in metrics.NUTRIENTS:
+        value = unit_input(
+            problems, key, nutrient_kind(key), raw.get(key), required=energy_required and key == "energy"
+        )
+        problem = _range_problem(key, value) if value is not None else None
+        if problem is not None:
+            problems.append(problem)
+        values[key] = value
+    for part, total in PART_OF.items():
+        part_value, total_value = values[part], values[total]
+        if part_value is not None and total_value is not None and part_value > total_value:
+            problems.append(Problem(part, "part_exceeds_total", {"part": part, "total": total}))
+    return Nutrients.from_mapping(values)
+
+
+@dataclass(frozen=True)
+class FoodDraft:
+    """A food's validated attributes and provenance."""
+
+    name: str
+    state: str
+    nutrients: Nutrients
+    provenance: Provenance
+
+
+def food_draft(
+    raw_name: str | None,
+    raw_state: str | None,
+    raw_nutrients: Mapping[str, str | None],
+    raw_confidence: str | None,
+    *,
+    source: str,
+) -> FoodDraft:
+    """Validate a food form. `source` comes from the caller (`manual` or `llm_estimate`); an
+    `llm_estimate` food always has `low` confidence (brief section 6)."""
+    problems: list[Problem] = []
+    if source not in FORM_SOURCES:
+        problems.append(Problem("source", "invalid_choice"))
+    name = text_input(problems, "name", raw_name, NAME_MAX, required=True)
+    state = choice_input(problems, "state", raw_state, FOOD_STATES)
+    nutrients = nutrients_draft(problems, raw_nutrients, energy_required=True)
+    typed = provenance_draft(
+        problems, None, None, raw_confidence, sources=(), methods=(), confidences=PROVENANCE_CONFIDENCES
+    )
+    raise_if(problems)
+    assert name is not None and state is not None
+    confidence = LOW if source == LLM_ESTIMATE else typed.confidence
+    return FoodDraft(name, state, nutrients, Provenance(source, None, confidence))
+
+
+def check_food_name(name: str, personal_names: Iterable[str]) -> None:
+    """Refuse `name` (`food_name_taken`) when a personal food has it after `normalise`, archived
+    included; CIQUAL names are not the user's and are never passed (D-121)."""
+    check_name(name, personal_names, code="food_name_taken")
+
+
+def check_editable(source: str | None, archived: bool) -> None:
+    """A CIQUAL food is read-only (`food_read_only`, D-088) and an archived one cannot change
+    (`food_archived`)."""
+    if source == CIQUAL:
+        raise CatalogError([Problem("name", "food_read_only")])
+    check_not_archived(archived)
+
+
+def check_copyable(source: str | None, archived: bool) -> None:
+    """Only a live CIQUAL food can be copied (`food_not_ciqual`, `food_archived`; D-134)."""
+    if source != CIQUAL:
+        raise CatalogError([Problem("name", "food_not_ciqual")])
+    check_not_archived(archived)
+
+
+def check_not_archived(archived: bool) -> None:
+    """An archived food cannot change (`food_archived`); used alone for aliases and portions,
+    which a CIQUAL food accepts (D-121)."""
+    if archived:
+        raise CatalogError([Problem("name", "food_archived")])
+
+
+def portion_key(label: str) -> str:
+    """The key of a portion label, for uniqueness and matching (A1): normalised, stop-words
+    dropped (« un bol » → « bol »); a label of stop-words only keeps its normalised text."""
+    folded = normalise(label)
+    kept = [token for token in folded.split() if token not in STOP_WORDS]
+    return " ".join(kept) or folded
+
+
+@dataclass(frozen=True)
+class PortionDraft:
+    """A validated portion: its label as typed, its key and its whole grams."""
+
+    label: str
+    key: str
+    grams: int
+
+
+def portion_draft(raw_label: str | None, raw_grams: str | None, other_keys: Iterable[str]) -> PortionDraft:
+    """Validate a portion form; `other_keys` are the keys of the food's other live portions."""
+    problems: list[Problem] = []
+    label = text_input(problems, "label", raw_label, PORTION_LABEL_MAX, required=True)
+    grams = unit_input(problems, "grams", units.GRAMS, raw_grams, required=True)
+    if grams is not None and grams <= 0:
+        problems.append(Problem("grams", "must_be_positive"))
+    elif grams is not None and grams > PORTION_MAX_G:
+        problems.append(Problem("grams", "portion_too_large", {"max": PORTION_MAX_G}))
+    key = portion_key(label) if label is not None else ""
+    if label is not None and not problems and key in set(other_keys):
+        problems.append(Problem("label", "portion_taken"))
+    raise_if(problems)
+    assert label is not None and grams is not None
+    return PortionDraft(label, key, grams)
+
+
+@dataclass(frozen=True)
+class Amounts:
+    """The nutrients of a quantity: canonical values by key, and the keys unknown in some part."""
+
+    values: Mapping[str, int]
+    incomplete: frozenset[str]
+
+
+def amounts(parts: Iterable[tuple[Nutrients, int | Fraction]]) -> Amounts:
+    """The nutrients of `parts` (per-100 g nutrients and grams), the one computation of a
+    quantity's nutrients (D-124): Σ value * grams / 100, rounded half up once at the end. `grams` may
+    be an exact `Fraction` (a fraction of a recipe's ingredient, D-140). A key
+    unknown in a part is `incomplete`; its value sums the known parts."""
+    sums: dict[str, int | Fraction] = dict.fromkeys(metrics.NUTRIENTS, 0)
+    unknown: set[str] = set()
+    for nutrients, grams in parts:
+        for key, value in nutrients.items():
+            if value is None:
+                unknown.add(key)
+            else:
+                sums[key] += value * grams
+    return Amounts({key: half_up(Fraction(total, 100)) for key, total in sums.items()}, frozenset(unknown))

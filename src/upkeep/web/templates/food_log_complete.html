@@ -1,0 +1,15 @@
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import oob_announce %}
+<section id="jour-complet" class="section day-complete" aria-label="{{ t('food_log.complete_label') }}" data-request-scope>
+  {{ form_status(message=complete_slot or "", kind="error" if complete_slot else "") }}
+  {% if not view.can_log %}
+  <p class="muted">{{ t("food_log.future_notice") }}</p>
+  {% elif view.complete %}
+  <p><span class="tag">{{ t("food_log.complete_status") }}</span></p>
+  <button class="button" type="button" id="jour-rouvrir" hx-delete="/nutrition/{{ local_date }}/complet" hx-target="#jour-complet" hx-swap="outerHTML" hx-disabled-elt="this"{% if complete_focus %} autofocus{% endif %}>{{ t("food_log.reopen_button") }}</button>
+  {% else %}
+  <p class="muted">{{ t("food_log.complete_hint") }}</p>
+  <button class="button" type="button" id="jour-terminer" hx-post="/nutrition/{{ local_date }}/complet" hx-target="#jour-complet" hx-swap="outerHTML" hx-disabled-elt="this"{% if complete_focus %} autofocus{% endif %}>{{ t("food_log.complete_button") }}</button>
+  {% endif %}
+</section>
+{{ oob_announce(announce) }}

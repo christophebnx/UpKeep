@@ -6,6 +6,7 @@ deleted goals raise `NotFoundError`; refused input raises `CatalogError`."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -19,6 +20,7 @@ from upkeep.domain.goals import ACTIVE, GoalDraft, GoalGroup
 from upkeep.domain.metrics import MetricDefinition
 from upkeep.domain.timestamps import to_text
 from upkeep.services.templates import ExerciseGroup, ExerciseRef, exercise_groups
+from upkeep.storage import db
 from upkeep.storage import exercises as exercise_queries
 from upkeep.storage import goals as queries
 
@@ -58,6 +60,11 @@ class GoalView:
     def metric(self) -> MetricDefinition:
         """The goal's metric definition."""
         return metrics.get(self.metric_key)
+
+    @property
+    def is_body(self) -> bool:
+        """True for a body metric."""
+        return self.metric.family == metrics.BODY
 
 
 @dataclass(frozen=True)
@@ -121,7 +128,9 @@ def _row(connection: sa.Connection, user_id: int, goal_id: int) -> sa.Row:
     return row
 
 
-def _detail_view(connection: sa.Connection, user_id: int, goal_id: int) -> GoalView:
+def goal_in(connection: sa.Connection, user_id: int, goal_id: int) -> GoalView:
+    """A live goal of any status with its exercise on the caller's connection (unknown, foreign
+    or deleted: `NotFoundError`)."""
     row = queries.get_with_exercise(connection, user_id, goal_id)
     if row is None:
         raise NotFoundError(f"no goal {goal_id}")
@@ -179,29 +188,56 @@ def _draft(metric: MetricDefinition, form: GoalForm, today: str, previous: str |
     )
 
 
+def live_goals_in(connection: sa.Connection, user_id: int) -> list[GoalView]:
+    """The user's live goals (any status) on the caller's connection: the one read of goals."""
+    return [_view(row) for row in queries.list_live(connection, user_id)]
+
+
 def goals_page(engine: Engine, user_id: int) -> list[GoalGroup[GoalView]]:
     """The user's live goals, one group per family (`domain.goals.grouped`)."""
     with engine.begin() as connection:
-        return goals.grouped([_view(row) for row in queries.list_live(connection, user_id)])
+        return goals.grouped(live_goals_in(connection, user_id))
+
+
+def active_goals_in(connection: sa.Connection, user_id: int, metric_keys: Collection[str]) -> list[GoalView]:
+    """The live, active goals of `metric_keys` in goal order (deadline, none last, then
+    creation: `domain.goals.grouped`), read on the caller's connection (one snapshot)."""
+    wanted = live_goals_in(connection, user_id)
+    groups = goals.grouped(view for view in wanted if view.metric_key in metric_keys)
+    return [view for group in groups for view in group.active]
+
+
+def active_goals(engine: Engine, user_id: int, metric_keys: Collection[str]) -> list[GoalView]:
+    """`active_goals_in` in its own read transaction; the one goal query other modules use (B1)."""
+    with db.read_transaction(engine) as connection:
+        return active_goals_in(connection, user_id, metric_keys)
 
 
 def new_form(engine: Engine, user_id: int, metric_key: str) -> GoalFormView:
-    """The choices of the creation form of `metric_key` (an unknown key: `CatalogError`)."""
+    """The choices of the creation form of `metric_key` (an unknown key, or a nutrition metric,
+    which lives in the nutrition plan: `CatalogError`)."""
     metric = _metric(metric_key)
+    goals.check_creatable(metric)
     with engine.begin() as connection:
         return _form_view(connection, user_id, metric)
+
+
+def detail_in(connection: sa.Connection, user_id: int, goal_id: int) -> GoalDetail:
+    """`get_detail` on the caller's connection (G1: one snapshot with the goal's progress)."""
+    view = goal_in(connection, user_id, goal_id)
+    return GoalDetail(view, _form_view(connection, user_id, view.metric, view.exercise_id))
 
 
 def get_detail(engine: Engine, user_id: int, goal_id: int) -> GoalDetail:
     """A goal and its form's choices; the current exercise stays offered even when archived."""
     with engine.begin() as connection:
-        view = _detail_view(connection, user_id, goal_id)
-        return GoalDetail(view, _form_view(connection, user_id, view.metric, view.exercise_id))
+        return detail_in(connection, user_id, goal_id)
 
 
 def create(engine: Engine, user_id: int, metric_key: str, form: GoalForm, today: str, now: datetime) -> int:
     """Validate then insert an active goal; returns its id."""
     metric = _metric(metric_key)
+    goals.check_creatable(metric)
     draft = _draft(metric, form, today)
     with engine.begin() as connection:
         _check_exercise(connection, user_id, metric, draft, None)
@@ -217,7 +253,7 @@ def update(engine: Engine, user_id: int, goal_id: int, form: GoalForm, today: st
         draft = _draft(metric, form, today, row.deadline)
         _check_exercise(connection, user_id, metric, draft, row.exercise_id)
         queries.update(connection, user_id, goal_id, draft)
-        return _detail_view(connection, user_id, goal_id)
+        return goal_in(connection, user_id, goal_id)
 
 
 def set_status(engine: Engine, user_id: int, goal_id: int, raw_status: str | None, now: datetime) -> GoalView:
@@ -227,7 +263,7 @@ def set_status(engine: Engine, user_id: int, goal_id: int, raw_status: str | Non
         _row(connection, user_id, goal_id)
         changed_at = None if status == ACTIVE else to_text(now)
         queries.set_status(connection, user_id, goal_id, status, changed_at)
-        return _detail_view(connection, user_id, goal_id)
+        return goal_in(connection, user_id, goal_id)
 
 
 def delete(engine: Engine, user_id: int, goal_id: int, now: datetime) -> None:

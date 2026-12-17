@@ -1,0 +1,59 @@
+{# A recipe's ingredients and the add-by-search form (docs/ui-spec.md "N3 — Recipes"). After a
+   change the nutrients and the announcement follow out of band (`refresh`). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+<section id="recette-ingredients" class="section recipe-items" aria-labelledby="recette-ingredients-titre" data-request-scope{% if oob %} hx-swap-oob="true"{% endif %}>
+  {{ form_status() }}
+  <h2 id="recette-ingredients-titre">{{ t("recipe.ingredients_heading") }}</h2>
+  <p class="muted section__intro">{{ t("recipe.ingredients_intro") }}</p>
+  {% if recipe.items %}
+  <ul class="fields">
+    {% for item in recipe.items %}
+    {% set prefix = "ingredient-" ~ item.id %}
+    {% set is_open = edit_id == item.id %}
+    <li class="field-row" id="{{ prefix }}">
+      <p class="field-row__head"><span class="field-row__name">{{ item.name }}{% if item.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span></p>
+      <p class="field-row__summary">{{ t("recipe.item_line", grams=show.value("grams", item.grams), energy=show.energy_of(item.amounts)) }}</p>
+      {% if not recipe.archived %}
+      <div class="actions actions--inline">
+        <details class="field-row__edit"{% if is_open %} open{% endif %}>
+          <summary class="button" id="{{ prefix }}-modifier"{% if item_focus == prefix ~ "-modifier" %} autofocus{% endif %}>{{ t("action.edit") }}<span class="visually-hidden"> {{ item.name }}</span></summary>
+          <form id="{{ prefix }}-edition" class="portion-form" hx-patch="/recettes/{{ recipe.id }}/ingredients/{{ item.id }}" hx-target="#recette-ingredients" hx-swap="outerHTML" hx-disabled-elt="#{{ prefix }}-edition button">
+            <div class="field">
+              <label class="field__label" for="{{ prefix }}-grammes">{{ t("recipe.grams_label") }}</label>
+              <input class="input" id="{{ prefix }}-grammes" name="grams" type="text" value="{{ edit_grams if is_open else show.input_text('grams', item.grams) }}" maxlength="9" inputmode="numeric" autocomplete="off"{{ described(prefix ~ "-grammes", edit_errors, hint=false) }}>
+              {{ field_error(prefix ~ "-grammes", edit_errors) }}
+            </div>
+            <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+          </form>
+        </details>
+        <button class="button" type="button" hx-delete="/recettes/{{ recipe.id }}/ingredients/{{ item.id }}" hx-target="#recette-ingredients" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="{{ t('recipe.item_remove_label', food=item.name) }}">{{ t("action.remove") }}</button>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{{ t("recipe.no_ingredient") }}</p>
+  {% endif %}
+  {% if not recipe.archived %}
+  <div class="ingredient-add">
+    <div class="field">
+      <label class="field__label" for="ingredient-recherche">{{ t("recipe.ingredient_search") }}</label>
+      <input class="input" id="ingredient-recherche" name="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search" maxlength="80" aria-describedby="ingredient-recherche-aide" hx-get="/recettes/{{ recipe.id }}/ingredients/recherche" hx-trigger="input changed delay:200ms, search" hx-target="#ingredient-resultats" hx-swap="innerHTML"{% if item_focus == "ingredient-recherche" %} autofocus{% endif %}>
+      {{ field_hint("ingredient-recherche", t("recipe.ingredient_hint")) }}
+    </div>
+    <div id="ingredient-resultats">
+      {% if result_food %}
+      {% set results = [result_food] %}
+      {% include "recipe_item_results.html" %}
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% if refresh %}
+{% set oob = true %}
+{% include "recipe_nutrients.html" %}
+{{ oob_announce(announce) }}
+{% endif %}

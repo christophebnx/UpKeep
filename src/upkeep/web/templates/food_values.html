@@ -1,0 +1,15 @@
+<section id="aliment-valeurs" class="section food-values" aria-labelledby="aliment-valeurs-titre"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 id="aliment-valeurs-titre">{{ t("food.values_heading") }}</h2>
+  <table class="data-table">
+    <caption class="visually-hidden">{{ t("food.values_caption") }}</caption>
+    <tbody>
+      {% for key, value in detail.food.nutrients.items() %}
+      <tr>
+        <th scope="row"{% if key in part_of %} class="food-values__sub"{% endif %}>{{ show.nutrient_label(key) }}</th>
+        <td class="num">{% if value is none %}<span class="food-unknown">{{ show.nutrient(key, value) }}</span>{% else %}{{ show.nutrient(key, value) }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% include "food_attribution.html" %}
+</section>

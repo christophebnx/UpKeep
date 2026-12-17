@@ -1,0 +1,45 @@
+{# The draft form: day and meal, the rows, the total and the commit button. Every row change is a
+   GET re-render (nothing written); the picks live in the form values until « Ajouter ». #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import oob_announce %}
+{% from "_meal_text_row.html" import draft_row with context %}
+<form id="brouillon-formulaire" class="form" hx-post="/repas-texte/{{ view.id }}/validation" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#brouillon-formulaire button">
+  {{ form_status(slot, "error" if slot else "") }}
+  <p>{{ t("meal_text.when", date=show.local_date(view.local_date), meal=show.meal(view.meal)) }}</p>
+  <details class="when">
+    <summary class="button">{{ t("meal_text.change_when") }}</summary>
+    <div class="field">
+      <label class="field__label" for="brouillon-date">{{ t("food_log.date_label") }}</label>
+      <input class="input" id="brouillon-date" name="local_date" type="date" value="{{ view.local_date }}" required>
+    </div>
+    <div class="field">
+      <label class="field__label" for="brouillon-repas">{{ t("food_log.meal_label") }}</label>
+      <select class="input" id="brouillon-repas" name="meal">
+        {% for key in ("breakfast", "lunch", "snack", "dinner") %}
+        <option value="{{ key }}"{% if view.meal == key %} selected{% endif %}>{{ show.meal(key) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </details>
+  <h2>{{ t("meal_text.your_text") }}</h2>
+  <blockquote class="raw-text">{{ view.text }}</blockquote>
+  {% if view.rows %}
+  <p class="muted">{{ t("meal_text.draft_intro") }}</p>
+  {% for row in view.rows %}
+  {{ draft_row(row) }}
+  {% endfor %}
+  {% else %}
+  <p>{{ t("meal_text.empty_result") }}</p>
+  {% endif %}
+  <div class="commit-bar">
+    {% include "_meal_text_total.html" %}
+    {% if view.rows %}
+    <button class="button button--primary button--confirm" type="submit">{{ t("meal_text.commit") }}</button>
+    {% else %}
+    <p id="chargement-analyse" class="loading htmx-indicator" role="status">{{ t("meal_text.loading") }}</p>
+    <button class="button button--primary" type="button" hx-post="/repas-texte/{{ view.id }}/analyse" hx-swap="none" hx-request='{"timeout": {{ timeout_ms }}}' hx-indicator="#chargement-analyse" hx-disabled-elt="this">{{ t("action.retry") }}</button>
+    <a class="button" href="/repas-texte?date={{ view.local_date }}&amp;repas={{ view.meal }}">{{ t("meal_text.another") }}</a>
+    {% endif %}
+  </div>
+</form>
+{{ oob_announce(announce) }}

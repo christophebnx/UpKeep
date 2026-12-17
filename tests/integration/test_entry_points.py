@@ -28,7 +28,7 @@ def test_migrate_in_a_subprocess(settings_file: Path) -> None:
     result = run_cli("migrate", "--config", str(settings_file))
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        f"database {settings_file.parent / 'data' / 'upkeep.sqlite'} at revision 0002"
+        f"database {settings_file.parent / 'data' / 'upkeep.sqlite'} at revision 0008"
     ]
     assert (settings_file.parent / "data" / "upkeep.sqlite").is_file()
 
@@ -51,7 +51,7 @@ def test_console_script_migrates_and_refuses_a_bad_settings_file(settings_file: 
         [script, "migrate", "--config", str(settings_file)], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
-    assert done.stdout.endswith("upkeep.sqlite at revision 0002\n")
+    assert done.stdout.endswith("upkeep.sqlite at revision 0008\n")
     missing = tmp_path / "nope.yaml"
     refused = subprocess.run(
         [script, "migrate", "--config", str(missing)], capture_output=True, text=True, check=False

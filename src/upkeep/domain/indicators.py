@@ -12,6 +12,7 @@ import math
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from fractions import Fraction
 
 RECORD_TYPES: tuple[str, ...] = ("work", "rm_test")
 """Set types counted by records and volume."""
@@ -128,9 +129,14 @@ def round_count(sets: Iterable[LoggedSet]) -> int:
     return sum(1 for item in sets if item.counted)
 
 
-def _rounded_ratio(numerator: int, denominator: int) -> int:
+def rounded_ratio(numerator: int, denominator: int) -> int:
     """`numerator / denominator` rounded half up, in integers (no float drift)."""
     return (numerator * 2 + denominator) // (denominator * 2)
+
+
+def half_up(value: Fraction) -> int:
+    """`value` rounded half up to an integer: the one rounding of an exact fraction."""
+    return rounded_ratio(value.numerator, value.denominator)
 
 
 # --- RM estimation (D-069)
@@ -360,19 +366,42 @@ def pace_s_per_km(distance_m: int | None, duration_s: int | None) -> int | None:
     """Seconds per km of a set holding both a distance and a duration, else None."""
     if not distance_m or not duration_s:
         return None
-    return _rounded_ratio(duration_s * 1000, distance_m)
+    return rounded_ratio(duration_s * 1000, distance_m)
+
+
+def best_pace_set(sets: Iterable[LoggedSet], min_distance_m: int) -> LoggedSet | None:
+    """The counted set of at least `min_distance_m` with the lowest pace (G1); the earliest on a
+    tie (history order). A shorter set never qualifies."""
+    best: LoggedSet | None = None
+    best_pace = 0
+    for item in _counted(sets):
+        pace = pace_s_per_km(item.distance_m, item.duration_s)
+        if pace is None or (item.distance_m or 0) < min_distance_m:
+            continue
+        if best is None or pace < best_pace:
+            best, best_pace = item, pace
+    return best
+
+
+def longest_set(sets: Iterable[LoggedSet]) -> LoggedSet | None:
+    """The counted set with the largest distance (G1); the earliest on a tie, None without one."""
+    best: LoggedSet | None = None
+    for item in _counted(sets):
+        if (item.distance_m or 0) > ((best.distance_m or 0) if best else 0):
+            best = item
+    return best
 
 
 def speed_m_per_h(distance_m: int | None, duration_s: int | None) -> int | None:
     """Metres per hour of a set holding both a distance and a duration, else None."""
     if not distance_m or not duration_s:
         return None
-    return _rounded_ratio(distance_m * 3600, duration_s)
+    return rounded_ratio(distance_m * 3600, duration_s)
 
 
 def density_reps_per_h(reps: int, duration_s: int) -> int | None:
     """Repetitions per hour (shown per minute) of `reps` done in `duration_s`, else None."""
-    return _rounded_ratio(reps * 3600, duration_s) if reps and duration_s else None
+    return rounded_ratio(reps * 3600, duration_s) if reps and duration_s else None
 
 
 def _per_set(sets: Sequence[LoggedSet], value: Callable[[LoggedSet], int | None]) -> list[Best]:
@@ -732,4 +761,4 @@ def sessions_per_week(
 
 def average_tenths(weeks: Sequence[WeekCount]) -> int:
     """The average sessions per week in tenths (2,8 → 28), rounded half up; 0 without weeks."""
-    return _rounded_ratio(sum(week.count for week in weeks) * 10, len(weeks)) if weeks else 0
+    return rounded_ratio(sum(week.count for week in weeks) * 10, len(weeks)) if weeks else 0

@@ -1,0 +1,32 @@
+{# The computed values of a recipe: per serving, per 100 g and whole (docs/ui-spec.md "N3 —
+   Recipes"). Nothing is stored: every figure comes from the ingredients. #}
+{% set total_text = show.value("grams", recipe.total_grams) %}
+<section id="recette-valeurs" class="section recipe-values" aria-labelledby="recette-valeurs-titre"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 id="recette-valeurs-titre">{{ t("recipe.values_heading") }}</h2>
+  {% if recipe.items %}
+  <p class="muted">{{ t("recipe.meta", servings=t("recipe.servings_count.one" if recipe.servings == 1 else "recipe.servings_count.other", count=recipe.servings), total=total_text, origin=(t("recipe.origin.cooked") if recipe.origin == "cooked" else t("recipe.origin.sum")), serving=show.value("grams", recipe.serving_grams)) }}</p>
+  <table class="data-table recipe-values__table">
+    <caption class="visually-hidden">{{ t("recipe.values_heading") }}</caption>
+    <thead>
+      <tr>
+        <td></td>
+        <th scope="col" class="num">{{ t("recipe.col_serving") }}</th>
+        <th scope="col" class="num">{{ t("recipe.col_100g") }}</th>
+        <th scope="col" class="num recipe-whole">{{ t("recipe.col_whole") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for key in ("energy", "protein", "carbohydrate", "sugars", "fat", "saturated_fat", "fibre", "salt") %}
+      <tr>
+        <th scope="row"{% if key in ("sugars", "saturated_fat") %} class="food-values__sub"{% endif %}>{{ show.nutrient_label(key) }}</th>
+        {% for amounts in (recipe.per_serving, recipe.per_100g, recipe.whole) %}
+        <td class="num{% if loop.last %} recipe-whole{% endif %}">{{ show.amount(key, amounts) }}{% if key in amounts.incomplete %}<span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">{{ t("recipe.values_empty") }}</p>
+  {% endif %}
+</section>

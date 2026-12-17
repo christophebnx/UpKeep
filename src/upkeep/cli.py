@@ -29,12 +29,15 @@ from upkeep.config import ConfigError, Settings, load_settings
 from upkeep.domain import devices as device_rules
 from upkeep.domain.errors import DomainError
 from upkeep.domain.timestamps import to_text
+from upkeep.domain.users import SINGLE_USER_ID
 from upkeep.ops import restore as restore_guard
 from upkeep.ops import supervise, update
 from upkeep.ops.commands import self_command
 from upkeep.ops.errors import OpsError
 from upkeep.ops.logs import utc_formatter
 from upkeep.services import backups, devices, export
+from upkeep.services import ciqual as ciqual_import
+from upkeep.services.aiport import AiportClient
 from upkeep.storage import db, files, migrate
 from upkeep.storage.errors import MigrationError, StorageError
 from upkeep.web.app import create_app
@@ -45,7 +48,7 @@ DEFAULT_CONFIG = Path("config.yaml")
 NEVER = "-"
 
 Handler = Callable[[Settings, argparse.Namespace], None]
-DeviceHandler = Callable[[Engine, Settings, argparse.Namespace], None]
+ActionHandler = Callable[[Engine, Settings, argparse.Namespace], None]
 
 
 def _now() -> datetime:
@@ -185,12 +188,20 @@ def _open_current_database(settings: Settings) -> Engine:
     return engine
 
 
+def _llm(settings: Settings) -> AiportClient | None:
+    """The aiport adapter when the settings hold an `aiport:` section, else None (A1 is absent)."""
+    aiport = settings.aiport
+    if aiport is None:
+        return None
+    return AiportClient(aiport.base_url, aiport.model, aiport.timeout_seconds, aiport.api_key)
+
+
 def run_serve(settings: Settings, args: argparse.Namespace) -> None:
     """Serve the web app on the configured host and port (one worker), once the database is current."""
     del args
     engine = _open_current_database(settings)
     configure_logging()
-    app = create_app(settings, engine, clock=_now)
+    app = create_app(settings, engine, clock=_now, llm=_llm(settings))
     uvicorn.run(
         app,
         host=settings.server.host,
@@ -303,20 +314,59 @@ def _device_revoke(engine: Engine, settings: Settings, args: argparse.Namespace)
     print(f'device "{args.name.strip()}" revoked')
 
 
-DEVICE_ACTIONS: dict[str, tuple[str, DeviceHandler]] = {
+DEVICE_ACTIONS: dict[str, tuple[str, ActionHandler]] = {
     "add": ("add a device and print its one-time pairing code", _device_add),
     "list": ("list devices with their state and last use", _device_list),
     "revoke": ("revoke a device: its browser must pair again", _device_revoke),
 }
 
 
-def run_device(settings: Settings, args: argparse.Namespace) -> None:
-    """Run a `upkeep device` action on the current database (safe while the server runs: WAL)."""
+def _run_action(
+    actions: dict[str, tuple[str, ActionHandler]], settings: Settings, args: argparse.Namespace
+) -> None:
+    """Run the chosen action of a nested command on the current database (safe while the server runs: WAL)."""
     engine = _open_current_database(settings)
     try:
-        DEVICE_ACTIONS[args.action][1](engine, settings, args)
+        actions[args.action][1](engine, settings, args)
     finally:
         engine.dispose()
+
+
+def run_device(settings: Settings, args: argparse.Namespace) -> None:
+    """Run a `upkeep device` action on the current database."""
+    _run_action(DEVICE_ACTIONS, settings, args)
+
+
+def _import_ciqual(engine: Engine, settings: Settings, args: argparse.Namespace) -> None:
+    release = ciqual_import.read_release(args.path)  # every file error before any write
+    print(f"backup {_backup_now(settings)}")
+    report = ciqual_import.import_release(engine, SINGLE_USER_ID, release, _now())
+    label = f"CIQUAL {release.release_date}" if release.release_date else "CIQUAL release of unknown date"
+    print(
+        f"{label} from {release.folder}: {report.read} foods read; {report.created} created, "
+        f"{report.updated} updated, {report.unchanged} unchanged; "
+        f"{report.absent} kept absent from this release"
+    )
+
+
+FOOD_ACTIONS: dict[str, tuple[str, ActionHandler]] = {
+    "import-ciqual": ("import the extracted CIQUAL XML release into the food reference", _import_ciqual),
+}
+
+
+def run_food(settings: Settings, args: argparse.Namespace) -> None:
+    """Run a `upkeep food` action on the current database."""
+    _run_action(FOOD_ACTIONS, settings, args)
+
+
+def _food_arguments(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="<action>", required=True)
+    for name, (help_text, _) in FOOD_ACTIONS.items():
+        action = actions.add_parser(name, help=help_text)
+        action.add_argument(
+            "path", type=Path, help="folder of the extracted CIQUAL XML files, or one of them"
+        )
+        _config_argument(action)
 
 
 def _config_argument(parser: argparse.ArgumentParser) -> None:
@@ -376,6 +426,7 @@ COMMANDS: dict[str, Command] = {
     "device": Command(
         "add, list or revoke the devices allowed to use the app", run_device, _device_arguments
     ),
+    "food": Command("import the CIQUAL food table", run_food, _food_arguments),
 }
 
 

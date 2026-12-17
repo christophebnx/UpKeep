@@ -1,0 +1,10 @@
+{# The answer of an entry write: the first section is the htmx target, the other changed meals,
+   the day panels and the announcement are swapped out of band. #}
+{% from "_fields.html" import oob_announce %}
+{% for meal in changed %}
+{% set oob = not loop.first %}
+{% include "food_log_meal.html" %}
+{% endfor %}
+{% set oob = true %}
+{% include "food_log_panels.html" %}
+{{ oob_announce(announce) }}

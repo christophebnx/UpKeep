@@ -6,6 +6,24 @@ Each step ends with a **Check**: a command and the output to expect. Commands ru
 
 > **The data folder must be on the node's own disk.** Never put `data_dir` on a Jelastic Shared Storage container or any mounted network volume (NFS, GlusterFS…): SQLite's locking and its WAL need local storage (brief §7.3). A database on a network volume can be corrupted silently.
 
+## Quick install
+
+Do sections 1 and 2 first (node, dedicated user, git and curl: the script does not create users or install packages), then run the script as `upkeep` (a login session, e.g. `ssh upkeep@<node>`, so that `systemctl --user` works):
+
+```bash
+$ curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh \
+  | UPKEEP_DIR=/home/upkeep/upkeep UPKEEP_DATA_DIR=/home/upkeep/data bash -s -- --service --pair iPhone
+```
+
+It installs uv and Python, clones `main`, runs `uv sync --frozen`, creates `config.yaml` (data folder `UPKEEP_DATA_DIR`, on the node's own disk) and the database, then with `--service` writes the systemd **user** unit `~/.config/systemd/user/upkeep.service` (it runs `upkeep serve`, `Restart=on-failure`), enables and starts it, and enables lingering (`loginctl enable-linger upkeep`) so the unit starts at boot without a login. If lingering is refused, the script warns: run `# loginctl enable-linger upkeep` as `root`. `--pair iPhone` prints a one-time pairing code. It refuses to run as root, checks its inputs before writing anything and never overwrites `config.yaml`, data or an existing unit, so running it again is safe. `./install.sh --help` lists the options.
+
+- Optional CIQUAL table: `UPKEEP_CIQUAL_FILE=<folder, XML file or .7z>` imports it after the migration (`bsdtar`, `7zz`, `7z` or `7za` needed for a `.7z`).
+- `--data-dir PATH` is the same as `UPKEEP_DATA_DIR`, and wins over it. Never a Shared Storage or network volume.
+- Then edit `config.yaml` as in section 5 (`host`, `port`, `public_host`) and restart: `$ systemctl --user restart upkeep`. The script does not set them. Logs: `$ journalctl --user -u upkeep`.
+- The root **system** unit of section 7 (D-076) stays the manual alternative; do not run both for the same data folder.
+
+Then go on with section 8 (exposure and firewall). The numbered sections below are what the script does, step by step.
+
 ## 1. Environment and node
 
 1. Jelastic dashboard → **New Environment** → the **VPS** (or "Custom" / "Linux") tab → a **Ubuntu** (22.04 or later) or **AlmaLinux** (9 or later) node. One node, no load balancer, no Shared Storage.
@@ -83,13 +101,13 @@ $ .venv/bin/upkeep --version
 $ .venv/bin/upkeep migrate --config config.yaml
 ```
 
-When the data will come from another install (NAS), **skip the `migrate` line** and follow `docs/deployment/migration.md` from here: the restore creates the database.
+When the data will come from another install (NAS), follow `docs/deployment/migration.md` from here: the restore sets the empty database aside (`install.sh` already created it) and replaces it.
 
 **Check**: `upkeep 1.0.0` (or the current version), then `database /home/upkeep/data/upkeep.sqlite at revision 0001` (or the current head). Nothing else is printed: the database is empty. Create your exercises and templates in the app once it runs (section 9).
 
 ## 7. systemd unit
 
-systemd starts the server at boot, restarts it after a crash and keeps its logs, so `upkeep supervise` is not used on Jelastic (D-038, D-076). The daily backup runs inside the server, as on the NAS. As `root`, create `/etc/systemd/system/upkeep.service`:
+systemd starts the server at boot, restarts it after a crash and keeps its logs, so `upkeep supervise` is not used on Jelastic (D-038, D-076). The daily backup runs inside the server, as on the NAS. This is the manual alternative to `install.sh --service` (a user unit with lingering, D-194); with the script's unit, skip this section. As `root`, create `/etc/systemd/system/upkeep.service`:
 
 ```ini
 [Unit]
@@ -133,6 +151,8 @@ $ cd /home/upkeep/upkeep
 $ .venv/bin/upkeep device add iPhone --config config.yaml
 ```
 
+(Already done for the first device if you ran `install.sh --pair iPhone`; the code is valid 10 minutes.)
+
 Open the printed URL in Safari on the iPhone (with the public port when using an endpoint), type the 8 digits, tap « Appairer ». Same for the desktop browser with another name. Then create your exercises and session templates in the app (they start empty).
 
 **Check**: `$ .venv/bin/upkeep device list --config config.yaml` → a row `iPhone  paired  …`.
@@ -142,7 +162,8 @@ Open the printed URL in Safari on the iPhone (with the public port when using an
 - Logs: `# journalctl -u upkeep -f`.
 - Stop / start / restart: `# systemctl stop upkeep`, `# systemctl start upkeep`, `# systemctl restart upkeep`.
 - Manual backup: `$ .venv/bin/upkeep backup --config config.yaml` (the server also takes one every day into `/home/upkeep/data/backups/`).
-- Export: `$ .venv/bin/upkeep export /home/upkeep/export-$(date +%Y%m%d).json --config config.yaml` (or `--format csv`), or « Réglages » → « Données » in the browser.
+- With the script's user unit, replace `# systemctl …` and `# journalctl -u upkeep` by `$ systemctl --user …` and `$ journalctl --user -u upkeep`, here and in the update and restore sections.
+- Export (`format_version` 2, every table of release 2.0.0): `$ .venv/bin/upkeep export /home/upkeep/export-$(date +%Y%m%d).json --config config.yaml` (or `--format csv`), or « Réglages » → « Données » in the browser.
 - Revoke a lost device: `$ .venv/bin/upkeep device revoke <name> --config config.yaml`.
 
 **Check**: `$ ls /home/upkeep/data/backups` → `upkeep-<UTC time>.sqlite` files, the newest less than a day old.

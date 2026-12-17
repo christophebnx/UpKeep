@@ -1,0 +1,16 @@
+<section id="aliment-edition" class="section"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if detail.food.editable %}
+  <details class="food-edit" id="aliment-modifier">
+    <summary class="button">{{ t("food.edit_heading") }}</summary>
+    {% with oob=false, refresh=false, announce=none %}
+    {% include "food_form.html" %}
+    {% endwith %}
+  </details>
+  {% elif detail.food.archived %}
+  <p class="muted">{{ t("food.archived_notice") }}</p>
+  {% else %}
+  <p class="muted">{{ t("food.ciqual_note") }}</p>
+  <p class="muted">{{ t("food.copy_hint") }}</p>
+  <a class="button" id="aliment-copier" href="/aliments/{{ detail.food.id }}/copie">{{ t("food.copy_action") }}</a>
+  {% endif %}
+</section>

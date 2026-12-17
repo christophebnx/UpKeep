@@ -1,0 +1,23 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<TABLE>
+   <ALIM>
+      <alim_code> 1000 </alim_code>
+      <alim_nom_fr> Lentilles synthétiques, cuites </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1001 </alim_code>
+      <alim_nom_fr> Arrondi synthétique, renommé </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1002 </alim_code>
+      <alim_nom_fr> Énergie à arrondir </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+   <ALIM>
+      <alim_code> 1010 </alim_code>
+      <alim_nom_fr> Aliment ajouté </alim_nom_fr>
+      <alim_grp_code> 01 </alim_grp_code>
+   </ALIM>
+</TABLE>

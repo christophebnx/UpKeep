@@ -1,0 +1,310 @@
+/* Food log (docs/ui-spec.md, N3 — Day view and Add entry): tokens only. */
+.day-layout {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.day-head,
+.day-main,
+.day-panels {
+  min-width: 0;
+}
+
+.day-title {
+  margin-bottom: var(--space-3);
+}
+
+.day-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--target-gap);
+  align-items: center;
+  text-align: center;
+}
+
+.day-nav .button {
+  min-height: var(--target-min);
+  justify-content: center;
+}
+
+.day-nav__today {
+  color: var(--color-muted);
+}
+
+.day-pick {
+  margin-top: var(--space-3);
+}
+
+.day-pick__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+  margin-top: var(--space-3);
+}
+
+.panel {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.panel + .panel {
+  margin-top: var(--space-4);
+}
+
+.totals {
+  margin: 0;
+}
+
+.totals__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.totals__row dt {
+  margin: 0;
+}
+
+.totals__row dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals__row--energy dd {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+}
+
+.totals__row--sub dt {
+  padding-left: var(--space-4);
+}
+
+.totals__more > summary {
+  min-height: var(--target-min);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.partial {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+
+.meal {
+  margin-top: var(--space-6);
+}
+
+.meal__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.meal__total {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.entry > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: baseline;
+  min-height: var(--target-min);
+  padding: var(--space-2) 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.entry > summary::-webkit-details-marker {
+  display: none;
+}
+
+.entry > summary::after {
+  content: "▾";
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  color: var(--color-muted);
+}
+
+.entry__name {
+  font-weight: var(--weight-semibold);
+}
+
+.entry__energy {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.entry__line {
+  grid-column: 1;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.entry__edit {
+  padding-bottom: var(--space-3);
+}
+
+.meal__add,
+.add-panel,
+.entry-form {
+  margin-top: var(--space-3);
+}
+
+.add-panel h3:focus {
+  outline: none;
+}
+
+.rows--pick .pick {
+  padding: var(--space-2) 0;
+}
+
+.row__pick {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick__energy {
+  white-space: nowrap;
+}
+
+.chips--actions .chip {
+  background: none;
+  color: var(--color-text);
+}
+
+.chips--actions .chip:hover,
+.chips--actions .chip:active {
+  border-color: var(--color-accent);
+}
+
+.day-complete {
+  margin-top: var(--space-6);
+}
+
+@media (min-width: 64rem) {
+  .day-layout {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+
+  .day-head {
+    grid-column: 1 / -1;
+  }
+
+  .day-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .day-panels {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .day-head .day-nav {
+    max-width: 32rem;
+  }
+}
+
+/* Edit mode: « Retirer » (danger) is kept apart from « Enregistrer »: stacked full width on a phone,
+   pushed to the far end from 40rem on. */
+.entry-form__actions--edit {
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.entry-form__actions--edit > .button {
+  width: 100%;
+}
+
+@media (min-width: 40rem) {
+  .entry-form__actions--edit {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .entry-form__actions--edit > .button {
+    width: auto;
+  }
+}
+
+/* N4 — plan panel and exclusion warnings (docs/ui-spec.md "N4 — Day view plan panel"). */
+.plan-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  padding-left: var(--space-2);
+  border-left: 4px solid transparent;
+}
+
+.plan-row__value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-row__state {
+  grid-column: 1 / -1;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.plan-row[data-state="over_cap"] {
+  border-left-color: var(--color-danger);
+}
+
+.plan-row[data-state="over_cap"] .plan-row__state {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.plan-links {
+  margin-bottom: 0;
+}
+
+.tag--warn {
+  border-color: var(--color-danger);
+  color: var(--color-text);
+}
+
+.warning {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--color-danger);
+  background: var(--color-surface);
+}

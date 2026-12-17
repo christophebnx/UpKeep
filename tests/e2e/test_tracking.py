@@ -123,6 +123,7 @@ def year_phone(browser: Browser, year_app: LiveApp) -> Iterator[Watched]:
     yield from watched_page(browser, year_app, PHONE)
 
 
+@pytest.mark.timing
 def test_chart_ready_under_one_second_on_a_year(year_phone: Watched) -> None:
     for key in ("squat", "run"):
         year_phone.goto(f"/progression/{YEAR[key]}")
@@ -248,7 +249,9 @@ def test_l5_pages_fit_and_load_clean(
                 assert_targets(watched.page)
         if viewport is PHONE:
             header = watched.page.locator(".site-header").bounding_box()
-            assert header is not None and header["height"] <= 3 * TARGET_MIN + 8
+            assert (
+                header is not None and header["height"] <= 4 * TARGET_MIN + 24
+            )  # N1: « Aliments » wraps the catalog row
 
 
 def assert_targets(page: Page) -> None:

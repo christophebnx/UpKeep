@@ -1,0 +1,21 @@
+{# The add panel of a meal (docs/ui-spec.md "N3 — Add entry"): search and the recent foods. The
+   heading takes the focus, the search field does not (no keyboard opens). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import field_hint %}
+{% set key = meal.key %}
+<div class="add-panel">
+  {{ form_status(message=fctx.slot or "", kind="error" if fctx.slot else "", data_message=t("error.search_failed")) }}
+  <h3 id="ajout-{{ key }}-titre" tabindex="-1" autofocus>{{ show.add_heading(key) }}</h3>
+  <div class="field">
+    <label class="field__label" for="recherche-{{ key }}">{{ t("food_log.search_label") }}</label>
+    <input class="input" id="recherche-{{ key }}" name="q" type="search" value="{{ fctx.q }}" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search" maxlength="80" aria-describedby="recherche-{{ key }}-aide" hx-get="/nutrition/{{ local_date }}/recherche?repas={{ key }}" hx-trigger="input changed delay:200ms, search" hx-target="#resultats-{{ key }}" hx-swap="innerHTML">
+    {{ field_hint("recherche-" ~ key, t("food_log.search_hint")) }}
+  </div>
+  <div id="resultats-{{ key }}">
+    {% include "food_log_results.html" %}
+  </div>
+  <button class="button" type="button" id="fermer-{{ key }}" hx-get="/nutrition/{{ local_date }}/ajout?repas={{ key }}&amp;ferme=1" hx-target="#ajout-{{ key }}" hx-swap="innerHTML" hx-disabled-elt="this">{{ t("food_log.close") }}</button>
+  {% if meal_text_enabled %}
+  <a class="button" href="/repas-texte?date={{ local_date }}&amp;repas={{ key }}" aria-label="{{ t('meal_text.entry_panel_aria', meal=show.meal(key)) }}">{{ t("meal_text.entry_panel") }}</a>
+  {% endif %}
+</div>

@@ -6,6 +6,7 @@
   <h1><span id="exercice-titre">{{ detail.draft.name }}</span><span id="exercice-etat">{% if detail.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span></h1>
   <a class="button" href="/progression/{{ detail.id }}">{{ t("progress.link") }}</a>
 </div>
+<p id="exercice-energie" class="muted">{{ show.energy_method(detail.energy[0], detail.energy[1], default=detail.draft.energy_method is none) }}</p>
 <div class="exercise-detail">
   <section class="section exercise-detail__info" aria-labelledby="exercice-infos-titre">
     <h2 id="exercice-infos-titre">{{ t("exercise.section_info") }}</h2>

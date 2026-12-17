@@ -1,0 +1,56 @@
+{# The E1 section of a closed session (docs/ui-spec.md "E1 — Session energy section"): what the
+   session burned and the watch value that may replace the estimate. Reads `eb`
+   (services.energy.SessionBlock), `e_errors`, `e_values`, `e_open`, `e_status`, `announce`. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+{% from "_energy_notes.html" import notes %}
+{% set se = eb.session %}
+{% set has_value = se.origin == MEASURED %}
+{% set no_sets = not se.exercises and not has_value %}
+<section id="seance-energie" data-request-scope aria-labelledby="seance-energie-titre">
+  <h2 id="seance-energie-titre">{{ t("energy.session_heading") }}</h2>
+  {{ form_status(t("energy.saved_status") if e_status == "saved" else (t("energy.cleared_announce") if e_status == "cleared" else ""), "ok" if e_status else "") }}
+  {% if no_sets %}
+  <p class="muted">{{ t("energy.no_sets") }}</p>
+  {% else %}
+  {% if se.gross is none %}
+  {{ notes(eb.day.missing) }}
+  {% else %}
+  {% set net = show.kcal(se.net) if se.net is not none else t("energy.net_unknown") %}
+  <p class="energy-figures">{% if has_value %}{{ t("energy.figures_measured", gross=show.kcal(se.gross), net=net, origin=show.session_energy_origin(se)) }}{% else %}{{ t("energy.figures_estimated", gross=show.kcal(se.gross), net=net) }}{% endif %}{% if se.resting is none and has_value %} · {{ t("energy.no_rest_deduction") }}{% endif %}</p>
+  {% if has_value %}<p class="muted">{{ t("energy.replaced", estimate=show.kcal(se.estimate)) }}</p>{% endif %}
+  {% if se.net is none %}{{ notes(eb.day.missing) }}{% endif %}
+  {% endif %}
+  <details{% if e_open %} open{% endif %}>
+    <summary{% if e_status %} autofocus{% endif %}>{{ t("energy.measure_edit") if has_value else t("energy.measure_open") }}</summary>
+    <form id="energie-formulaire" class="form" hx-patch="/seances/{{ se.session_id }}/energie" hx-target="#seance-energie" hx-swap="outerHTML" hx-disabled-elt="#energie-formulaire button">
+      <div class="field">
+        <label class="field__label" for="energie-kcal">{{ t("energy.measured_label") }}</label>
+        <input class="input" id="energie-kcal" name="measured_kcal" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" required autocomplete="off"{% if e_errors.first_id == "energie-kcal" %} autofocus{% endif %} value="{{ e_values.measured_kcal }}"{{ described("energie-kcal", e_errors) }}>
+        {{ field_error("energie-kcal", e_errors) }}
+        {{ field_hint("energie-kcal", t("energy.measured_hint")) }}
+      </div>
+      <fieldset class="chips" id="energie-source"{% if e_errors.get("energie-source") %} aria-describedby="energie-source-erreur"{% endif %}>
+        <legend class="field__label">{{ t("energy.source_legend") }}</legend>
+        {% for key in ("device", "manual") %}
+        <label class="chip"><input class="chip__input" type="radio" name="source" value="{{ key }}" id="energie-source-{{ key }}"{% if e_values.source == key %} checked{% endif %}>{{ show.energy_source(key) }}</label>
+        {% endfor %}
+        {{ field_error("energie-source", e_errors) }}
+      </fieldset>
+      <div class="actions">
+        <button class="button button--primary" type="submit">{{ t("action.save") }}</button>
+        {% if has_value %}
+        <button class="button" type="button" hx-patch="/seances/{{ se.session_id }}/energie" hx-vals='{"measured_kcal": "", "source": ""}' hx-target="#seance-energie" hx-swap="outerHTML">{{ t("energy.clear") }}</button>
+        {% endif %}
+      </div>
+    </form>
+  </details>
+  <details class="totals__more">
+    <summary>{{ t("energy.how") }}</summary>
+    <ul class="energy-how">
+      {% for line in show.session_energy_how(se, se.title or t("session.free_title")) %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{{ oob_announce(announce) }}

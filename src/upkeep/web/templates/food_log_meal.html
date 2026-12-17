@@ -1,0 +1,46 @@
+{# One meal section (docs/ui-spec.md "N3 — Day view"): entries, add area. Reads `meal`, `view`,
+   `local_date`, `oob`, `focus`, `add_meal` / `add_ctx`, `edit_ctx`. #}
+{% from "_form_status.html" import form_status %}
+{% set key = meal.key %}
+<section class="meal" id="repas-{{ key }}" aria-labelledby="repas-{{ key }}-titre" data-request-scope{% if oob %} hx-swap-oob="true"{% endif %}>
+  {{ form_status() }}
+  <div class="meal__head">
+    <h2 id="repas-{{ key }}-titre">{{ show.meal(key) }}</h2>
+    {% if meal.entries %}
+    <p class="meal__total">{{ show.energy_of(meal.amounts) }}{% if "energy" in meal.amounts.incomplete and meal.amounts.values["energy"] %}<span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</p>
+    {% endif %}
+  </div>
+  {% if meal.entries %}
+  <ul class="rows">
+    {% for entry in meal.entries %}
+    {% set quantity = show.entry_quantity(entry.grams, entry.servings) %}
+    {% set shown = (entry.portion_label ~ " · " ~ quantity) if entry.portion_label else quantity %}
+    {% set is_open = edit_ctx and edit_ctx.entry_id == entry.id %}
+    <li>
+      <details class="entry" id="entree-{{ entry.id }}"{% if is_open %} open{% else %} hx-get="/nutrition/{{ local_date }}/saisie?repas={{ key }}&amp;aliment={{ entry.food_id }}&amp;entree={{ entry.id }}" hx-trigger="toggle once" hx-target="#entree-{{ entry.id }}-edition" hx-swap="innerHTML"{% endif %}>
+        <summary class="entry__summary" aria-label="{{ t('food_log.entry_aria', food=entry.name, quantity=shown, energy=show.energy_of(entry.amounts)) }}{% if entry.exclusion %}{{ ", " ~ show.exclusion_entry(entry.exclusion) }}{% endif %}"{% if focus == "entree-" ~ entry.id %} autofocus{% endif %}>
+          <span class="entry__name">{{ entry.name }}{% if entry.archived %}<span class="tag">{{ t("tag.archived_f") if entry.is_recipe else t("tag.archived_m") }}</span>{% endif %}{% if entry.is_recipe %}<span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}{% if entry.exclusion %}<span class="tag{% if entry.exclusion.kind == 'refused' %} tag--warn{% endif %}">{{ show.exclusion_tag(entry.exclusion) }}</span>{% endif %}</span>
+          <span class="entry__energy">{{ show.energy_of(entry.amounts) }}</span>
+          <span class="entry__line">{{ t("food_log.entry_line", quantity=shown, precision=show.precision(entry.precision)) }}{% if entry.exclusion and entry.exclusion.via %} · {{ show.exclusion_via(entry.exclusion) }}{% endif %}</span>
+        </summary>
+        <div class="entry__edit" id="entree-{{ entry.id }}-edition">
+          {% if is_open %}{% set fctx = edit_ctx %}{% include "food_log_entry_form.html" %}{% endif %}
+        </div>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{{ t("food_log.empty_meal") }}</p>
+  {% endif %}
+  {% if view.can_log %}
+  <div id="ajout-{{ key }}" class="meal__add">
+    {% if add_meal == key and add_ctx %}
+    {% set fctx = add_ctx %}
+    {% if add_ctx.kind == "form" %}{% include "food_log_entry_form.html" %}{% else %}{% include "food_log_add.html" %}{% endif %}
+    {% else %}
+    {% include "food_log_add_button.html" %}
+    {% endif %}
+  </div>
+  {% endif %}
+</section>

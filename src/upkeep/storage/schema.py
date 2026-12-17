@@ -12,7 +12,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 
-from upkeep.domain import vocabulary
+from upkeep.domain import metrics, vocabulary
 from upkeep.domain.provenance import PARTS
 
 NAMING_CONVENTION = {
@@ -86,6 +86,17 @@ def provenance_columns(
     return items
 
 
+def nutrient_columns(*, positive: bool = False) -> list[sa.SchemaItem]:
+    """One nullable integer column per key of `metrics.NUTRIENTS`, each `CHECK >= 0` (N1, D-120):
+    the amount per 100 g in the canonical unit of the metric `nutrition.<key>` (kcal or mg).
+    `NULL` is unknown, never zero. `positive=True` makes it `CHECK > 0` (plan targets, D-150)."""
+    items: list[sa.SchemaItem] = []
+    bound = ">" if positive else ">="
+    for key in metrics.NUTRIENTS:
+        items += [_int(key), sa.CheckConstraint(f"{key} {bound} 0", name=key)]
+    return items
+
+
 variable = sa.Table(
     "variable",
     metadata,
@@ -124,9 +135,13 @@ exercise = sa.Table(
     _text("equipment", nullable=True),
     _text("location"),
     _text("archived_at", nullable=True),
+    _text("energy_method", nullable=True),
+    _int("met_tenths"),
     sa.UniqueConstraint("user_id", "name"),
     _one_of("category", vocabulary.EXERCISE_CATEGORIES),
     _one_of("location", vocabulary.LOCATIONS),
+    _one_of("energy_method", vocabulary.ENERGY_METHODS),
+    sa.CheckConstraint("met_tenths BETWEEN 10 AND 200", name="met_tenths"),
 )
 
 exercise_field = sa.Table(
@@ -227,8 +242,12 @@ session = sa.Table(
     _text("notes", nullable=True),
     _text("status"),
     _text("deleted_at", nullable=True),
+    _int("measured_kcal"),
+    *provenance_columns(sources=vocabulary.SESSION_ENERGY_SOURCES),
     _one_of("location", vocabulary.SESSION_LOCATIONS),
     _one_of("status", vocabulary.SESSION_STATUSES),
+    sa.CheckConstraint("measured_kcal BETWEEN 1 AND 5000", name="measured_kcal"),
+    sa.CheckConstraint("source IS NULL OR measured_kcal IS NOT NULL", name="source_needs_kcal"),
     sa.CheckConstraint(
         "(status = 'open' AND ended_at IS NULL) OR (status = 'closed' AND ended_at IS NOT NULL)",
         name="status_ended_at",
@@ -338,6 +357,201 @@ goal = sa.Table(
         name="status_changed_at",
     ),
     sa.Index("ix_goal_exercise_id", "exercise_id"),
+)
+
+body_measurement = sa.Table(
+    "body_measurement",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("metric_key"),
+    _int("value", nullable=False),
+    _text("measured_on"),
+    *provenance_columns(
+        methods=tuple(
+            method
+            for method in vocabulary.PROVENANCE_METHODS
+            if any(method in metric.methods for metric in metrics.of_family(metrics.BODY))
+        ),
+        confidences=vocabulary.PROVENANCE_CONFIDENCES,
+    ),
+    _text("note", nullable=True),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    sa.CheckConstraint("value > 0", name="value_positive"),
+    sa.Index("ix_body_measurement_user_id_metric_key_measured_on", "user_id", "metric_key", "measured_on"),
+)
+
+food = sa.Table(
+    "food",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("name"),
+    _text("state", nullable=True),
+    *nutrient_columns(),
+    *provenance_columns(sources=vocabulary.FOOD_SOURCES, confidences=vocabulary.PROVENANCE_CONFIDENCES),
+    _text("ciqual_code", nullable=True),
+    _fk("copied_from_id", "food", nullable=True),
+    _text("created_at"),
+    _text("archived_at", nullable=True),
+    _one_of("state", vocabulary.FOOD_STATES),
+    sa.CheckConstraint(
+        "(ciqual_code IS NOT NULL AND source = 'ciqual') OR "
+        "(ciqual_code IS NULL AND (source IS NULL OR source <> 'ciqual'))",
+        name="ciqual_code",
+    ),
+    sa.Index("uq_food_user_id_ciqual_code", "user_id", "ciqual_code", unique=True),
+)
+
+food_alias = sa.Table(
+    "food_alias",
+    metadata,
+    _id(),
+    _fk("food_id", "food"),
+    _text("alias"),
+    _text("alias_normalised", nullable=False),
+    sa.UniqueConstraint("food_id", "alias_normalised"),
+    sa.Index(None, "alias_normalised"),
+)
+
+food_portion = sa.Table(
+    "food_portion",
+    metadata,
+    _id(),
+    _fk("food_id", "food"),
+    _text("label"),
+    _text("label_key"),
+    _int("grams", nullable=False),
+    _text("deleted_at", nullable=True),
+    sa.CheckConstraint("grams > 0", name="grams"),
+    sa.Index(None, "food_id"),
+)
+
+recipe = sa.Table(
+    "recipe",
+    metadata,
+    _id(),
+    _fk("food_id", "food"),
+    sa.Column("servings", sa.Integer, nullable=False),
+    _int("cooked_grams"),
+    sa.CheckConstraint("servings BETWEEN 1 AND 100", name="servings"),
+    sa.CheckConstraint("cooked_grams > 0", name="cooked_grams"),
+    sa.UniqueConstraint("food_id"),
+)
+
+recipe_item = sa.Table(
+    "recipe_item",
+    metadata,
+    _id(),
+    _fk("recipe_id", "recipe"),
+    _fk("food_id", "food"),
+    _int("grams", nullable=False),
+    _position(),
+    _text("deleted_at", nullable=True),
+    sa.CheckConstraint("grams > 0", name="grams"),
+    sa.Index(None, "recipe_id"),
+)
+
+food_entry = sa.Table(
+    "food_entry",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("local_date"),
+    _text("meal"),
+    _fk("food_id", "food"),
+    _int("grams"),
+    _int("servings"),
+    _fk("portion_id", "food_portion", nullable=True),
+    _text("precision"),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    _one_of("meal", vocabulary.MEALS),
+    _one_of("precision", vocabulary.ENTRY_PRECISIONS),
+    sa.CheckConstraint("grams > 0", name="grams"),
+    sa.CheckConstraint("servings > 0", name="servings"),
+    _exactly_one("grams", "servings", "quantity"),
+    sa.CheckConstraint("portion_id IS NULL OR grams IS NOT NULL", name="portion_grams"),
+    sa.Index(None, "food_id"),
+    sa.Index(None, "user_id", "local_date"),
+)
+
+food_day = sa.Table(
+    "food_day",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("local_date"),
+    _text("completed_at", nullable=True),
+    sa.UniqueConstraint("user_id", "local_date"),
+)
+
+raw_input = sa.Table(
+    "raw_input",
+    metadata,
+    _id(),
+    sa.Column("user_id", sa.Integer, nullable=False),  # indexed by the (user_id, id) index below
+    _text("kind"),
+    _text("subject"),
+    _text("text"),
+    _text("local_date", nullable=True),
+    _text("meal", nullable=True),
+    _text("status"),
+    _text("prompt_version", nullable=True),
+    _text("model", nullable=True),
+    _text("run_id", nullable=True),
+    _text("parse_json", nullable=True),
+    _text("error_code", nullable=True),
+    _text("upstream_code", nullable=True),
+    _text("created_at"),
+    _text("processed_at", nullable=True),
+    _text("committed_at", nullable=True),
+    _text("deleted_at", nullable=True),
+    _one_of("kind", vocabulary.RAW_INPUT_KINDS),
+    _one_of("subject", vocabulary.RAW_INPUT_SUBJECTS),
+    _one_of("meal", vocabulary.MEALS),
+    _one_of("status", vocabulary.RAW_INPUT_STATUSES),
+    sa.CheckConstraint(
+        "subject <> 'meal' OR (local_date IS NOT NULL AND meal IS NOT NULL)", name="meal_fields"
+    ),
+    sa.CheckConstraint("status NOT IN ('parsed', 'committed') OR parse_json IS NOT NULL", name="parsed"),
+    sa.CheckConstraint("status <> 'failed' OR error_code IS NOT NULL", name="failed"),
+    sa.CheckConstraint(
+        "(status <> 'committed' OR committed_at IS NOT NULL) AND "
+        "(status = 'committed' OR committed_at IS NULL)",
+        name="committed",
+    ),
+    sa.Index(None, "user_id", "id"),
+)
+
+nutrition_plan = sa.Table(
+    "nutrition_plan",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("name", nullable=True),
+    _text("start_date"),
+    _text("end_date", nullable=True),
+    *nutrient_columns(positive=True),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    sa.CheckConstraint("end_date IS NULL OR end_date >= start_date", name="period"),
+    sa.CheckConstraint("energy IS NOT NULL", name="energy_required"),
+)
+
+food_exclusion = sa.Table(
+    "food_exclusion",
+    metadata,
+    _id(),
+    _user_id(),
+    _fk("food_id", "food", nullable=True),
+    _text("term", nullable=True),
+    _text("kind"),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    _one_of("kind", vocabulary.EXCLUSION_KINDS),
+    _exactly_one("food_id", "term", "target"),
 )
 
 device = sa.Table(

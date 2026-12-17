@@ -13,17 +13,25 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 
 from upkeep.config import Settings
+from upkeep.services.llm import LlmPort
 from upkeep.web import errors, scheduler
 from upkeep.web.auth import DeviceAuthMiddleware
 from upkeep.web.locale import load_catalog
 from upkeep.web.rendering import create_environment
 from upkeep.web.routes import (
+    body,
+    exclusions,
     exercises,
+    food_log,
+    foods,
     goals,
     history,
     home,
+    meal_text,
+    nutrition_plans,
     pairing,
     progress,
+    recipes,
     session_templates,
     sessions,
     variables,
@@ -37,7 +45,12 @@ CATALOG = WEB / "locales" / "fr.json"
 
 
 def create_app(
-    settings: Settings, engine: Engine, *, clock: Callable[[], datetime], run_scheduler: bool = True
+    settings: Settings,
+    engine: Engine,
+    *,
+    clock: Callable[[], datetime],
+    run_scheduler: bool = True,
+    llm: LlmPort | None = None,
 ) -> FastAPI:
     """Build the app: static files, routes, lifespan, and middlewares from the outside in:
     security checks, unhandled errors, device authentication (deny by default)."""
@@ -61,18 +74,27 @@ def create_app(
     app.state.engine = engine
     app.state.catalog = catalog
     app.state.clock = clock
+    app.state.llm = llm
     app.state.templates = create_environment(catalog)
+    app.state.templates.globals["meal_text_enabled"] = llm is not None
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(home.router)
     app.include_router(pairing.router)
     app.include_router(variables.router)
     app.include_router(exercises.router)
+    app.include_router(foods.router)
+    app.include_router(recipes.router)
+    app.include_router(food_log.router)
+    app.include_router(meal_text.router)
+    app.include_router(nutrition_plans.router)
+    app.include_router(exclusions.router)
     app.include_router(session_templates.router)
     app.include_router(sessions.router)
     app.include_router(history.router)
     app.include_router(progress.router)
     app.include_router(settings_routes.router)
     app.include_router(goals.router)
+    app.include_router(body.router)
     # Starlette: the last middleware added is the outermost
     app.add_middleware(DeviceAuthMiddleware, engine=engine, clock=clock, https=settings.server.https)
     errors.install(app)

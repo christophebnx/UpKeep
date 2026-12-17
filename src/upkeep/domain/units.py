@@ -31,6 +31,9 @@ ENERGY = "energy"
 NUTRIENT = "nutrient"
 """Kinds of the metric catalogue (C1, D-101): tenths of a percent, millimetres (typed in cm),
 whole kcal, milligrams (typed in g)."""
+GRAMS = "grams"
+"""Whole grams of food typed and shown in g (N1, D-122): a portion, later a logged quantity.
+`WEIGHT` is grams shown in kg and `NUTRIENT` is mg, so neither fits."""
 
 MAX_VALUE = 10**9
 WEIGHT_DECIMALS = 3
@@ -91,6 +94,7 @@ def input_unit_key(kind: str) -> str | None:
         LENGTH: UNIT_CM,
         ENERGY: UNIT_KCAL,
         NUTRIENT: UNIT_G,
+        GRAMS: UNIT_G,
     }.get(kind)
 
 
@@ -163,25 +167,27 @@ def _parse_duration(text: str) -> int:
 def format(kind: str, value: int, *, scale: int | None = None) -> Display:
     """`value` (canonical integer) as shown for `kind`: decimal comma, unit key apart."""
     if kind == WEIGHT:
-        return Display(_decimal_text(value, WEIGHT_DECIMALS), UNIT_KG)
+        return Display(decimal_text(value, WEIGHT_DECIMALS), UNIT_KG)
     if kind == DISTANCE:
         if value < KILO:
             return Display(str(value), UNIT_M)
-        return Display(_decimal_text(value, DISTANCE_DECIMALS), UNIT_KM)
+        return Display(decimal_text(value, DISTANCE_DECIMALS), UNIT_KM)
     if kind == DURATION:
         return Display(_duration_text(value), None)
     if kind == DECIMAL:
-        return Display(_decimal_text(value, scale or 0, keep_zeros=True), None)
+        return Display(decimal_text(value, scale or 0, keep_zeros=True), None)
     if kind == PACE:
         return Display(_duration_text(value), UNIT_PACE)
     if kind == PERCENT:
-        return Display(_decimal_text(value, PERCENT_DECIMALS), UNIT_PERCENT)
+        return Display(decimal_text(value, PERCENT_DECIMALS), UNIT_PERCENT)
     if kind == LENGTH:
-        return Display(_decimal_text(value, LENGTH_DECIMALS), UNIT_CM)
+        return Display(decimal_text(value, LENGTH_DECIMALS), UNIT_CM)
     if kind == ENERGY:
         return Display(str(value), UNIT_KCAL)
     if kind == NUTRIENT:
-        return Display(_decimal_text(value, NUTRIENT_DECIMALS), UNIT_G)
+        return Display(decimal_text(value, NUTRIENT_DECIMALS), UNIT_G)
+    if kind == GRAMS:
+        return Display(str(value), UNIT_G)
     if kind == SPEED:
         return Display(_one_decimal(value, KILO), UNIT_SPEED)
     if kind == DENSITY:
@@ -192,14 +198,14 @@ def format(kind: str, value: int, *, scale: int | None = None) -> Display:
 def _one_decimal(value: int, divisor: int) -> str:
     """`value / divisor` with one decimal, rounded half up: metres per hour → « 11,3 » km/h."""
     tenths = (value * 20 + divisor) // (divisor * 2)
-    return _decimal_text(tenths, 1, keep_zeros=True)
+    return decimal_text(tenths, 1, keep_zeros=True)
 
 
 def column_number(kind: str, value: int) -> str:
     """`value` as a number in its kind's one column unit, the unit left to the column header:
     kg, km (never m), m:ss per km for a pace; other kinds as `format` writes them."""
     if kind == DISTANCE:
-        return _decimal_text(value, DISTANCE_DECIMALS)
+        return decimal_text(value, DISTANCE_DECIMALS)
     return format(kind, value).number_text
 
 
@@ -208,10 +214,12 @@ CHART_DECIMALS = 3
 
 def chart_number(kind: str, value: int) -> float:
     """A canonical integer as a chart axis reads it (L5, D-068): kg for a weight, km for a
-    distance, the count otherwise; a duration stays in seconds, the chart writes it m:ss /
-    h:mm:ss (D-029)."""
+    distance, percent for tenths of a percent, cm for millimetres (B1), the count otherwise; a
+    duration stays in seconds, the chart writes it m:ss / h:mm:ss (D-029)."""
     if kind in (WEIGHT, DISTANCE):
         return round(value / KILO, CHART_DECIMALS)
+    if kind in (PERCENT, LENGTH):
+        return round(value / 10, 1)
     return float(value)
 
 
@@ -260,7 +268,9 @@ def input_text(kind: str, value: int, *, scale: int | None = None) -> str:
     return shown.number_text
 
 
-def _decimal_text(value: int, decimals: int, *, keep_zeros: bool = False) -> str:
+def decimal_text(value: int, decimals: int, *, keep_zeros: bool = False) -> str:
+    """`value` scaled by `decimals` with a decimal comma; trailing zeros are trimmed unless
+    `keep_zeros`: the one text of a decimal number."""
     number = Decimal(value).scaleb(-decimals)
     text = f"{number:.{decimals}f}"
     if not keep_zeros and "." in text:

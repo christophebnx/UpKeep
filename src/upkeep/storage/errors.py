@@ -27,3 +27,7 @@ class NameTakenError(StorageError):
 
 class SessionOpenError(StorageError):
     """The user already has an open session (partial unique index `uq_session_one_open`)."""
+
+
+class CiqualFileError(StorageError):
+    """A CIQUAL file is missing, ambiguous, unreadable or malformed (N2, D-130)."""

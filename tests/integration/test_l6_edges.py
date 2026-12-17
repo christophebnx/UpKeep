@@ -155,11 +155,11 @@ def test_export_of_an_older_database_names_its_revision(
     engine = db.create_engine(tmp_path / "old.sqlite")
     try:
         migrate.upgrade_to_head(engine)
-        with_extra_revision(tmp_path, monkeypatch)  # the head is now 0003, the database stays at 0002
+        with_extra_revision(tmp_path, monkeypatch)  # the head is now 0009, the database stays at 0008
         meta = rules.read_json(export.export(engine, "json", NOW, __version__).data)[0]
     finally:
         engine.dispose()
-    assert meta.schema_revision == "0002"
+    assert meta.schema_revision == "0008"
 
 
 # --- upkeep export
@@ -414,7 +414,7 @@ def test_a_snapshot_of_an_older_revision_is_migrated(
     assert restore(target, snapshot_file) == 0
     out = capsys.readouterr().out
     database = load_settings(target).database_path
-    assert "at revision 0002\n" in out
+    assert "at revision 0008\n" in out
     assert f"database {database} at revision {migrate.head_revision()}" in out
     assert migrate.revision_of_file(database) == migrate.head_revision()
 

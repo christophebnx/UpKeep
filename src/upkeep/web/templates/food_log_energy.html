@@ -1,0 +1,71 @@
+{# The E1 day panel (docs/ui-spec.md "E1 — Day energy panel"): what is left to eat, then target,
+   eaten, burned, expenditure and balance, the day's sessions and how every number was obtained.
+   Reads `panel.context.energy` (domain.energy.DayEnergy) and `panel.context.eaten`. #}
+{% from "_energy_notes.html" import notes %}
+{% set day = panel.context.energy %}
+{% set eaten = panel.context.eaten %}
+{% set eaten_kcal = eaten.values["energy"] %}
+{% set no_exercise = "weight" in day.missing %}
+{% set remaining = none if day.target is none else day.target - eaten_kcal %}
+{% set balance = none if day.expenditure is none else eaten_kcal - day.expenditure %}
+<section class="panel" id="jour-energie" aria-labelledby="jour-energie-titre">
+  <h2 id="jour-energie-titre">{{ t("energy.panel_heading") }}</h2>
+  {% if remaining is none %}
+  <p class="muted">{{ t("energy.no_target") }}</p>
+  {% else %}
+  <p class="energy-remaining__label">{{ t("energy.over") if remaining < 0 else t("energy.remaining") }}</p>
+  <p class="energy-remaining">{{ show.kcal(remaining | abs) }}</p>
+  {% endif %}
+  <dl class="totals">
+    <div class="totals__row">
+      <dt>{{ t("energy.target") }}</dt>
+      <dd>{{ show.kcal(day.target) }}{% if no_exercise and day.target is not none %} <span class="energy-flag">{{ t("energy.target_without_exercise") }}</span>{% endif %}</dd>
+    </div>
+    <div class="totals__row">
+      <dt>{{ t("energy.eaten") }}</dt>
+      <dd>{{ show.kcal(eaten_kcal) }}{% if "energy" in eaten.incomplete %}<span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</dd>
+    </div>
+    <div class="totals__row">
+      <dt>{{ t("energy.burned") }}</dt>
+      <dd>{{ "—" if no_exercise else show.kcal(day.exercise_net) }}</dd>
+    </div>
+    <div class="totals__row">
+      <dt>{{ t("energy.expenditure") }}</dt>
+      <dd>{{ show.kcal(day.expenditure) }}</dd>
+    </div>
+    <div class="totals__row">
+      <dt>{{ t("energy.balance") }}</dt>
+      <dd>{{ show.balance_text(balance) }}</dd>
+    </div>
+  </dl>
+  {{ notes(day.missing) }}
+  <h3>{{ t("energy.sessions_heading") }}</h3>
+  {% if day.sessions %}
+  <ul class="energy-sessions">
+    {% for s in day.sessions %}
+    {% set title = s.title or t("session.free_title") %}
+    <li><a href="/seances/{{ s.session_id }}">
+      <span class="energy-sessions__name">{{ show.session_row_text(s, title) }}</span>
+      <span class="muted">{{ show.session_energy_origin(s) }}{% if s.net is none %} · {{ t("energy.net_unknown") }}{% elif s.resting is none %} · {{ t("energy.no_rest_deduction") }}{% endif %}</span>
+    </a></li>
+    {% for item in s.exercises if item.missing == "distance" %}
+    <li class="muted">{{ show.energy_missing_distance(item.name) }}</li>
+    {% endfor %}
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{{ t("energy.no_session") }}</p>
+  {% endif %}
+  <details class="totals__more">
+    <summary>{{ t("energy.how") }}</summary>
+    <ul class="energy-how">
+      {% if day.basal %}
+      <li>{{ show.energy_formula(day.basal) }}</li>
+      <li>{{ show.sedentary_line(day.factor, day.sedentary) }}</li>
+      {% endif %}
+      {% for s in day.sessions %}
+      {% for line in show.session_energy_how(s, s.title or t("session.free_title")) %}<li>{{ line }}</li>{% endfor %}
+      {% endfor %}
+    </ul>
+  </details>
+</section>

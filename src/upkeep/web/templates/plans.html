@@ -1,0 +1,40 @@
+{# The plans (docs/ui-spec.md "N4 — Plans"): current, upcoming and past plans, the link to the
+   exclusions. Context: page (services.nutrition_plans.PlansPage), deleted. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/plans.css">{% endblock %}
+{% macro plan_row(plan) -%}
+<li>
+  <a class="row row--plan" href="/plans/{{ plan.id }}">
+    <span class="row__title">{{ show.plan_title(plan) }}</span>
+    <span class="row__meta plan__period">{{ show.plan_period(plan.start, plan.end) }}</span>
+    <span class="row__meta plan__energy">{{ show.plan_target("energy", plan.targets.of("energy")) }}</span>
+  </a>
+</li>
+{%- endmacro %}
+{% macro plan_section(key, heading, plans) -%}
+{% if plans %}
+<section class="section" aria-labelledby="plans-{{ key }}">
+  <h2 id="plans-{{ key }}">{{ heading }}</h2>
+  <ul class="rows">{% for plan in plans %}{{ plan_row(plan) }}{% endfor %}</ul>
+</section>
+{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t("plans.title") }}</h1>
+  <a class="button button--primary" href="/plans/nouveau">{{ t("plans.new") }}</a>
+</div>
+{% if deleted %}<p class="form-status" data-kind="ok" role="status">{{ t("plans.deleted_notice") }}</p>{% endif %}
+{% if page.is_empty %}
+<div class="empty">
+  <p class="empty__title">{{ t("plans.empty_title") }}</p>
+  <p class="muted">{{ t("plans.empty_text") }}</p>
+</div>
+{% else %}
+{{ plan_section("current", t("plans.current"), page.current) }}
+{{ plan_section("upcoming", t("plans.upcoming"), page.upcoming) }}
+{{ plan_section("past", t("plans.past"), page.past) }}
+{% endif %}
+<p><a class="inline-link" href="/exclusions">{{ t("plan.exclusions_link") }}</a></p>
+{% endblock %}

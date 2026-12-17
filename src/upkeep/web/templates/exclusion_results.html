@@ -1,0 +1,24 @@
+{# Results of the exclusion food search (docs/ui-spec.md "N4 — Exclusions"): one form per food, with
+   « Refuser » and « À limiter » submit buttons (one tap). Context: foods, q. #}
+{% from "_fields.html" import oob_announce %}
+{% from "_form_status.html" import form_status %}
+{% if foods %}
+<ul class="rows">
+  {% for food in foods %}
+  <li>
+    <form class="exclusion-pick" hx-post="/exclusions" hx-target="#exclusions-liste" hx-swap="outerHTML">
+      {{ form_status() }}
+      <input type="hidden" name="food_id" value="{{ food.id }}">
+      <span class="row__title">{{ food.name }}{% if food.archived %}<span class="tag">{{ t("tag.archived_f") if food.is_recipe else t("tag.archived_m") }}</span>{% endif %}{% if food.is_recipe %}<span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}</span>
+      <span class="exclusion-row__actions">
+        <button class="button" type="submit" name="kind" value="refused" aria-label="{{ t('exclusions.refuse_aria', food=food.name) }}">{{ t("exclusions.refuse") }}</button>
+        <button class="button" type="submit" name="kind" value="limited" aria-label="{{ t('exclusions.limit_aria', food=food.name) }}">{{ t("exclusions.limit") }}</button>
+      </span>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% elif q.strip() %}
+<p class="muted">{{ t("exclusions.no_match", query=q.strip()) }}</p>
+{% endif %}
+{% if q.strip() %}{{ oob_announce(t("foods.results", count=foods | length)) }}{% endif %}

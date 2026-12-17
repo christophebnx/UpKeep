@@ -6,7 +6,7 @@ Global rules first, then one section per screen. The `ui-designer` agent adds ea
 
 ### Platform
 
-- One responsive web app for phone and desktop, rendered on the server (Jinja2) with htmx for partial updates (D-015). No front-end framework, no build step. JavaScript only for htmx configuration, the shared request-error display (`static/js/request-errors.js`, D-053) and charts (`static/js/progress-chart.js` with the vendored Chart.js, progress page only, L5).
+- One responsive web app for phone and desktop, rendered on the server (Jinja2) with htmx for partial updates (D-015). No front-end framework, no build step. JavaScript only for htmx configuration, the shared request-error display (`static/js/request-errors.js`, D-053) and charts (`static/js/progress-chart.js` with the vendored Chart.js, progress and body pages, L5, B1).
 - Checked at **360 px** (iPhone, Safari / WebKit) and **1280 px** (desktop), in **light and dark** following the system (`prefers-color-scheme`). No horizontal scroll at 360 px.
 - No external resource: htmx, `json-enc`, Chart.js and fonts are served from `static/`. No inline script or style (CSP, D-034).
 
@@ -793,8 +793,8 @@ Typographic apostrophes (’); a no-break space (U+00A0) before « : », « ? »
 | `catalog.error.last_measure` | Un exercice garde au moins une mesure : ce champ ne peut pas être retiré. |
 | `catalog.error.variable_last_measure` | Cette variable est la seule mesure de : {exercises}. Ajoutez-leur d’abord une autre mesure. |
 | `catalog.error.already_linked` | Ce champ est déjà dans l’exercice. |
-| `catalog.error.alias_taken` | Cet alias existe déjà pour cet exercice. |
-| `catalog.error.alias_is_name` | L’alias est identique au nom de l’exercice. |
+| `catalog.error.alias_taken` | Cet alias existe déjà. |
+| `catalog.error.alias_is_name` | L’alias est identique au nom. |
 | `catalog.error.variable_in_use` | Des valeurs sont enregistrées : la variable ne peut être qu’archivée. |
 
 Problem codes are the domain's (`domain/catalog`, `domain/units`): the developer uses exactly these codes; a code without a key renders the key (D-036), and the "every `t()` key exists" test covers templates. Tab titles: `exercises.title`, `exercise.new_title`, `variables.title`, `variable.new_title`; detail pages use the exercise name / variable label as `{page}` (base template accepts a ready text as well as a key).
@@ -2114,7 +2114,7 @@ Tracking list gains « Objectifs » → `/objectifs` (`section = "goals"`, `aria
 ### C1 — Objectifs list (`GET /objectifs`, `templates/goals.html`)
 
 - h1 « Objectifs »; `.page-head` primary link-button « Ajouter un objectif » → `/objectifs/nouveau`. `?supprime=1`: `<p class="form-status" data-kind="ok" role="status">` « Objectif supprimé. ».
-- One section per family (h2: Corps, Performance, Nutrition), `<ul class="rows">`: active goals by deadline (none last), then h3 « Atteints et abandonnés » and the closed goals (muted, status `.tag`). A family without goal: « Aucun objectif. ». No goal at all: no sections, `.empty` « Aucun objectif. » + hint text + the add button. No progress value (G1).
+- One section per family (h2: Corps, Performance, Nutrition), `<ul class="rows">`: active goals by deadline (none last), then h3 « Atteints et abandonnés » and the closed goals (muted, status `.tag`). A family without goal: « Aucun objectif. ». No goal at all: no sections, `.empty` « Aucun objectif. » + hint text + the add button. Active rows gain their progress line (see « G1 — Objectifs rows »).
 - Row: `<a class="row row--goal" href="/objectifs/{id}">` (whole row one 48 px target; edit, status and delete are on the goal page). Title (`Display.goal_title`: the name, else « Poids » or « 1RM · Développé couché »), target (`Display.goal_target`: « ≤ 85 kg », « ≤ 20 % », « ≤ 6:00 /km sur ≥ 10 km », « ≥ 100 kg »), deadline « Échéance : 30/06/2027 » or « Sans échéance »; with a name, a further muted line with `Display.goal_subject` (« Meilleure allure · Course »); an archived exercise adds the « Archivé » tag. From 40rem a grid: title | target | deadline, last two right-aligned, tabular.
 - Tab order: header, « Ajouter un objectif », rows in page order.
 
@@ -2207,6 +2207,9 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 | `catalog.error.exercise_not_allowed` | Cet exercice n’enregistre pas les mesures nécessaires : {needs}. |
 | `catalog.error.deadline_past` | L’échéance ne peut pas être dans le passé. |
 | `catalog.error.percent_too_large` | Le pourcentage ne peut pas dépasser 100. |
+| `catalog.error.out_of_range_weight` | Le poids doit être compris entre {min} et {max} kg. (D-114) |
+| `catalog.error.out_of_range_percent` | La valeur doit être comprise entre {min} et {max} %. (D-114) |
+| `catalog.error.out_of_range_length` | La mesure doit être comprise entre {min} et {max} cm. (D-114) |
 | `catalog.error.height_range` | La taille doit être comprise entre 100 et 250 cm. |
 | `catalog.error.age_range` | L’âge doit être compris entre 10 et 120 ans. |
 | `catalog.error.sedentary_range` | Le facteur doit être compris entre 1,00 et 1,50. |
@@ -2214,3 +2217,714 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` under the target. A per-field text `catalog.error.<code>.<field>` overrides `catalog.error.<code>` when it exists (`catalog.error.not_a_number.height`: « Nombre attendu en cm, par ex. 175,5. »).
 
 `{needs}` = the quantity words (`quantity.*`) joined by « , » (« poids, répétitions »), given as the `Problem` parameter by the service. Dropped from the design note's list: `goals.intro`, `goals.add_family`, `goals.progress_later`, `goal.save`, `goal.saved`, `goal.delete_cancel`.
+
+## N3 — Recipes and daily food log
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`, « UI design ». In roadmap N3 and brief §4.4 / §4.6 / §8: no approval needed. No new dependency, script, colour, token or breakpoint; new files `pages/food_log.css`, `pages/recipes.css`. (This section sits before N1 only to keep parallel edits apart.)
+
+### N3 — Header (`templates/_nav.html`; supersedes the N1 phone header layout)
+
+- Tracking list: « Historique », « Progression », « Nutrition » (`/nutrition…`, `section = "nutrition"`), « Objectifs », « Corps » (B1). Merged design, superseding the B1 header where it differs (B1's one-line tracking list at 360 px no longer holds with five links, about 380 px of text for 328): below 40rem the tracking list is **two lines on purpose**, three links then two (`gap: 0 var(--space-2)`, `flex-wrap`, 277 px on line 1), never a horizontal scroll; from 40rem one line with the catalog list. The tab order is unchanged.
+- Catalog list: « Exercices », « Variables », « Séances types », « Aliments », « Recettes » (`/recettes…`, `section = "recipes"`). Below 40rem it is a native `<details class="site-nav__more">` whose `<summary class="site-nav__link">` reads « Catalogue » (one 48 px row); from 40rem the plain list. The `ul` is rendered twice and each copy hidden with `display: none` where it does not apply. Phone header: four 48 px rows (brand, two tracking lines, « Catalogue »), 193 px, not sticky; an open `<details>` adds its five rows below; one row at 1280 px.
+
+### N3 — Day view (`GET /nutrition[/{date}]`, `GET /nutrition?date=`, `food_log_day.html`, `food_log_meal.html`, `food_log_totals.html`, `food_log_complete.html`)
+
+- Date title, nav « Précédent » / « Aujourd’hui » / « Suivant » (links, 3-column grid on the phone; no « Précédent » on 0001-01-01, no « Suivant » on 9999-12-31), `<details>` « Choisir une date » with a GET form (`<input type="date" name="date">`, « Afficher »): `GET /nutrition?date=` answers 303 to `/nutrition/{date}`, invalid date 404.
+- Order on the phone: nav, `#jour-panneaux` (day totals, one `section.panel` per panel from `day_panels`), four meal sections (« Petit-déjeuner », « Déjeuner », « Collation », « Dîner »), `#jour-complet`. From 64rem: meals left, panels right (22rem).
+- Totals: energy large, then protéines, glucides, lipides; `<details>` « Autres nutriments ». An incomplete key shows « partiel » under the value. Per-meal total: energy only.
+- Entry = `<details class="entry">`; summary: name, tags (« Archivé » / « Archivée », « Recette »), « un bol · 200 g · Estimé », energy. Open: edit form (quantity, precision, meal select), « Enregistrer », then « Retirer » (`button--danger`, separate from « Enregistrer »; soft delete, no confirmation).
+- Complete block: « Marquer la journée complète » / « Journée complète. » + « Rouvrir la journée » (reversible, no confirmation). Future day: viewable, no add button, no complete block, notice.
+- Every write answers the meal section, `#jour-panneaux` and `#annonce`; every form and action group has the status slot first and `hx-disabled-elt="find button"`.
+
+### N3 — Add entry (`GET /nutrition/{date}/ajout|recherche|saisie`, `POST /nutrition/{date}/entrees`; `food_log_add.html`, `food_log_results.html`, `food_log_entry_form.html`)
+
+- « Ajouter un aliment » per meal opens the panel (heading focused, search not focused: no keyboard). Recent foods of the meal first; search by name and alias. Each result row: a name button (opens the quantity form) and portion chips as submit buttons (`name="portion_id"`; a recipe has « 1 portion », `name="servings" value="1"`, one serving). A chip logs with precision « Estimé »: 2 taps from the day view. Name then « Ajouter »: 3 taps.
+- Quantity form: portion chips (radio) incl. « Au poids », grams stepper (step 10) or servings stepper (step 0,5, start 1) in the L4 stepper markup, precision chips « Pesé » / « Estimé » (default « Estimé »), confirm « ✓ Ajouter » (`button--confirm`, as L4), « Retour à la recherche ». A portion change or `pas` tap re-renders with `GET` (no write).
+- After a log: panel closed, focus on « Ajouter un aliment », announcement « Ajouté : … ». Archived foods are never offered.
+
+### N3 — Recipes (`/recettes`, `/recettes/nouvelle`, `/recettes/{id}`)
+
+- List: `.row--recipe` rows « Bolognaise maison », « 4 portions · 412 kcal par portion », « Voir les archivées » link, empty state.
+- Form: « Nom », « Nombre de portions » (prefilled 4), « Poids cuit total (g) » (optional). Created → recipe page.
+- Page: nutrients table (« Par portion », « Pour 100 g », « Recette entière » from 40rem only), ingredients (rows with « Modifier » / « Retirer », add by search + « Poids (g) » per result, foods only), « Modifier la recette », « Alias », « Archivage ». Edits refresh the nutrients out of band. Intro states that editing updates the past days (D-141).
+
+### N3 — Strings (`web/locales/fr.json`)
+
+Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`, `action.edit`, `action.archive`, `action.restore`, `status.saved`, `form.optional`, `tag.archived_m`, `tag.archived_f`, `error.search_failed`, `foods.results`, `food.alias_*`, `food.archived_announce`, `food.restored_announce`, `nutrient.*`, `unit.hint.grams`, `catalog.error.date_in_future`, `food_archived`, `must_be_positive`.
+
+| Key | Text |
+|---|---|
+| `nav.nutrition` | Nutrition |
+| `nav.recipes` | Recettes |
+| `nav.catalog` | Catalogue |
+| `meal.breakfast` / `.lunch` / `.snack` / `.dinner` | Petit-déjeuner / Déjeuner / Collation / Dîner |
+| `precision.weighed` / `precision.estimated` | Pesé / Estimé |
+| `food_log.title` | Nutrition |
+| `food_log.day_nav` | Jour |
+| `food_log.prev` / `food_log.next` | Précédent / Suivant |
+| `food_log.today` | Aujourd’hui |
+| `food_log.pick_date` | Choisir une date |
+| `food_log.date_label` | Date |
+| `food_log.go` | Afficher |
+| `food_log.future_notice` | Jour à venir : la saisie n’est pas ouverte. |
+| `food_log.totals_heading` | Total du jour |
+| `food_log.more_nutrients` | Autres nutriments |
+| `food_log.partial` | partiel |
+| `food_log.partial_hint` | Partiel : au moins un aliment saisi n’a pas cette valeur. |
+| `food_log.empty_meal` | Rien de saisi. |
+| `food_log.add` | Ajouter un aliment |
+| `food_log.add_label` | Ajouter un aliment : {meal} |
+| `food_log.add_heading` | Ajouter au {meal} (`meal` in lower case; « au petit-déjeuner », « à la collation » by a `food_log.add_heading.<meal>` key per meal if the article differs) |
+| `food_log.close` | Fermer |
+| `food_log.search_label` | Rechercher un aliment ou une recette |
+| `food_log.search_hint` | Nom ou alias, par ex. « lentille » ou « bolo ». |
+| `food_log.recent` | Récents |
+| `food_log.recent_empty` | Aucun aliment récent. Cherchez un aliment ci-dessus. |
+| `food_log.no_match` | Aucun aliment ne correspond à « {query} ». |
+| `food_log.no_match_hint` | Créez-le, ou essayez un autre mot. |
+| `food_log.new_food` / `food_log.new_recipe` | Nouvel aliment / Nouvelle recette |
+| `food_log.tag_recipe` | Recette |
+| `food_log.chip_text` | {portion} · {grams} |
+| `food_log.chip_aria` | Ajouter {food}, {portion}, {meal} |
+| `food_log.recipe_chip` | 1 portion |
+| `food_log.pick_aria` | Choisir la quantité de {food} |
+| `food_log.form_heading` | Quantité : {food} |
+| `food_log.edit_heading` | Modifier l’entrée |
+| `food_log.portion_legend` | Portion |
+| `food_log.by_weight` | Au poids |
+| `food_log.grams_label` | Quantité (g) |
+| `food_log.servings_label` | Portions |
+| `food_log.servings_hint` | Par ex. 1 ou 0,5. |
+| `food_log.more` / `food_log.less` | Augmenter la quantité / Diminuer la quantité (reuse the L4 stepper keys when identical) |
+| `food_log.precision_legend` | Précision |
+| `food_log.meal_label` | Repas |
+| `food_log.back` | Retour à la recherche |
+| `food_log.entry_line` | {quantity} · {precision} |
+| `food_log.entry_aria` | {food}, {quantity}, {energy} |
+| `food_log.remove_label` | Retirer l’entrée {food} |
+| `food_log.added` | Ajouté : {food}, {quantity}, {meal}. |
+| `food_log.saved` | Entrée modifiée : {food}. |
+| `food_log.removed` | Entrée retirée : {food}. |
+| `food_log.complete_hint` | Marquez la journée quand tout est saisi : elle servira aux moyennes. |
+| `food_log.complete_button` | Marquer la journée complète |
+| `food_log.complete_status` | Journée complète. |
+| `food_log.reopen_button` | Rouvrir la journée |
+| `food_log.complete_announce` / `food_log.reopen_announce` | Journée marquée complète. / Journée rouverte. |
+| `recipes.title` | Recettes |
+| `recipes.new` | Nouvelle recette |
+| `recipes.empty_title` | Aucune recette. |
+| `recipes.empty_text` | Une recette regroupe des ingrédients et un nombre de portions : vous la saisissez ensuite en une portion. |
+| `recipes.show_archived` / `recipes.show_active` | Voir les archivées / Voir les recettes |
+| `recipes.row_energy` | {energy} par portion |
+| `recipes.row_unknown` | énergie inconnue |
+| `recipe.servings_count.one` / `.other` | {count} portion / {count} portions |
+| `recipe.new_title` | Nouvelle recette |
+| `recipe.name_label` / `recipe.name_hint` | Nom / Par ex. « Bolognaise maison ». |
+| `recipe.servings_label` / `recipe.servings_hint` | Nombre de portions / Combien de portions la recette donne, de 1 à 100. |
+| `recipe.cooked_label` / `recipe.cooked_hint` | Poids cuit total (g) / Facultatif : le plat fini, pesé. Sans lui, la somme des ingrédients sert de poids total. |
+| `recipe.create` | Créer la recette |
+| `recipe.edit_heading` | Modifier la recette |
+| `recipe.saved_announce` | Recette enregistrée. |
+| `recipe.meta` | {servings} · {total} ({origin}) · portion ≈ {serving} |
+| `recipe.origin.cooked` / `recipe.origin.sum` | pesé cuit / somme des ingrédients |
+| `recipe.values_heading` | Valeurs nutritionnelles |
+| `recipe.col_serving` / `recipe.col_100g` / `recipe.col_whole` | Par portion / Pour 100 g / Recette entière |
+| `recipe.values_empty` | Ajoutez des ingrédients pour voir les valeurs. |
+| `recipe.ingredients_heading` | Ingrédients |
+| `recipe.ingredients_intro` | Les valeurs viennent des ingrédients. Modifier la recette met à jour les journées où elle a été saisie. |
+| `recipe.no_ingredient` | Aucun ingrédient. |
+| `recipe.ingredient_search` | Ajouter un ingrédient |
+| `recipe.ingredient_hint` | Cherchez un aliment, par ex. « tomate ». |
+| `recipe.grams_label` | Poids (g) |
+| `recipe.item_line` | {grams} · {energy} |
+| `recipe.item_remove_label` | Retirer l’ingrédient {food} |
+| `recipe.item_added` / `recipe.item_saved` / `recipe.item_removed` | Ingrédient ajouté : {food}, {grams}. / Ingrédient modifié : {food}. / Ingrédient retiré : {food}. |
+| `recipe.archive_text` | Une recette archivée disparaît de la recherche ; les journées où elle a été saisie restent lisibles. Pour changer la recette sans toucher au passé, créez-en une nouvelle et archivez celle-ci. |
+| `recipe.archived_text` | Recette archivée : elle n’apparaît plus dans la recherche. Les journées où elle a été saisie restent lisibles. |
+| `recipe.archived_notice` | Recette archivée : restaurez-la pour la modifier. |
+| `recipe.archived_announce` / `recipe.restored_announce` | Recette archivée. / Recette restaurée. |
+| `catalog.error.quantity_required` | Indiquez une quantité. |
+| `catalog.error.quantity_both` | Une quantité en grammes ou en portions, pas les deux. |
+| `catalog.error.servings_not_recipe` | Les portions ne valent que pour une recette. |
+| `catalog.error.entry_too_large` | Une entrée ne dépasse pas 5 000 g. |
+| `catalog.error.food_unavailable` | Cet aliment est archivé : restaurez-le pour le saisir. |
+| `catalog.error.portion_unavailable` | Cette portion n’existe plus. |
+| `catalog.error.recipe_empty` | Cette recette n’a pas d’ingrédient. |
+| `catalog.error.recipe_name_taken` | Vous avez déjà un aliment ou une recette de ce nom. |
+| `catalog.error.servings_range` | De 1 à 100 portions. |
+| `catalog.error.cooked_weight_too_large` | Un poids cuit ne dépasse pas 50 000 g. |
+| `catalog.error.ingredient_is_recipe` | Une recette ne peut pas contenir une recette. |
+| `catalog.error.ingredient_taken` | Cet ingrédient est déjà dans la recette. |
+| `catalog.error.ingredient_too_large` | Un ingrédient ne dépasse pas 20 000 g. |
+
+## B1 — Body (« Corps »)
+
+Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-b1-body.md`, « UI design ». Everything here is in roadmap B1 and brief §4.2 / §5: no approval needed. No new dependency, script, colour or breakpoint.
+
+### B1 — Header (`templates/_nav.html`, `base.css`)
+
+Tracking list gains « Corps » → `/corps` (`section = "body"`, `aria-current="page"` on every `/corps…` page), after « Objectifs ». At 360 px the four links total about 299 px of text; below 40rem the tracking list alone uses a column gap of `--space-2` (8 px): 323 px of 328, one line; `flex-wrap: wrap` with no row gap stays as the designed fallback, so a further link (N1) goes to a second 48 px row, never a horizontal scroll. `.main--nav` uses `min-height`. Tab order: skip link, brand, Historique, Progression, Objectifs, Corps, Exercices, Variables, Séances types, main.
+
+### B1 — « Corps » (`GET /corps`, `templates/body.html`, `body_quick_form.html`)
+
+- Order: h1 « Corps », notice (`?enregistree=<metric_key>`: `form-status` ok « Mesure enregistrée : Poids, 99,3 kg. »), « Poids du jour » (quick log), « Dernières valeurs », « Composition », « Cohérence des objectifs », « Évolution ».
+- Quick log `form#corps-saisie.body-quick` (`hx-post="/corps/mesures"`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-disabled-elt`), slot first, hidden `metric_key=body.weight` and `measured_on` (today). L4 stepper markup: input `#corps-poids` (`name="value"`, text, `inputmode="decimal"`, `maxlength="8"`, prefilled with the last weight), buttons `hx-get="/corps/saisie?metrique=body.weight&pas=up|down"` (no write, 0,1 kg), primary « Enregistrer ». Taps: unchanged 1, ±0,1 kg 2, ±0,2 kg 3, no keyboard. Muted « Dernière mesure : … » above; « Poids déjà saisi aujourd’hui… » when a weight exists today. No reading: empty input, keyboard fallback. Refused: `200`, message under `#corps-poids`, focus and announcement (D-050); failed: D-053.
+- Latest values `ul.rows.body-latest` (non-link rows): label, value (right, tabular), « Tendance : … » (weight and body fat, from the second day, else « Tendance après deux jours de mesures. »), then « le 15/12 · Balance · Confiance élevée » or « le 02/12 · origine inconnue » (never omitted). Only metrics with a reading. `.actions`: « Ajouter une mesure », « Toutes les mesures ».
+- Composition: `dl` « Masse maigre » / « Masse grasse (kg) », muted basis with both dates, muted formula (« Masse maigre = poids × (1 − masse grasse) »); missing weight or body fat: one sentence and a link.
+- Coherence: with a goal pair and both measurements, `table.data-table.body-coherence` (columns Maintenant / Objectif; rows Poids, Masse grasse, Masse maigre, Masse grasse (kg)), the sentence « 15 kg à perdre, dont 14 kg de graisse. », then `.tag` + reason: « Cohérent » (`coherent`), « À vérifier » (`lean_gain_too_fast`, `lean_loss_large`), « À savoir » (`lean_gain_needs_time`): state by text, not colour. `missing_goal` / `missing_measurement`: sentence(s) and, for goals, link « Voir les objectifs ». Hidden with no measurement.
+- Chart: h2 `#evolution-titre`; switch `nav` of two `.button` links « Poids » / « Masse grasse » (`?metrique=`, `aria-current="true"`: the shown one has a 2 px accent border, bold weight and an underline, not colour alone) only when both have readings; L5 legend, figure and canvas (`data-chart-src="/api/corps/graphique?metrique=…"`), `[data-chart-error]`, caption, `details.chart-data` table (Date, Mesure, Tendance). Scripts only with ≥ 2 days; one day: « Le graphique apparaît à partir de deux jours de mesures. ».
+- Derived values (trend, lean and fat mass, changes, rate) are computed exactly in `domain/body` and rounded to the display step (`STEP_BY_KIND`: 0,1 kg, 0,1 %) only at presentation through `rounded_to_step`: `Display.mass`, `derived_metric_value`, `derived_cell` for the page text and the data table, `charts.chart_json(step_of=)` for the chart: « 99,8 kg », never « 99,801 kg ». Stored readings and goal targets are shown as stored. The quick-form and weight hints use `body.hint.weight` (« En kg, par ex. 72,5. »); the coherence table's first header cell holds a visually hidden « Mesure ».
+- Empty (no measurement): `.empty` « Aucune mesure. » + hint, the quick form and the two links; nothing else.
+- Tab order: Diminuer, input, Augmenter, Enregistrer, Ajouter une mesure, Toutes les mesures, links in composition and coherence, chart switch, table summary.
+
+### B1 — Measurement list (`GET /corps/mesures`, `templates/body_measurements.html`, `body_measurements_page.html`)
+
+h1 « Mesures », `.page-head` link « Ajouter une mesure » (`/corps/mesures/nouvelle?retour=/corps/mesures`). Native GET filter form (`select#mesures-filtre` `name="metrique"`, « Afficher »). Month groups (h2 `show.month`) of `ul.rows` with `a.row.row--measurement` (whole row a link to the edit page): date, metric, value (right, tabular), origin (`Display.provenance`), note on one line truncated. 50 per page, « Voir plus de mesures » (`hx-get ?avant=`, first new link `autofocus`, count announced). `?supprimee=1`: « Mesure supprimée. ». Empty: « Aucune mesure. » + add link; filtered empty: « Aucune mesure de ce type. ».
+
+### B1 — Measurement form (`GET /corps/mesures/nouvelle`, `GET /corps/mesures/{id}`; `body_measurement_new.html`, `body_measurement.html`, `body_measurement_form.html`)
+
+- No or unknown `metrique`: chooser (`ul.rows` of links, weight and body fat first, « Annuler »).
+- `form#mesure-formulaire.form.measurement-form` (`hx-post="/corps/mesures"` / `hx-patch="/corps/mesures/{id}"`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-disabled-elt`), slot first; hidden `metric_key` and `retour` on create. Order: metric text (create: « Changer »; edit: muted `measurement.metric_fixed`), « Valeur » `#mesure-valeur` (text, `inputmode="decimal"`, `required`, hint by kind), « Date » `#mesure-date` (`type="date"`, `max` today, default today), `details#mesure-precisions` « Méthode, confiance, note » (closed on create; open on edit when one is set and after a refusal inside): « Méthode » `fieldset.choices.choices--row#mesure-methode` radios `name="method"` (« Non précisée » `""` first, then the metric's methods, ids `mesure-methode-inconnue`, `mesure-methode-<key>`), « Confiance » (same, ids `mesure-confiance-inconnue`, `-low`, `-medium`, `-high`), « Note » `#mesure-note` (`maxlength="200"`, optional).
+- Error to id: `value` → `mesure-valeur`, `measured_on` → `mesure-date`, `method` → `mesure-methode-inconnue`, `confidence` → `mesure-confiance-inconnue`, `note` → `mesure-note`. Refused: `200`, first invalid focused and announced; failed: D-053.
+- Create: « Enregistrer la mesure » and « Annuler » (to `retour`); success `HX-Redirect` to `retour`. Edit: link « Retour aux mesures », « Enregistrer », success slot « Modifications enregistrées. » + announce; section « Suppression » (`#mesure-suppression`, `goal_delete*` pattern): `.button--danger` « Supprimer la mesure » → `.confirm` (« Annuler » autofocus) → `DELETE` → `HX-Redirect: /corps/mesures?supprimee=1`. Unknown, deleted or foreign id: 404 error page.
+
+### B1 — States
+
+| Screen | State | User sees |
+|---|---|---|
+| Corps | no measurement | `.empty`, quick form empty, add links |
+| Corps | one day | latest values, « Tendance après deux jours de mesures. », composition from raw values, no chart |
+| Corps | saved | notice « Mesure enregistrée : Poids, 99,3 kg. » |
+| Corps | chart failed | `[data-chart-error]`, data table kept |
+| Quick log | refused / failed | message under the field, focus / « Non enregistré, réessayer » (D-053), value kept |
+| Coherence | missing goal / measurement | explanatory sentence (+ link) |
+| Coherence | flagged | tag « À vérifier » + reason with numbers |
+| List | empty / filtered empty / deleted | `.empty` / « Aucune mesure de ce type. » / notice |
+| Form | refused / saved / created | per-field message, `200` / slot « Modifications enregistrées. » / redirect |
+| Suppression | confirm | `.confirm`, « Annuler » focused |
+
+### B1 — Style (`pages/body.css`, `components.css`, `base.css`)
+
+Tokens only. Right-aligned tabular numbers on `.body-latest__value`, composition `dd`, coherence cells. Grids from 40rem: `.body-latest .row` `minmax(0,1fr) auto auto`; `.row--measurement` `auto minmax(0,1fr) auto minmax(0,1fr)`. `.row--static` = `.row` without link affordance. The `.stepper*` rules move from `session.css` to `components.css` (pure move). Tracking-list gap rule in `base.css` (see Header). 48 px targets, 8 px apart; light and dark from tokens.
+
+### B1 — Strings (`web/locales/fr.json`, additive)
+
+Typographic apostrophes (’); no-break space before « : » and between a value and its unit. Reused: `action.save`, `action.cancel`, `status.saved`, `form.optional`, `unit.hint.weight` / `percent` / `length`, `metric.body.*`, `provenance.*` (method and confidence labels, `provenance.unknown`), `goal.change_metric` not reused (own key below), `catalog.error.*` (`required`, unit codes, `out_of_range_weight` / `_percent` / `_length` (D-114), `bad_date`, `date_in_future`, `invalid_choice`, `too_long`, `unknown_metric`).
+
+| Key | Text |
+|---|---|
+| `nav.body` / `body.title` | Corps |
+| `body.empty_title` | Aucune mesure. |
+| `body.empty_text` | Saisissez votre poids du jour : la tendance et la masse maigre apparaissent après quelques jours de mesures. |
+| `body.saved_notice` | Mesure enregistrée : {metric}, {value}. |
+| `body.quick.heading` | Poids du jour |
+| `body.quick.label` | Poids (kg) |
+| `body.hint.weight` | En kg, par ex. 72,5. |
+| `body.quick.last` | Dernière mesure : {value} le {date}. |
+| `body.quick.today_again` | Poids déjà saisi aujourd’hui : la valeur du jour sera la moyenne des mesures. |
+| `body.quick.decrease` / `.increase` | Diminuer de {step} / Augmenter de {step} |
+| `body.latest_heading` | Dernières valeurs |
+| `body.measured_on` | le {date} |
+| `body.trend` | Tendance : {value} |
+| `body.trend_later` | Tendance après deux jours de mesures. |
+| `body.add` | Ajouter une mesure |
+| `body.all_measurements` | Toutes les mesures |
+| `body.composition.heading` | Composition |
+| `body.composition.lean` / `.fat` | Masse maigre / Masse grasse (kg) |
+| `body.composition.basis` | D’après le poids du {weight_date} et la masse grasse du {fat_date}. |
+| `body.composition.formula` | Masse maigre = poids × (1 − masse grasse) |
+| `body.composition.needs_body_fat` | Ajoutez une mesure de masse grasse pour calculer la masse maigre. |
+| `body.composition.needs_weight` | Ajoutez une mesure de poids pour calculer la masse maigre. |
+| `body.composition.add_body_fat` | Ajouter la masse grasse |
+| `body.coherence.heading` | Cohérence des objectifs |
+| `body.coherence.col_measure` | Mesure (visually hidden label of the table's first header cell) |
+| `body.coherence.col_now` / `.col_goal` | Maintenant / Objectif |
+| `body.coherence.change_loss` | {weight} à perdre, dont {fat} de graisse. |
+| `body.coherence.change_other` | Variation visée : poids {weight}, graisse {fat}, masse maigre {lean}. |
+| `body.coherence.tag.coherent` / `.flag` / `.info` | Cohérent / À vérifier / À savoir |
+| `body.coherence.coherent` | Les deux objectifs sont cohérents : la masse maigre visée reste proche de l’actuelle. |
+| `body.coherence.lean_gain_too_fast` | Gain de masse maigre de {gain} d’ici le {date} : {rate} par mois, au-delà du rythme plausible de {plausible} par mois. |
+| `body.coherence.lean_gain_needs_time` | Gain de masse maigre de {gain} sans échéance : comptez au moins {months} mois, au rythme plausible de {plausible} par mois. |
+| `body.coherence.lean_loss_large` | Perte de masse maigre de {loss} ({now} aujourd’hui, {goal} visés) : cela suppose de perdre du muscle. Revoyez la masse grasse ou le poids visés. |
+| `body.coherence.missing_goal` | Il faut un objectif de poids et un objectif de masse grasse pour vérifier leur cohérence. |
+| `body.coherence.missing_weight_goal` / `.missing_body_fat_goal` | Il manque un objectif de poids. / Il manque un objectif de masse grasse. |
+| `body.coherence.missing_measurement` | Il faut une mesure de poids et une de masse grasse pour vérifier les objectifs. |
+| `body.coherence.goals_link` | Voir les objectifs |
+| `body.chart.heading` | Évolution |
+| `body.chart.reading` / `.trend` | Mesure / Tendance |
+| `body.chart.switch` | Mesure affichée |
+| `body.chart.span` | {count} jours de mesures, du {first} au {last}. |
+| `body.chart.one_point` | Le graphique apparaît à partir de deux jours de mesures. |
+| `body.chart.error` | Le graphique n’a pas pu être chargé. Les valeurs sont dans le tableau. |
+| `body.chart.table_toggle` | Voir les valeurs en tableau |
+| `body.chart.column_date` | Date |
+| `body.measurements.title` | Mesures |
+| `body.measurements.filter_label` / `.filter_apply` | Mesure / Afficher |
+| `body.measurements.more` | Voir plus de mesures |
+| `body.measurements.loaded` | {count} mesures de plus affichées. |
+| `body.measurements.empty` / `.empty_filtered` | Aucune mesure. / Aucune mesure de ce type. |
+| `body.measurements.deleted_notice` | Mesure supprimée. |
+| `measurement.new_title` | Nouvelle mesure |
+| `measurement.choose_metric` | Que voulez-vous mesurer ? |
+| `measurement.edit_title` | Modifier la mesure |
+| `measurement.change_metric` | Changer |
+| `measurement.metric_fixed` | La mesure ne change pas : supprimez-la pour en saisir une autre. |
+| `measurement.value_label` / `.date_label` | Valeur / Date |
+| `measurement.details` | Méthode, confiance, note |
+| `measurement.method_label` / `.confidence_label` / `.note_label` | Méthode / Confiance / Note |
+| `measurement.method_unknown` | Non précisée (also used for the confidence group) |
+| `measurement.note_hint` | 200 caractères au plus. |
+| `measurement.create` | Enregistrer la mesure |
+| `measurement.back` | Retour aux mesures |
+| `measurement.delete_heading` | Suppression |
+| `measurement.delete` | Supprimer la mesure |
+| `measurement.delete_confirm_title` | Supprimer cette mesure ? |
+| `measurement.delete_confirm_text` | Elle disparaîtra de la liste, de la tendance et du graphique. La suppression ne peut pas être annulée. |
+| `measurement.delete_confirm` | Supprimer |
+
+## N1 — Food reference and portions
+
+Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-n1-food-reference.md`, « UI design ». Everything here is in roadmap N1 and brief §4.4 / §5: no approval needed. No new dependency, script, colour, token or breakpoint. Foods pages link `catalog.css` then `pages/foods.css` (the new file); only `foods.css` is new.
+
+### N1 — Header (`templates/_nav.html`)
+
+The catalog list gains « Aliments » → `/aliments` (`section = "foods"`, `aria-current="page"` on every `/aliments…` page), after « Séances types ». At 360 px the catalog row (302 px of 328) cannot take a fourth link: it wraps to a fourth 48 px row (header 193 px, not sticky; L5 `flex-wrap` rule, deterministic). From 40rem about 806 px: one row at 1280 px; below about 850 px the L2 fallback wraps the nav under the brand. Tab order: skip link, brand, Historique, Progression, Objectifs, Exercices, Variables, Séances types, Aliments, main.
+
+### N1 — Food list and search (`GET /aliments`, `GET /aliments/recherche`, `templates/foods.html`, `food_results.html`)
+
+- Same structure as the exercise list: `.page-head` (h1 « Aliments », primary link-button « Nouvel aliment » → `/aliments/nouveau`), `form[role=search].search` (label « Rechercher un aliment », `input#q type=search name=q`, hint « Nom ou alias, par ex. « lentille » ou « poulet ». », checkbox `archives` « Afficher les archivés »; trigger `input changed delay:200ms`, `search`, `change`, `submit`; slot with `data-message` `error.search_failed`), `div#resultats`.
+- No query: personal foods by name in one `ul.rows` (no category groups). With a query: ranked results (CIQUAL foods appear from N2).
+- Row `a.row.row--food` (the whole row is the 48 px target): title (name, « Archivé » tag), state (`show.food_state`, « Cru » / « Cuit » / « Tel que vendu », absent when not stated), energy « 116 kcal pour 100 g » (`foods.row_energy`; « inconnu pour 100 g » when null), a `.tag` with the source label when not manual (`provenance.source.*`: « CIQUAL », « Estimation par IA »). Phone: title, then one muted line « Cuit · 116 kcal pour 100 g ». From 40rem: grid title | state | energy (right, tabular).
+- States: empty (`.empty`: « Aucun aliment. » + text + the add button), no match (« Aucun aliment ne correspond à « {query} ». », hint, link-button « Nouvel aliment »), results announced in `#annonce` (« Résultats : 2 »), request failure in the slot (D-053). Tab order: « Nouvel aliment », search, checkbox, rows.
+
+### N1 — New food (`GET /aliments/nouveau`, `templates/food_new.html` including `food_form.html`)
+
+h1 « Nouvel aliment », then the form. `POST /aliments` (JSON); success `HX-Redirect: /aliments/{id}`; refusal `200` (D-050).
+
+- `<form id="aliment-formulaire" class="form food-form" hx-post="/aliments" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#aliment-formulaire button">`, slot first (edit: `hx-patch="/aliments/{id}"`).
+- « Nom » `aliment-nom` (`name="name"`, `maxlength="160"`, `autocomplete="off"`, `autocapitalize="sentences"`, `required`; `autofocus` on create), hint « Par ex. « Lentilles vertes, cuites ». ».
+- « État » `fieldset.choices.choices--row#aliment-etat`, radios `name="state"` ids `aliment-etat-raw` / `-cooked` / `-as_sold`, none checked on create, first `required`.
+- `fieldset.food-nutrients` legend « Valeurs pour 100 g », `aria-describedby="aliment-valeurs-aide"`: `<p id="aliment-valeurs-aide" class="field__hint">` with `food.nutrients_hint` then `food.unknown_hint`. Rows (`div.nutrient`, `div.nutrient--sub` for the two sub-lines) in `metrics.NUTRIENTS` order, each `label.field__label` + `input.input#aliment-nutriment-{key}` `name="{key}"` (the JSON key is the nutrient key), `type="text"`, `autocomplete="off"`, `spellcheck="false"`, `maxlength="9"`, `inputmode="numeric"` for energy (whole kcal) and `decimal` for the seven others, `enterkeyhint="next"` (last: `done`); only energy `required`. The error sits under its row (`field_error`).
+- « Confiance dans ces valeurs » + `optional()`, `fieldset.choices.choices--row#aliment-confiance`, radios `name="confidence"` ids `aliment-confiance-low|medium|high|none` (`none` value `""`, « Non précisée », checked when empty).
+- Edit only: muted `food.source_fixed` (« Origine : Saisi à la main. Elle ne change pas quand vous corrigez les valeurs. »).
+- Actions: create primary « Créer l’aliment » and « Annuler » → `/aliments`; edit primary « Enregistrer ». Saved (edit): slot « Modifications enregistrées. », `#annonce`, focus on « Enregistrer » (`aliment-enregistrer`, `autofocus` on the saved response).
+- Refused: message under the field, `aria-invalid`, first invalid field `autofocus`, every typed text kept. Error id map: `name` → `aliment-nom`, `state` → `aliment-etat-raw`, nutrient → `aliment-nutriment-{key}`, `confidence` → `aliment-confiance-low`. `part_exceeds_total` is shown under the part. The spellings « 0,5 », « 0.5 », « ,5 », « 12 » are accepted (D-055).
+- Tab order: name, state (one stop), the eight inputs, confidence (one stop), primary, « Annuler ».
+
+### N1 — Food detail (`GET /aliments/{id}`, `templates/food.html`)
+
+Order in the DOM and on screen, one column of at most `--text-max`: h1 (name) with `<span id="aliment-etat">` holding the « Archivé » tag; muted line « Cuit · Saisi à la main · Confiance moyenne » (`show.food_state`, `show.provenance`; « origine inconnue » when null) and, for CIQUAL, « Code CIQUAL : {code} »; « Pour 100 g »; « Portions »; « Alias »; « Modifier l’aliment »; « Archivage ».
+
+- **Values** (`section`, h2 « Pour 100 g »): `table.data-table.food-values` with a visually hidden `<caption>` « Valeurs nutritionnelles pour 100 g », no `thead` (the h2 is the visible caption, no repeated « Pour 100 g »), eight `tbody` rows in `NUTRIENTS` order: `th scope="row"` (`nutrient.<key>`; the two sub-lines indented), `td.num` `show.nutrient(key, value)` (« 116 kcal », « 8,9 g », or muted « inconnu »). An unknown value is never shown as 0.
+- **Portions** (`food_portions.html`, `section#aliment-portions[data-request-scope]`, slot first): h2, intro « Vos mesures habituelles, pour saisir sans peser. », `ul.fields` of `li.field-row#portion-{id}` (name, muted line « 200 g · 232 kcal », or « 200 g · énergie inconnue »; `.actions--inline`: `details.field-row__edit` with `summary.button#portion-{id}-modifier` « Modifier » + hidden label and a form `hx-patch="/aliments/{id}/portions/{pid}"` with « Portion » and « Poids (g) » and « Enregistrer »; button « Retirer » `hx-delete`, `aria-label` « Retirer la portion {label} », no confirmation: soft delete, easy to recreate). Empty: muted « Aucune portion. » + « Ajoutez par ex. « un bol », 200 g. ». Add form (`#portion-formulaire`, `hx-post="/aliments/{id}/portions"`, `hx-target="#aliment-portions"`, `hx-swap="outerHTML"`): « Portion » (`#portion-nouvelle`, `name="label"`, `maxlength="40"`, hint « Par ex. « un bol » ou « une cuillère à soupe ». ») and « Poids (g) » (`#portion-grammes`, `name="grams"`, `inputmode="numeric"`, hint `unit.hint.grams`), button « Ajouter ». Phone: stacked; from 40rem one line.
+- Focus and announcements: added → `autofocus` on `#portion-nouvelle` (emptied), « Portion ajoutée : un bol, 200 g. »; edited → `autofocus` on `portion-{id}-modifier`, `<details>` closed, « Portion modifiée : un bol. »; removed → `autofocus` on `#portion-nouvelle`, « Portion retirée : un bol. »; refused → the row `<details open>` or the add form, first invalid field focused.
+- **Alias** (`food_aliases.html`, `section#aliment-alias`): copy of the exercise alias block with `/aliments/{id}/alias`, intro « Autres noms pour la recherche. », hint « Par ex. « lentilles » ou « pdt ». », empty « Aucun alias. », « Alias ajouté : {alias}. » (focus the emptied input) and « Alias retiré : {alias}. ».
+- **Modifier l’aliment** (editable food only): `<details class="food-edit" id="aliment-modifier">`, `<summary class="button">` « Modifier l’aliment », the form of N1 — New food in edit mode prefilled; `open` after a refusal or a save. CIQUAL food: no `<details>`, muted `food.ciqual_note`. Archived food: muted `food.archived_notice`; no form, and no add, edit or remove control in Portions and Alias (the lists stay readable).
+- **Archivage** (`food_archive.html`, `section#aliment-archivage`, exercise pattern): active → « Un aliment archivé disparaît de la recherche ; ses entrées passées restent lisibles. » + secondary « Archiver » (`hx-post …/archive`); archived → « Aliment archivé : il n’apparaît plus dans la recherche. Ses entrées passées restent lisibles. » + primary « Restaurer » (`hx-delete …/archive`). Updates `#aliment-etat` out of band, `autofocus` on the new button, announces « Aliment archivé. » / « Aliment restauré. ». No confirmation (reversible).
+- States: loaded, archived, CIQUAL, all nutrients unknown, no portion, no alias, unknown or foreign id (404 page), each action's failure in its scope slot (D-053).
+
+### N1 — Style (`static/css/pages/foods.css`, new)
+
+Tokens only. `.row--food` (grid from 40rem `minmax(0, 1fr) auto auto`, `column-gap: var(--space-4)`, `align-items: baseline`; `.food__energy` right-aligned, tabular); `.food-values` (`max-width: var(--text-max)`, sub-line `th` padded `--space-4`, `.food-unknown` in `--color-muted`); `.food-form`, `.portions`, `.food-edit` max width `--text-max`; `.food-nutrients` (fieldset reset; `.nutrient` grid `minmax(0, 1fr) 8rem` with `align-items: center`, `.nutrient--sub` padded `--space-4` with a 2 px `--color-divider` left border; labels wrap, inputs `min-width: 0`); `.food-edit > summary` reuses `.button`. Everything else reuses `.field`, `.choices`, `.rows`, `.row`, `.tag`, `.empty`, `.actions`, `.data-table`, `.field-row`, `.aliases`, `.alias-form`, `.form-status`. Light and dark by tokens; checked at 360 and 1280 px, targets ≥ 48 px, no horizontal scroll, no inline script or style.
+
+### N1 — Strings (`web/locales/fr.json`)
+
+Additive. Reused: `action.add`, `action.cancel`, `action.save`, `action.edit`, `action.remove`, `action.archive`, `action.restore`, `status.saved`, `form.optional`, `tag.archived_m`, `error.search_failed`, `provenance.*`, `catalog.error.required`, `too_long`, `invalid_choice`, `must_be_positive`, `not_a_number`, `too_many_decimals`.
+
+| Key | Text |
+|---|---|
+| `nav.foods` | Aliments |
+| `foods.title` | Aliments |
+| `foods.new` | Nouvel aliment |
+| `foods.search_label` | Rechercher un aliment |
+| `foods.search_hint` | Nom ou alias, par ex. « lentille » ou « poulet ». |
+| `foods.show_archived` | Afficher les archivés |
+| `foods.results` | Résultats : {count} |
+| `foods.no_match` | Aucun aliment ne correspond à « {query} ». |
+| `foods.no_match_hint` | Essayez un autre mot ou un alias, ou créez cet aliment. |
+| `foods.empty_title` | Aucun aliment. |
+| `foods.empty_text` | Créez votre premier aliment avec « Nouvel aliment » : ses valeurs pour 100 g, puis vos portions. |
+| `foods.row_energy` | {energy} pour 100 g |
+| `food.new_title` | Nouvel aliment |
+| `food.name_label` | Nom |
+| `food.name_hint` | Par ex. « Lentilles vertes, cuites ». |
+| `food.state_legend` | État |
+| `food.state.raw` / `.cooked` / `.as_sold` | Cru / Cuit / Tel que vendu |
+| `food.nutrients_legend` | Valeurs pour 100 g |
+| `food.nutrients_hint` | Énergie en kcal (nombre entier), le reste en g, par ex. 12,5 ou 0,01. L’énergie est obligatoire. |
+| `food.unknown_hint` | Laisser vide si inconnu (≠ 0) |
+| `food.label_kcal` | {nutrient} (kcal) |
+| `food.label_g` | {nutrient} (g) |
+| `food.confidence_legend` | Confiance dans ces valeurs |
+| `food.confidence_none` | Non précisée |
+| `food.source_fixed` | Origine : {source}. Elle ne change pas quand vous corrigez les valeurs. |
+| `food.create` | Créer l’aliment |
+| `food.edit_heading` | Modifier l’aliment |
+| `food.ciqual_note` | Valeurs CIQUAL en lecture seule. Vos alias et vos portions restent modifiables. |
+| `food.archived_notice` | Aliment archivé : restaurez-le pour le modifier. |
+| `food.ciqual_code` | Code CIQUAL : {code} |
+| `food.values_heading` | Pour 100 g |
+| `food.values_caption` | Valeurs nutritionnelles pour 100 g |
+| `nutrient.energy` / `.protein` / `.carbohydrate` / `.sugars` / `.fat` / `.saturated_fat` / `.fibre` / `.salt` | Énergie / Protéines / Glucides / dont sucres / Lipides / dont acides gras saturés / Fibres / Sel |
+| `nutrient.unknown` | inconnu |
+| `food.section_portions` | Portions |
+| `food.portions_intro` | Vos mesures habituelles, pour saisir sans peser. |
+| `food.no_portion` | Aucune portion. |
+| `food.no_portion_hint` | Ajoutez par ex. « un bol », 200 g. |
+| `food.portion_line` | {grams} · {energy} |
+| `food.portion_energy_unknown` | énergie inconnue |
+| `food.portion_label` | Portion |
+| `food.portion_label_hint` | Par ex. « un bol » ou « une cuillère à soupe ». |
+| `food.portion_grams_label` | Poids (g) |
+| `unit.hint.grams` | En g, nombre entier, par ex. 200. |
+| `food.portion_remove` | Retirer la portion {label} |
+| `food.portion_added` | Portion ajoutée : {label}, {grams}. |
+| `food.portion_saved` | Portion modifiée : {label}. |
+| `food.portion_removed` | Portion retirée : {label}. |
+| `food.section_aliases` | Alias |
+| `food.aliases_intro` | Autres noms pour la recherche. |
+| `food.no_alias` | Aucun alias. |
+| `food.alias_label` | Nouvel alias |
+| `food.alias_hint` | Par ex. « lentilles » ou « pdt ». |
+| `food.alias_remove` | Retirer l’alias {alias} |
+| `food.alias_added` | Alias ajouté : {alias}. |
+| `food.alias_removed` | Alias retiré : {alias}. |
+| `food.section_archive` | Archivage |
+| `food.archive_text` | Un aliment archivé disparaît de la recherche ; ses entrées passées restent lisibles. |
+| `food.archived_text` | Aliment archivé : il n’apparaît plus dans la recherche. Ses entrées passées restent lisibles. |
+| `food.archived_announce` / `food.restored_announce` | Aliment archivé. / Aliment restauré. |
+| `catalog.error.food_name_taken` | Vous avez déjà un aliment de ce nom. |
+| `catalog.error.food_read_only` | Un aliment CIQUAL ne se modifie pas. |
+| `catalog.error.food_archived` | Aliment archivé : restaurez-le d’abord. |
+| `catalog.error.energy_too_high` | L’énergie ne peut pas dépasser 900 kcal pour 100 g. |
+| `catalog.error.nutrient_above_100g` | Pas plus de 100 g pour 100 g. |
+| `catalog.error.part_exceeds_total.sugars` | Les sucres ne peuvent pas dépasser les glucides. |
+| `catalog.error.part_exceeds_total.saturated_fat` | Les acides gras saturés ne peuvent pas dépasser les lipides. |
+| `catalog.error.portion_taken` | Cette portion existe déjà. |
+| `catalog.error.portion_too_large` | Une portion ne dépasse pas 5 000 g. |
+| `catalog.error.too_many_decimals.energy` | Nombre entier de kcal attendu, par ex. 116. |
+| `catalog.error.too_many_decimals.grams` | Nombre entier de grammes attendu, par ex. 200. |
+| `catalog.error.not_a_number.grams` | Nombre entier de grammes attendu, par ex. 200. |
+
+`part_exceeds_total` has one key per part (`.sugars`, `.saturated_fat`, a per-field override of `forms.form_errors`), no parameter. Existing strings to reword neutrally, because foods share the code: `catalog.error.alias_taken` « Cet alias existe déjà. », `catalog.error.alias_is_name` « L’alias est identique au nom. ». A nutrient value typed with more than three decimals reuses `too_many_decimals` (`unit.hint.decimal` is not used here: the form hint already states the format).
+
+## N2 — CIQUAL import: personal copy and attribution
+
+Design reasons and wireframes: design note `docs/architecture/2026-12-16-n2-ciqual-import.md`, « UI design ». Roadmap N2, D-088, D-134, D-135: no approval needed. No new dependency, script, colour, token or breakpoint; only a few rules in `pages/foods.css`. The import itself is a CLI command: no screen.
+
+### N2 — CIQUAL food page (`templates/food_edit.html`, `food_values.html`)
+
+- `section#aliment-edition`, CIQUAL (not archived) branch: muted `food.ciqual_note`, muted `food.copy_hint`, then `a.button#aliment-copier` « Créer ma version » → `GET /aliments/{id}/copie`. Same place as « Modifier l’aliment » on a personal food. Archived: unchanged (`food.archived_notice`, no link).
+- Attribution: `p.muted.food-attribution` at the end of `section#aliment-valeurs` when the source is `ciqual` or the food is a copy: `food.ciqual_attribution` (`{date}` = `show.local_date(release)`) or `food.ciqual_attribution_undated`. Text only, no link.
+
+### N2 — Copy page (`GET /aliments/{id}/copie`, `templates/food_copy.html`; `POST` same path)
+
+- h1 `food.copy_title`, muted `food.copy_intro`, `food_form.html` with `copy_of` (post to `/aliments/{id}/copie`, primary « Créer ma version », « Annuler » → `/aliments/{id}`), the attribution after the form. Prefilled from the CIQUAL food: name as published, nutrients (unknown = empty), state none selected, confidence « Non précisée ». Autofocus « Nom »; first invalid field after a refusal.
+- Success `204` + `HX-Redirect: /aliments/{copy_id}`. Refusal `200` with the N1 messages (`too_long` for a CIQUAL name over 160 characters, `required` for state and unknown energy, `food_name_taken`). Failure: D-053 slot. 404 for a personal, archived or foreign food.
+- Tab order: name, state, eight inputs, confidence, « Créer ma version », « Annuler ».
+
+### N2 — A copy's page (`templates/food_meta.html`)
+
+When `copied_from_id` is set: second muted line `p#aliment-origine`: « Copie de » + link to the original (`min-height: var(--target-min)`), after the source line (which stays « Saisi à la main »). The attribution closes the values section. The copy is a personal food: editable, same page as N1.
+
+### N2 — Strings (additive)
+
+| Key | Text |
+|---|---|
+| `food.copy_action` | Créer ma version |
+| `food.copy_hint` | Pour corriger ces valeurs, créez votre version : l’original reste inchangé, ses portions sont copiées, pas ses alias. |
+| `food.copy_title` | Copie de {name} |
+| `food.copy_intro` | Corrigez les valeurs, choisissez l’état, puis enregistrez : l’aliment CIQUAL reste tel que publié. |
+| `food.copied_from` | Copie de |
+| `food.ciqual_attribution` | Source : table de composition nutritionnelle Ciqual de l’Anses, version du {date}. Licence Ouverte / Etalab 2.0. |
+| `food.ciqual_attribution_undated` | Source : table de composition nutritionnelle Ciqual de l’Anses. Licence Ouverte / Etalab 2.0. |
+| `catalog.error.food_not_ciqual` | Seul un aliment CIQUAL peut être copié. |
+
+### N2 — Style (`foods.css`)
+
+`.food-attribution` max width `--text-max`; `.food-origin a` inline-flex, `min-height: var(--target-min)`; `.page-head h1` `overflow-wrap: anywhere` on foods pages. Checked at 360 and 1280 px, light and dark, with the 191-character CIQUAL name; targets ≥ 48 px.
+
+## A1 — Text meal parsing (`/repas-texte`)
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-16-a1-text-meal-parsing.md`, « UI design ». In brief §6 / §7: no approval needed. No new dependency, script, colour, token or breakpoint; new file `pages/meal_text.css`. Every route is 404 without aiport settings (`app.state.llm` None), and the entry links are not rendered.
+
+### A1 — Entry points (`food_log_add.html`, `food_log_day.html`)
+
+- Meal add panel: secondary link-button « Décrire en texte » beside « Fermer » (`aria-label` « Décrire en texte : {meal} »), to `/repas-texte?date=&repas=`.
+- Day view: one secondary link-button « Décrire un repas en texte » between the day nav and the totals, to `/repas-texte?date=`. Neither on a future day. No header item.
+
+### A1 — Capture (`GET /repas-texte`, `POST /repas-texte`; `meal_text.html`, `meal_text_recent.html`)
+
+- h1 « Décrire un repas », intro, form `#texte-formulaire` (slot first): textarea « Ce que vous avez mangé » (`maxlength` 2000, `required`, autofocus, hint with an example), « Date » (`<input type="date">`, default today or `date`), « Repas » (four chips, preselected from `repas` or the local time), primary « Analyser le texte ». Long timeout on the request, `hx-disabled-elt` on button and textarea.
+- Loading: text « Analyse en cours. Cela peut prendre jusqu’à une minute. » shown by CSS under `.htmx-request`; the text stays in the field. Success redirects to the draft page whatever the outcome. Refusals: `text_required`, `text_too_long` under the textarea; date errors under the date; request failure: « Non enregistré, réessayer », text kept.
+- « Textes récents »: `ul.rows` of links to the draft page: « 16 déc. · Déjeuner », status tag (« En cours », « À valider », « Échec », « Ajouté »), the first 80 characters, « 2 éléments ». Empty: « Aucun texte pour l’instant. ».
+
+### A1 — Draft (`GET /repas-texte/{id}` parsed; `meal_text_draft.html`, `meal_text_row.html`, `meal_text_results.html`, `meal_text_estimate.html`)
+
+- Page: h1 « Vérifier le repas »; day and meal with `<details>` « Changer le jour ou le repas » (date, meal select); « Votre texte »; one form wrapping the rows and the commit bar.
+- One `fieldset.draft-row` per item, the legend « Vous avez écrit : « … » ». State tag by text: « Reconnu », « À vérifier », « À compléter », plus the reasons in words; `check` and `unresolved` also carry a 4 px left border. Food name with « Recette », « Estimé par l’IA » and « Confiance moyenne / faible » tags; include checkbox « Ajouter cette ligne » (checked unless unresolved, where it is disabled); portion chips and grams stepper (step 10) or servings stepper (step 0,5), as N3; kcal right. Every change is a `GET` re-render of the row plus the total out of band; nothing is written before the commit.
+- « Changer d’aliment » (`<details>`): « Autres propositions » (up to three, one tap), search field, results with portion chips. Unresolved rows: « Choisir un aliment ».
+- Dish not in the reference: its parts as nested rows with « Quantités estimées par l’IA, à vérifier. »; choosing a food for the dish replaces them.
+- « Retenir pour la prochaine fois » (checked by default; only on a corrected row) with one line per correction saying what is stored (alias, portion, portion rewritten; « Les entrées passées ne changent pas. » on a rewrite).
+- « Estimer avec l’IA » (unresolved rows only, POST, long timeout, « Estimation en cours. »): opens the N1 food form prefilled with the notice « Valeurs estimées par l’IA, approximatives : confiance faible. Vérifiez-les avant d’enregistrer. », « Enregistrer l’aliment » / « Annuler ». Saved: the row resolves to the new food, `check`.
+- Commit bar: « Total des lignes ajoutées » and primary « Ajouter au journal » (sticky at the bottom on the phone). Success: redirect to `/nutrition/{date}#repas-{meal}`. Refusal: the draft re-rendered `200`, message on the row, picks kept.
+- « Supprimer ce texte »: L2 in-place confirmation « Supprimer ce texte ? Les aliments déjà ajoutés restent dans le journal. ».
+
+### A1 — Failed, pending, empty, committed
+
+- `failed`: h1 « L’analyse a échoué », alert with the sentence for the stored code (`meal_text.error.*`), the kept text, primary « Réessayer », « Écrire un autre texte », « Supprimer ce texte ».
+- `pending`: h1 « Analyse non terminée », « Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. », same actions. No polling.
+- Parsed with no item: « Aucun aliment repéré dans ce texte. », « Réessayer », « Écrire un autre texte ».
+- `committed`: h1 « Repas ajouté », summary line (the entries written, on the committed day and meal, D-169), the text, link « Voir la journée » to that day; read-only.
+
+### A1 — Style (`pages/meal_text.css`)
+
+`.draft-row` (`--check`, `--unresolved`), `.draft-row__change`, `.draft-row__dish`, `.commit-bar` (sticky below 64rem), `.loading`, `.row--raw`, `.when`; otherwise N3 / N1 classes. Checked at 360 and 1280 px, light and dark, targets ≥ 48 px, no horizontal scroll.
+
+### A1 — Strings (`web/locales/fr.json`, additive)
+
+Reused: `action.retry`, `action.cancel`, `error.not_saved`, `food_log.date_label`, `food_log.meal_label`, `food_log.search_label`, `food_log.search_hint`, `food_log.no_match`, `food_log.new_food`, `food_log.grams_label`, `food_log.servings_label`, `food_log.portion_legend`, `food_log.by_weight`, `food_log.more`, `food_log.less`, `food_log.partial`, `food_log.tag_recipe`, `meal.*`, `provenance.confidence.*`, `catalog.error.date_in_future`, `catalog.error.bad_date`, `nutrient.*`.
+
+| Key | Text |
+|---|---|
+| `meal_text.title` | Décrire un repas |
+| `meal_text.intro` | Écrivez ce que vous avez mangé, comme vous le diriez. Vous vérifiez avant que rien ne soit ajouté. |
+| `meal_text.entry_day` | Décrire un repas en texte |
+| `meal_text.entry_panel` | Décrire en texte |
+| `meal_text.entry_panel_aria` | Décrire en texte : {meal} |
+| `meal_text.text_label` | Ce que vous avez mangé |
+| `meal_text.text_hint` | Par ex. « une assiette de pâtes bolognaise et un yaourt ». Jusqu’à 2 000 caractères. |
+| `meal_text.submit` | Analyser le texte |
+| `meal_text.loading` | Analyse en cours. Cela peut prendre jusqu’à une minute. |
+| `meal_text.recent_heading` | Textes récents |
+| `meal_text.recent_empty` | Aucun texte pour l’instant. |
+| `meal_text.recent_line` | {date} · {meal} |
+| `meal_text.items_count.one` / `.other` | {count} élément / {count} éléments |
+| `meal_text.status.pending` / `.parsed` / `.failed` / `.committed` | En cours / À valider / Échec / Ajouté |
+| `meal_text.draft_title` | Vérifier le repas |
+| `meal_text.when` | {date} · {meal} |
+| `meal_text.change_when` | Changer le jour ou le repas |
+| `meal_text.your_text` | Votre texte |
+| `meal_text.draft_intro` | Vérifiez chaque ligne. Les lignes marquées demandent votre attention. |
+| `meal_text.said` | Vous avez écrit : « {text} » |
+| `meal_text.state.ok` / `.check` / `.unresolved` | Reconnu / À vérifier / À compléter |
+| `meal_text.reason.food_medium` | Plusieurs aliments possibles. |
+| `meal_text.reason.food_low` | Aliment proposé avec peu de certitude. |
+| `meal_text.reason.quantity_low` | Quantité estimée à partir du texte. |
+| `meal_text.reason.no_food` | Aucun aliment trouvé dans votre référence. |
+| `meal_text.reason.no_quantity` | Quantité à indiquer. |
+| `meal_text.include` | Ajouter cette ligne |
+| `meal_text.include_label` | Ajouter « {name} » au journal |
+| `meal_text.change_food` | Changer d’aliment |
+| `meal_text.change_food_aria` | Changer l’aliment de « {name} » |
+| `meal_text.choose_food` | Choisir un aliment |
+| `meal_text.alternatives` | Autres propositions |
+| `meal_text.pick_aria` | Choisir {food} pour « {name} » |
+| `meal_text.dish_unknown` | Ce plat n’est pas dans votre référence : ses ingrédients sont proposés ligne par ligne. |
+| `meal_text.parts_hint` | Quantités estimées par l’IA, à vérifier. |
+| `meal_text.remember` | Retenir pour la prochaine fois |
+| `meal_text.remember_alias` | « {alias} » désignera {food}. |
+| `meal_text.remember_portion` | « {label} » vaudra {grams} pour {food}. |
+| `meal_text.remember_portion_rewrite` | « {label} » passera de {old} à {new} pour {food}. |
+| `meal_text.remember_past` | Les entrées passées ne changent pas. |
+| `meal_text.estimate_button` | Estimer avec l’IA |
+| `meal_text.estimate_hint` | Dernier recours : l’IA estime les valeurs d’un aliment absent de votre référence. |
+| `meal_text.estimate_loading` | Estimation en cours. |
+| `meal_text.estimate_warning` | Valeurs estimées par l’IA, approximatives : confiance faible. Vérifiez-les avant d’enregistrer. |
+| `meal_text.estimate_save` | Enregistrer l’aliment |
+| `meal_text.estimate_tag` | Estimé par l’IA |
+| `meal_text.food_created` | Aliment créé : {food}. |
+| `meal_text.total` | Total des lignes ajoutées |
+| `meal_text.commit` | Ajouter au journal |
+| `meal_text.discard` | Supprimer ce texte |
+| `meal_text.discard_confirm` | Supprimer ce texte ? Les aliments déjà ajoutés restent dans le journal. |
+| `meal_text.discard_yes` | Supprimer le texte |
+| `meal_text.another` | Écrire un autre texte |
+| `meal_text.empty_result` | Aucun aliment repéré dans ce texte. |
+| `meal_text.failed_title` | L’analyse a échoué |
+| `meal_text.pending_title` | Analyse non terminée |
+| `meal_text.pending_text` | Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. |
+| `meal_text.committed_title` | Repas ajouté |
+| `meal_text.committed_text` | {count} éléments ajoutés le {date}, {meal}. |
+| `meal_text.view_day` | Voir la journée |
+| `meal_text.error.ai_unreachable` | Le serveur d’IA est injoignable. Vérifiez qu’il est démarré. |
+| `meal_text.error.ai_timeout` | Le serveur d’IA a mis trop de temps à répondre. |
+| `meal_text.error.ai_auth` | La clé du serveur d’IA est refusée. Vérifiez le réglage. |
+| `meal_text.error.ai_config` | Le modèle d’IA configuré n’est pas disponible. Vérifiez le réglage. |
+| `meal_text.error.ai_busy` | Le serveur d’IA est surchargé. Réessayez dans un instant. |
+| `meal_text.error.ai_unavailable` | Le fournisseur d’IA est indisponible. Réessayez plus tard. |
+| `meal_text.error.ai_refused` | Le serveur d’IA a refusé ce texte. |
+| `meal_text.error.ai_failed` | Le serveur d’IA a répondu de façon inattendue. |
+| `meal_text.error.invalid_answer` | La réponse de l’IA était illisible. Réessayez. |
+| `catalog.error.text_required` | Écrivez ce que vous avez mangé. |
+| `catalog.error.text_too_long` | Le texte ne dépasse pas 2 000 caractères. |
+| `catalog.error.raw_input_committed` | Ce texte est déjà ajouté au journal. |
+| `catalog.error.raw_input_not_parsed` | Ce texte n’est pas encore analysé. |
+| `catalog.error.dish_and_parts` | Un plat et ses ingrédients ne s’ajoutent pas ensemble. |
+| `catalog.error.nothing_to_commit` | Rien à ajouter : choisissez au moins une ligne. |
+## N4 — Nutrition plans and exclusions
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-16-n4-nutrition-plans.md`, « UI design ». In roadmap N4 and brief §4.4 / §4.6: no approval needed. No new dependency, script, colour, token or breakpoint; new file `pages/plans.css`, additions to `pages/food_log.css`. No header link: `/plans` is reached from the day view panel and « Objectifs », `/exclusions` from `/plans` and the day view.
+
+### N4 — Day view plan panel (`food_log_plan.html`, `section.panel#jour-plan`, appended by `day_panels`, out of band after every write)
+
+- With a plan: `h2` « Plan du jour », the plan title as a link to `/plans/{id}`, then one `li.plan-row[data-state]` per judged nutrient: label, « eaten / target » (« 1640 / 2200 kcal »; caps « 58 / ≤ 50 g », minimum « 12 / ≥ 30 g »), and a state line: « Restant : 560 kcal », « Dépassé de 120 kcal », « Sous le plafond : 12 g », « Plafond dépassé : 8 g », « Manque : 10 g », « Minimum atteint ». « partiel » is appended when the value is partial.
+- Not colour only: `over_cap` has a `⚠` glyph (`aria-hidden`), semibold text and a 4 px `--color-danger` left border; `exceeded` of a target stays neutral (D-152); `below_minimum` is neutral.
+- Energy, protein, carbohydrate, fat are shown; sugars, saturated fat, fibre, salt sit in `<details>` « Autres nutriments », open by default when a cap is exceeded.
+- Footer links « Gérer les plans » and « Aliments exclus ». No plan: « Aucun plan pour ce jour. » and « Définir un plan » (`/plans/nouveau?debut={date}`). A past or future day shows the plan covering it, titled by its period.
+
+### N4 — Exclusion warnings (`food_log_meal.html`, `food_log_results.html`, `food_log_entry_form.html`)
+
+- Tag after the name: « Refusé » (`tag--warn`: 1 px `--color-danger` border) or « À limiter » (plain `.tag`); « contient : {ingrédient} » in the muted line when matched through an ingredient.
+- Results: the tag shows before logging; chips still log in one tap (never blocking); chip `aria-label` gains « . Aliment refusé » / « . Aliment à limiter ».
+- Quantity form: `p.warning[role=note]` under the `h3`: « Aliment refusé. Vous pouvez l’ajouter quand même. » / « Aliment à limiter. », and the link « Voir les exclusions ».
+- After a log: `#annonce` gets « Attention : aliment refusé. » / « Attention : aliment à limiter. » appended; the write and its status are unchanged.
+
+### N4 — Plans (`GET /plans`, `GET /plans/nouveau`, `GET` / `PATCH /plans/{id}`, delete; `plans.html`, `plan_new.html`, `plan.html`, `plan_form.html`)
+
+- List: sections « En cours », « À venir », « Passés » (empty ones omitted); `a.row.row--plan` with title (name, else period), period, energy; primary « Nouveau plan »; link « Aliments exclus »; empty state; `?supprime=1` notice.
+- Form: « Nom » (optional, 60), « Début » (`type="date"`, required), « Fin » (`type="date"`, optional); fieldset « Cibles par jour » with eight decimal fields in `NUTRIENTS` order, hint = role (« Cible », « Plafond : à ne pas dépasser », « Minimum : à atteindre »); only energy is required. Successor note « Le plan en cours (depuis le …) se terminera le …. » when the new plan would close one. `plan_overlap` under « Début », `end_before_start` under « Fin », range errors under the target; success redirects to `/plans/{id}`; edit saved: « Modifications enregistrées. ». The edit page warns that past days are re-judged.
+- Delete: `confirm_delete.html` pattern, soft, `HX-Redirect: /plans?supprime=1`. Ending a plan is setting « Fin », not a button.
+- Two columns for the targets from 40rem; one column on the phone.
+
+### N4 — Exclusions (`GET /exclusions`, `GET /exclusions/recherche`, `POST` / `PATCH` / `DELETE`; `exclusions.html`, `exclusions_list.html`, `exclusion_results.html`)
+
+- Lists « Refusés » then « À limiter »; a row: food (tags « Archivé(e) », « Recette ») or « mot : porc », a kind `<select>` (hidden label, `hx-patch` on change, 48 px) and « Retirer » (no confirmation, reversible).
+- Add by food: search; each result has « Refuser » and « À limiter » submit buttons (48 px): one tap. Add by word: « Mot », « Type » chips (« Refusé » default), « Ajouter le mot ». Refusals under the field.
+- Focus: after a removal the list `h2`; after a kind change the same select; announcements below.
+
+### N4 — Goals page (`goals.html`, `goal_new.html`)
+
+- « Nutrition » family: the plan active today as a row (title, period, targets text, tag « En cours »), or « Aucun plan en cours. » and « Définir un plan »; link « Tous les plans ». Legacy nutrition goals follow. Chooser: « Définir un plan nutritionnel » instead of the nutrition metric rows.
+
+### N4 — Style (`pages/plans.css`, `pages/food_log.css`; tokens only)
+
+`.plan-rows`, `.plan-row` (grid label | value, tabular right), `.plan-row__state`, `.plan-row[data-state="over_cap"]`, `.tag--warn`, `.warning`, `.row--plan` (grid from 40rem), `.plan-targets` (two columns from 40rem), `.plan-today`. Checked at 360 and 1280 px, light and dark: no horizontal scroll, targets ≥ 48 px, focus ring visible.
+
+### N4 — Strings (`web/locales/fr.json`, additive)
+
+Reused: `action.save`, `action.cancel`, `action.remove`, `action.add`, `status.saved`, `form.optional`, `tag.archived_m`, `tag.archived_f`, `food_log.tag_recipe`, `food_log.more_nutrients`, `nutrient.*`, `goals.family.nutrition`.
+
+| Key | Text |
+|---|---|
+| `plan.panel_heading` | Plan du jour |
+| `plan.none_day` | Aucun plan pour ce jour. |
+| `plan.define` | Définir un plan |
+| `plan.manage` | Gérer les plans |
+| `plan.exclusions_link` | Aliments exclus |
+| `judgement.remaining` | Restant : {amount} |
+| `judgement.exceeded` | Dépassé de {amount} |
+| `judgement.under_cap` | Sous le plafond : {amount} |
+| `judgement.over_cap` | Plafond dépassé : {amount} |
+| `judgement.below_minimum` | Manque : {amount} |
+| `judgement.minimum_met` | Minimum atteint |
+| `plan.target_cap` / `plan.target_minimum` | ≤ {value} / ≥ {value} |
+| `plan.period_between` | du {start} au {end} |
+| `plan.period_since` | depuis le {start} |
+| `plan.current_tag` | En cours |
+| `plans.title` | Plans |
+| `plans.new` | Nouveau plan |
+| `plans.current` / `plans.upcoming` / `plans.past` | En cours / À venir / Passés |
+| `plans.empty_title` | Aucun plan. |
+| `plans.empty_text` | Un plan fixe vos cibles par jour : énergie, protéines, plafonds de sucres et de sel, minimum de fibres. |
+| `plans.all` | Tous les plans |
+| `plans.deleted_notice` | Plan supprimé. |
+| `plan.new_title` | Nouveau plan |
+| `plan.name` / `plan.name_hint` | Nom / Facultatif. Sans nom, la période sert de titre. |
+| `plan.start` / `plan.end` | Début / Fin |
+| `plan.start_hint` | Un plan en cours sans date de fin se termine la veille du nouveau. |
+| `plan.end_hint` | Laissez vide pour un plan sans fin. |
+| `plan.closes_note` | Le plan en cours (depuis le {start}) se terminera le {end}. |
+| `plan.targets_legend` | Cibles par jour |
+| `plan.role.target` / `.cap` / `.minimum` | Cible / Plafond : à ne pas dépasser / Minimum : à atteindre |
+| `plan.create` | Créer le plan |
+| `plan.edit_note` | Modifier ce plan change le jugement des jours déjà passés. Pour changer les cibles à partir d’une date, créez un plan qui commence ce jour-là. |
+| `plan.delete` | Supprimer le plan |
+| `plan.delete_confirm` | Supprimer le plan {title} ? Les journées passées ne seront plus jugées. Les aliments saisis restent. |
+| `exclusion_kind.refused` / `.limited` | Refusé / À limiter |
+| `exclusion.tag_via` | contient : {name} |
+| `exclusion.warning.refused` | Aliment refusé. Vous pouvez l’ajouter quand même. |
+| `exclusion.warning.limited` | Aliment à limiter. |
+| `exclusion.see` | Voir les exclusions |
+| `food_log.chip_excluded.refused` / `.limited` | Aliment refusé. / Aliment à limiter. |
+| `food_log.entry_excluded.refused` / `.limited` | aliment refusé / aliment à limiter |
+| `food_log.added_excluded.refused` / `.limited` | Attention : aliment refusé. / Attention : aliment à limiter. |
+| `exclusions.title` | Aliments exclus |
+| `exclusions.intro` | Un aliment refusé ou à limiter affiche un avertissement dans le journal. Il n’est jamais bloqué. |
+| `exclusions.refused_heading` / `exclusions.limited_heading` | Refusés / À limiter |
+| `exclusions.none` | Aucun. |
+| `exclusions.empty_title` | Aucune exclusion. |
+| `exclusions.term_label` | mot : {term} |
+| `exclusions.kind_label` | Type de {target} |
+| `exclusions.remove_aria` | Retirer l’exclusion {target} |
+| `exclusions.add_heading` | Ajouter une exclusion |
+| `exclusions.search` / `exclusions.search_hint` | Rechercher un aliment ou une recette / Nom ou alias, par ex. « lardons ». |
+| `exclusions.refuse` / `exclusions.limit` | Refuser / À limiter (aria: `exclusions.refuse_aria` Refuser {food}, `exclusions.limit_aria` Limiter {food}) |
+| `exclusions.term` / `exclusions.term_hint` | Mot / Un mot ou une expression, par ex. « porc » : il correspond aussi à « porcs » et aux recettes qui en contiennent. |
+| `exclusions.kind` | Type |
+| `exclusions.add_term` | Ajouter le mot |
+| `exclusions.added` | Exclusion ajoutée : {target}, {kind}. |
+| `exclusions.changed` | Type changé : {target}, {kind}. |
+| `exclusions.removed` | Exclusion retirée : {target}. |
+| `goals.nutrition_plan_none` | Aucun plan en cours. |
+| `goals.nutrition_plan_define` | Définir un plan nutritionnel |
+| `goals.nutrition_plan_hint` | Les cibles nutritionnelles se règlent dans un plan. |
+| `catalog.error.plan_overlap` | Ces dates chevauchent un autre plan. Terminez-le ou changez les dates. |
+| `catalog.error.end_before_start` | La fin ne peut pas précéder le début. |
+| `catalog.error.nutrition_in_plan` | Les cibles nutritionnelles se règlent dans un plan. |
+| `catalog.error.exclusion_target_required` | Cherchez un aliment ou tapez un mot. |
+| `catalog.error.exclusion_target_both` | Choisissez un aliment ou un mot, pas les deux. |
+| `catalog.error.exclusion_taken` | Déjà dans la liste. |
+| `catalog.error.out_of_range_energy` | Entre {min} et {max} kcal. |
+| `catalog.error.out_of_range_nutrient` | Entre {min} et {max} g. |
+
+## E1 — Energy and daily balance
+
+Design reasons, wireframes at 360 and 1280 px, every state, focus order and the full string table: design note `docs/architecture/2026-12-16-e1-energy.md`, « UI design ». Roadmap E1 and brief §4.5 / §4.6: no approval needed. No new dependency, script, colour, token, breakpoint or stylesheet (`.energy-*` rules in `components.css`). Choices marked « default, to confirm » are reversible.
+
+### E1 — Day energy panel (`food_log_energy.html`, `section.panel#jour-energie`, via `web/routes/food_log.day_panels`)
+
+- Second panel of `#jour-panneaux`, re-rendered out of band by every day write. Large figure « Reste » (« Dépassé de » when over), then `dl.totals` rows « Objectif », « Mangé », « Dépensé à l’exercice », « Dépense totale », « Bilan » (« déficit de … » / « excédent de … » / « à l’équilibre »).
+- « Séances »: one 48 px link row per session of the day (gross, net, « estimée » or « mesurée · Appareil »). `<details>` « Comment c’est calculé »: basal formula (Katch-McArdle with lean mass, weight date and body-fat date, or Mifflin-St Jeor with its inputs), sedentary factor, per exercise the kcal line, rest share, measured override with its source.
+- States: no plan (no target, no remaining), no session, no weight (« sans l’exercice », link « Saisir un poids »), incomplete profile (link « Compléter le profil »), `per_km` without distance. Missing data is a muted note, never an error.
+
+### E1 — Session « Énergie » section (`session_energy.html`, closed session page; `PATCH /seances/{id}/energie`)
+
+- After the exercise blocks: estimate (« 800 kcal brut · 707 net · estimée »), or measured with source and « Estimation remplacée ». `<details>` « Saisir la mesure d’une montre » / « Modifier la mesure »: « Calories mesurées (kcal) » (numeric keyboard), chips « Appareil » (preselected) / « Saisie manuelle », « Enregistrer », « Effacer la mesure » (no confirmation, reversible). Closed sessions only (default, to confirm).
+- Saved or cleared: section re-rendered, focus on its summary, announced. Refused: `200`, field message (`catalog.error.out_of_range_energy`), `<details open>`.
+
+### E1 — Exercise form (`exercise_form.html`)
+
+- « Méthode énergétique » select (« Selon la catégorie », « Course : 1 kcal par kg et par km », « MET », « Non compté ») and « Valeur MET » shown only for « MET » (CSS `:has()`). Hint lists the category defaults from `domain/energy`. Detail page: one muted « Énergie : … » line.
+
+### E1 — Home
+
+- `/` unchanged by E1; G1 adds the goal summary below the start / resume block (see « G1 — Home summary »).
+
+### E1 — Strings
+
+Additive keys `energy.*`, `energy_formula.*`, `energy_method.*`, `catalog.error.met_range`; the table is in the design note, « UI design » §5.
+
+## G1 — Goal progress and forecast
+
+Design reasons, wireframes at 360 and 1280 px, states and the full string table: design note `docs/architecture/2026-12-16-g1-goal-progress.md`, « UI design ». Roadmap G1, brief §1, §4.3, §4.6, §8, D-185: no approval needed. No new dependency, script, chart, colour, token, breakpoint or stylesheet (rules added to `pages/goals.css` and `pages/home.css`). Read-only: no new route, no non-GET request.
+
+### G1 — Objectifs rows (`goals.html`)
+
+- Active goals gain a line `.goal__progress`: current value with its basis (« 100,0 kg (tendance) »), « reste 15,0 kg » or the tag « Cible atteinte »; weight goals add the ETA range (« entre le 3 mars et le 20 avril 2027 ») or its state, and the tag « peu fiable » when unreliable. Under the h1: « 9 jours complets sur 14 » (minimum 7 in the hint). The plan row of « Nutrition » gains « Énergie : 4 jours sur 5 · Sucres : 3 jours sur 5 ». Closed goals keep the C1 row. The row stays one 48 px link.
+
+### G1 — Goal page « Progression » (`goal_progress.html`, before the form in `goal.html`)
+
+- `h2` « Progression », then `dl.goal-facts`: current value (large), origin (trend vs latest reading with dates; measured 1RM with date, estimate with formula and source set, the flag « estimation au-dessus du dernier test », link « Voir la progression »; qualifying set and minimum distance; legacy nutrition average), « Reste », « Cible atteinte » with its hint, the ETA range with « peu fiable » and the reliability, the deadline requirement when the latest date is after it. `<details>` « Comment c’est calculé »: remaining × 7 700 kcal/kg, rate and its source (plan or recent average), band ± 25 %, reliability rule, links to `/nutrition` and `/plans`. Missing data is a muted state, never an error. Units trim trailing zeros (« 100 kg », « reste 15 kg »; the examples in the design note keep one decimal); kcal have no thousands separator (« 7700 kcal/kg »). Saving the goal or changing its status swaps the section out of band, so it never shows a stale value.
+
+### G1 — Home summary (`home_summary.html`, `GET /`)
+
+- Below the start / resume block, three `h2` sections: « Mes objectifs » (active body and performance goals: title, current, gap; link « Tous les objectifs »), « Aujourd’hui » (Mangé with « partiel », Dépensé, Cible, Reste; link « Ouvrir le journal »; no plan: « Aucun plan pour aujourd’hui. » and « Définir un plan »), « À ce rythme » (first weight goal's ETA and reliability; else « Aucun objectif de poids. »). One column up to 64 rem, three columns from 64 rem. No request, no live region.
+
+### G1 — Style (`pages/goals.css`, `pages/home.css`; tokens only)
+
+`.goal__progress`, `.goal-facts`, `.goal-flag` (same rules as `.rm-flag`), `.goal-how`, `.summary`. `home.html` also loads `goals.css`. Checked at 360 and 1280 px, light and dark: no horizontal scroll, targets ≥ 48 px, focus ring visible, no state by colour alone.
+
+### G1 — Strings
+
+Additive keys `goal.progress.*`, `goal.basis.*`, `goal.how`, `forecast.*`, `reliability.*`, `adherence.*`, `home.summary.*`; the table is in the design note, « UI design » §7.

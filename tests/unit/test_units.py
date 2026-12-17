@@ -319,7 +319,14 @@ def test_format_computed_values(kind: str, value: int, shown: Display) -> None:
 
 @pytest.mark.parametrize(
     ("kind", "value", "number"),
-    [("weight", 102500, 102.5), ("distance", 5230, 5.23), ("duration", 90, 90.0), ("int", 12, 12.0)],
+    [
+        ("weight", 102500, 102.5),
+        ("distance", 5230, 5.23),
+        ("duration", 90, 90.0),
+        ("int", 12, 12.0),
+        ("percent", 310, 31.0),
+        ("length", 955, 95.5),
+    ],
 )
 def test_chart_number(kind: str, value: int, number: float) -> None:
     assert units.chart_number(kind, value) == number
@@ -412,3 +419,28 @@ def test_catalogue_kinds_unit_keys() -> None:
     assert units.format(units.NUTRIENT, 250).unit_key == units.UNIT_G
     assert units.input_unit_key(units.LENGTH) == units.UNIT_CM
     assert units.input_unit_key(units.PACE) == units.UNIT_DURATION
+
+
+# --- GRAMS (N1, D-122): whole grams typed and shown in g
+
+
+@pytest.mark.parametrize(("raw", "value"), [("200", 200), (" 5000 ", 5000), ("0", 0), ("007", 7)])
+def test_grams_parse_whole_numbers(raw: str, value: int) -> None:
+    assert units.parse(units.GRAMS, raw) == value
+
+
+@pytest.mark.parametrize(
+    ("raw", "code"),
+    [("12,5", "too_many_decimals"), ("-1", "negative"), ("abc", "not_a_number"), ("", "not_a_number")],
+)
+def test_grams_refuse_the_rest(raw: str, code: str) -> None:
+    with pytest.raises(units.UnitError) as error:
+        units.parse(units.GRAMS, raw)
+    assert error.value.code == code
+
+
+def test_grams_format_and_input() -> None:
+    assert units.format(units.GRAMS, 200) == units.Display("200", units.UNIT_G)
+    assert units.input_unit_key(units.GRAMS) == units.UNIT_G
+    assert units.input_text(units.GRAMS, 200) == "200"
+    assert all(units.parse(units.GRAMS, units.input_text(units.GRAMS, v)) == v for v in range(0, 5001))

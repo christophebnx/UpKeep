@@ -27,10 +27,10 @@ Status: release 2.0.0 in progress (training module done in 1.0.0). Scope and mil
 On a Mac or a Linux machine (NAS included), `install.sh` installs uv, the clone on `main`, the dependencies, a settings file and the database; it can be run again safely:
 
 ```bash
-curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh | bash
+curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh | bash -s -- --service --pair iPhone
 ```
 
-or `./install.sh` from a clone. Then follow the guide for your machine in [`docs/deployment/`](docs/deployment/) (pairing, iPhone access, start at boot).
+or `./install.sh` from a clone. Options: `--service` (start at boot or login), `--pair NAME` (one-time pairing code), `--data-dir PATH`, and `UPKEEP_CIQUAL_FILE` (CIQUAL table to import); `./install.sh --help` lists them. Then follow the guide for your machine in [`docs/deployment/`](docs/deployment/) (pairing, iPhone access, start at boot).
 
 ## Development
 
@@ -49,6 +49,16 @@ uv run upkeep serve --config config.example.yaml   # http://127.0.0.1:8765
 Every page except `/appairage` needs a paired browser: run `uv run upkeep device add NAME --config config.example.yaml` and type the printed code. More commands (backup, export, restore, devices, supervise, update, browser tests): `CLAUDE.md`, section "Commands". Install guides: [`docs/deployment/`](docs/deployment/).
 
 CI (`.github/workflows/ci.yml`, D-079) is paused: it runs only when started by hand. Tests, ruff and duplicate detection run locally before every pull request; gitleaks and the commit-message check run in pre-commit.
+
+## Data sources
+
+The food reference can be filled with the CIQUAL table. Download the XML release from <https://ciqual.anses.fr/#/cms/telechargement/node/20> (`2025_11_03.7z`), extract it (`7z x 2025_11_03.7z`), then import the extracted folder (safe to repeat, a snapshot is taken first; personal foods are never touched):
+
+```bash
+uv run upkeep food import-ciqual PATH --config config.example.yaml
+```
+
+Attribution (Licence Ouverte / Etalab 2.0): « Source: Ciqual food composition table, ANSES, release of <date>. Licence Ouverte / Etalab 2.0. » The app shows it on CIQUAL foods and their personal copies. Details: D-130 to D-136 in `docs/decisions.md`.
 
 ## Claude Code workflow
 

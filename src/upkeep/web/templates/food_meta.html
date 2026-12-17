@@ -1,0 +1,9 @@
+<p id="aliment-meta" class="muted"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {%- set f = detail.food -%}
+  {%- if f.state %}{{ show.food_state(f.state) }} · {% endif -%}
+  {{ show.provenance(f.provenance) }}
+  {%- if f.ciqual_code %} · {{ t("food.ciqual_code", code=f.ciqual_code) }}{% endif -%}
+</p>
+{% if detail.food.copied_from_id %}
+<p id="aliment-origine" class="muted food-origin"{% if oob %} hx-swap-oob="true"{% endif %}>{{ t("food.copied_from") }} <a href="/aliments/{{ detail.food.copied_from_id }}">{{ detail.food.copied_from_name }}</a></p>
+{% endif %}

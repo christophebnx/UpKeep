@@ -1,0 +1,49 @@
+{# Recent foods or search results of a meal's add panel: a name button (opens the quantity form)
+   and one submit chip per portion (one tap logs it, precision « Estimé »). #}
+{% from "_fields.html" import oob_announce %}
+{% set key = meal.key %}
+{% set query = fctx.q.strip() %}
+{% if fctx.foods %}
+{% if not query %}<h4 class="add-panel__recent">{{ t("food_log.recent") }}</h4>{% endif %}
+<ul class="rows rows--pick">
+  {% for food in fctx.foods %}
+  {% set fid = "ajout-" ~ key ~ "-" ~ food.id %}
+  <li>
+    <form id="{{ fid }}" class="pick" hx-post="/nutrition/{{ local_date }}/entrees" hx-target="#repas-{{ key }}" hx-swap="outerHTML" hx-disabled-elt="#{{ fid }} button">
+      <input type="hidden" name="meal" value="{{ key }}">
+      <input type="hidden" name="food_id" value="{{ food.id }}">
+      <button class="row__pick" type="button" hx-get="/nutrition/{{ local_date }}/saisie?repas={{ key }}&amp;aliment={{ food.id }}" hx-target="#ajout-{{ key }}" hx-swap="innerHTML" aria-label="{{ t('food_log.pick_aria', food=food.name) }}">
+        <span class="row__title">{{ food.name }}{% if food.is_recipe %}<span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}{% if food.exclusion %}<span class="tag{% if food.exclusion.kind == 'refused' %} tag--warn{% endif %}">{{ show.exclusion_tag(food.exclusion) }}</span>{% endif %}</span>
+        {% if food.exclusion and food.exclusion.via %}<span class="row__meta">{{ show.exclusion_via(food.exclusion) }}</span>{% endif %}
+        <span class="row__meta pick__energy">{{ show.nutrient("energy", food.energy) }}</span>
+      </button>
+      {% if food.is_recipe %}
+      <div class="chips chips--actions">
+        <button class="chip" type="submit" name="servings" value="1" aria-label="{{ t('food_log.chip_aria', food=food.name, portion=t('food_log.recipe_chip'), meal=show.meal(key).lower()) }}{% if food.exclusion %} {{ show.exclusion_chip(food.exclusion) }}{% endif %}">{{ t("food_log.recipe_chip") }}</button>
+      </div>
+      {% elif food.chips %}
+      <div class="chips chips--actions">
+        {% for chip in food.chips %}
+        <button class="chip" type="submit" name="portion_id" value="{{ chip.id }}" aria-label="{{ t('food_log.chip_aria', food=food.name, portion=chip.label, meal=show.meal(key).lower()) }}{% if food.exclusion %} {{ show.exclusion_chip(food.exclusion) }}{% endif %}">{{ t("food_log.chip_text", portion=chip.label, grams=show.value("grams", chip.grams)) }}</button>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% elif query %}
+<div class="empty">
+  <p class="empty__title">{{ t("food_log.no_match", query=query) }}</p>
+  <p class="muted">{{ t("food_log.no_match_hint") }}</p>
+  <div class="actions actions--inline">
+    <a class="button" href="/aliments/nouveau">{{ t("food_log.new_food") }}</a>
+    <a class="button" href="/recettes/nouvelle">{{ t("food_log.new_recipe") }}</a>
+  </div>
+</div>
+{% else %}
+<p class="muted">{{ t("food_log.recent_empty") }}</p>
+{% endif %}
+{% if announce_count is defined and announce_count %}
+{{ oob_announce(t("foods.results", count=fctx.foods | length)) }}
+{% endif %}

@@ -1,0 +1,38 @@
+{# The two exclusion lists, refused then limited (docs/ui-spec.md "N4 — Exclusions"). Context:
+   groups [(kind, [ExclusionView])], any_exclusion, slot, focus. #}
+{% from "_form_status.html" import form_status %}
+<div id="exclusions-liste" class="exclusions-list" data-request-scope>
+  {{ form_status(slot or "") }}
+  {% if not any_exclusion %}
+  <div class="empty">
+    <p class="empty__title">{{ t("exclusions.empty_title") }}</p>
+  </div>
+  {% endif %}
+  {% for kind, views in groups %}
+  <section class="section" aria-labelledby="exclusions-{{ kind }}-titre">
+    <h2 id="exclusions-{{ kind }}-titre" tabindex="-1"{% if focus == "exclusions-" ~ kind ~ "-titre" %} autofocus{% endif %}>{{ show.exclusion_heading(kind) }}</h2>
+    {% if views %}
+    <ul class="fields">
+      {% for view in views %}
+      {% set target = view.food_name if view.food_id else t("exclusions.term_label", term=view.term) %}
+      {% set select_id = "exclusion-" ~ view.id ~ "-type" %}
+      <li class="field-row exclusion-row">
+        <span class="field-row__name">{{ target }}{% if view.archived %}<span class="tag">{{ t("tag.archived_f") if view.is_recipe else t("tag.archived_m") }}</span>{% endif %}{% if view.is_recipe %}<span class="tag">{{ t("food_log.tag_recipe") }}</span>{% endif %}</span>
+        <div class="exclusion-row__actions">
+          <label class="visually-hidden" for="{{ select_id }}">{{ t("exclusions.kind_label", target=view.target) }}</label>
+          <select class="input" id="{{ select_id }}" name="kind" hx-patch="/exclusions/{{ view.id }}" hx-trigger="change" hx-target="#exclusions-liste" hx-swap="outerHTML"{% if focus == select_id %} autofocus{% endif %}>
+            {% for option in ("refused", "limited") %}
+            <option value="{{ option }}"{% if view.kind == option %} selected{% endif %}>{{ show.exclusion_kind(option) }}</option>
+            {% endfor %}
+          </select>
+          <button type="button" class="button" hx-delete="/exclusions/{{ view.id }}" hx-target="#exclusions-liste" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="{{ t('exclusions.remove_aria', target=view.target) }}">{{ t("action.remove") }}</button>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">{{ t("exclusions.none") }}</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>

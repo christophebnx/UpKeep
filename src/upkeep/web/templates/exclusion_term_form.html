@@ -1,0 +1,23 @@
+{# Add an exclusion by word (docs/ui-spec.md "N4 — Exclusions"). Context: term_errors, term_text,
+   term_kind, oob (out-of-band re-render after a write). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint %}
+<form id="exclusion-terme-formulaire" class="form" hx-post="/exclusions" hx-target="#exclusions-liste" hx-swap="outerHTML" hx-disabled-elt="#exclusion-terme-formulaire button"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {{ form_status() }}
+  <div class="field">
+    <label class="field__label" for="exclusion-mot">{{ t("exclusions.term") }}</label>
+    <input class="input" id="exclusion-mot" name="term" type="text" maxlength="60" autocomplete="off" value="{{ term_text }}"{{ described("exclusion-mot", term_errors) }}>
+    {{ field_error("exclusion-mot", term_errors) }}
+    {{ field_hint("exclusion-mot", t("exclusions.term_hint")) }}
+  </div>
+  <fieldset class="chips chips--row">
+    <legend class="field__label">{{ t("exclusions.kind") }}</legend>
+    {% for key in ("refused", "limited") %}
+    <label class="chip"><input class="chip__input" type="radio" id="exclusion-type-{{ key }}" name="kind" value="{{ key }}"{% if term_kind == key %} checked{% endif %}>{{ show.exclusion_kind(key) }}</label>
+    {% endfor %}
+    {{ field_error("exclusion-type-refused", term_errors) }}
+  </fieldset>
+  <div class="actions">
+    <button class="button button--primary" type="submit">{{ t("exclusions.add_term") }}</button>
+  </div>
+</form>

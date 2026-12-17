@@ -345,3 +345,370 @@ Architect decision, 2026-12-16; the default and range of the factor (a default) 
 
 **D-103 — Goals: one `goal` table (revision 0002) holding metric key, comparator, canonical target, optional exercise and minimum distance (performance), optional deadline and name, status with its change time, soft delete; the type is the metric's family, never stored; the metric is fixed after creation.**
 Architect decision, 2026-12-16. Refines D-021 and brief §4.1. Columns: `user_id`, `metric_key`, `comparator` (`at_most`, `at_least`), `target_value` (> 0), `exercise_id` (FK, performance only), `min_distance_m` (`best_pace` only), `deadline` (local date; not before today when set or changed, an unchanged past deadline is kept on edit), `name` (1–60, else a generated title), `status` (`active`, `reached`, `abandoned`; `status_changed_at` set iff not active; any status may go to any other), `created_at`, `deleted_at`. A performance goal targets a non-archived exercise whose core fields include the metric's needs (pace: distance and duration; 1RM: reps and weight), checked at create and edit only (the current exercise is kept when archived later, as D-058). Performance comparators are fixed (`e1rm`, `best_distance` at least; `best_pace` at most). Pages: `GET /objectifs` lists goals by family (active by deadline, then reached and abandoned), with target and deadline only until G1; create by choosing the metric first (`/objectifs/nouveau?metrique=`), edit, status, soft delete after confirmation; « Objectifs » joins the tracking navigation. Rejected: a `type` column (derived), editing the metric (another goal), blocking an exercise field removal used by a goal, requiring the strength category for a 1RM goal (the roadmap rule is by fields; measured RMs stay strength-only, D-069).
+
+### Body (B1, design note `docs/architecture/2026-12-16-b1-body.md`)
+
+**D-110 — Body measurements: one `body_measurement` table (revision 0003) holding a body metric key, a canonical positive value, a local date, optional method and confidence, an optional note, soft delete; the metric is fixed after creation; a day's value is the mean of its live readings. (value bounds amended by D-114)**
+Architect decision, 2026-12-16; the daily mean is a default, to confirm. Refines D-021, D-085, D-100 and D-101. Columns: `user_id`, `metric_key` (family `body`, no `CHECK`, D-101), `value` (> 0, `metrics.check_value`), `measured_on` (local date `YYYY-MM-DD`, D-065; not after today), `method` (the union of the body metrics' methods in the column check; the form narrows it to `MetricDefinition.methods`), `confidence` (all keys), `note` (1–200), `created_at`, `deleted_at`. No `source` column (manual entry only, D-084). Several readings of one metric on one day are kept; readers use their mean, rounded half up to the canonical unit. Rejected: one row per day (a second reading overwritten or refused), a `measured_at` timestamp (everything works per local day), a `source` column with no use.
+
+**D-111 — The trend of weight and body fat is a time-aware exponential moving average over daily values, daily factor α = 0,10, a documented constant; computed on read, never stored.**
+Architect decision, 2026-12-16; α is a default, to confirm. Refines D-085 and brief §4.2. Seeded by the first day; after a gap of Δ days, `a = 1 − (1 − α)^Δ`, `t = t_prev + a (x − t_prev)`; carried as a float, each output rounded half up to the canonical unit only (never to the display step: a derived value is shown to 0,1 kg or 0,1 % by one presentation helper, `domain/body.rounded_to_step`, and rounding never feeds back); a missing day needs no interpolation. Shown from the second day with a value. Rejected: a simple moving average (breaks on gaps), an EMA per reading index (ignores dates), interpolated days (invented facts), a setting (one user, no stated need; change the constant on request).
+
+**D-112 — Lean mass = weight × (1 − body fat), computed from the current trends; the goal coherence check compares it with the lean mass implied by the first active weight and body-fat goals, flags a lean gain faster than 0,5 kg per month or a lean loss above 3 % of the current lean mass.**
+Architect decision, 2026-12-16; the 0,5 kg per month rate and the 3 % tolerance are defaults, to confirm. Refines D-085, D-103 and brief §4.2. The lean and fat masses and the verdict are computed on exact values (to the gram), never on the display-rounded ones. « Now » uses the latest trend values (the raw latest before a trend exists). The goal pair is the first active `body.weight` and `body.body_fat` goal in goal order (deadline, then creation); its deadline is the later of the two set deadlines. Required rate = lean gain / days to the deadline × 30,4375 (a deadline today or past counts as one day); with no deadline, a gain is shown with the minimum months it needs, not flagged. Comparators are ignored (target values only). States: `coherent`, `lean_gain_too_fast`, `lean_gain_needs_time`, `lean_loss_large`, `missing_goal`, `missing_measurement`. Worked example: 100 kg at 31 % → lean 69 kg; 85 kg at 20 % → 68 kg; −15 kg of weight of which −14 kg of fat: coherent. Rejected: raw latest readings (impedance swings, brief §4.2), a stored lean mass (invariant 9), a `body.lean_mass` goal metric (not asked).
+
+**D-113 — « Corps » page at `/corps` in the tracking navigation: quick weight log prefilled from the last weight with server steppers (0,1 kg, 0,1 %, 0,5 cm), latest values with trend and provenance, composition, coherence and a Chart.js chart of readings and trend; measurements listed at `/corps/mesures`; the chart JSON builder is shared in `web/charts`.**
+Architect decision, 2026-12-16; the stepper increments are a default, to confirm. Refines D-063, D-067 and D-068. The quick log saves with `POST /corps/mesures` and `HX-Redirect` to `/corps` (unchanged weight 1 tap, ±0,1 kg 2 taps, ±0,2 kg 3 taps). The list is newest first, keyset pages of 50 grouped by month, filterable by metric; edit and soft delete after confirmation. `GET /api/corps/graphique?metrique=` (weight and body fat) reuses `progress-chart.js` unchanged: readings as points, trend as a line; `units.chart_number` gains percent and centimetres. Rejected: a second chart or stepper script, a fragment swap after a quick save (the chart would not redraw), a chart for girths in 2.0.
+
+**D-114 — Every body metric has a plausible range, both bounds included, held in its `domain/metrics` definition (`MetricDefinition.value_range`, canonical units): weight 20–400 kg (20 000–400 000 g), body fat 2–75 % (20–750 tenths), every girth 20–250 cm (200–2 500 mm); `check_value` refuses a value outside it, for measurements and body goal targets alike.**
+User decision, 2026-12-16. Amends D-110 (« a canonical positive value ») and refines D-101 and D-103. Found when 999 999 kg was accepted: C1's `check_value` only required a positive value under `units.MAX_VALUE`. The range is the one check for a metric that has one (it replaces the positive, 100 % and `MAX_VALUE` checks there); the code is `out_of_range_<kind>` (`out_of_range_weight`, `out_of_range_percent`, `out_of_range_length`) with `min` and `max` as display numbers (`units.format`), shown as « Le poids doit être compris entre 20 et 400 kg. » under the field, the form re-rendered with 200 (D-050). Body goals reuse `check_value`, so a target outside the range is refused the same way: a goal cannot aim where no measurement can go. Performance and nutrition metrics keep the old rule (positive, at most `MAX_VALUE`). `percent_too_large` is kept for a future percent metric without a range; no current metric reaches it. Rows stored before the range stay as they are; editing one asks for a value in range. Rejected: a separate check in `domain/body` (a second validation of the same value), bounds in the string catalogue only (numbers copied in two places), a database `CHECK` (D-101: metric rules live in code), different bounds for goals.
+
+### Food reference (N1, design note `docs/architecture/2026-12-16-n1-food-reference.md`)
+
+**D-120 — Foods: one `food` table (revision 0004) with one nullable integer column per `metrics.NUTRIENTS` key, per 100 g (energy in whole kcal, the others in mg); `NULL` is unknown, never zero; state, `source` / `confidence` provenance, a unique CIQUAL code and a copy link; archive only.**
+Architect decision, 2026-12-16.
+- Refines D-020, D-021, D-085, D-088 and D-100.
+- Columns: `user_id`, `name` (1–160), `state` (`raw`, `cooked`, `as_sold`; `NULL` only from an import), `energy`, `protein`, `carbohydrate`, `sugars`, `fat`, `saturated_fat`, `fibre`, `salt` (each `>= 0`, generated by `storage/schema.nutrient_columns` from `metrics.NUTRIENTS`, units = the kind of `nutrition.<key>`), `source` in `manual`, `ciqual`, `llm_estimate` (`vocabulary.FOOD_SOURCES`), `confidence`, `ciqual_code` (text, unique per user, present iff `source = 'ciqual'`), `copied_from_id` (self FK, written by N2), `created_at`, `archived_at`.
+- Energy is a whole kcal because labels print whole kcal and the brief allows it; N2 rounds CIQUAL energy half up. CIQUAL « traces » or missing values are stored `NULL`.
+- Rejected: a `food_nutrient` row table (8 rows and a pivot per food, « unknown » ambiguous, no per-nutrient check; a new nutrient is rare and needs a metric, a label and an N2 mapping anyway, so a nullable `ADD COLUMN` is fine), a JSON column, tenths of a kcal, a database unique on `name`.
+
+**D-121 — Food rules: personal food names unique after normalisation (CIQUAL names excluded); CIQUAL foods are never edited in place but take personal aliases and portions and can be archived; an archived food is read-only until restored; the source is fixed at creation; an `llm_estimate` food is created at low confidence; the form requires energy and leaves other nutrients optional.**
+Architect decision, 2026-12-16. Items 5 (energy required) and 4 (source kept on edit) are defaults, to confirm.
+1. Name uniqueness: `catalog.check_name(..., code="food_name_taken")` over the user's non-CIQUAL foods, archived included (D-054 pattern). There is no database backstop, because the normalised name is not stored (D-056); one user means no real race.
+2. CIQUAL foods: `update` is refused with `food_read_only` (D-088). N2 adds « edit = personal copy » through `copied_from_id`. Aliases, portions and archiving are personal data, not edits, so they are allowed.
+3. An archived food is shown and found by every reader (past entries, N3), hidden from search, and refuses edits, aliases and portions (`food_archived`) until restored.
+4. The source never changes on edit. Only the confidence does, including on an `llm_estimate` food the user corrects.
+5. Ranges per 100 g: energy ≤ 900 kcal (`energy_too_high`), each mass ≤ 100 g (`nutrient_above_100g`); sugars ≤ carbohydrate and saturated fat ≤ fat when both are known (`part_exceeds_total`, one message per part: key `catalog.error.part_exceeds_total.<part>`, shown under « dont sucres » / « dont acides gras saturés »). The database only checks `>= 0`.
+6. `update` writes an explicit column list (name, state, nutrients, confidence), so the source cannot change by accident.
+7. `?archives=1` on `/aliments` lists active and archived personal foods together; the archived carry the « Archivé » tag.
+Rejected: CIQUAL foods read-only for aliases and portions (A1 needs them), names unique across CIQUAL foods (a personal copy starts with the CIQUAL name), physical deletion of an unused food.
+
+**D-122 — Aliases and portions: `food_alias` with a stored `alias_normalised`, unique per food; `food_portion` with label, `label_key` (normalised, stop-words removed), whole grams (1–5 000), soft delete; a log entry stores its grams, so editing a portion never rewrites the past; new unit kind `GRAMS`.**
+Architect decision, 2026-12-16.
+- Refines D-054 (aliases through `catalog.alias_draft`) and D-058 (soft-deleted referenced rows).
+- `label_key` is `domain/foods.portion_key` (`text.normalise`, then `search.STOP_WORDS` dropped: « un bol » → « bol »). It is the uniqueness key among a food's live portions (`portion_taken`) and the key A1 matches.
+- `units.GRAMS` is whole grams typed and shown in g (`unit.g`); N3 reuses it.
+- N3 entries keep `grams` as the fact and may keep `portion_id` for display.
+- Rejected: portions in mg or typed in kg, physical deletion of portions, a database unique on live labels (a partial index is dialect-specific).
+
+**D-123 — Food search reuses `domain/search.rank` over names and aliases, archived foods excluded unless asked; its speed is measured at CIQUAL scale (3 500 foods, median < 200 ms), and any speed-up goes into `domain/search` without changing a result.**
+Architect decision, 2026-12-16. Refines D-056, which assumed about a hundred candidates.
+- Allowed speed-ups:
+  - skip the fuzzy tier when higher tiers already fill the limit (built in `domain/search.rank`);
+  - a lower-bound rejection before `prefix_distance` (distinct query characters absent from the token; not built);
+  - memoising `text.normalise` (not built).
+- Each speed-up is proved equivalent by a randomised test against the reference ranking.
+- Rendering: `portion_too_large` writes « 5 000 g » in its text, because message parameters render as raw integers (a `max` of 5000 would read « 5000 »).
+Rejected: a second search module for foods, SQLite FTS5 and a stored normalised name (as in D-056), a compiled dependency.
+
+**D-124 — `domain/foods.amounts(parts)` is the one computation of the nutrients of quantities of foods: Σ(value per 100 g × grams) / 100 per nutrient, rounded half up once to the canonical unit, with the keys unknown in any part listed as incomplete.**
+Architect decision, 2026-12-16.
+- Used by N1 (nutrients of a portion), N3 (recipes, entries, day totals) and A1 (drafts).
+- Nothing it computes is stored (invariant 9).
+Rejected: rounding per entry before summing (a drift of up to 0,5 unit per entry), treating an unknown as zero silently.
+
+### CIQUAL import (N2, design note `docs/architecture/2026-12-16-n2-ciqual-import.md`)
+
+**D-130 — The CIQUAL import reads the extracted official XML release (`alim_*.xml` and `compo_*.xml`) with the standard library; the path is their folder or one of the two files; the 7z and spreadsheet files are refused; the real release is never committed.**
+Architect decision, 2026-12-16. Refines D-088 and brief §10.
+- Release used at design time: CIQUAL 2025 (ANSES, 2025-11-03, Licence Ouverte / Etalab 2.0), from `https://ciqual.anses.fr/#/cms/telechargement/node/20`.
+- The folder must hold exactly one `alim_*.xml` (not `alim_grp_*`) and one `compo_*.xml`; `const`, `alim_grp` and `sources` are not read. Both files are read by `xml.etree.ElementTree.iterparse` (`storage/ciqual`), compo rows filtered to the mapped constituents.
+- The release date comes from the `alim` file name (`alim_YYYY_MM_DD.xml`), else none.
+- Tests use a synthetic fixture in the same layout (`tests/fixtures/ciqual-release*`) and a generated file of the real size; a developer may extract the real release under `.local/dev-data/ciqual/`.
+Rejected: `py7zr` or `openpyxl` (new dependencies without a measured need), committing the 72 MB file, requiring the unused files.
+
+**D-131 — CIQUAL constituents map to Upkeep nutrients by fixed codes; `-`, `traces`, `< x` and empty values are unknown (`NULL`); numbers (decimal comma) are rounded half up to whole kcal or mg; any other text, or a value above the per-100 g limits, fails the whole import.**
+Architect decision, 2026-12-16. The strict failure is a default, to confirm.
+- `domain/ciqual.CONSTITUENTS`: energy 328 (kcal, EU 1169/2011), protein 25000 (N x Jones factor, CIQUAL's reference), carbohydrate 31000, sugars 32000, fat 40000, saturated fat 40302, fibre 34100, salt 10004. Its keys equal `metrics.NUTRIENTS` (tested).
+- A mapped constituent missing for one food is unknown; a mapped constituent absent from the whole file, a duplicate code or pair, a value for an unknown food or an empty name fails the import.
+- Limits are `domain/foods.ENERGY_MAX_KCAL` and `MASS_MAX_MG`; the form rule « part ≤ total » is not applied (published data is stored as published).
+Rejected: `< x` read as x or x/2, traces as 0, an unreadable value stored as unknown (a format change would pass silently), reusing `units.parse` (lossless user input refuses six decimals by design).
+
+**D-132 — The import upserts by `(user_id, ciqual_code)` in one transaction: new codes are created with `source = 'ciqual'` and no state or confidence; known codes get their name and nutrients rewritten only; personal foods, aliases, portions, archive dates and foods absent from the file are never touched.**
+Architect decision, 2026-12-16. `state = NULL` and `confidence = NULL` are defaults, to confirm.
+- The upsert rule is `domain/ciqual.plan` (create, update, unchanged, absent); `storage/foods.insert_ciqual` / `update_ciqual` execute it. Personal foods, copies included, have no code (`ck_food_ciqual_code`), so they cannot match.
+- An archived CIQUAL food is updated and stays archived; a food absent from a newer release is kept as it is (N3 entries may point to it, invariant 8).
+- Names are stored as published, whatever their length: the 1–160 rule is a form rule (D-121).
+- A re-import changes the values past day totals are computed from (invariant 9); a snapshot is taken before the write (D-133), and a personal copy freezes values.
+Rejected: inferring the state from the name, a food-level confidence aggregated from per-value codes, deleting or archiving absent foods, truncating long names.
+
+**D-133 — `upkeep food import-ciqual PATH --config …`: current database required, the whole release read and checked before anything is written, then a snapshot, then one transaction for the single user; one English summary line; exit 0, 1 or 2.**
+Architect decision, 2026-12-16. Refines D-004 and D-017.
+- `food` is a command with nested actions, like `device` (`--config` after the action). The user is `domain/users.SINGLE_USER_ID`, as in `services/devices`.
+- Output: `backup <path>`, then `CIQUAL <date> from <folder>: N foods read; N created, N updated, N unchanged; N kept absent from this release`. No « skipped » count: a record is imported or the whole import fails.
+- Exit 1 with `upkeep: error: …` for a bad path, a malformed file or value (`storage.errors.CiqualFileError`, `domain.ciqual.CiqualError`), a database not at the head, a failed snapshot; nothing written in each case. Exit 2 for usage.
+- The release date is stored as the `app_setting` `ciqual.release_date` for the attribution (D-135).
+- Safe while the server runs (one short write transaction under WAL).
+- An undated release (no date in the file name) keeps the previously stored `ciqual.release_date`, so the attribution may show the older date; deliberate, tested by `test_an_undated_release_keeps_the_stored_date`.
+Rejected: no snapshot (the import rewrites values history is computed from), a snapshot only when something changes (a second read for a cheap file pruned by retention), import at `migrate` or from the web (D-083, D-088).
+
+**D-134 — A CIQUAL food is corrected through a personal copy: `GET /aliments/{id}/copie` shows the food form prefilled with its values, `POST /aliments/{id}/copie` creates a `manual` food with `copied_from_id`, the live portions copied and no alias; the original is not modified.**
+Architect decision, 2026-12-16. Copying portions but not aliases is a default, to confirm. Refines D-088 and D-121.
+- Nothing is written before the user saves. The copy goes through every form rule (`food_draft`: name 1–160, state and energy required, ranges, parts; `check_food_name` among personal foods), so a long CIQUAL name or an unknown CIQUAL energy is fixed by the user, never truncated or invented.
+- Only a CIQUAL, non-archived food can be copied (`domain/foods.check_copyable`: `food_not_ciqual`, `food_archived`); its copy page is 404 otherwise. Several copies are allowed; the original stays in search.
+- `FoodView` carries `copied_from_id` / `copied_from_name`; a copy's page shows « Copie de … ».
+Rejected: creating the copy on the first tap then redirecting to its edit form (a stray tap leaves a duplicate), copying aliases (A1's alias lookup would become ambiguous), archiving the original.
+
+**D-135 — CIQUAL attribution: « Source : table de composition nutritionnelle Ciqual de l’Anses, version du {date}. Licence Ouverte / Etalab 2.0. » on a CIQUAL food's page, the copy page and a copy's page, without an external link; the same in `README.md` and the NAS guide.**
+Architect decision, 2026-12-16. Refines D-088. Keys `food.ciqual_attribution` and `food.ciqual_attribution_undated` (no release date stored); the date is `ciqual.release_date`. The ui-designer places it. Rejected: an external link (web rule: no external URL), attribution on every page.
+
+**D-136 — The « full import in < 60 s » criterion is checked in the default suite by importing a generated release of the real size (3 500 foods × 74 constituents, real layout) twice.**
+Architect decision, 2026-12-16. Refines the roadmap criterion: the real file is not in the repository (D-130). `tests/integration/test_ciqual_import_performance.py` (`real_fsync`) times `read_release` + `import_release` on an empty database and on a second, unchanged run; a measure on the real file stays the user validation on the NAS. Rejected: a test that reads the real file when present (tests use `tests/fixtures/` and `tmp_path` only).
+
+### Recipes and food log (N3, design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`)
+
+**D-140 — A recipe is a food: a `food` row (source `manual`; state, confidence and nutrient columns `NULL`) with one `recipe` row (servings 1–100, optional cooked weight) and `recipe_item` rows (a non-recipe food, whole grams, position, soft delete); its nutrients are computed from the ingredients through `amounts`, scaled by an exact fraction.**
+Architect decision, 2026-12-16.
+- Refines D-120, D-121 and D-124.
+- Reuse: search, aliases, archiving and name uniqueness come from the food row. `services/foods.search` finds recipes, except for ingredient search. Entries, N4 exclusions and A1 resolution point to one `food_id`.
+- The kind is the presence of the `recipe` row. There is no `kind` column, so `food` is not altered.
+- Yield: the total weight is the cooked weight when given, else the sum of the live ingredients. A quantity is a fraction `f` of the recipe (grams / total, or servings / recipe servings). Its nutrients are `amounts` over the ingredients' grams × `f`. `amounts` accepts `Fraction` grams and still rounds once. A recipe with no ingredient or a zero total contributes zero, every key incomplete, and cannot be logged (`recipe_empty`).
+- Ingredients cannot be recipes in 2.0. A food is unique among a recipe's live items. A recipe takes no personal portions in N3: its portion is its serving.
+Rejected:
+- a separate recipe entity: second search, duplicated aliases and archiving, two nullable foreign keys on entries;
+- recipe nutrients stored in the food columns: a stored derived value that goes stale;
+- a `kind` column: two sources of truth and a table rebuild;
+- nested recipes;
+- scaling the recipe's total: a second formula and a second rounding.
+
+**D-141 — Editing a recipe changes the past days that logged it: entries point to the recipe and store only their quantity.**
+Architect decision, 2026-12-16; the roadmap default, kept.
+- A grams entry follows the recipe's density. A servings entry stays the same fraction of the recipe.
+- Food edits behave the same (nutrients read live). Portion edits do not (D-122: entries store grams).
+- Why:
+  - totals are computed from facts (invariant 9);
+  - an edit is almost always a correction;
+  - to keep the past as it was, the user creates a new recipe and archives the old one, which stays readable.
+Rejected: a per-entry nutrient snapshot (a stored derived value), recipe versions (copies and a version table for one user).
+
+**D-142 — Food log entries: one `food_entry` row (revision 0005) per item eaten, with the local date (D-065), the meal, `food_id` (food or recipe), exactly one quantity (whole grams, or hundredths of a serving for a recipe), an optional display `portion_id`, a precision, `created_at` and `deleted_at`.**
+Architect decision, 2026-12-16. Refines D-021, D-065 and D-122.
+- A portion copies its grams into the entry. An edit keeps `portion_id` only while the grams equal the portion's stored grams. The portion label is read even when soft-deleted.
+- Servings use `units.DECIMAL` scale 2 (« 0,5 » → 50), up to 20.
+- Grams go from 1 to 5 000 per entry.
+- The food of an entry is fixed: to change it, delete the entry and add another.
+- An archived food cannot be newly logged, but its past entries are shown, edited and deleted.
+- Logging on a future date is refused (`date_in_future`). Viewing it is allowed.
+- `services/food_log.add_entries` writes several entries in one transaction, all or nothing (the day view adds one, A1 commits a meal).
+Rejected:
+- grams only for recipes (a serving rounded to grams is no longer an exact fraction);
+- whole servings only;
+- an editable food on an entry.
+
+**D-143 — Meals are a fixed list `breakfast`, `lunch`, `snack`, `dinner` (`vocabulary.MEALS`, a `CHECK`, labels `meal.<key>`); precisions are `weighed`, `estimated` (`vocabulary.ENTRY_PRECISIONS`), default `estimated`.**
+Architect decision, 2026-12-16. The meal list is a default, to confirm: adding a meal later is one migration and one string.
+- `estimated` is the default because a portion or a serving is an estimate; the form lets the user choose « Pesé ».
+Rejected: user-defined meals (a settings page and an ordering for one user), a free text meal.
+
+**D-144 — Day completion is one `food_day` row per user and local date (unique) with a nullable `completed_at`: set when marked, `NULL` when unmarked, the row kept; today and past days only.**
+Architect decision, 2026-12-16. Refines brief §4.6 (adherence).
+- Logging on a complete day does not unmark it.
+- An empty day can be marked complete (a fast).
+- E1 and G1 read completion only through `services/food_log.day_totals`.
+Rejected: a row per calendar day, a deleted row on unmark (D-021).
+
+**D-145 — Food totals are computed on read through `amounts`: each meal total and the day total round once (a day may differ by 1 unit from the sum of its meals' totals); a key unknown in any entry is shown « partiel »; `services/food_log.day`, `day_totals(first, last)` and `add_entries` are the API N4, E1, G1 and A1 reuse.**
+Architect decision, 2026-12-16. Refines D-124 and D-085.
+- `services/foods.sources(connection, user_id, ids)` is the one reader of what a food id contains (per-100 g nutrients or a recipe composition), in two queries for any number of ids.
+Rejected: totals stored per day (invariant 9), rounding per entry (D-124).
+
+**D-146 — The « Nutrition » day view is `GET /nutrition` (today in `calendar.time_zone`) and `/nutrition/{YYYY-MM-DD}`.**
+Architect decision, 2026-12-16. Refines D-050, D-063 and D-066.
+- Layout: one section per meal, plus a list of day panels built by `web/routes/food_log.day_panels`. N3 adds the totals panel; E1, N4 and G1 append theirs.
+- Fast path: portion and « 1 portion » chips are submit buttons in an add panel listing the meal's recent foods. A known food with a saved portion takes 2 taps, no keyboard. Recently logged foods are passed to `domain/search.rank` as `recent`.
+- Entry form steppers reuse `domain/sessions.step_values`, as GET re-renders with no write: grams ± 10, servings ± 0,5.
+- Recipes live at `/recettes`. `/aliments/{id}` of a recipe redirects there.
+- Performance: the day view (median of 30) and `day_totals` over a year (median of 10) each stay under 1 s on one simulated year (about 4 400 entries).
+- Migrations: revision `0005_food_log.py` (down `0004`) adds the four tables. The test helper `with_extra_revision` now derives its extra revision from the head.
+Rejected: a day view at `/` before E1 decides the home page, a keyboard-first add form, a cache of totals.
+
+### AI ingestion (A1, design note `docs/architecture/2026-12-16-a1-text-meal-parsing.md`)
+
+**D-160 — Raw inputs: one `raw_input` table (revision `0007`, down `0006`; renumbered at the merge with N4) holding kind (`text`), subject (`meal`), the text (1–2 000 characters), the day and meal to log on, a status (`pending`, `parsed`, `failed`, `committed`), the prompt version, the alias aiport answered with, the aiport run id, the validated extraction as JSON, error codes (Upkeep's and aiport's), timestamps and soft delete; the resolution is never stored.**
+Architect decision, 2026-12-16. Refines D-086, D-021 and D-085. The text length and the absence of a link from entries to their raw input are defaults, to confirm.
+- `parse_json` is the model's validated answer: an observation of an external call, kept for display and reprocessing; matched foods, quantities and confidences are computed on each read (invariant 9).
+- Status machine: `pending` → `parsed` | `failed`; any non-committed row can be reprocessed (the previous parse is replaced); `parsed` → `committed` is final.
+- Checks: meal fields present for a meal; a parse for `parsed` and `committed`; an error code for `failed`; `committed_at` iff `committed`. Error codes have no `CHECK` (they may grow).
+Rejected: a `draft_json` updated per pick (a write per tap, a second truth that goes stale), stored match results, `food_entry.raw_input_id` (an `ALTER` for a reader that does not exist yet), physical deletion.
+
+**D-161 — Settings: an optional `aiport:` section with `base_url` (http or https, no user info, query or fragment), `model` (an aiport alias), `timeout_seconds` (5–300, default 60) and `api_key_secret` (the name of the key in the `.env`, default `AIPORT_API_KEY`); the section present without that key is a `ConfigError`; without the section the feature is absent (no entry point, its routes 404).**
+Architect decision, 2026-12-16. Refines D-086, D-081 and D-044. The 60 s default is a default, to confirm. The key is read only by `config.py` from the `.env` (never `os.environ`, never the YAML) and hidden from `repr`. httpx becomes a runtime dependency (brief §10). Rejected: the key in the YAML, reading the process environment, a « disabled » flag beside the section.
+
+**D-162 — The AI port is `services/llm.LlmPort` (`run(messages) -> LlmAnswer`, `LlmError(code)`); its one adapter `services/aiport.AiportClient` sends `POST {base_url}/api/runs` with `Authorization: Bearer <key>` and the body `{"model", "messages", "stream": false}` only, reads `output`, `model`, `id` and `finish_reason`, maps transport errors and aiport statuses to eight codes, never retries them, and is never called inside a database transaction.**
+Architect decision, 2026-12-16. Refines D-086. Codes: `ai_unreachable` (connection), `ai_timeout` (timeout, 504), `ai_auth` (401), `ai_config` (403, 404, 422), `ai_busy` (429), `ai_unavailable` (502, 503), `ai_refused` (400), `ai_failed` (anything else); aiport's `ErrorResponse.code` is kept as `upstream_code`. No `settings` or `provider_payload` (the alias owns generation settings). `cli.serve` builds the adapter and passes it to `create_app(..., llm=)`; tests pass a fake. The three controls that call aiport carry a per-request htmx timeout of (2 × timeout + 10) s instead of the 10 s default. Rejected: `/v1/chat/completions`, retrying timeouts, asynchronous jobs (D-086), the adapter in `web/`.
+
+**D-163 — Extraction: Pydantic models in `domain/meal_text` (`MealExtraction.items`, each `name`, `quantity`, `unit`, and `parts` for a composite dish), prompt `meal-v1` in English with the generated JSON Schema, no nutrient ever asked; the answer is read after stripping one code fence, a truncated or invalid answer gets one retry carrying the problem, then `invalid_answer`; resolution ranks each name with `domain/search.ranked` and reads quantities from mass units, the food's portions (`label_key`) or recipe servings, with a confidence per row.**
+Architect decision, 2026-12-16. Refines D-086, D-122 and D-123. Two rules are defaults, to confirm: volumes read as grams 1:1 at low confidence; a bare count uses the food's only portion at medium confidence.
+- Food confidence: exact name or alias `high` (`medium` when two foods tie exactly), prefix or token prefixes `medium`, weaker tiers `low`, nothing unresolved. Quantity: explicit mass or a matched portion `high`, recipe servings or the single portion `medium`, volumes and the LLM's estimated part quantities `low`.
+- A dish matched at `high` or `medium` is one entry; otherwise its parts are the rows.
+- Rows are `ok`, `check` or `unresolved`; the last two are highlighted.
+- `search.ranked` returns ids with their tier score; `rank` is built on it (one ranking).
+- A test pins the prompt's SHA-256: changing the prompt or the schema requires a new version.
+Rejected: French unit words in code (the prompt asks for symbols), a « first brace » JSON search, a JSON mode field (none in aiport's common request).
+
+**D-164 — Commit: the draft's picks live in the page until « Ajouter au journal »; one transaction checks the row is `parsed`, saves the remembered corrections (alias of the item name, portion of the item's unit word in grams per unit) through `services/foods.*_in`, writes the entries through `services/food_log.add_entries_in` with precision `estimated`, and marks the row `committed`.**
+Architect decision, 2026-12-16. Refines D-142, D-145 and D-122. Defaults, to confirm: « Retenir » is checked by default; a remembered portion whose label exists on the food rewrites its grams (past entries keep theirs, D-122); low-confidence rows can be committed; entries are `estimated`.
+- Alias and portion texts come from the stored parse, never from the request body. A correction refused by its own rule is skipped; it never blocks the commit. Recipes take no portions (N3).
+- `add_entries` becomes a wrapper of `add_entries_in(connection, …)`; a refused input raises `EntriesRefusedError(index, problems)`, a `CatalogError` subclass, so the day view is unchanged. `add_alias`, `add_portion` and `update_portion` get `*_in` variants the same way.
+Rejected: three transactions (aliases without entries on failure), corrections saved on each pick (a stray pick would rename the user's reference), copying `add_entries`.
+
+**D-165 — The last-resort nutrient estimate is a second, on-demand aiport call for one unresolved item (prompt `estimate-v1`, `NutrientEstimate` per 100 g); it prefills the N1 food form, nothing is written until the user saves, and the food is created through `services/foods.create(source="llm_estimate")` at low confidence.**
+Architect decision, 2026-12-16; a default, to confirm (the simplest choice that keeps brief §6: the first answer never carries nutrients). Refines D-121. The estimate is not stored on the raw input; the saved food is the fact, with its provenance shown. Rejected: estimates in the first answer for every item (nutrients supplied for foods in the reference, paid for nothing), an estimate saved without the form.
+
+**D-166 — The feature lives at `/repas-texte` (capture form and the 20 latest raw inputs), `/repas-texte/{id}` (draft, failed or committed state) and its row, search, estimate, commit, reprocess and discard routes; entry points are a « Décrire en texte » link in each meal's add panel and on the day view, shown only when the adapter exists.**
+Architect decision, 2026-12-16. Refines D-146 and D-034. The capture form's meal is preselected from the local time (before 10:30 breakfast, before 15:00 lunch, before 18:00 snack, else dinner): a default, to confirm. Every write is JSON; a capture or commit refusal re-renders with 200 (D-050); submit and reprocess answer `HX-Redirect` to the draft whatever the parse outcome. Rejected: a navigation item (the feature is optional), a path under `/nutrition/` (it collides with `/nutrition/{date}`).
+
+**D-167 — The draft page stays under 1 s (median of 30) with 10 parsed items against a CIQUAL-size reference; the live aiport test reads its URL, alias and key only from `UPKEEP_LIVE_AIPORT_*` variables of the user's shell and is marked `live` and `external_network`.**
+Architect decision, 2026-12-16. Refines D-123 and invariant 5. httpx is imported only by `services/aiport` (layering test). Rejected: a live test reading `.env` or `config.yaml` (invariant 4), no speed criterion for the draft (it ranks every item against 3 500 foods).
+
+**D-168 — A row whose food is known (auto-matched or picked) but whose quantity the text does not give gets 100 g (1 serving for a recipe) at `low` confidence: its state is `check`, its include box is enabled and checked, and the default is never offered or remembered as a portion; typing in a row's quantity re-renders the row (`change`).**
+Fix decision, 2026-12-17; a default, to confirm. Refines D-163 and D-164 (the auto-matched case was `unresolved` with « 100 » shown in a disabled row, so a quantity typed then committed was dropped without a word). A row stays `unresolved` only without a food or with an unreadable typed quantity, and says why. A « 100 » on such a row (posted, or stepped back to) is read as the default, so a deliberate « 100 » offers no portion. The parts of a dish follow the same rule: a part without a readable quantity starts at 100 g, ticked. Rejected: keeping the row `unresolved` and reading a posted quantity as a choice (the include box, disabled until the re-render returns, would still drop a row committed right after typing).
+
+**D-169 — On commit the raw input takes the day and meal its entries were written to (the « Changer » choice), and the committed summary counts the entries written (`estimated`, `created_at` equal to `committed_at`, deleted or moved ones included), never the parsed items.**
+Fix decision, 2026-12-17. Refines D-160 and D-164. The count is computed from the stored entries (invariant 9); no column, no migration. Accepted limits: timestamps are to the second, so another `estimated` entry written in the same second is counted too, and an entry whose precision was changed afterwards is not; a text committed before this fix keeps its captured day and meal. Rejected: storing the count (an indicator), a `raw_input_id` on `food_entry` (a schema change for one summary line).
+
+### Nutrition plans and exclusions (N4, design note `docs/architecture/2026-12-16-n4-nutrition-plans.md`)
+
+**D-150 — Nutrition plans: one `nutrition_plan` table (revision 0006) holding an optional name, a local start date, an optional end date (both included), one target column per `metrics.NUTRIENTS` key (energy required, the others optional, `> 0`, canonical kcal / mg), `created_at` and `deleted_at`; live plans never overlap.**
+Architect decision, 2026-12-16. Refines D-021, D-065, D-087 and D-120. Two items are defaults, to confirm: the successor rule and re-judging on edit.
+- Columns come from `storage/schema.nutrient_columns(positive=True)`. Rows map to `domain/foods.Nutrients` through `storage/foods.nutrients_of` / `nutrient_values`.
+- Non-overlap is checked by `domain/nutrition_plans` inside the write transaction.
+- On creation, a plan starting strictly after the start of the single open-ended plan it overlaps ends that plan the day before, in the same transaction, and the form announces it (successor, default, to confirm). Any other overlap, and any overlap on an edit, is refused with `plan_overlap`.
+- Start and end may be in the past or the future.
+- Soft delete only.
+- Editing a plan re-judges the past days it covers (no versioning, like D-141; default, to confirm). A successor plan keeps the past.
+
+Rejected: a target row table (D-120's reasons), plan versions, a database exclusion constraint (not portable), refusing every overlap with no successor rule.
+
+**D-151 — The nutrition plan's targets are the user's nutrition goals: from N4 on, no standalone `goal` row of the `nutrition` family is created; « Objectifs » shows the plan active today in its « Nutrition » family.**
+Architect decision, 2026-12-16; default, to confirm. Supersedes D-103 for the nutrition family only (D-103 is unchanged for body and performance goals).
+- `domain/goals.check_creatable(metric)` refuses a nutrition metric with `nutrition_in_plan`. `services/goals.new_form` and `create` call it.
+- The chooser links the « Nutrition » family to `/plans`.
+- Nutrition `goal` rows created since C1 (development databases only; 2.0.0 is unreleased) are kept, listed, editable, closable and deletable. Nothing is migrated or deleted.
+- The `nutrition.<key>` metrics stay the definitions (kind, label, range) of plan targets.
+- G1 measures nutrition goals as plans: `services/nutrition_plans.plans_between` + `services/food_log.day_totals` + `domain/nutrition_plans.judge`.
+
+Rejected: standalone nutrition goals next to plans (two sources of truth), plan targets as `goal` rows with a `nutrition_plan_id` (meaningless status, deadline and name per target, plus special cases in every goal page).
+
+**D-152 — A day is judged against the plan covering its local date by `domain/nutrition_plans.judge(targets, eaten, *, energy=None)`: each nutrient has a fixed role and the role gives the states; the `energy` argument replaces the plan's base kcal; nutrition metrics get plausible ranges.**
+Architect decision, 2026-12-16. The roles and ranges are defaults, to confirm. Refines D-087, D-101, D-114 and D-145.
+
+Roles (`ROLES`):
+- energy, protein, carbohydrate, fat are targets: `remaining` or `exceeded`, shown neutrally;
+- sugars, saturated fat, salt are caps: `under_cap` or `over_cap`, the warning tone;
+- fibre is a minimum: `below_minimum` or `minimum_met`.
+
+Judging:
+- `amount` is the non-negative gap in the canonical unit.
+- A key of `Amounts.incomplete` is `partial`. Over states stay certain; the others are shown « partiel ».
+- E1 passes `energy = base + net exercise kcal` (D-087); there is no second judging function.
+- A past or future day uses the plan covering it (`plan_on`). A day without a plan has no judgement.
+
+Ranges (`MetricDefinition.value_range`):
+- energy 500–10 000 kcal;
+- every other nutrient 0,1–1 000 g (100–1 000 000 mg);
+- codes `out_of_range_energy` / `out_of_range_nutrient`, for plans and the remaining C1 nutrition goals alike.
+
+Rejected: a comparator per target chosen by the user, a stored daily target (invariant 9), no ranges (a 22 000 kcal typo).
+
+**D-153 — Food exclusions: one `food_exclusion` table (revision 0006) holding either a `food_id` (food or recipe) or a free `term` (1–60), a kind `refused` or `limited` (`vocabulary.EXCLUSION_KINDS`), `created_at` and `deleted_at`; an excluded food is tagged when listed, logged and announced, never blocked.**
+Architect decision, 2026-12-16. Term matching and the meaning of `limited` are defaults, to confirm. Refines D-140 and D-145.
+- The target (food or term) is fixed after creation; only the kind changes.
+- One live exclusion per food and per normalised term (`exclusion_taken`, a domain check).
+
+Matching (`domain/exclusions.match`):
+- a term matches when its normalised words are prefixes of consecutive words of the food's name or an alias;
+- a recipe also matches through its live ingredients (`via` the ingredient's name);
+- `refused` outranks `limited`, then a direct match outranks an ingredient match.
+
+Reading and writing:
+- `services/exclusions.matches(connection, user_id, food_ids)` is the one reader, in at most three queries. It feeds `EntryView`, `LoggableFood` and `EntryFormView` of `services/food_log`, and A1's drafts.
+- `add_entries` is unchanged: logging is never blocked.
+- `limited` carries no quantity in 2.0.
+
+Rejected: blocking, exact whole-word matching (misses plurals), a stored normalised term (D-056), checks inside the commit path.
+
+**D-154 — Pages: `/plans` (list, `/plans/nouveau`, `/plans/{id}`, soft delete after confirmation), `/exclusions` (list, food search, free term, kind switch, soft delete); the day view gains a plan panel through `web/routes/food_log.day_panels`, out of band after every write; revision `0006_nutrition_plans.py` (down `0005`).**
+Architect decision, 2026-12-16. Refines D-146 and D-050.
+- Writes are JSON (D-034); refusals answer `200` (D-050).
+- No new top-level navigation link (default, to confirm): `/plans` is reached from the day panel and from « Objectifs », `/exclusions` from `/plans` and the warnings.
+- The Pydantic body with one string per nutrient moves to `web/forms.nutrient_body`, shared by foods and plans.
+
+Rejected: plan pages under `/nutrition/…` (they would collide with `/nutrition/{date}`), a confirmation before removing an exclusion (reversible by adding it again).
+
+### Energy and daily balance (E1, design note `docs/architecture/2026-12-16-e1-energy.md`)
+
+Design note 2026-12-16. Refines D-085 and D-087, supersedes nothing. Decisions marked « default, to confirm » are reversible (brief §10).
+
+**D-170 — Stored energy facts: `exercise.energy_method` (`per_km`, `met`, `none`; `NULL` = the category default) and `met_tenths` (10–200), `session.measured_kcal` (1–5 000) and `session.source` (`device`, `manual`; `NULL` = unknown, only with a value); revision `0008_energy.py` (down `0007`). Nothing else about energy is stored.**
+Default, to confirm: the override is per session, not per session exercise, and is read as the gross kcal of the whole session (a watch reports one number per activity; gross does not inflate the day's target). Basal, gross and net kcal, target, expenditure and balance are computed on every read (invariant 9). Existing rows get `NULL`. A MET stays when the method changes and is ignored unless `met`. Rejected: an `energy_entry` table or a cached target, an override per session exercise, an override read as net or active kcal.
+
+**D-171 — Estimation methods: `per_km` = 1 kcal × kg × km, `met` = MET × kg × h, `none` = 0; an exercise with no method uses `met` at the MET of its category: strength 3,5, bodyweight 3,8, kettlebell 6,0, cardio 7,0, intervals 8,0. The weight is the body weight as of the session's local day.**
+Default, to confirm (the category values). Cardio's default is MET 7,0: a 1 h run at 100 kg gives about 700 kcal gross. The brief's about 800 kcal for a 8 km run at 100 kg comes from `per_km` (100 × 8 × 1), which the user sets on the exercise (running); nothing infers `per_km` from the fields. Rejected: inferring `per_km` from a distance field (a rower or bike with distance would be mis-estimated).
+
+**D-172 — Exercise duration in a session: a timed exercise (set durations) uses its own; the untimed ones share the session's wall time minus the timed ones, by live set count; with no wall time left, 180 s per set. The wall time (start to end of a closed session, to the last set of an open one) is capped at 3 h.**
+Default, to confirm (cap and fallback). Warm-ups count. This covers a back-filled session, started and closed within minutes. Rejected: wall time for every exercise (double-counts a run inside a strength session), first-to-last set span per exercise (a one-set run would get 0 s).
+
+**D-173 — Basal: Katch-McArdle (370 + 21,6 × lean kg, lean mass by `domain/body.lean_mass_g`) when weight and body fat are known as of the day, else Mifflin-St Jeor from the profile (height, birth date, sex; age on the day), else none. The formula and its inputs are shown.**
+Default, to confirm (« as of »). Weight and body fat are read as of the day with B1's rule (`domain/body.value_on`: the trend once two days exist, else the raw daily value, readings up to that day); a body fat of any age is used, with its date shown. Rejected: the latest values for every day (a past day would change with each new weight), Mifflin-St Jeor always (D-087 requires Katch-McArdle when body fat is known).
+
+**D-174 — Net exercise kcal = max(0, gross − basal × sedentary factor × seconds / 86 400): the resting share is subtracted. A measured value replaces the session's gross estimate (the estimate stays shown) and keeps its source. The seconds are the sum of the exercise durations (D-172); a measured session with no exercise seconds rests over its wall time, capped at 3 h.**
+Default, to confirm (gross reading of the override, see D-170). Arithmetic is exact (`Fraction`) and each number shown is rounded half up once, so a day's net may differ by 1 kcal from the sum of its sessions as shown. Rejected: floats (platform-dependent half cases).
+
+**D-175 — Day: expenditure = basal × factor + exercise net; target = plan base + exercise net (D-087, through `judge(energy=)`); balance = eaten − expenditure (negative is a deficit). A day without a plan has no target.**
+Default, to confirm (missing data). No weight on or before the day: no estimate, no basal, the target is the plan base flagged « sans l'exercice », and the panel asks for a weight. A weight but no basal (profile incomplete, no body fat): an estimate has no net, a measured value counts in full without resting share, flagged. A `per_km` exercise without distance counts 0 and says so. A soft-deleted session never counts.
+
+**D-176 — UI: a `food_log_energy.html` panel added by `web/routes/food_log.day_panels` (`day_plan(..., energy=)` carries the adjusted target into the plan panel); an « Énergie » section on a closed session page (and its history detail) with the override form `PATCH /seances/{id}/energie` (JSON `{measured_kcal, source}`, an empty value clears; open sessions are accepted by the server); « Méthode énergétique » and « Valeur MET » on the exercise form. `/` is unchanged.**
+Default, to confirm: the form on closed sessions only (the logging path stays untouched), the home page without a card (Nutrition is one tap away in the header), the MET field shown only for `met`. No A1 template is edited.
+
+**D-177 — API for G1: `services/energy.days_energy(connection, user_id, first, last) -> dict[date, DayEnergy]` (five queries for any range) and `domain/energy.balance(eaten, expenditure)`; `DayEnergy` carries `expenditure`, `target`, `exercise_net`, `basal` and `plan_base`. G1 applies the 7 700 kcal rule itself; E1 adds no ETA code.**
+
+### Goal progress and forecast (G1, design note `docs/architecture/2026-12-16-g1-goal-progress.md`)
+
+Architect decisions, 2026-12-16. Refine D-069, D-085, D-087, D-103, D-111, D-144, D-151, D-152 and D-177; D-185 refines D-176. Nothing is stored: no migration, the head stays `0008`. Items marked « default, to confirm » are reversible (brief §10).
+
+**D-180 — A goal's current value is computed on read from stored facts: weight and body fat by B1's « now » rule as of today (trend once two days exist, else the raw day); a girth by its latest daily value; `e1rm` by the RM table's 1RM row (measured wins, D-069; the estimate, its formula and source set shown and flagged when later and higher), or the best estimate for a non-strength exercise; `best_pace` by the fastest counted set whose distance is at least the goal's minimum; `best_distance` by the longest counted set. The gap is `max(0, current − target)` for `at_most`, `max(0, target − current)` for `at_least`; 0 means the target is met.**
+Default, to confirm: a met target is tagged « Cible atteinte » with a hint to mark it reached, the status is never changed automatically (the status is the user's fact, D-103; a trend can cross back); the 1RM value follows D-069 even when a later estimate is higher. Warm-ups never count (record sets only, `storage/sessions.record_history`). No qualifying set is a state (« aucune série d’au moins 10 km »), not an error. Rules in `domain/goal_progress` and `domain/indicators.best_pace_set` / `longest_set`. Rejected: max(measured, estimate), automatic status changes, the raw latest weight.
+
+**D-181 — Forecast: ETA for `body.weight` goals only, from the 7 700 kcal ≈ 1 kg rule and a daily rate: the mean balance (`energy.balance(eaten, expenditure)`) of the complete days of the last 14 with known energy and expenditure when there are at least 7 of them (source `recent`), else the planned balance of today (`DayEnergy.target − expenditure` = plan base − sedentary kcal; source `plan`, flagged unreliable while complete days are below the minimum); the range is that rate ± 25 %: days = ⌈remaining kcal / (|rate| × 1,25)⌉ to ⌈remaining kcal / (|rate| × 0,75)⌉, shown as two dates; beyond 730 days, « plus de deux ans ».**
+Default, to confirm: the minimum of 7 complete days, the ± 25 % band, weight goals only (body fat, girths and performance show value and gap, no date), the 730-day horizon. States: reached, no value, no rate (no plan and too few days, or no expenditure), wrong way (zero or a balance in the wrong direction), too far, range. With a future deadline later than the range, the daily balance that would meet it is shown. Exact arithmetic (`Fraction`), days rounded up once. Rules in `domain/forecast` (`KCAL_PER_KG`, `WINDOW_DAYS`, `MIN_COMPLETE_DAYS`, `BAND_PERCENT`, `MAX_ETA_DAYS`, `rate`, `eta`). Rejected: a single date (D-087), the trend slope (adaptive TDEE is 2.x), an ETA for body fat through constant lean mass (an unstated model), incomplete days in the average (brief §4.6).
+
+**D-182 — Reliability = the number of complete days (D-144) among the 14 local days ending today, today counted only once marked complete; shown on « Objectifs », on each weight goal's ETA and on the home summary, with the minimum of D-181.**
+Default, to confirm (today's inclusion). Completion is read only through `services/food_log.day_totals_in` (D-144). Rejected: counting days with entries (a partial day looks complete), a window ending yesterday (today's completion would not show until tomorrow).
+
+**D-183 — Nutrition adherence is read from the plans (D-151): for each complete day of the 14-day window covered by a plan, `judge(plan.targets, totals, energy=DayEnergy.target)`; per nutrient, the days on target over the days judged. A target role is met within ± 10 % of the day's target; a cap is met under the cap, a minimum once reached; a partial total counts only when its outcome is already certain. Legacy C1 nutrition goals show the average of their complete days with the key known and the days meeting the comparator.**
+Default, to confirm: the ± 10 % tolerance and the exclusion of uncertain partial days. Rules in `domain/goal_progress` (`on_target`, `adherence`, `nutrition_goal_progress`), reusing `domain/nutrition_plans.judge` (no second judgement). Rejected: exact equality for targets (never met), incomplete days, a separate adherence goal type.
+
+**D-184 — `services/goal_progress` (`goals_overview`, `goal_progress`, `home_summary`) computes every goal's progress in one read snapshot with batched reads: body series once, one history read per distinct goal exercise, and one 14-day window of food totals, energy and plans for all goals; it reuses connection-level functions made public for it: `services/food_log.day_totals_in`, `services/progress.formula_in`, `history_in`, `rm_rows_in`, `services/goals.live_goals_in`, and `services/body.series_in(…, metric_keys)`.**
+The engine-level functions become wrappers (the `add_entries_in` pattern), so nothing is reimplemented. Progress is computed for active goals on the list and for any goal on its page. Performance: `GET /objectifs`, `GET /objectifs/{id}` and `GET /` each stay under 1 s (median of 30) on one simulated year (`tests/integration/test_goals_performance.py`), with fewer than 30 statements for the overview. Rejected: per-goal or per-day queries, a cache of progress (invariant 9), copying private readers.
+
+**D-185 — UI: « Objectifs » rows of active goals show the current value and its basis, the gap or « Cible atteinte », and for weight the ETA range or state with « peu fiable »; a reliability line heads the page; the « Nutrition » family's plan row shows the adherence. The goal page gains a « Progression » section that shows how each number was obtained (trend and reading dates, measured vs estimated 1RM with formula and source set, the qualifying set, remaining × 7 700 kcal/kg, rate source and days, band, reliability, deadline need). `/` gains, below the start / resume block, a summary of the three daily questions: active goals, today's eaten / burned / target / remaining, and the first weight goal's ETA with reliability.**
+As built: the « Progression » section is swapped out of band after a goal edit or status change; units trim trailing zeros and kcal carry no thousands separator. Refines D-176 (« `/` is unchanged » until G1). Default, to confirm: the summary below the session block (D-061 tap counts unchanged) and no G1 panel on the day view. No new route, no non-GET request, no script; templates `goal_progress.html` and `home_summary.html`; texts from `fr.json` (`goal.progress.*`, `goal.basis.*`, `forecast.*`, `reliability.*`, `adherence.*`, `home.summary.*`). Rejected: a `<details>` inside the row link (a link cannot hold interactive content), a separate forecast page, a chart of the ETA.
+
+### Operations and release 2.0.0 (R2, design note `docs/architecture/2026-12-16-r2-operations-and-release.md`)
+
+Architect decisions, 2026-12-16. No migration, the head stays `0008`. Items marked « default, to confirm » are reversible (brief §10).
+
+**D-190 — The export writes `format_version` 2; `domain/export.read_json` reads versions 1 and 2 (`READABLE_VERSIONS`) and reports the version read.**
+Applies D-090 item 2 (« R2 bumps the version ») and refines D-072: 2 marks the release 2.0.0 contract (every table of the 2.0 schema, `schema_revision` naming it); tables, columns and value rules are unchanged. Default, to confirm: reading version 1 (files from 2.0 development builds, a strict subset of version 2, no key changed meaning since F0). A bool or a non-integer version stays `unsupported_version`. Rejected: reading 2 only (refuses harmless files), a per-table version.
+
+**D-191 — The populated test fixture (`tests/support/populated.py`) gives every exported column at least one non-`NULL` value, checked by a test; the restore criterion also asserts that the 2.0 fact tables hold rows.**
+Extends the « every table has a row » check, so a future table or nullable column cannot be silently left out of the export and restore round trips (R2: « every stored fact »). An allowlist exists only for columns that can never be set, each with a comment (expected empty). Rejected: hand-listed tables in the tests (drifts with the schema).
+
+**D-192 — `install.sh` options: `--help`, `--data-dir PATH` (wins over `UPKEEP_DATA_DIR`), `--service`, `--pair NAME`; every input is checked before the first write; exit 0 done, 1 error, 2 usage; still idempotent and never overwrites settings, data or a service file.**
+The data folder must be absolute and free of `"`, `\`, `|`, `&` and newlines (it is written by `sed` into YAML), whether given by flag or variable, even when the settings file already exists (then it is ignored with a message). `UPKEEP_CIQUAL_FILE` must exist and `UPKEEP_SERVICE_MANAGER` be `systemd`, `launchd` or `none` when set. Messages are host-agnostic (no DSM wording). The new settings file is still `config.example.yaml` with `data_dir` rewritten, so the `aiport:` section stays commented out. Default, to confirm: running as root is refused (data would belong to root); `--pair` is not idempotent (D-195). Rejected: interactive prompts (the script runs piped from curl), a `--ciqual` flag (the roadmap names the variable).
+
+**D-193 — CIQUAL in `install.sh`: `UPKEEP_CIQUAL_FILE` (folder or file) is passed to `upkeep food import-ciqual PATH --config config.yaml` after `migrate`; a `.7z` is first extracted into a temporary folder (removed on exit) with the first of `7zz`, `7z`, `7za`, `bsdtar`; none → stop with « extract it and set UPKEEP_CIQUAL_FILE to the extracted folder »; a non-zero import fails the script.**
+Refines D-130 and D-133: the script only extracts; checking the release, the snapshot and the idempotent upsert stay in the CLI command (no second implementation). A rerun with the variable set re-imports, which changes nothing (D-132).
+
+**D-194 — `install.sh --service`: a systemd *user* unit `~/.config/systemd/user/upkeep.service` running `.venv/bin/upkeep serve` (`Restart=on-failure`) plus `loginctl enable-linger` on Linux; a launchd agent `~/Library/LaunchAgents/dev.upkeep.plist` running `.venv/bin/upkeep supervise` on macOS; elsewhere the start command is printed for the host's own boot mechanism. An existing unit or agent file is kept; `UPKEEP_NO_START=1` writes it without starting it; `UPKEEP_SERVICE_MANAGER` forces the detection.**
+Refines D-076 and D-051. Detection: Darwin → launchd; Linux with `systemctl --user show-environment` working → systemd; else none (Synology DSM, a container). systemd restarts the server itself, so `serve`, not `supervise` (D-076); launchd keeps `supervise` as `docs/deployment/mac.md` (so `upkeep update` restarts it by SIGHUP). Paths in the files are absolute; a clone path outside `[A-Za-z0-9/._-]` is refused for `--service` before any write. Default, to confirm: the user unit with linger rather than a system unit (works without root; a linger failure is a warning naming the administrator command; the root system unit of D-076 stays the documented manual alternative on Jelastic), the label `dev.upkeep`, launchd's stderr in `~/Library/Logs/upkeep-launchd.log`, keeping an existing file rather than comparing it. Rejected: a system unit written with sudo, `supervise` under systemd, overwriting an edited unit.
+
+**D-195 — `install.sh --pair NAME` runs `upkeep device add NAME --config config.yaml` after migration (and the service) and shows its output; a refusal (active device with that name, invalid name) fails the script with a hint to revoke or rename.**
+Refines D-049: no pairing logic in the script. A code is an explicit request, so this step is the one exception to « a second run changes nothing ».
+
+**D-196 — Deployment guides start with « Quick install » (`install.sh` and the options for that host) and keep the manual steps as « what the script does »; `install.sh` is tested from a temporary copy of the clone with stubbed tools.**
+`nas.md` (no `--service`: the printed command goes into DSM Task Scheduler), `jelastic.md` (as user `upkeep` with `--service`), `mac.md` (plist aligned with D-194), `migration.md` (target prepared by the script). The test copies `install.sh`, `pyproject.toml` and `config.example.yaml` into `tmp_path`, sets a temporary `HOME`, and puts on `PATH` only stubs (`uv`, `git`, `systemctl`, `loginctl`, `launchctl`, `7zz`, recording their calls) and symlinks to the real tools the script needs, so it never writes into the repository, never reaches the network and never starts a service; `shellcheck` runs when installed, else the check is skipped. Rejected: running the script against the real clone (writes `config.yaml`, invariant 4).
+
+**D-197 — A test that asserts a time limit carries the `timing` marker and is skipped inside a pytest-xdist worker; it runs when its file is run alone (the per-file commands of `CLAUDE.md`). Default, to confirm.**
+Architect decision for R2, from the 2026-12-16 audit. Under `-n auto` every worker shares the CPU, so a median measured there flaked past its limit (food search 235 ms for 200 ms, the one-year chart 1 151 ms for 1 000 ms) and made the definition-of-done run red with no regression. Applies to the nine `tests/integration/test_*_performance.py` files and `tests/e2e/test_tracking.py::test_chart_ready_under_one_second_on_a_year`; the hook is in `tests/conftest.py`. The limits of D-066, D-071, D-123, D-136 are unchanged. Rejected: raising the limits (hides regressions), retries (slower and still flaky), an `xdist_group` (the group's worker still shares the CPU).

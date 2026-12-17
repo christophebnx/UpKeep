@@ -1,0 +1,8 @@
+{# New plan (docs/ui-spec.md "N4 — Plans"): the creation form. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/plans.css">{% endblock %}
+{% block content %}
+<h1>{{ t("plan.new_title") }}</h1>
+{% include "plan_form.html" %}
+{% endblock %}

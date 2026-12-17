@@ -1,0 +1,1 @@
+<p id="brouillon-total" class="commit-bar__total"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>{{ t("meal_text.total") }} <strong>{{ show.energy_of(view.total) }}</strong>{% if "energy" in view.total.incomplete and view.total.values["energy"] != 0 %} <span class="muted">{{ t("food_log.partial") }}</span>{% endif %}</p>

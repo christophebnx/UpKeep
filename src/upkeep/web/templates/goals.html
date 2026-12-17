@@ -2,13 +2,27 @@
    Context: groups (domain.goals.GoalGroup of services.goals.GoalView), any_goal, deleted. #}
 {% extends "base.html" %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
-{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/goals.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/goals.css"><link rel="stylesheet" href="/static/css/pages/plans.css">{% endblock %}
 {% macro goal_row(goal, closed) -%}
 <li>
   <a class="row row--goal" href="/objectifs/{{ goal.id }}">
     <span class="goal__main">
       <span class="row__title">{{ show.goal_title(goal) }}{% if closed %}<span class="tag">{{ show.goal_status(goal.status) }}</span>{% endif %}{% if goal.exercise_archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span>
       {% if goal.name %}<span class="row__meta">{{ show.goal_subject(goal) }}</span>{% endif %}
+      {% set found = None if closed else progress.get(goal.id) %}
+      {% if found %}
+      <span class="goal__progress">
+        {% if found.basis == "none" %}
+        <span class="muted">{{ show.no_value_text(goal) }}</span>
+        {% else %}
+        <span>{{ show.goal_line(goal, found) }}</span>
+        {% if found.gap.met %}<span class="tag">{{ t("goal.progress.target_met") }}</span>{% else %}<span>{{ show.goal_gap(goal, found) }}</span>{% endif %}
+        {% endif %}
+        {% if found.eta %}
+        <span class="muted">{{ show.eta_text(found.eta) }}{% if found.eta.state == "range" and not found.eta.rate.reliable %} <span class="tag">{{ t("forecast.unreliable") }}</span>{% endif %}</span>
+        {% endif %}
+      </span>
+      {% endif %}
     </span>
     <span class="row__meta goal__target">{{ show.goal_target(goal) }}</span>
     <span class="row__meta goal__deadline">{% if goal.deadline %}{{ t("goals.deadline", date=show.local_date(goal.deadline)) }}{% else %}{{ t("goals.no_deadline") }}{% endif %}</span>
@@ -20,12 +34,38 @@
   <h1>{{ t("goals.title") }}</h1>
   <a class="button button--primary" href="/objectifs/nouveau">{{ t("goals.add") }}</a>
 </div>
+{% if show_reliability %}<p class="muted">{{ show.reliability(reliability) }} ({{ show.reliability_hint(reliability) }})</p>{% endif %}
 {% if deleted %}<p class="form-status" data-kind="ok" role="status">{{ t("goals.deleted_notice") }}</p>{% endif %}
 {% if any_goal %}
 {% for group in groups %}
 <section class="section" aria-labelledby="objectifs-{{ group.family }}">
   <h2 id="objectifs-{{ group.family }}">{{ show.family(group.family) }}</h2>
-  {% if group.is_empty %}
+  {% if group.family == "nutrition" %}
+  <div class="plan-today">
+    {% if plan_today %}
+    <ul class="rows">
+      <li>
+        <a class="row row--goal" href="/plans/{{ plan_today.id }}">
+          <span class="goal__main">
+            <span class="row__title">{{ show.plan_title(plan_today) }}<span class="tag">{{ t("plan.current_tag") }}</span></span>
+            <span class="row__meta">{{ show.plan_period(plan_today.start, plan_today.end) }}</span>
+            <span class="goal__progress">
+              {% if adherence %}<span>{{ show.adherence_line(adherence) }}</span>{% else %}<span class="muted">{{ t("adherence.none") }}</span>{% endif %}
+            </span>
+          </span>
+          <span class="row__meta goal__target">{{ show.plan_targets_text(plan_today) }}</span>
+        </a>
+      </li>
+    </ul>
+    <p class="muted">{{ show.adherence_rule() }}</p>
+    {% else %}
+    <p class="muted">{{ t("goals.nutrition_plan_none") }}</p>
+    <a class="inline-link" href="/plans/nouveau">{{ t("plan.define") }}</a>
+    {% endif %}
+    <p><a class="inline-link" href="/plans">{{ t("plans.all") }}</a></p>
+  </div>
+  {% endif %}
+  {% if group.is_empty and group.family != "nutrition" %}
   <p class="muted">{{ t("goals.family_empty") }}</p>
   {% else %}
   {% if group.active %}

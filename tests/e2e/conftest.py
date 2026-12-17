@@ -19,12 +19,13 @@ from pathlib import Path
 
 import pytest
 import uvicorn
-from playwright.sync_api import Browser, BrowserType, Playwright, sync_playwright
+from playwright.sync_api import Browser, BrowserType, Locator, Playwright, expect, sync_playwright
 from sqlalchemy.engine import Engine
 from support.catalog import build_catalog
 
 from upkeep.config import load_settings
 from upkeep.services import devices
+from upkeep.services.llm import LlmPort
 from upkeep.storage import db, migrate
 from upkeep.web.app import create_app
 from upkeep.web.auth import COOKIE_NAME
@@ -80,9 +81,11 @@ def live_server(live_app: LiveApp) -> str:
     return live_app.url
 
 
-def _served(folder: Path, prepare: Callable[[Engine], None] | None = None) -> Iterator[LiveApp]:
+def _served(
+    folder: Path, prepare: Callable[[Engine], None] | None = None, llm: LlmPort | None = None
+) -> Iterator[LiveApp]:
     """The app served by uvicorn on a free loopback port, on a new migrated database in `folder`
-    (`prepare` runs on it before the server starts)."""
+    (`prepare` runs on it before the server starts; `llm` is the AI port of A1, none by default)."""
     settings_path = folder / "settings.yaml"
     settings_path.write_text(SERVER_SETTINGS.format(port=_free_port()), encoding="utf-8")
     settings = load_settings(settings_path)
@@ -91,7 +94,7 @@ def _served(folder: Path, prepare: Callable[[Engine], None] | None = None) -> It
     migrate.upgrade_to_head(engine)
     if prepare is not None:
         prepare(engine)
-    app = create_app(settings, engine, clock=lambda: datetime.now(UTC), run_scheduler=False)
+    app = create_app(settings, engine, clock=lambda: datetime.now(UTC), run_scheduler=False, llm=llm)
     config = uvicorn.Config(app, host="127.0.0.1", port=settings.server.port, log_config=None, lifespan="on")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
@@ -180,3 +183,18 @@ def device_cookies(live_app: LiveApp) -> list[dict[str, object]]:
     assert token is not None
     url = live_app.url + "/"
     return [{"name": COOKIE_NAME, "value": token, "url": url, "httpOnly": True, "sameSite": "Strict"}]
+
+
+def settled(swapped: Locator) -> None:
+    """Wait until the htmx swap that brought `swapped` in has settled, before acting on the page.
+
+    htmx inserts new content marked `htmx-added` (its target `htmx-settling`) in one task and
+    binds the content's `hx-*` triggers in the settle step, 20 ms later (`defaultSettleDelay`).
+    The browser's own `autofocus` and Playwright's actionability checks do not wait for that
+    step: text typed before it fires no request, and a submit clicked before it is a native
+    form post. `swapped` must be new content: once it is visible, the swap has happened, and no
+    element left in either state proves every trigger is bound. When an older element of the
+    same name can still be on the page, first wait for something only the new content shows.
+    """
+    expect(swapped).to_be_visible()
+    expect(swapped.page.locator(".htmx-added, .htmx-settling")).to_have_count(0)

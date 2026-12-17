@@ -1,0 +1,30 @@
+{# The N3 day panel: energy and the seven nutrients of the day, « partiel » under an incomplete one. #}
+{% set totals = view.totals %}
+{% macro line(key, sub=false) -%}
+<div class="totals__row{% if sub %} totals__row--sub{% endif %}">
+  <dt>{{ show.nutrient_label(key) }}</dt>
+  <dd>{{ show.amount(key, totals) }}{% if key in totals.incomplete %}<span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</dd>
+</div>
+{%- endmacro %}
+<section class="panel" aria-labelledby="jour-total-titre">
+  <h2 id="jour-total-titre">{{ t("food_log.totals_heading") }}</h2>
+  <dl class="totals"{% if totals.incomplete %} aria-describedby="jour-partiel"{% endif %}>
+    <div class="totals__row totals__row--energy">
+      <dt>{{ t("nutrient.energy") }}</dt>
+      <dd>{{ show.amount("energy", totals) }}{% if "energy" in totals.incomplete %}<span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</dd>
+    </div>
+    {{ line("protein") }}
+    {{ line("carbohydrate") }}
+    {{ line("fat") }}
+  </dl>
+  <details class="totals__more">
+    <summary>{{ t("food_log.more_nutrients") }}</summary>
+    <dl class="totals">
+      {{ line("sugars", true) }}
+      {{ line("saturated_fat", true) }}
+      {{ line("fibre") }}
+      {{ line("salt") }}
+    </dl>
+  </details>
+  {% if totals.incomplete %}<p id="jour-partiel" class="muted">{{ t("food_log.partial_hint") }}</p>{% endif %}
+</section>

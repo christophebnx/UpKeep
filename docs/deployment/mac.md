@@ -4,13 +4,19 @@ Run Upkeep on a Mac: alone (use it from the Mac's browser) or as the server for 
 
 ## Quick install
 
-Steps 1 to 4 in one command (git must be installed: `xcode-select --install`). It installs uv, clones into `~/upkeep`, creates the settings file with the data folder `~/Upkeep` and the database; run it again any time, it overwrites nothing:
+Sections 1 to 4 and 7 in one command (git must be installed: `xcode-select --install`). It installs uv, clones `main` into `~/upkeep`, runs `uv sync --frozen`, creates the settings file with the data folder `~/Upkeep`, creates the database, and with the options below registers the start-at-login agent and prints a pairing code:
 
 ```bash
-curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh | bash
+curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh | bash -s -- --service --pair Mac
 ```
 
-`UPKEEP_DIR` and `UPKEEP_DATA_DIR` change the two folders, `UPKEEP_REPO` the repository URL. Then go on with section 5.
+- `--service`: writes `~/Library/LaunchAgents/dev.upkeep.plist` (agent `dev.upkeep`, running `upkeep supervise`, restarted after a crash, logs in `<data_dir>/logs/` and `~/Library/Logs/upkeep-launchd.log`) and loads it. It starts at login; stop it with `launchctl bootout gui/$(id -u)/dev.upkeep`. Without `--service`, start by hand with `uv run upkeep serve` (section 4).
+- `--pair NAME`: prints a one-time code for a device called NAME; open http://localhost:8765/appairage and type it (section 5).
+- `--data-dir PATH` (absolute, wins over `UPKEEP_DATA_DIR`), `UPKEEP_DIR` (clone folder), `UPKEEP_REPO` (repository URL). `./install.sh --help` lists the options.
+- Optional CIQUAL table: `UPKEEP_CIQUAL_FILE=<folder, XML file or .7z>` imports it after the migration (a `.7z` needs `7zz`, `7z`, `7za` or `bsdtar`).
+- `--service` needs a clone and home path made of letters, digits and `/ . _ -` only. Run it again any time: it refuses to run as root and never overwrites `config.yaml`, data or an existing agent file.
+
+For the iPhone, set `host` and `public_host` as in section 6. The numbered sections below are what the script does, step by step.
 
 ## 1. Prerequisites (once)
 
@@ -75,7 +81,7 @@ Do not forward this port on the router: the app has no HTTPS in V1 (D-013).
 
 ## 7. Start automatically at login (optional)
 
-`upkeep supervise` runs the server and restarts it after a crash (D-051); launchd starts the supervisor at login. Create `~/Library/LaunchAgents/dev.upkeep.plist`, replacing `YOU` with your user name (`whoami`):
+`install.sh --service` does this (D-194). By hand: `upkeep supervise` runs the server and restarts it after a crash (D-051); launchd starts the supervisor at login. Create `~/Library/LaunchAgents/dev.upkeep.plist`, replacing `YOU` with your user name (`whoami`) (the script calls `/Users/YOU/upkeep/.venv/bin/upkeep supervise` directly, which is equivalent):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -95,7 +101,7 @@ Do not forward this port on the router: the app has no HTTPS in V1 (D-013).
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardErrorPath</key><string>/Users/YOU/Upkeep/launchd.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOU/Library/Logs/upkeep-launchd.log</string>
 </dict>
 </plist>
 ```
@@ -120,7 +126,7 @@ Without the supervisor: `git pull --ff-only && uv sync --frozen && uv run upkeep
 
 - A snapshot is taken every day the server runs, in `<data_dir>/backups/` (30 days kept). Also `uv run upkeep backup`.
 - Copy `<data_dir>/backups/` to another disk now and then (Time Machine covers it if `data_dir` is in your home folder).
-- Export: « Réglages » → « Données », or `uv run upkeep export ~/Desktop/upkeep.json`.
+- Export (`format_version` 2, every table of release 2.0.0): « Réglages » → « Données », or `uv run upkeep export ~/Desktop/upkeep.json`.
 - Restore: stop the server (section 7), then `uv run upkeep restore <snapshot name>`; the current database is kept aside. Details in [`nas.md`](nas.md) section 13; the steps are the same on the Mac.
 
 ## 10. Browser tests on WebKit (pending V1 check)

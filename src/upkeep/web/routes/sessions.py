@@ -15,10 +15,13 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from upkeep.domain import energy
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.sessions import Item, SessionError
 from upkeep.domain.text import is_digits
+from upkeep.services import energy as energy_service
 from upkeep.services import sessions
+from upkeep.services.energy import SessionBlock
 from upkeep.services.sessions import (
     SESSION_CLOSED,
     FieldInfo,
@@ -37,6 +40,8 @@ router = APIRouter()
 SESSIONS = "/seances"
 TEXT_MAX = 200
 START_ERROR_ID = "demarrer-modele"
+ENERGY_KCAL_ID = "energie-kcal"
+ENERGY_IDS = {"measured_kcal": ENERGY_KCAL_ID, "source": "energie-source"}
 PLAN_ID = "seance-plan"
 """Id of the plan `<ol>` (`session_plan.html`): the start redirect scrolls to it (the current item
 is the first one after a start), so the first ✓ is above the fold of a 640 px phone."""
@@ -61,6 +66,13 @@ class ChangeBody(BaseModel):
     """The new exercise of a row without facts."""
 
     exercise_id: str | None = Field(default=None, max_length=TEXT_MAX)
+
+
+class EnergyBody(BaseModel):
+    """The measured kcal override of a session (E1): kcal text and source key; empty kcal clears."""
+
+    measured_kcal: str | None = Field(default=None, max_length=TEXT_MAX)
+    source: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
 class ValuesBody(BaseModel):
@@ -160,6 +172,28 @@ def _block_fields(view: SessionView) -> tuple[FieldInfo, ...]:
     return view.block.fields
 
 
+def _energy_context(
+    request: Request, session_id: int, block: SessionBlock | None = None, **extra: Any
+) -> dict[str, Any]:
+    """The context of the energy section of a closed session (`session_energy.html`); `block` is
+    the already computed energy, read when not given."""
+    block = block or energy_service.session_block(_engine(request), device_user(request), session_id)
+    se = block.session
+    measured = se.origin == energy.MEASURED
+    values = {"measured_kcal": se.gross if measured else "", "source": se.source or "device"}
+    context: dict[str, Any] = {
+        "eb": block,
+        "MEASURED": energy.MEASURED,
+        "e_errors": NO_ERRORS,
+        "e_values": values,
+        "e_open": False,
+        "e_status": None,
+        "announce": None,
+    }
+    context.update(extra)
+    return context
+
+
 def detail_context(summary: SummaryView, **extra: Any) -> dict[str, Any]:
     """The context of a closed session's detail page or of one of its exercise sections."""
     context: dict[str, Any] = {
@@ -238,10 +272,45 @@ def show_session(
             page_title=_title(request, found.session.title),
             section="history",
         )
+        context.update(_energy_context(request, session_id))
         return render(request, "session_summary.html", context)
     results = sessions.search_exercises(_engine(request), device_user(request), session_id, "")
     context = _context(found, page_title=_title(request, found.session.title), results=results)
     return render(request, "session.html", context)
+
+
+@router.patch(SESSIONS + "/{session_id}/energie", response_class=HTMLResponse)
+def save_energy(request: Request, session_id: RowId, body: EnergyBody) -> Response:
+    """Set or clear the measured kcal of a session (open or closed) → its energy section; a refused
+    value re-renders it `200` with the message under the field (D-050)."""
+    try:
+        block = energy_service.save_measured_energy(
+            _engine(request), device_user(request), session_id, body.measured_kcal, body.source
+        )
+    except CatalogError as error:
+        typed = {"measured_kcal": body.measured_kcal or "", "source": body.source or "device"}
+        context = _energy_context(
+            request,
+            session_id,
+            e_errors=_errors(request, error, ENERGY_IDS, ENERGY_KCAL_ID),
+            e_values=typed,
+            e_open=True,
+        )
+        context["announce"] = context["e_errors"].first_message
+        return render(request, "session_energy.html", context)
+    se = block.session
+    cleared = se.origin != energy.MEASURED
+    show = Display(request.app.state.catalog)
+    source = show.energy_source(se.source) if se.source else _text(request, "energy.unknown_source")
+    announce = (
+        _text(request, "energy.cleared_announce")
+        if cleared
+        else _text(request, "energy.saved_announce", kcal=show.kcal(se.gross), source=source)
+    )
+    context = _energy_context(
+        request, session_id, block, e_status="cleared" if cleared else "saved", announce=announce
+    )
+    return render(request, "session_energy.html", context)
 
 
 @router.post(SESSIONS + "/{session_id}/exercices", response_class=HTMLResponse)

@@ -1,0 +1,13 @@
+{# E1 missing-data notes shared by the day panel and the session section: `keys` are the
+   `domain.energy` missing keys of a day (docs/ui-spec.md "E1 — "). #}
+{% macro notes(keys) -%}
+{% set profile_keys = ("height", "birth_date", "sex") %}
+{% set profile_missing = keys | select("in", profile_keys) | list %}
+{% if "weight" in keys %}
+<p class="energy-missing">{{ t("energy.missing.weight") }}</p>
+<p><a class="inline-link" href="/corps">{{ t("energy.add_weight") }}</a></p>
+{% elif profile_missing %}
+<p class="energy-missing">{{ show.energy_profile_note(profile_missing) }}</p>
+<p><a class="inline-link" href="/reglages">{{ t("energy.complete_profile") }}</a></p>
+{% endif %}
+{%- endmacro %}

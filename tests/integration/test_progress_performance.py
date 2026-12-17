@@ -16,6 +16,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from support.history import build
 
+pytestmark = pytest.mark.timing
+
 ROUNDS = 10
 MEDIAN_LIMIT_S = 1.0
 PAGE = {"accept": "text/html"}

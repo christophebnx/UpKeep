@@ -17,6 +17,7 @@
   {% else %}
   <div class="empty"><p class="empty__title">{{ t("session.summary_empty") }}</p></div>
   {% endif %}
+  {% include "session_energy.html" %}
   <div class="actions">
     <a class="button button--primary" href="/">{{ t("action.home") }}</a>
   </div>

@@ -9,8 +9,9 @@ from dataclasses import dataclass, field
 from typing import Annotated
 
 from fastapi import HTTPException
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, Field, create_model
 
+from upkeep.domain import metrics
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.ordering import DIRECTIONS, DOWN, UP
 from upkeep.domain.text import is_digits
@@ -46,6 +47,13 @@ def select_id(raw: str | None) -> int | None:
 
 # A path id: an integer (else 422) that can be a row id (else 404, raised through the validator)
 RowId = Annotated[int, AfterValidator(row_id)]
+
+
+def nutrient_body[M: BaseModel](name: str, base: type[M], max_length: int) -> type[M]:
+    """A JSON body model: `base` plus one optional string per key of `metrics.NUTRIENTS` (the food
+    and the nutrition plan forms), each at most `max_length` characters."""
+    fields = {key: (str | None, Field(default=None, max_length=max_length)) for key in metrics.NUTRIENTS}
+    return create_model(name, __base__=base, **fields)
 
 
 BUTTON_SUFFIXES = {UP: "monter", DOWN: "descendre"}  # id suffix of each move button

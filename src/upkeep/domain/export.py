@@ -21,7 +21,8 @@ from upkeep.domain.errors import DomainError
 from upkeep.domain.timestamps import TimestampError, from_text, to_text
 
 FORMAT = "upkeep-export"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # written (D-190)
+READABLE_VERSIONS = (1, 2)  # a v1 file is a strict subset of v2
 UNITS = {"weight": "g", "duration": "s", "distance": "m"}
 JSON_KIND = "json"
 CSV_KIND = "csv"
@@ -93,7 +94,7 @@ def _meta(document: Mapping[str, Any]) -> ExportMeta:
     if document.get("format") != FORMAT:
         raise ExportError("not_an_export")
     version = document.get("format_version")
-    if isinstance(version, bool) or version != FORMAT_VERSION:
+    if isinstance(version, bool) or version not in READABLE_VERSIONS:
         raise ExportError("unsupported_version")
     app_version, revision = document.get("app_version"), document.get("schema_revision")
     if not isinstance(app_version, str) or not isinstance(revision, str):
@@ -115,7 +116,7 @@ def _tables(value: object) -> dict[str, list[dict[str, Any]]]:
 
 
 def read_json(data: bytes) -> tuple[ExportMeta, dict[str, list[dict[str, Any]]]]:
-    """The reference reader of the JSON export (version 1 only): its header and its tables."""
+    """The reference reader of the JSON export (versions 1 and 2): its header and its tables."""
     document = _object(data)
     return _meta(document), _tables(document.get("tables"))
 

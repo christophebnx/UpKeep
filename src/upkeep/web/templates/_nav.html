@@ -1,13 +1,28 @@
-{# Main navigation (docs/ui-spec.md "L5 — Tokens, components and header"): tracking links, then
-   the catalog; `section` marks the current one (`aria-current`). #}
+{# Main navigation (docs/ui-spec.md "L5 — Tokens, components and header", "N3 — Header"): tracking
+   links, then the catalog; `section` marks the current one (`aria-current`). The catalog list is
+   rendered twice: a native <details> « Catalogue » on the phone, the plain list from 40rem (each
+   copy hidden by CSS where it does not apply). #}
 {% set current_section = section if section is defined else "" %}
-<ul class="site-nav__list site-nav__list--tracking">
-  <li><a class="site-nav__link" href="/historique"{% if current_section == "history" %} aria-current="page"{% endif %}>{{ t("nav.history") }}</a></li>
-  <li><a class="site-nav__link" href="/progression"{% if current_section == "progress" %} aria-current="page"{% endif %}>{{ t("nav.progress") }}</a></li>
-  <li><a class="site-nav__link" href="/objectifs"{% if current_section == "goals" %} aria-current="page"{% endif %}>{{ t("nav.goals") }}</a></li>
-</ul>
-<ul class="site-nav__list">
+{% macro catalog_links() -%}
   <li><a class="site-nav__link" href="/exercices"{% if current_section == "exercises" %} aria-current="page"{% endif %}>{{ t("nav.exercises") }}</a></li>
   <li><a class="site-nav__link" href="/variables"{% if current_section == "variables" %} aria-current="page"{% endif %}>{{ t("nav.variables") }}</a></li>
   <li><a class="site-nav__link" href="/seances-types"{% if current_section == "templates" %} aria-current="page"{% endif %}>{{ t("nav.templates") }}</a></li>
+  <li><a class="site-nav__link" href="/aliments"{% if current_section == "foods" %} aria-current="page"{% endif %}>{{ t("nav.foods") }}</a></li>
+  <li><a class="site-nav__link" href="/recettes"{% if current_section == "recipes" %} aria-current="page"{% endif %}>{{ t("nav.recipes") }}</a></li>
+{%- endmacro %}
+<ul class="site-nav__list site-nav__list--tracking">
+  <li><a class="site-nav__link" href="/historique"{% if current_section == "history" %} aria-current="page"{% endif %}>{{ t("nav.history") }}</a></li>
+  <li><a class="site-nav__link" href="/progression"{% if current_section == "progress" %} aria-current="page"{% endif %}>{{ t("nav.progress") }}</a></li>
+  <li><a class="site-nav__link" href="/nutrition"{% if current_section == "nutrition" %} aria-current="page"{% endif %}>{{ t("nav.nutrition") }}</a></li>
+  <li><a class="site-nav__link" href="/objectifs"{% if current_section == "goals" %} aria-current="page"{% endif %}>{{ t("nav.goals") }}</a></li>
+  <li><a class="site-nav__link" href="/corps"{% if current_section == "body" %} aria-current="page"{% endif %}>{{ t("nav.body") }}</a></li>
 </ul>
+<ul class="site-nav__list site-nav__list--catalog">
+  {{ catalog_links() }}
+</ul>
+<details class="site-nav__more"{% if current_section in ("exercises", "variables", "templates", "foods", "recipes") %} open{% endif %}>
+  <summary class="site-nav__link">{{ t("nav.catalog") }}</summary>
+  <ul class="site-nav__list">
+    {{ catalog_links() }}
+  </ul>
+</details>

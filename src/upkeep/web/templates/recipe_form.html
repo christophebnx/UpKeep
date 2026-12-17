@@ -1,0 +1,38 @@
+{# The recipe form (docs/ui-spec.md "N3 — Recipes"): create (`creating`) or edit (`recipe`). A
+   saved edit also refreshes the title and the nutrients out of band. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
+{% set editing = recipe is not none %}
+<form id="recette-formulaire" class="form recipe-form" {% if editing %}hx-patch="/recettes/{{ recipe.id }}"{% else %}hx-post="/recettes"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#recette-formulaire button">
+  {{ form_status(message=t("status.saved") if saved else "", kind="ok" if saved else "") }}
+  <div class="field">
+    <label class="field__label" for="recette-nom">{{ t("recipe.name_label") }}</label>
+    <input class="input" id="recette-nom" name="name" type="text" value="{{ form.name }}" maxlength="160" autocomplete="off" autocapitalize="sentences" required{{ described("recette-nom", errors) }}{% if not editing and not errors %} autofocus{% endif %}>
+    {{ field_error("recette-nom", errors) }}
+    {{ field_hint("recette-nom", t("recipe.name_hint")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="recette-portions">{{ t("recipe.servings_label") }}</label>
+    <input class="input" id="recette-portions" name="servings" type="text" inputmode="numeric" value="{{ form.servings }}" maxlength="3" autocomplete="off" required{{ described("recette-portions", errors) }}>
+    {{ field_error("recette-portions", errors) }}
+    {{ field_hint("recette-portions", t("recipe.servings_hint")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="recette-cuit">{{ t("recipe.cooked_label") }} {{ optional() }}</label>
+    <input class="input" id="recette-cuit" name="cooked_grams" type="text" inputmode="numeric" value="{{ form.cooked_grams }}" maxlength="9" autocomplete="off"{{ described("recette-cuit", errors) }}>
+    {{ field_error("recette-cuit", errors) }}
+    {{ field_hint("recette-cuit", t("recipe.cooked_hint")) }}
+  </div>
+  <div class="actions">
+    <button class="button button--primary" type="submit" id="recette-enregistrer"{% if saved %} autofocus{% endif %}>{{ t("action.save") if editing else t("recipe.create") }}</button>
+    {% if not editing %}<a class="button" href="/recettes">{{ t("action.cancel") }}</a>{% endif %}
+  </div>
+</form>
+{% if refresh %}
+<span id="recette-titre" hx-swap-oob="true">{{ recipe.name }}</span>
+{% set oob = true %}
+{% include "recipe_nutrients.html" %}
+{{ oob_announce(announce) }}
+{% elif announce %}
+{{ oob_announce(announce) }}
+{% endif %}

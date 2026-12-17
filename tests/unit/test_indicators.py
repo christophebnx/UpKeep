@@ -177,3 +177,33 @@ def test_volume_ignores_warm_ups_and_empty_values() -> None:
     assert volume(
         "bodyweight", [LoggedSet("work", duration_s=45), LoggedSet("work", duration_s=50)]
     ) == Volume("bodyweight", duration_s=95, sets=2)
+
+
+def _cardio(distance_m: int | None, duration_s: int | None, day: str, kind: str = "work") -> LoggedSet:
+    return LoggedSet(kind, duration_s=duration_s, distance_m=distance_m, local_date=day)
+
+
+def test_best_pace_set_ignores_shorter_and_untimed_sets() -> None:
+    from upkeep.domain.indicators import best_pace_set
+
+    five = _cardio(5_000, 1_500, "2026-11-01")
+    ten = _cardio(10_000, 3_700, "2026-11-12")
+    warm = _cardio(12_000, 3_960, "2026-11-13", "warmup")
+    untimed = _cardio(15_000, None, "2026-11-14")
+    assert best_pace_set([five, ten, warm, untimed], 10_000) == ten
+    assert best_pace_set([five], 10_000) is None
+
+
+def test_best_pace_set_tie_keeps_the_earliest() -> None:
+    from upkeep.domain.indicators import best_pace_set
+
+    first, second = _cardio(10_000, 3_600, "2026-11-01"), _cardio(10_000, 3_600, "2026-11-02")
+    assert best_pace_set([first, second], 10_000) == first
+
+
+def test_longest_set() -> None:
+    from upkeep.domain.indicators import longest_set
+
+    short, long_one, tie = _cardio(5_000, 1_500, "a"), _cardio(8_000, 2_400, "b"), _cardio(8_000, 2_000, "c")
+    assert longest_set([short, long_one, tie]) == long_one
+    assert longest_set([_cardio(9_000, 3_000, "d", "warmup")]) is None

@@ -1,0 +1,31 @@
+{# Ingredient search results: foods only, each with a weight field and « Ajouter ». #}
+{% from "_fields.html" import described, field_error, oob_announce %}
+{% if results %}
+<ul class="rows rows--pick">
+  {% for food in results %}
+  {% set fid = "resultat-" ~ food.id %}
+  <li>
+    <form id="{{ fid }}-formulaire" class="ingredient-form" hx-post="/recettes/{{ recipe.id }}/ingredients" hx-target="#recette-ingredients" hx-swap="outerHTML" hx-disabled-elt="#{{ fid }}-formulaire button">
+      <input type="hidden" name="food_id" value="{{ food.id }}">
+      <p class="ingredient-form__name"><span class="row__title">{{ food.name }}</span> <span class="row__meta">{{ show.nutrient("energy", food.energy) }}</span></p>
+      <div class="ingredient-form__line">
+        <div class="field">
+          <label class="field__label" for="{{ fid }}-grammes">{{ t("recipe.grams_label") }}</label>
+          <input class="input" id="{{ fid }}-grammes" name="grams" type="text" value="{{ add_grams if result_food else '' }}" maxlength="9" inputmode="numeric" autocomplete="off" enterkeyhint="done"{{ described(fid ~ "-grammes", add_errors, hint=false) }}>
+          {{ field_error(fid ~ "-grammes", add_errors) }}
+        </div>
+        <button class="button" type="submit">{{ t("action.add") }}</button>
+      </div>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% elif q is defined and q.strip() %}
+<div class="empty">
+  <p class="empty__title">{{ t("food_log.no_match", query=q) }}</p>
+  <a class="button" href="/aliments/nouveau">{{ t("food_log.new_food") }}</a>
+</div>
+{% endif %}
+{% if announce_count is defined and announce_count %}
+{{ oob_announce(t("foods.results", count=results | length if results else 0)) }}
+{% endif %}

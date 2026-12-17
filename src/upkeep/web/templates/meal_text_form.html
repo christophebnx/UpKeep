@@ -1,0 +1,28 @@
+{# The capture form (docs/ui-spec.md "A1 — Capture"): text, day, meal. The AI call lasts seconds, so
+   the request carries a long timeout and the form shows its loading text while it runs. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+<form id="texte-formulaire" class="form" hx-post="/repas-texte" hx-target="this" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-disabled-elt="#texte-formulaire button">
+  {{ form_status() }}
+  <div class="field">
+    <label class="field__label" for="texte-saisie">{{ t("meal_text.text_label") }}</label>
+    <textarea class="input" id="texte-saisie" name="text" rows="5" maxlength="2000" required autocapitalize="sentences"{{ described("texte-saisie", errors) }}{% if not errors %} autofocus{% endif %}>{{ values.text }}</textarea>
+    {{ field_error("texte-saisie", errors) }}
+    {{ field_hint("texte-saisie", t("meal_text.text_hint")) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="texte-date">{{ t("food_log.date_label") }}</label>
+    <input class="input" id="texte-date" name="local_date" type="date" value="{{ values.local_date }}" required{{ described("texte-date", errors, hint=false) }}>
+    {{ field_error("texte-date", errors) }}
+  </div>
+  <fieldset class="chips" id="texte-repas">
+    <legend class="field__label">{{ t("food_log.meal_label") }}</legend>
+    {% for key in meals %}
+    <label class="chip"><input class="chip__input" type="radio" name="meal" value="{{ key }}"{% if values.meal == key %} checked{% endif %}>{{ show.meal(key) }}</label>
+    {% endfor %}
+    {{ field_error("texte-repas", errors) }}
+  </fieldset>
+  <p class="loading" role="status">{{ t("meal_text.loading") }}</p>
+  <button class="button button--primary" type="submit">{{ t("meal_text.submit") }}</button>
+</form>
+{{ oob_announce(announce) }}

@@ -17,6 +17,13 @@ CORE_QUANTITIES: tuple[str, ...] = ("reps", "weight", "duration", "distance")
 EXERCISE_CATEGORIES: tuple[str, ...] = ("strength", "kettlebell", "bodyweight", "cardio", "intervals")
 """Kind of training of an exercise."""
 
+ENERGY_METHODS: tuple[str, ...] = ("per_km", "met", "none")
+"""How an exercise burns energy (D-170): 1 kcal per kg and km, MET x kg x h, or never counted;
+no value means the default of its category."""
+
+SESSION_ENERGY_SOURCES: tuple[str, ...] = ("device", "manual")
+"""Where a session's measured kcal comes from (D-170): read on a watch, or typed by hand."""
+
 LOCATIONS: tuple[str, ...] = ("gym", "home", "both")
 """Where an exercise or a template can be done."""
 
@@ -44,3 +51,26 @@ GOAL_STATUSES: tuple[str, ...] = ("active", "reached", "abandoned")
 
 COMPARATORS: tuple[str, ...] = ("at_most", "at_least")
 """Which side of its target a goal's value must reach."""
+
+FOOD_STATES: tuple[str, ...] = ("raw", "cooked", "as_sold")
+"""State a food's nutrients describe (D-120): raw, cooked, as sold."""
+
+FOOD_SOURCES: tuple[str, ...] = ("manual", "ciqual", "llm_estimate")
+"""The subset of `PROVENANCE_SOURCES` a food accepts (D-120)."""
+
+MEALS: tuple[str, ...] = ("breakfast", "lunch", "snack", "dinner")
+"""The meal slots of the food log, in display order (D-143)."""
+
+ENTRY_PRECISIONS: tuple[str, ...] = ("weighed", "estimated")
+"""How well a logged quantity is known (D-143)."""
+
+RAW_INPUT_KINDS: tuple[str, ...] = ("text",)
+"""What a raw input is made of (A1, D-160); 2.x adds voice and photo."""
+
+RAW_INPUT_SUBJECTS: tuple[str, ...] = ("meal",)
+"""What a raw input describes (A1, D-160); 2.x adds session."""
+
+RAW_INPUT_STATUSES: tuple[str, ...] = ("pending", "parsed", "failed", "committed")
+"""Life of a raw input (A1, D-160)."""
+EXCLUSION_KINDS: tuple[str, ...] = ("refused", "limited")
+"""How an excluded food is warned about (D-153): refused outranks limited."""
