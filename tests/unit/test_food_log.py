@@ -295,3 +295,28 @@ def test_quick_parts_give_the_typed_totals_and_keep_incomplete() -> None:
     assert "fat" in total.incomplete and "energy" not in total.incomplete
     mixed = food_log.total([food_log.quick_parts(entry.nutrients), [(FOOD, 100)]])
     assert mixed.values["energy"] == 966
+
+
+@pytest.mark.parametrize(
+    ("raw_grams", "raw_servings", "expected"),
+    [
+        ("150", None, (150, None)),
+        (None, "1,5", (None, 150)),
+        ("150", "2", (150, 200)),
+        (None, None, (None, None)),
+        ("", " ", (None, None)),
+        ("0", None, (None, None)),
+        ("5001", None, (None, None)),
+        ("5000", None, (5000, None)),
+        ("abc", None, (None, None)),
+        (None, "0", (None, None)),
+        (None, "21", (None, None)),
+        (None, "20", (None, 2000)),
+        ("0", "2", (None, 200)),
+        ("150", "x", (150, None)),
+    ],
+)
+def test_readable_quantity_hides_what_an_entry_refuses(
+    raw_grams: str | None, raw_servings: str | None, expected: tuple[int | None, int | None]
+) -> None:
+    assert food_log.readable_quantity(raw_grams, raw_servings) == expected

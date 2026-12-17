@@ -11,6 +11,7 @@ from upkeep.domain.catalog import (
     FieldKind,
     FieldParams,
     FieldSource,
+    Problem,
     ValueInput,
     VariableDraft,
 )
@@ -540,3 +541,82 @@ def test_displayed_discrete_values_read_back() -> None:
     assert text == "1\u202f000 2\u202f500 12\u202f345"
     params = catalog.field_params(catalog.core_kind("reps"), required=False, discrete_values=text)
     assert params.discrete_values == (1000, 2500, 12345)
+
+
+# --- shared form validators: raise_if, text_input, date_input -------------------------------------
+
+
+def test_raise_if_does_nothing_without_problems() -> None:
+    catalog.raise_if([])
+
+
+def test_raise_if_carries_every_problem() -> None:
+    problems = [Problem("name", "required"), Problem("date", "bad_date", {"value": "x"})]
+    with pytest.raises(CatalogError) as error:
+        catalog.raise_if(problems)
+    assert error.value.problems == tuple(problems)
+    assert str(error.value) == "name: required, date: bad_date"
+
+
+def test_text_input_strips_and_accepts_the_exact_maximum() -> None:
+    problems: list[Problem] = []
+    assert catalog.text_input(problems, "name", "  Squat  ", 5, required=True) == "Squat"
+    assert catalog.text_input(problems, "name", "abcde", 5, required=True) == "abcde"
+    assert problems == []
+
+
+def test_text_input_blank_optional_is_none_without_problem() -> None:
+    problems: list[Problem] = []
+    for raw in (None, "", "   "):
+        assert catalog.text_input(problems, "note", raw, 5, required=False) is None
+    assert problems == []
+
+
+def test_text_input_blank_required_is_refused() -> None:
+    problems: list[Problem] = []
+    assert catalog.text_input(problems, "name", " ", 5, required=True) is None
+    assert problems == [Problem("name", "required")]
+
+
+def test_text_input_too_long_is_reported_with_the_maximum() -> None:
+    problems: list[Problem] = []
+    catalog.text_input(problems, "name", "abcdef", 5, required=True)
+    assert problems == [Problem("name", "too_long", {"max": 5})]
+    problems.clear()
+    catalog.text_input(problems, "name", "  abcdef  ", 5, required=False)
+    assert [p.code for p in problems] == ["too_long"]
+
+
+def test_date_input_valid_iso_and_today_itself() -> None:
+    problems: list[Problem] = []
+    assert catalog.date_input(problems, "date", " 2026-12-16 ", "2026-12-16") == "2026-12-16"
+    assert catalog.date_input(problems, "date", "2020-02-29", "2026-12-16") == "2020-02-29"
+    assert problems == []
+
+
+@pytest.mark.parametrize(
+    "raw", ["16/12/2026", "2026-13-01", "2026-02-30", "yesterday", "\uff12\uff10\uff12\uff16-12-16"]
+)
+def test_date_input_bad_dates(raw: str) -> None:
+    problems: list[Problem] = []
+    assert catalog.date_input(problems, "date", raw, "2026-12-16") is None
+    assert problems == [Problem("date", "bad_date")]
+
+
+def test_date_input_after_today_is_refused_unless_no_today() -> None:
+    problems: list[Problem] = []
+    assert catalog.date_input(problems, "date", "2026-12-17", "2026-12-16") is None
+    assert problems == [Problem("date", "date_in_future")]
+    problems.clear()
+    assert catalog.date_input(problems, "date", "2099-01-01") == "2099-01-01"
+    assert problems == []
+
+
+def test_date_input_blank_depends_on_required() -> None:
+    problems: list[Problem] = []
+    assert catalog.date_input(problems, "date", "  ", required=False) is None
+    assert catalog.date_input(problems, "date", None, required=False) is None
+    assert problems == []
+    assert catalog.date_input(problems, "date", "", required=True) is None
+    assert catalog.date_input(problems, "date", None) is None
+    assert problems == [Problem("date", "required"), Problem("date", "required")]

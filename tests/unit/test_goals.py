@@ -184,3 +184,14 @@ def test_grouped_order_and_empty_families() -> None:
     assert [g.status for g in body.closed] == ["abandoned", "reached"]
     assert len(performance.active) == 1 and not performance.is_empty
     assert nutrition.is_empty
+
+
+def test_check_creatable_refuses_nutrition_only() -> None:
+    for metric in (WEIGHT, FAT, PACE):
+        goals.check_creatable(metric)
+    with pytest.raises(CatalogError) as error:
+        goals.check_creatable(PROTEIN)
+    assert [(p.field, p.code) for p in error.value.problems] == [("metric_key", "nutrition_in_plan")]
+    for metric in metrics.of_family(metrics.NUTRITION):
+        with pytest.raises(CatalogError):
+            goals.check_creatable(metric)

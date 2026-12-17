@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from fractions import Fraction
 
 import pytest
 
@@ -97,3 +98,25 @@ def test_alias_to_offer(kwargs: dict[str, object], expected: str | None) -> None
         ai.alias_to_offer(**kwargs, owner_name="Développé couché", owner_aliases=("bench",))  # type: ignore[arg-type]
         == expected
     )
+
+
+@pytest.mark.parametrize(
+    ("number", "expected"),
+    [
+        (0.1, Fraction(1, 10)),
+        (2.0, Fraction(2)),
+        (-0.25, Fraction(-1, 4)),
+        (0.0, Fraction(0)),
+        (1e-07, Fraction(1, 10_000_000)),
+    ],
+)
+def test_exact_decimal_is_the_written_decimal(number: float, expected: Fraction) -> None:
+    assert ai.exact_decimal(number) == expected
+    assert ai.exact_decimal(0.1) != Fraction(0.1)
+
+
+def test_schema_text_is_one_line_of_valid_json() -> None:
+    text = ai.schema_text(Model)
+    assert "\n" not in text
+    assert json.loads(text) == Model.model_json_schema()
+    assert json.loads(text)["additionalProperties"] is False

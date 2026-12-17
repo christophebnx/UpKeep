@@ -13,6 +13,7 @@ from upkeep.domain.indicators import (
     is_record,
     records,
     round_count,
+    rounded_ratio,
     volume,
 )
 
@@ -207,3 +208,24 @@ def test_longest_set() -> None:
     short, long_one, tie = _cardio(5_000, 1_500, "a"), _cardio(8_000, 2_400, "b"), _cardio(8_000, 2_000, "c")
     assert longest_set([short, long_one, tie]) == long_one
     assert longest_set([_cardio(9_000, 3_000, "d", "warmup")]) is None
+
+
+@pytest.mark.parametrize(
+    ("numerator", "denominator", "expected"),
+    [
+        (6, 3, 2),
+        (0, 5, 0),
+        (1, 2, 1),
+        (3, 2, 2),
+        (1, 3, 0),
+        (2, 3, 1),
+        (499, 1000, 0),
+        (500, 1000, 1),
+        (-1, 3, 0),
+        (-1, 2, 0),
+        (-3, 2, -1),
+        (-2, 3, -1),
+    ],
+)
+def test_rounded_ratio_is_half_up(numerator: int, denominator: int, expected: int) -> None:
+    assert rounded_ratio(numerator, denominator) == expected

@@ -266,3 +266,10 @@ def test_nutrients_draft_limits_default_and_quick() -> None:
         ("quick_energy_too_high", {"max": 5000}),
         ("quick_nutrient_too_large", {"max": 500}),
     ]
+
+
+def test_check_not_archived() -> None:
+    foods.check_not_archived(False)
+    with pytest.raises(CatalogError) as error:
+        foods.check_not_archived(True)
+    assert error.value.problems == (Problem("name", "food_archived"),)
