@@ -34,9 +34,20 @@ def _live(user_id: int, plan_id: int) -> sa.ColumnElement[bool]:
 
 
 def insert(connection: sa.Connection, user_id: int, draft: PlanDraft, created_at: str) -> int:
-    """Insert a plan and return its id."""
+    """Insert a plan and return its id. A default plan goes through `set_default` after the insert
+    (the partial unique index allows one live default)."""
     values = {"user_id": user_id, "created_at": created_at, **_values(draft)}
     return int(connection.execute(sa.insert(nutrition_plan).values(values)).inserted_primary_key[0])
+
+
+def set_default(connection: sa.Connection, user_id: int, plan_id: int) -> None:
+    """Make `plan_id` the user's one default plan: the flag of the other live plans is cleared
+    first, so the partial unique index never sees two."""
+    live = sa.and_(nutrition_plan.c.user_id == user_id, nutrition_plan.c.deleted_at.is_(None))
+    connection.execute(
+        sa.update(nutrition_plan).where(live, nutrition_plan.c.is_default).values(is_default=False)
+    )
+    connection.execute(sa.update(nutrition_plan).where(_live(user_id, plan_id)).values(is_default=True))
 
 
 def update(connection: sa.Connection, user_id: int, plan_id: int, draft: PlanDraft) -> None:
@@ -67,18 +78,20 @@ def list_live(connection: sa.Connection, user_id: int) -> Sequence[sa.Row]:
     return connection.execute(query).all()
 
 
-def periods(connection: sa.Connection, user_id: int, *, except_id: int | None = None) -> list[Period]:
-    """The periods of the user's live plans, optionally without plan `except_id` (an edit)."""
-    query = sa.select(nutrition_plan.c.id, nutrition_plan.c.start_date, nutrition_plan.c.end_date).where(
-        nutrition_plan.c.user_id == user_id, nutrition_plan.c.deleted_at.is_(None)
-    )
-    if except_id is not None:
-        query = query.where(nutrition_plan.c.id != except_id)
+def periods(connection: sa.Connection, user_id: int) -> list[Period]:
+    """The periods of the user's live plans, with their default flag."""
+    query = sa.select(
+        nutrition_plan.c.id,
+        nutrition_plan.c.start_date,
+        nutrition_plan.c.end_date,
+        nutrition_plan.c.is_default,
+    ).where(nutrition_plan.c.user_id == user_id, nutrition_plan.c.deleted_at.is_(None))
     return [
         Period(
             row.id,
             date.fromisoformat(row.start_date),
             date.fromisoformat(row.end_date) if row.end_date else None,
+            row.is_default,
         )
         for row in connection.execute(query.order_by(nutrition_plan.c.start_date))
     ]

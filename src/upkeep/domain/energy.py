@@ -441,6 +441,11 @@ class DayEnergy:
     missing: tuple[str, ...]
 
 
+def target_of(plan_base: int | None, exercise_net: int) -> int | None:
+    """A day's energy target: the plan's base kcal plus the exercise net (D-175); None without a plan."""
+    return None if plan_base is None else plan_base + exercise_net
+
+
 def day_energy(
     local_date: date,
     state: BodyState,
@@ -466,7 +471,7 @@ def day_energy(
         exercise_net,
         None if sedentary is None else round_kcal(sedentary + net),
         plan_base,
-        None if plan_base is None else plan_base + exercise_net,
+        target_of(plan_base, exercise_net),
         tuple(dict.fromkeys(missing)),
     )
 

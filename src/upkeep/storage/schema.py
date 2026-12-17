@@ -549,8 +549,16 @@ nutrition_plan = sa.Table(
     *nutrient_columns(positive=True),
     _text("created_at"),
     _text("deleted_at", nullable=True),
+    sa.Column("is_default", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.CheckConstraint("end_date IS NULL OR end_date >= start_date", name="period"),
     sa.CheckConstraint("energy IS NOT NULL", name="energy_required"),
+    sa.Index(
+        "uq_nutrition_plan_one_default",
+        "user_id",
+        unique=True,
+        sqlite_where=sa.text("is_default AND deleted_at IS NULL"),
+        postgresql_where=sa.text("is_default AND deleted_at IS NULL"),
+    ),
 )
 
 food_exclusion = sa.Table(

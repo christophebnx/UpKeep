@@ -50,6 +50,8 @@ class GoalsOverview:
     plan: PlanView | None
     adherence: tuple[NutrientAdherence, ...]
     adherence_days: int
+    other_plans: int = 0
+    """How many other plans also cover today (N5)."""
 
 
 @dataclass(frozen=True)
@@ -242,8 +244,15 @@ def goals_overview(engine: Engine, user_id: int, today: date) -> GoalsOverview:
         window = _window_in(connection, user_id, today)
         computed = _progress_in(connection, user_id, active, today, window)
     held, days = _adherence(window)
+    covering = plan_rules.plans_on(window.plans, today)
     return GoalsOverview(
-        grouped(views), computed, window.reliability, plan_rules.plan_on(window.plans, today), held, days
+        grouped(views),
+        computed,
+        window.reliability,
+        covering[0] if covering else None,
+        held,
+        days,
+        max(len(covering) - 1, 0),
     )
 
 

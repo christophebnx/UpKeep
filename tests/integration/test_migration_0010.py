@@ -53,7 +53,7 @@ def test_an_a1_database_upgrades_keeping_its_rows(migrated_engine: Engine) -> No
         connection.execute(sa.text(_insert_sql(old)), old)
         connection.execute(sa.text(_insert_sql(_meal())), _meal())
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0010"
+    assert migrate.current_revision(migrated_engine) == "0011"
     with migrated_engine.connect() as connection:
         rows = connection.execute(sa.select(schema.raw_input).order_by(schema.raw_input.c.id)).all()
     assert [(r.subject, r.kind, r.status, r.stt_profile, r.committed_session_id) for r in rows] == [
@@ -94,7 +94,7 @@ def test_the_downgrade_is_refused_while_a_voice_or_session_row_exists(
         connection.execute(sa.insert(schema.raw_input).values(row))
     with pytest.raises(RuntimeError, match="cannot downgrade 0010"):
         _downgrade(migrated_engine, "0009")
-    assert migrate.current_revision(migrated_engine) == "0010"
+    assert migrate.current_revision(migrated_engine) == "0011"
     with migrated_engine.connect() as connection:  # the refusal rolled everything back
         assert connection.execute(sa.select(sa.func.count()).select_from(schema.raw_input)).scalar_one() == 1
 

@@ -1,0 +1,5 @@
+{# The « Chevauche : … » line of a plan (plans list and plan page): a muted label then the
+   overlapping plans as links. #}
+{% macro overlap_line(others) -%}
+<p class="muted plan-overlap">{{ t("plan.overlaps_label") }} {% for other in others %}<a class="inline-link" href="/plans/{{ other.id }}">{{ show.plan_title(other) }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{%- endmacro %}

@@ -277,6 +277,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.plan-row__state .partial {
+  display: inline;
+}
+
 .plan-row__state {
   grid-column: 1 / -1;
   color: var(--color-muted);
@@ -307,4 +311,224 @@
   padding: var(--space-2) var(--space-3);
   border-left: 4px solid var(--color-danger);
   background: var(--color-surface);
+}
+
+/* N5 — plan progress bars and plan select (docs/ui-spec.md "N5 — Style"): the track is 0 to 150 %
+   of the target, the marker sits at two thirds; widths are class steps (no inline style, D-034). */
+.plan-switch {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+}
+
+.plan-switch .input {
+  width: 100%;
+  min-height: 48px;
+}
+
+.panel .notice {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.plan-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  display: block;
+  height: 10px;
+  margin: var(--space-1) 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.plan-bar::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: calc(100% * 2 / 3);
+  width: 2px;
+  background: var(--color-text);
+}
+
+.plan-bar__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  max-width: 100%;
+  background: var(--color-accent);
+  border-radius: var(--radius-sm);
+}
+
+.plan-bar__fill--beyond::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  background: var(--color-bg);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.plan-row[data-state="over_cap"] .plan-bar {
+  border-color: var(--color-danger);
+}
+
+.plan-row[data-state="over_cap"] .plan-bar__fill {
+  background: var(--color-danger);
+}
+
+.plan-row[data-partial="true"] .plan-bar__fill {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-accent) 0 4px,
+    var(--color-bg) 4px 7px
+  );
+}
+
+.plan-row[data-partial="true"][data-state="over_cap"] .plan-bar__fill {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-danger) 0 4px,
+    var(--color-bg) 4px 7px
+  );
+}
+
+@media (forced-colors: active) {
+  .plan-bar__fill {
+    background: Highlight;
+  }
+
+  .plan-bar::after {
+    background: CanvasText;
+  }
+}
+
+.plan-bar__fill--0 {
+  width: 2px;
+}
+
+.plan-bar__fill--1 {
+  width: calc(100% * 1 / 30);
+}
+
+.plan-bar__fill--2 {
+  width: calc(100% * 2 / 30);
+}
+
+.plan-bar__fill--3 {
+  width: calc(100% * 3 / 30);
+}
+
+.plan-bar__fill--4 {
+  width: calc(100% * 4 / 30);
+}
+
+.plan-bar__fill--5 {
+  width: calc(100% * 5 / 30);
+}
+
+.plan-bar__fill--6 {
+  width: calc(100% * 6 / 30);
+}
+
+.plan-bar__fill--7 {
+  width: calc(100% * 7 / 30);
+}
+
+.plan-bar__fill--8 {
+  width: calc(100% * 8 / 30);
+}
+
+.plan-bar__fill--9 {
+  width: calc(100% * 9 / 30);
+}
+
+.plan-bar__fill--10 {
+  width: calc(100% * 10 / 30);
+}
+
+.plan-bar__fill--11 {
+  width: calc(100% * 11 / 30);
+}
+
+.plan-bar__fill--12 {
+  width: calc(100% * 12 / 30);
+}
+
+.plan-bar__fill--13 {
+  width: calc(100% * 13 / 30);
+}
+
+.plan-bar__fill--14 {
+  width: calc(100% * 14 / 30);
+}
+
+.plan-bar__fill--15 {
+  width: calc(100% * 15 / 30);
+}
+
+.plan-bar__fill--16 {
+  width: calc(100% * 16 / 30);
+}
+
+.plan-bar__fill--17 {
+  width: calc(100% * 17 / 30);
+}
+
+.plan-bar__fill--18 {
+  width: calc(100% * 18 / 30);
+}
+
+.plan-bar__fill--19 {
+  width: calc(100% * 19 / 30);
+}
+
+.plan-bar__fill--20 {
+  width: calc(100% * 20 / 30);
+}
+
+.plan-bar__fill--21 {
+  width: calc(100% * 21 / 30);
+}
+
+.plan-bar__fill--22 {
+  width: calc(100% * 22 / 30);
+}
+
+.plan-bar__fill--23 {
+  width: calc(100% * 23 / 30);
+}
+
+.plan-bar__fill--24 {
+  width: calc(100% * 24 / 30);
+}
+
+.plan-bar__fill--25 {
+  width: calc(100% * 25 / 30);
+}
+
+.plan-bar__fill--26 {
+  width: calc(100% * 26 / 30);
+}
+
+.plan-bar__fill--27 {
+  width: calc(100% * 27 / 30);
+}
+
+.plan-bar__fill--28 {
+  width: calc(100% * 28 / 30);
+}
+
+.plan-bar__fill--29 {
+  width: calc(100% * 29 / 30);
+}
+
+.plan-bar__fill--30 {
+  width: calc(100% * 30 / 30);
 }

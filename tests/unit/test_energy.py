@@ -176,6 +176,13 @@ def test_training_day_target_exceeds_a_rest_day_by_the_net_exercise() -> None:
     assert trained.target - rest.target == trained.exercise_net
 
 
+def test_target_of_is_the_plan_base_plus_the_exercise_net() -> None:
+    assert energy.target_of(2200, 707) == 2907 and energy.target_of(2200, 0) == 2200
+    assert energy.target_of(None, 707) is None
+    trained = energy.day_energy(DAY, KATCH, PROFILE, [_session(RUN)], 2200)
+    assert trained.target == energy.target_of(2200, trained.exercise_net)
+
+
 def test_day_without_plan_or_weight() -> None:
     assert energy.day_energy(DAY, KATCH, PROFILE, [], None).target is None
     day = energy.day_energy(DAY, BodyState(), Profile(), [_session(RUN)], 2200)

@@ -3197,3 +3197,57 @@ Reused: `action.retry`, `action.cancel`, `error.not_saved`, `exercise.location.g
 | `ai.error.invalid_answer` | L’IA a renvoyé une réponse inutilisable, deux fois de suite. Réessayez. |
 
 The `session_dictation.reason.*` keys cover every `reason` code of `domain/session_resolution`; a test audits that each code has a key, as for the aiport errors.
+
+## N5 — Progress bars, default plan and overlapping plans
+
+Design reasons and wireframes: design note `docs/architecture/2026-12-17-n5-plan-progress.md`, « UI design ». User decisions of 2026-12-17, D-213 to D-218: no approval needed. No new dependency, script, token, colour or breakpoint; additions to `pages/food_log.css` and `pages/plans.css`. Supersedes in N4: the successor note and `plan.start_hint`, the `plan_overlap` message.
+
+### N5 — Day view plan panel (`food_log_plan.html`)
+
+- Under the `h2` « Plan du jour », only when two or more plans cover the day: `form.plan-switch` (GET `/nutrition/{date}`, `hx-get` `/nutrition/{date}/plan`, `hx-trigger="change"`, `hx-target="#jour-plan"`, `hx-swap="outerHTML"`), visible label « Plan affiché », native `select#plan-affiche[name=plan]` (48 px, full width), options in `plans_on` order, « titre (par défaut) » on the default; `autofocus` on the re-rendered select; `<noscript>` button « Afficher ». Nothing is written.
+- Shown plan is not the judging plan: `p.notice` « Affichage seulement : la journée est jugée avec « {title} ». ». The energy panel keeps the judging target.
+- Each `li.plan-row` (label, value, bar, state; `data-partial="true"` when partial) gains `span.plan-bar[aria-hidden="true"]` with `span.plan-bar__fill.plan-bar__fill--{0..30}` (+ `--beyond`). Text unchanged and the only accessible content.
+- Bar: track 10 px, 0 to 150 % of the target, 1 px `--color-border`; target marker 2 px `--color-text` at two thirds, overhanging 2 px each side; fill `--color-accent`. `over_cap`: fill and track border `--color-danger` (with ⚠, left border, semibold text). Partial: hatched fill (and « partiel »). `--beyond`: notched end. Forced colours: `Highlight` fill, `CanvasText` marker. Not colour only: marker position, hatch, notch, glyph and words.
+- « Autres nutriments » `<details>` kept (open when a cap is broken); bars inside. Checked 360 and 1280 px, light and dark: no horizontal scroll, marker visible.
+- Selecting announces « Plan affiché : {title}. » in `#annonce`; the URL becomes `/nutrition/{date}?plan={id}` (`HX-Replace-Url`).
+
+### N5 — Plans (`plans.html`, `plan.html`, `plan_default.html`, `plan_form.html`, `confirm_delete.html`) and « Objectifs »
+
+- List row: tags « Par défaut » (`.tag`, accent border) and « Utilisé aujourd’hui » (shown when several plans are current); `p.muted` « Chevauche : » then the titles as links (one macro `_plan_overlaps.html`), only when it overlaps.
+- Plan page: section `#plan-defaut`, `h2` « Plan par défaut » (`tabindex="-1"`, receives focus after the save): « Ce plan est le plan par défaut. », or status slot then button « Définir comme plan par défaut » (`hx-post` `/plans/{id}/defaut`, JSON `{}`) and the hint. Saved: the section again with `#annonce` « Plan par défaut : {title}. ». Overlapping plans listed below the period.
+- Create form: after « Fin », checkbox `close_previous` « Terminer le plan {title} la veille, le {end} » (checked, only when a plan can be closed) with its hint; checkbox `make_default` « Définir comme plan par défaut » (unchecked), replaced by the note « Ce premier plan sera le plan par défaut. » for the first plan. No overlap error: an edit is never refused for dates. The edit note is unchanged.
+- Delete confirmation of the default plan, when another remains: adds « Le plan par défaut sera « {title} ». ».
+- « Objectifs » nutrition row: « Par défaut » tag; when other plans cover today, `p.muted` link to `/plans`.
+
+### N5 — Style (`pages/food_log.css`, `pages/plans.css`; tokens only)
+
+Review notes: the state line keeps `--color-muted` on the panel's `--color-surface` (measured 6.1:1 light, 7.1:1 dark, above 4.5:1); « partiel » stays inline in the state line; the list row's title line wraps with a `--space-1` row gap so the tags never touch the period line. The create form's `close_previous` label is computed from `?debut=` and is not re-worded for a start typed afterwards (the submit re-evaluates it and the saved plan page shows the result): the simpler choice, no script.
+
+`.plan-switch`, `.plan-bar`, `.plan-bar__fill`, `.plan-bar__fill--0` … `--30` (`width: calc(100% * N / 30)`; 0 is 2 px wide so an empty bar still shows its fill state), `.plan-bar__fill--beyond`, `.plan-row[data-state="over_cap"] .plan-bar`, `.plan-row[data-partial="true"] .plan-bar__fill`, `.plan-overlap`.
+
+### N5 — Strings (`web/locales/fr.json`, additive)
+
+Removed: `plan.start_hint`, `plan.closes_note`, `catalog.error.plan_overlap`. Reused: `plan.delete_confirm`, `food_log.partial`, `action.save`.
+
+| Key | Text |
+|---|---|
+| `plan.shown_label` | Plan affiché |
+| `plan.shown_submit` | Afficher |
+| `plan.choice_default` | {title} (par défaut) |
+| `plan.shown_notice` | Affichage seulement : la journée est jugée avec « {title} ». |
+| `plan.shown_announced` | Plan affiché : {title}. |
+| `plan.default_tag` | Par défaut |
+| `plan.used_today_tag` | Utilisé aujourd’hui |
+| `plan.overlaps_label` | Chevauche : (followed by the overlapping plans as links, one macro `_plan_overlaps.html`) |
+| `plan.default_heading` | Plan par défaut |
+| `plan.is_default` | Ce plan est le plan par défaut. |
+| `plan.default_hint` | Le plan par défaut juge les jours qu’il couvre. Les autres jours, c’est le plan commencé le plus récemment. |
+| `plan.set_default` | Définir comme plan par défaut |
+| `plan.default_saved` | Plan par défaut : {title}. |
+| `plan.make_default` | Définir comme plan par défaut |
+| `plan.make_default_first` | Ce premier plan sera le plan par défaut. |
+| `plan.close_previous` | Terminer le plan {title} la veille, le {end} |
+| `plan.close_previous_hint` | Décochez pour garder les deux plans en parallèle. |
+| `plan.delete_next_default` | Le plan par défaut sera « {title} ». |
+| `goals.nutrition_other_plans` | {count} autres plans couvrent aujourd’hui. |
+| `goals.nutrition_other_plans_one` | Un autre plan couvre aujourd’hui. |

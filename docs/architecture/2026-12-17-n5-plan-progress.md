@@ -2,6 +2,8 @@
 
 Status: APPROVED FOR AUTONOMOUS MODE once the A2 note is built (N5 is built after A2a and A2b). The two choices that change documented behaviour (plans may overlap, a default plan) are user decisions of 2026-12-17; the rest are defaults, to confirm. New decisions D-213 to D-218 (written in `docs/decisions.md`). D-213 supersedes the non-overlap clause and the automatic successor rule of D-150; D-215 refines D-151, D-152, D-175 and D-183; D-218 refines D-200 and D-154. One additive migration (`0011`), no row deleted or rewritten except the backfilled default flag; the export keeps `format_version` 2 (one new column, announced by `schema_revision`, D-072).
 
+**As built (deviations from the text below)**: `storage.nutrition_plans.insert(connection, user_id, draft, created_at)` takes no `is_default` (the flag is set only by `set_default`); `periods` takes no `except_id`; `delete(engine, user_id, plan_id, now, today)`; the « Chevauche : » label is the locale key `plan.overlaps_label` (no `plan.overlaps`); `is_default` is the last column of `nutrition_plan`; `HX-Current-URL` is honoured only when parseable, same-origin and this day's page (D-226); the close label follows `?debut=` and is re-evaluated at submit (D-227).
+
 **Defaults to confirm** (reversible; the main session lists them under user validations in `docs/progress.md`):
 1. **One default plan overall**, not one per date range (D-214). The default only matters on days where several plans overlap.
 2. **Judging plan of a day** (D-215): the default plan when it covers the day; otherwise, among the plans covering the day, the one with the latest start, then the highest id (the most recent plan wins, as the old successor rule did).
@@ -221,4 +223,51 @@ Footer `Milestone: N5`; each commit green.
 5. `feat(nutrition): show plan progress bars and choose the shown plan`: `day_plan`, `day_panels`, `show_plan`, `shown_plan_id`, `food_log_plan.html`, CSS, display helpers, strings, tests, e2e.
 6. `docs(docs): close milestone N5`: `docs/architecture.md`, roadmap, progress, `CHANGELOG.md`.
 
-<!-- ui-designer adds a "UI design" section here (and « N5 — » in docs/ui-spec.md). -->
+## UI design
+
+Full spec and string table: `docs/ui-spec.md`, « N5 — ». No approval needed: the overlap, default plan and bars are user decisions of 2026-12-17 (D-213 to D-218). No dependency, script, token, colour or breakpoint; additions to `pages/food_log.css` and `pages/plans.css` only.
+
+**Task and decision.** Day view: « Am I on track today, nutrient by nutrient, against which plan? » at a glance, on a phone, at a meal. Plans pages: « which plan judges my days, and do two plans clash? ». Rare, deliberate acts (set default, close the previous plan) stay one step, with the effect written next to the control.
+
+**Layout, day plan panel** (`section.panel#jour-plan`), 360 px (1280 px: same panel in the right column, rows unchanged):
+
+```
+Plan du jour
+Plan affiché  [Maintien 2027 (par défaut)  v]      <- only if >= 2 plans cover the day
+Affichage seulement : la journée est jugée avec « Maintien 2027 ».   <- only if shown != judging
+Sèche été                                           <- link to the plan
+Énergie                         1640 / 2200 kcal
+[██████████████|····]  <- track 0-150 %, marker at 2/3
+Restant : 560 kcal
+Protéines                          92 / 140 g
+[█████████|·····|····]
+Restant : 48 g
+...
+Autres nutriments  (details; open when a cap is broken)
+⚠| Sucres                        58 / ≤ 50 g
+ | [█████████████████|███]  (danger fill and track border)
+ | Plafond dépassé : 8 g
+Gérer les plans · Aliments exclus
+```
+
+Row = `li.plan-row[data-state][data-partial]`, grid `label | value`, then the bar (full width), then the state line. DOM order: label, value, bar, state. Bar: `span.plan-bar[aria-hidden=true]` > `span.plan-bar__fill.plan-bar__fill--{0..30}[.plan-bar__fill--beyond]`. The accessible content is the unchanged text.
+
+**Bar (tokens only).** Track 10 px high, 1 px `--color-border`, `--color-bg` background, `--radius-sm`, `position: relative`. Fill `--color-accent`, width `calc(100% * N / 30)` per class (31 rules). Target marker: 2 px `--color-text` bar at `left: calc(100% * 2 / 3)`, 4 px taller than the track, above the fill (pseudo-element of the track). States are never colour only:
+- `over_cap`: fill and track border `--color-danger`; the existing ⚠, 4 px left border, semibold state text.
+- `exceeded` (target), `under_cap`, `remaining`: neutral accent fill; the marker passed is the cue, the text says « Dépassé de ».
+- `below_minimum` vs `minimum_met`: same fill; marker not reached vs passed; the text says « Manque » / « Minimum atteint ».
+- `partial` (`data-partial="true"`): fill hatched (`repeating-linear-gradient` of `--color-accent` and `--color-bg`), and the word « partiel » kept.
+- `--beyond`: a notched end (pseudo-element, `clip-path` chevron in `--color-bg`) at the track end; the text already says the excess.
+- `forced-colors`: fill `Highlight`, marker `CanvasText` (one media block), so the bar survives high contrast.
+Light and dark come from the tokens (accent ≥ 3:1 on both backgrounds, non-text contrast).
+
+**Select** (only with two or more covering plans): `<form class="plan-switch" method="get" action="/nutrition/{date}" hx-get="/nutrition/{date}/plan" hx-trigger="change" hx-target="#jour-plan" hx-swap="outerHTML">`, visible `<label for="plan-affiche">`, native `<select id="plan-affiche" name="plan">` (judging plan first, « titre (par défaut) » when it is the default), 48 px high, full width at 360 px. Without JS: `<noscript>` submit button « Afficher » (GET, page reloads with `?plan=`). With htmx: the re-rendered select carries `autofocus` so focus stays on it. The select writes nothing; no status slot needed (GET).
+
+**States.** Plan: bars as above. No plan: unchanged « Aucun plan pour ce jour. ». One plan: no select, no notice. Shown plan not judging: the notice. Stale `?plan=`: judging plan shown, no message. Loading: htmx default (the old panel stays until the swap, under 1 s); error: the request-errors script (`<body data-not-saved>` slot is not used by a GET: the panel stays and `#annonce` says the generic error).
+
+**Keyboard, focus.** Tab: select, plan link, rows are not focusable, « Autres nutriments » summary, footer links. After a select change focus stays on the select. `#annonce` after the swap: « Plan affiché : {title}. » (new key `plan.shown_announced`).
+
+**Plans list and plan page.** List rows: tags « Par défaut » (`.tag`, accent border) and « Utilisé aujourd’hui » (plain `.tag`, only when several plans are current), and under the period, when overlapping, `p.muted` « Chevauche : A, B » (titles as links). Plan page: section `#plan-defaut` (h2 « Plan par défaut »): if default, text « Ce plan est le plan par défaut. » ; else the button « Définir comme plan par défaut » (`hx-post`, status slot first) and the hint; saved answer replaces the section, focus on its h2, `#annonce` « Plan par défaut : {title}. ». Overlaps listed there when any. Delete confirmation adds « Le plan par défaut sera « {title} ». » when the plan is the default and another remains.
+**Create form:** after « Fin », two checkboxes (native, 48 px rows): « Terminer le plan {title} la veille, le {end} » (checked, shown only when `closes`; hint « Décochez pour garder les deux plans en parallèle. »; the checkbox follows the start date on reload only, as `closes` is computed server-side from `?debut=`; a changed start is re-evaluated on submit, so the effect text is also repeated in the success state), and « Définir comme plan par défaut » (unchecked; for the first plan replaced by the note « Ce premier plan sera le plan par défaut. »). « Objectifs » plan row: « Par défaut » tag and, when others cover today, a muted link line to `/plans`.
+
+**Reuse.** `.panel`, `.plan-rows`, `.plan-row`, `.tag`, `.notice`, `.field`/`.input` select styling, `confirm_delete.html`, `_form_status.html`, week-chart class-step technique. New classes: `.plan-bar*`, `.plan-switch`.

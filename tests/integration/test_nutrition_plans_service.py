@@ -49,61 +49,94 @@ def test_create_converts_units_and_get_reads_it_back(migrated_engine: Engine) ->
     assert rows(migrated_engine)[0].created_at.startswith("2026-11-03T18:04:05")
 
 
-def test_an_open_ended_plan_is_closed_by_its_successor_in_the_same_transaction(
+def defaults(engine: Engine) -> list[int]:
+    return [r.id for r in rows(engine) if r.is_default and r.deleted_at is None]
+
+
+def test_the_first_plan_is_the_default_and_a_later_one_is_not(migrated_engine: Engine) -> None:
+    first = plans.create(migrated_engine, USER, form(day(-30)), NOW)
+    second = plans.create(migrated_engine, USER, form(day(-10), energy="2000"), NOW)
+    assert defaults(migrated_engine) == [first]
+    assert plans.get(migrated_engine, USER, first).end is None  # no automatic close any more
+    assert plans.get(migrated_engine, USER, second).is_default is False
+
+
+def test_plans_may_overlap_in_any_way(migrated_engine: Engine) -> None:
+    plans.create(migrated_engine, USER, form(day(-30), day(-20)), NOW)
+    plans.create(migrated_engine, USER, form(day(-10)), NOW)
+    for start, end in [(-25, None), (-30, -30), (-20, -15), (-10, -5), (-40, -20), (-31, 5)]:
+        plans.create(migrated_engine, USER, form(day(start), day(end) if end else None), NOW)
+    assert len(rows(migrated_engine)) == 8
+    assert len(defaults(migrated_engine)) == 1
+
+
+def test_close_previous_ends_the_judging_open_plan_the_day_before_and_passes_the_default(
     migrated_engine: Engine,
 ) -> None:
     first = plans.create(migrated_engine, USER, form(day(-30)), NOW)
-    second = plans.create(migrated_engine, USER, form(day(-10), energy="2000"), NOW)
+    plan = PlanForm(None, day(-10).isoformat(), None, {"energy": "2000"}, close_previous=True)
+    second = plans.create(migrated_engine, USER, plan, NOW)
     assert plans.get(migrated_engine, USER, first).end == day(-11)
-    assert plans.get(migrated_engine, USER, second).end is None
+    assert defaults(migrated_engine) == [second]
 
 
-def test_a_refused_creation_writes_nothing_and_does_not_close_the_open_plan(migrated_engine: Engine) -> None:
-    plans.create(migrated_engine, USER, form(day(-30), day(-20)), NOW)
-    open_plan = plans.create(migrated_engine, USER, form(day(-10)), NOW)
-    before = rows(migrated_engine)
-    # overlaps the closed plan AND would succeed the open one: refused whole
-    assert ("start", "plan_overlap") in codes(
-        lambda: plans.create(migrated_engine, USER, form(day(-25)), NOW)
-    )
-    assert rows(migrated_engine) == before
-    assert plans.get(migrated_engine, USER, open_plan).end is None
+def test_close_previous_keeps_the_default_when_the_closed_plan_was_not_it(migrated_engine: Engine) -> None:
+    default = plans.create(migrated_engine, USER, form(day(-60), day(-50)), NOW)
+    open_plan = plans.create(migrated_engine, USER, form(day(-30)), NOW)
+    plan = PlanForm(None, day(-10).isoformat(), None, {"energy": "2000"}, close_previous=True)
+    plans.create(migrated_engine, USER, plan, NOW)
+    assert plans.get(migrated_engine, USER, open_plan).end == day(-11)
+    assert defaults(migrated_engine) == [default]
 
 
-@pytest.mark.parametrize(
-    ("start", "end"),
-    [(-25, None), (-30, -30), (-20, -15), (-10, -5), (-40, -20), (-31, 5)],
-    ids=[
-        "inside-closed",
-        "same-start",
-        "inside-closed-2",
-        "same-start-as-open",
-        "overlaps-both",
-        "spans-all",
-    ],
-)
-def test_overlapping_plans_are_refused(migrated_engine: Engine, start: int, end: int | None) -> None:
-    plans.create(migrated_engine, USER, form(day(-30), day(-20)), NOW)
-    plans.create(migrated_engine, USER, form(day(-10)), NOW)
-    found = codes(
-        lambda: plans.create(migrated_engine, USER, form(day(start), day(end) if end else None), NOW)
-    )
-    assert ("start", "plan_overlap") in found
-    assert len(rows(migrated_engine)) == 2
-
-
-def test_adjacent_and_dated_plans_are_allowed(migrated_engine: Engine) -> None:
-    plans.create(migrated_engine, USER, form(day(-30), day(-21)), NOW)
-    plans.create(migrated_engine, USER, form(day(-20), day(-11)), NOW)  # adjacent: end D, start D+1
-    plans.create(migrated_engine, USER, form(day(5), day(9)), NOW)  # a gap and the future
+def test_close_previous_with_nothing_to_close_is_ignored(migrated_engine: Engine) -> None:
+    closed = plans.create(migrated_engine, USER, form(day(-30), day(-20)), NOW)
+    plan = PlanForm(None, day(-10).isoformat(), None, {"energy": "2000"}, close_previous=True)
+    plans.create(migrated_engine, USER, plan, NOW)
+    assert plans.get(migrated_engine, USER, closed).end == day(-20)
+    same_start = PlanForm(None, day(-10).isoformat(), None, {"energy": "2000"}, close_previous=True)
+    plans.create(migrated_engine, USER, same_start, NOW)  # starts the day the open plan starts
     assert len(rows(migrated_engine)) == 3
 
 
-def test_an_earlier_open_ended_plan_overlapping_a_later_one_is_refused(migrated_engine: Engine) -> None:
-    plans.create(migrated_engine, USER, form(day(0)), NOW)  # open from today
-    assert ("start", "plan_overlap") in codes(
-        lambda: plans.create(migrated_engine, USER, form(day(-10)), NOW)  # open too, starts before
-    )
+def test_make_default_moves_the_flag(migrated_engine: Engine) -> None:
+    first = plans.create(migrated_engine, USER, form(day(-30)), NOW)
+    plan = PlanForm(None, day(-10).isoformat(), None, {"energy": "2000"}, make_default=True)
+    second = plans.create(migrated_engine, USER, plan, NOW)
+    assert defaults(migrated_engine) == [second] and first != second
+
+
+def test_set_default_is_idempotent_and_moves_the_flag(migrated_engine: Engine) -> None:
+    first = plans.create(migrated_engine, USER, form(day(-30)), NOW)
+    second = plans.create(migrated_engine, USER, form(day(-10)), NOW)
+    assert plans.set_default(migrated_engine, USER, second).is_default
+    assert plans.set_default(migrated_engine, USER, second).is_default
+    assert defaults(migrated_engine) == [second]
+    plans.set_default(migrated_engine, USER, first)
+    assert defaults(migrated_engine) == [first]
+
+
+def test_set_default_refuses_unknown_foreign_and_deleted_plans(migrated_engine: Engine) -> None:
+    keep = plans.create(migrated_engine, USER, form(day(-30)), NOW)
+    gone = plans.create(migrated_engine, USER, form(day(-10)), NOW)
+    plans.delete(migrated_engine, USER, gone, NOW, TODAY)
+    for call in (
+        lambda: plans.set_default(migrated_engine, OTHER, keep),
+        lambda: plans.set_default(migrated_engine, USER, 999),
+        lambda: plans.set_default(migrated_engine, USER, gone),
+    ):
+        with pytest.raises(NotFoundError):
+            call()
+    assert defaults(migrated_engine) == [keep]
+
+
+def test_the_judging_plan_follows_the_default_and_the_latest_start(migrated_engine: Engine) -> None:
+    long_plan = plans.create(migrated_engine, USER, form(day(-60), energy="2200"), NOW)
+    short_plan = plans.create(migrated_engine, USER, form(day(-10), day(10), energy="1800"), NOW)
+    assert plans.active_on(migrated_engine, USER, day(0)).id == long_plan  # type: ignore[union-attr]
+    plans.set_default(migrated_engine, USER, short_plan)
+    assert plans.active_on(migrated_engine, USER, day(0)).id == short_plan  # type: ignore[union-attr]
+    assert plans.active_on(migrated_engine, USER, day(20)).id == long_plan  # type: ignore[union-attr]
 
 
 def test_invalid_input_reports_every_problem_and_writes_nothing(migrated_engine: Engine) -> None:
@@ -116,19 +149,17 @@ def test_invalid_input_reports_every_problem_and_writes_nothing(migrated_engine:
     assert rows(migrated_engine) == []
 
 
-def test_update_rewrites_the_plan_and_refuses_overlap_without_closing(migrated_engine: Engine) -> None:
+def test_update_rewrites_the_plan_and_accepts_overlap_keeping_the_default(migrated_engine: Engine) -> None:
     a = plans.create(migrated_engine, USER, form(day(-30)), NOW)
-    b = plans.create(migrated_engine, USER, form(day(-10)), NOW)  # a ends day(-11)
+    b = plans.create(migrated_engine, USER, form(day(-10)), NOW)
     assert plans.update(migrated_engine, USER, b, form(day(-8), energy="2400")).targets.of("energy") == 2400
-    assert plans.get(migrated_engine, USER, a).end == day(-11)  # not reopened
-    assert ("start", "plan_overlap") in codes(lambda: plans.update(migrated_engine, USER, b, form(day(-15))))
-    assert plans.get(migrated_engine, USER, b).start == day(-8)  # untouched by the refusal
-    # a plan never overlaps itself: re-saving its own period is fine
-    assert plans.update(migrated_engine, USER, a, form(day(-30), day(-11))).end == day(-11)
+    assert plans.update(migrated_engine, USER, b, form(day(-15))).start == day(-15)  # overlaps a: accepted
+    assert plans.get(migrated_engine, USER, a).end is None
+    assert defaults(migrated_engine) == [a]
 
 
 def test_a_past_day_is_judged_against_the_plan_active_that_day(migrated_engine: Engine) -> None:
-    plans.create(migrated_engine, USER, form(day(-30), energy="2000"), NOW)
+    plans.create(migrated_engine, USER, form(day(-30), day(-11), energy="2000"), NOW)
     plans.create(migrated_engine, USER, form(day(-10), energy="2600"), NOW)
     eaten = Amounts({"energy": 2300}, frozenset())
     old = plans.day_plan(migrated_engine, USER, day(-20), eaten)
@@ -150,7 +181,7 @@ def test_active_on_at_the_bounds(migrated_engine: Engine) -> None:
 def test_plans_between_returns_every_plan_sharing_a_day_and_plan_on_picks_per_day(
     migrated_engine: Engine,
 ) -> None:
-    a = plans.create(migrated_engine, USER, form(day(-30)), NOW)
+    a = plans.create(migrated_engine, USER, form(day(-30), day(-11)), NOW)
     b = plans.create(migrated_engine, USER, form(day(-10)), NOW)
     with db.read_transaction(migrated_engine) as connection:
         found = plans.plans_between(connection, USER, day(-20), day(0))
@@ -164,7 +195,7 @@ def test_plans_between_returns_every_plan_sharing_a_day_and_plan_on_picks_per_da
 def test_soft_delete_keeps_the_row_frees_the_period_and_ends_judging(migrated_engine: Engine) -> None:
     a = plans.create(migrated_engine, USER, form(day(-30), day(-11)), NOW)
     b = plans.create(migrated_engine, USER, form(day(-10)), NOW)
-    plans.delete(migrated_engine, USER, b, NOW)
+    plans.delete(migrated_engine, USER, b, NOW, TODAY)
     stored = rows(migrated_engine)
     assert len(stored) == 2 and stored[1].deleted_at is not None
     assert plans.active_on(migrated_engine, USER, day(-5)) is None
@@ -173,7 +204,7 @@ def test_soft_delete_keeps_the_row_frees_the_period_and_ends_judging(migrated_en
     with pytest.raises(NotFoundError):
         plans.get(migrated_engine, USER, b)
     with pytest.raises(NotFoundError):
-        plans.delete(migrated_engine, USER, b, NOW)
+        plans.delete(migrated_engine, USER, b, NOW, TODAY)
     assert plans.get(migrated_engine, USER, a).end == day(-11)
 
 
@@ -184,7 +215,7 @@ def test_unknown_and_foreign_plans_are_not_found(migrated_engine: Engine) -> Non
         lambda: plans.get(migrated_engine, USER, 999),
         lambda: plans.update(migrated_engine, OTHER, plan_id, form(day(0))),
         lambda: plans.update(migrated_engine, USER, 999, form(day(0))),
-        lambda: plans.delete(migrated_engine, OTHER, plan_id, NOW),
+        lambda: plans.delete(migrated_engine, OTHER, plan_id, NOW, TODAY),
     ):
         with pytest.raises(NotFoundError):
             call()
@@ -192,10 +223,10 @@ def test_unknown_and_foreign_plans_are_not_found(migrated_engine: Engine) -> Non
     assert rows(migrated_engine)[0].deleted_at is None
 
 
-def test_other_users_plans_do_not_overlap_mine(migrated_engine: Engine) -> None:
+def test_each_user_has_their_own_default(migrated_engine: Engine) -> None:
     plans.create(migrated_engine, OTHER, form(day(0)), NOW)
     plans.create(migrated_engine, USER, form(day(0)), NOW)
-    assert len(rows(migrated_engine)) == 2
+    assert [r.is_default for r in rows(migrated_engine)] == [True, True]
 
 
 def test_plans_page_splits_current_upcoming_and_past(migrated_engine: Engine) -> None:
@@ -222,10 +253,71 @@ def test_new_form_prefills_targets_and_announces_the_closing(migrated_engine: En
     view = plans.new_form(migrated_engine, USER, TODAY)
     assert view.closes is not None and view.closes.id == open_plan
     assert view.closes_end == day(-1) and view.targets.of("sugars") == 40_000
-    assert plans.new_form(migrated_engine, USER, day(-10)).closes is None  # equal starts: refused, not closed
+    assert plans.new_form(migrated_engine, USER, day(-10)).closes is None  # equal starts: nothing to close
+    assert not view.first_plan and empty.first_plan
 
 
-def test_a_start_inside_an_open_plan_is_a_successor_even_with_an_end(migrated_engine: Engine) -> None:
+def test_a_start_inside_an_open_plan_with_an_end_closes_it_when_asked(migrated_engine: Engine) -> None:
     first = plans.create(migrated_engine, USER, form(day(-10)), NOW)
-    plans.create(migrated_engine, USER, form(day(-5), day(-3)), NOW)
+    plan = PlanForm(None, day(-5).isoformat(), day(-3).isoformat(), {"energy": "2200"}, close_previous=True)
+    plans.create(migrated_engine, USER, plan, NOW)
     assert plans.get(migrated_engine, USER, first).end == day(-6)
+
+
+def test_deleting_the_default_hands_it_to_todays_judging_plan_else_the_latest_start(
+    migrated_engine: Engine,
+) -> None:
+    default = plans.create(migrated_engine, USER, form(day(-60)), NOW)
+    past = plans.create(migrated_engine, USER, form(day(-40), day(-30)), NOW)
+    current = plans.create(migrated_engine, USER, form(day(-10)), NOW)
+    future = plans.create(migrated_engine, USER, form(day(40)), NOW)
+    preview = plans.delete_preview(migrated_engine, USER, default, TODAY)
+    assert preview is not None and preview.id == current
+    assert plans.delete_preview(migrated_engine, USER, current, TODAY) is None  # not the default
+    plans.delete(migrated_engine, USER, default, NOW, TODAY)
+    assert defaults(migrated_engine) == [current]
+    plans.delete(migrated_engine, USER, current, NOW, TODAY)
+    assert defaults(migrated_engine) == [future]  # none covers today: latest start
+    plans.delete(migrated_engine, USER, future, NOW, TODAY)
+    assert defaults(migrated_engine) == [past]
+    plans.delete(migrated_engine, USER, past, NOW, TODAY)
+    assert defaults(migrated_engine) == []
+    again = plans.create(migrated_engine, USER, form(day(0)), NOW)
+    assert defaults(migrated_engine) == [again]
+
+
+def test_a_non_default_delete_keeps_the_default(migrated_engine: Engine) -> None:
+    default = plans.create(migrated_engine, USER, form(day(-60)), NOW)
+    other = plans.create(migrated_engine, USER, form(day(-10)), NOW)
+    plans.delete(migrated_engine, USER, other, NOW, TODAY)
+    assert defaults(migrated_engine) == [default]
+
+
+def test_plans_page_lists_overlaps_and_the_plan_judging_today(migrated_engine: Engine) -> None:
+    wide = plans.create(migrated_engine, USER, form(day(-60)), NOW)
+    short = plans.create(migrated_engine, USER, form(day(-10), day(10)), NOW)
+    alone = plans.create(migrated_engine, USER, form(day(-90), day(-80)), NOW)
+    page = plans.plans_page(migrated_engine, USER, TODAY)
+    assert page.judging_today is not None and page.judging_today.id == wide
+    assert [p.id for p in page.overlaps[wide]] == [short] and [p.id for p in page.overlaps[short]] == [wide]
+    assert alone not in page.overlaps
+    single = plans.plans_page(migrated_engine, OTHER, TODAY)
+    assert single.judging_today is None and single.overlaps == {}
+
+
+def test_the_day_plan_shows_the_chosen_plan_but_judges_with_the_default(migrated_engine: Engine) -> None:
+    a = plans.create(migrated_engine, USER, form(day(-60), energy="2200"), NOW)
+    b = plans.create(migrated_engine, USER, form(day(-10), day(10), energy="1800"), NOW)
+    eaten = Amounts({"energy": 2000}, frozenset())
+    judged = plans.day_plan(migrated_engine, USER, day(0), eaten)
+    assert judged.plan.id == a and judged.is_judging  # type: ignore[union-attr]
+    assert [c.id for c in judged.choices] == [a, b]
+    shown = plans.day_plan(migrated_engine, USER, day(0), eaten, shown_id=b)
+    assert shown.plan.id == b and shown.judging.id == a and not shown.is_judging  # type: ignore[union-attr]
+    assert shown.judgements[0].target == 1800
+    for ignored in (999, 0):
+        assert plans.day_plan(migrated_engine, USER, day(0), eaten, shown_id=ignored).plan.id == a  # type: ignore[union-attr]
+    outside = plans.day_plan(migrated_engine, USER, day(20), eaten, shown_id=b)
+    assert outside.plan.id == a and len(outside.choices) == 1  # type: ignore[union-attr]
+    assert plans.set_default(migrated_engine, USER, b) is not None
+    assert plans.day_plan(migrated_engine, USER, day(0), eaten).plan.id == b  # type: ignore[union-attr]

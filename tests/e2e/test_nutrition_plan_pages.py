@@ -18,6 +18,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect
 from sqlalchemy.engine import Engine
 from test_food_pages import check_page
 from test_pages import SCHEMES, WIDTHS, Watched
+from test_variables import WIDER_THAN_VIEWPORT
 
 from upkeep.services import devices, exclusions, food_log, foods, nutrition_plans
 from upkeep.services.exclusions import ExclusionForm
@@ -57,6 +58,9 @@ def with_plan_and_exclusions(engine: Engine) -> None:
     nutrition_plans.create(
         engine, USER, PlanForm("Maintien", today().isoformat(), None, {"energy": "2200", "sugars": "50"}), now
     )
+    every = {"energy": "1800", "protein": "110", "carbohydrate": "200", "sugars": "40", "fat": "60"}
+    every |= {"saturated_fat": "18", "fibre": "28", "salt": "5"}
+    nutrition_plans.create(engine, USER, PlanForm("Sèche", today().isoformat(), None, every), now)  # N5
     exclusions.create(engine, USER, ExclusionForm(None, "lardons", "refused"), now)
     exclusions.create(engine, USER, ExclusionForm(None, "sirop", "limited"), now)
     for name in ("Sirop d'érable", "Lardons fumés"):
@@ -69,6 +73,13 @@ def flow_app(browser: Browser, tmp_path_factory: pytest.TempPathFactory) -> Iter
     """An app with the foods only: the flow creates the plan and the exclusion through the pages."""
     del browser
     yield from _served(tmp_path_factory.mktemp("plans-flow"), foods_for)
+
+
+@pytest.fixture(scope="module")
+def overlap_app(browser: Browser, tmp_path_factory: pytest.TempPathFactory) -> Iterator[LiveApp]:
+    """Two overlapping plans: « Maintien » (default, 2 200 kcal) and « Sèche » (1 800 kcal)."""
+    del browser
+    yield from _served(tmp_path_factory.mktemp("plans-overlap"), with_plan_and_exclusions)
 
 
 @pytest.fixture(scope="module")
@@ -192,8 +203,37 @@ def test_the_n4_pages_render_clean(watched: Watched, render_app: LiveApp, path: 
     check_page(watched)
     if path == "/nutrition":
         expect(page.locator("#jour-plan")).to_contain_text("Maintien")
+        expect(page.locator("#plan-affiche")).to_be_visible()
+        expect(page.locator("#jour-plan .plan-bar")).to_have_count(2)  # Maintien: energy, sugars
+        for bar in page.locator("#jour-plan .plan-bar__fill").all():
+            assert bar.bounding_box() is not None
         expect(page.locator("#repas-lunch")).to_contain_text(TEXT("exclusion_kind.refused"))
     if path == "/exclusions":
         page.locator("#exclusion-recherche").fill("sirop")
         expect(page.locator("#exclusion-resultats")).to_contain_text("Sirop")
         check_page(watched)
+
+
+def test_the_select_swaps_the_panel_keeps_focus_and_the_choice_after_a_write(
+    browser: Browser, overlap_app: LiveApp
+) -> None:
+    context = paired(browser, overlap_app, 360)
+    page = context.new_page()
+    page.goto(overlap_app.url + "/nutrition")
+    page.wait_for_load_state("load")
+    select = page.locator("#plan-affiche")
+    settled(select)
+    expect(select.locator("option")).to_have_count(2)
+    select.select_option(label="Sèche")
+    expect(page.locator("#jour-plan")).to_contain_text(TEXT("plan.shown_notice", title="Maintien"))
+    expect(page.locator("#plan-affiche")).to_be_focused()
+    expect(page.locator("#jour-plan .plan-bar")).to_have_count(8)
+    assert page.evaluate(WIDER_THAN_VIEWPORT) == []
+    expect(page).to_have_url(re.compile(r"/nutrition/\d{4}-\d{2}-\d{2}\?plan=\d+$"))
+    expect(page.locator("#annonce")).to_contain_text(TEXT("plan.shown_announced", title="Sèche"))
+    search(page, "lunch", "lardons", "Lardons fumés")
+    page.get_by_role("button", name=re.compile("Ajouter Lardons fumés")).click()
+    expect(page.locator("#repas-lunch")).to_contain_text("Lardons fumés")
+    expect(page.locator("#plan-affiche option:checked")).to_have_text("Sèche")
+    expect(page.locator("#jour-plan")).to_contain_text("1800")
+    context.close()

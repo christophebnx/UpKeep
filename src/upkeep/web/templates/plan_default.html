@@ -1,0 +1,20 @@
+{# The default plan section of a plan page (docs/ui-spec.md "N5 — Plans"): the state, or the button
+   that makes the plan the default; the saved answer replaces it and takes the focus. Context: plan,
+   overlaps (the plans sharing a day with it), announce, focus_heading. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import oob_announce %}
+{% from "_plan_overlaps.html" import overlap_line with context %}
+<section id="plan-defaut" class="section" aria-labelledby="plan-defaut-titre" data-request-scope>
+  {{ form_status() }}
+  <h2 id="plan-defaut-titre" tabindex="-1"{% if focus_heading is defined and focus_heading %} autofocus{% endif %}>{{ t("plan.default_heading") }}</h2>
+  {% if plan.is_default %}
+  <p>{{ t("plan.is_default") }}</p>
+  {% else %}
+  <button type="button" class="button" id="plan-definir-defaut" hx-post="/plans/{{ plan.id }}/defaut" hx-target="#plan-defaut" hx-swap="outerHTML" hx-disabled-elt="this">{{ t("plan.set_default") }}</button>
+  {% endif %}
+  <p class="muted">{{ t("plan.default_hint") }}</p>
+  {% if overlaps %}
+  {{ overlap_line(overlaps) }}
+  {% endif %}
+</section>
+{% if announce is defined %}{{ oob_announce(announce) }}{% endif %}

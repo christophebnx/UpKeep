@@ -10,12 +10,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from upkeep.domain.catalog import CatalogError
+from upkeep.domain.text import is_digits
 from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import MEALS
 from upkeep.services import energy as energy_service
@@ -23,7 +25,7 @@ from upkeep.services import food_log, nutrition_plans
 from upkeep.services.food_log import DayView, EntryChange, EntryFormView, EntryInput
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
-from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, row_id, select_id
+from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, in_id_range, row_id, select_id
 from upkeep.web.rendering import render
 from upkeep.web.routes.history import local_today
 
@@ -42,6 +44,9 @@ FORM_FIELDS = {
 }
 
 
+PLAN_PANEL = "food_log_plan.html"
+
+
 @dataclass(frozen=True)
 class DayPanel:
     """One panel of the day view: its template (reading `view`) and extra context."""
@@ -50,16 +55,42 @@ class DayPanel:
     context: Mapping[str, Any] = field(default_factory=dict)
 
 
+def _current_url_plan(request: Request, day: date) -> str | None:
+    """The `plan` query of the `HX-Current-URL` header when it is this day's page on this origin."""
+    try:
+        current = urlsplit(request.headers.get("hx-current-url", ""))
+        ours = urlsplit(str(request.base_url))
+        same_origin = not current.netloc or (current.scheme, current.netloc) == (ours.scheme, ours.netloc)
+    except ValueError:
+        return None
+    if not same_origin or current.path != f"{BASE}/{day.isoformat()}":
+        return None
+    return parse_qs(current.query).get("plan", [None])[0]
+
+
+def shown_plan_id(request: Request, day: date) -> int | None:
+    """The plan the day view shows (D-216): the `plan` query of a GET, else, on a write, the `plan`
+    query of the `HX-Current-URL` header when it is this day's page on this origin (a relative URL
+    counts as ours). A malformed, foreign or out-of-range value is None: a stale URL never breaks
+    a write."""
+    raw = request.query_params.get("plan") if request.method == "GET" else _current_url_plan(request, day)
+    if raw is None or not is_digits(raw) or not in_id_range(int(raw)):
+        return None
+    return int(raw)
+
+
 def day_panels(request: Request, view: DayView) -> list[DayPanel]:
     """The panels beside the meals. N3: the day totals; E1: the day's energy; N4: the day judged
-    against its plan; G1 (goal summary) appends its own here, without touching the day template."""
+    against its plan (the one chosen with `?plan=`, N5); G1 (goal summary) appends its own here,
+    without touching the day template."""
     engine, user = _engine(request), device_user(request)
     energy = energy_service.day_energy(engine, user, view.date)
-    plan = nutrition_plans.day_plan(engine, user, view.date, view.totals, energy=energy.target)
+    shown = shown_plan_id(request, view.date)
+    plan = nutrition_plans.day_plan(engine, user, view.date, view.totals, energy=energy, shown_id=shown)
     return [
         DayPanel("food_log_totals.html"),
         DayPanel("food_log_energy.html", {"energy": energy, "eaten": view.totals}),
-        DayPanel("food_log_plan.html", {"plan": plan}),
+        DayPanel(PLAN_PANEL, {"plan": plan}),
     ]
 
 
@@ -164,6 +195,28 @@ def _day_response(request: Request, local_date: date, meal: str | None) -> HTMLR
     return render(
         request, "food_log_day.html", _context(request, view, title_key="food_log.title", **overrides)
     )
+
+
+@router.get(BASE + "/{day_text}/plan", response_class=HTMLResponse)
+def show_plan(request: Request, day_text: str) -> Response:
+    """The plan panel for the plan chosen with the select (`?plan=`), an htmx fragment that puts
+    the choice in the page URL; a navigation gets the day page with the same query. A view
+    choice: nothing is written, an unusable id shows the judging plan."""
+    local_date = _day(day_text)
+    chosen = shown_plan_id(request, local_date)
+    if "hx-request" not in request.headers:
+        query = "" if chosen is None else f"?plan={chosen}"
+        return RedirectResponse(f"{BASE}/{local_date.isoformat()}{query}", status_code=303)
+    view = _view(request, local_date)
+    panel = next(p for p in day_panels(request, view) if p.template == PLAN_PANEL)
+    plan = panel.context["plan"]
+    shown = plan.plan.id if plan.plan is not None and not plan.is_judging else None
+    url = f"{BASE}/{local_date.isoformat()}" + ("" if shown is None else f"?plan={shown}")
+    title = "" if plan.plan is None else _show(request).plan_title(plan.plan)
+    announce = _text(request, "plan.shown_announced", title=title)
+    page = render(request, "food_log_plan_shown.html", {"panel": panel, "view": view, "announce": announce})
+    page.headers["HX-Replace-Url"] = url
+    return page
 
 
 # --- the add panel

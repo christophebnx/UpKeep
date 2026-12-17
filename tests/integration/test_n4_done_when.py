@@ -1,5 +1,5 @@
 """Roadmap N4 « Done when » through the TestClient on a paired device (D-150 to D-154): a plan
-judges the day (remaining, over cap), plans never overlap and a past day uses its own plan, a
+judges the day (remaining, over cap), plans may overlap and a past day uses its own plan, a
 refused food warns but is never blocked."""
 
 from __future__ import annotations
@@ -59,22 +59,21 @@ def test_a_plan_judges_the_day_and_flags_a_cap(client: TestClient, migrated_engi
     assert 'data-state="over_cap"' in client.get(f"/nutrition/{DAY}", headers=PAGE).text
 
 
-def test_plans_never_overlap_and_past_days_use_their_plan(
+def test_plans_may_overlap_and_past_days_use_their_judging_plan(
     client: TestClient, migrated_engine: Engine
 ) -> None:
     assert plan(client, day(-30), name="A").status_code == 204
-    assert plan(client, day(-10), name="B").status_code == 204
+    assert plan(client, day(-10), name="B", close_previous="on").status_code == 204
     with migrated_engine.begin() as connection:
         rows = connection.execute(sa.select(schema.nutrition_plan).order_by(schema.nutrition_plan.c.id)).all()
-    assert rows[0].end_date == day(-11) and rows[1].end_date is None
-    refused = plan(client, day(-20))
-    assert refused.status_code == 200 and TEXT("catalog.error.plan_overlap") in refused.text
-    assert client.get(f"/nutrition/{day(-20)}", headers=PAGE).text.count("jour-plan") >= 1
+    assert rows[0].end_date == day(-11) and rows[1].end_date is None and rows[1].is_default
+    overlapping = plan(client, day(-20))
+    assert overlapping.status_code == 204  # overlaps are accepted
     assert TEXT("plan.none_day") in client.get(f"/nutrition/{day(-40)}", headers=PAGE).text
     assert TEXT("plan.none_day") not in client.get(f"/nutrition/{day(-5)}", headers=PAGE).text
     deleted = client.request("DELETE", f"/plans/{rows[1].id}", json={}, headers=HTMX)
     assert deleted.status_code == 204
-    assert TEXT("plan.none_day") in client.get(f"/nutrition/{day(-5)}", headers=PAGE).text
+    assert TEXT("plan.none_day") not in client.get(f"/nutrition/{day(-5)}", headers=PAGE).text  # the third
 
 
 def test_a_refused_food_warns_and_is_still_logged(client: TestClient, migrated_engine: Engine) -> None:

@@ -140,7 +140,7 @@ def test_transactions_take_the_write_lock_up_front(migrated_engine: Engine, sett
         other.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0011", "0011", "9999"])
+@pytest.mark.parametrize("revision", ["0012", "0012", "9999"])
 def test_unknown_revision_is_refused_before_any_write(settings: Settings, revision: str) -> None:
     engine = db.create_engine(settings.database_path)
     try:
@@ -159,7 +159,7 @@ def test_unknown_revision_is_refused_before_any_write(settings: Settings, revisi
         engine.dispose()
 
 
-@pytest.mark.parametrize("revision", ["0011", "9999"])
+@pytest.mark.parametrize("revision", ["0012", "9999"])
 def test_migrate_refuses_an_unknown_revision_without_snapshot(
     settings: Settings, settings_file: Path, revision: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -190,8 +190,8 @@ def test_pending_is_true_for_an_empty_database_and_false_at_the_head(settings: S
 
 def test_check_known_names_the_subject() -> None:
     migrate.check_known("0001", "snapshot")
-    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0011, unknown"):
-        migrate.check_known("0011", "snapshot")
+    with pytest.raises(MigrationError, match=r"^snapshot is at revision 0012, unknown"):
+        migrate.check_known("0012", "snapshot")
 
 
 def test_non_database_file_is_a_migration_error(settings: Settings) -> None:
@@ -215,8 +215,8 @@ def test_template_names_are_unique_per_user(migrated_engine: Engine) -> None:
         connection.execute(sa.insert(schema.template).values({**row, "position": 1}))
 
 
-def test_head_is_0010_and_the_squash_goals_body_foods_food_log_and_plans_ship() -> None:
-    assert migrate.head_revision() == "0010"
+def test_head_is_0011_and_the_squash_goals_body_foods_food_log_and_plans_ship() -> None:
+    assert migrate.head_revision() == "0011"
     assert migrate.known_revisions() == [
         "0001",
         "0002",
@@ -228,6 +228,7 @@ def test_head_is_0010_and_the_squash_goals_body_foods_food_log_and_plans_ship() 
         "0008",
         "0009",
         "0010",
+        "0011",
     ]
     shipped = sorted(path.name for path in (migrate.MIGRATIONS / "versions").glob("*.py"))
     assert shipped == [
@@ -241,6 +242,7 @@ def test_head_is_0010_and_the_squash_goals_body_foods_food_log_and_plans_ship() 
         "0008_energy.py",
         "0009_aiport_connection.py",
         "0010_raw_input_audio.py",
+        "0011_nutrition_plan_default.py",
     ]
 
 
@@ -316,7 +318,7 @@ def test_downgrade_to_base_then_upgrade_again(migrated_engine: Engine) -> None:
     assert migrate.current_revision(migrated_engine) is None
     assert _tables(migrated_engine) == {"alembic_version"}
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0010"
+    assert migrate.current_revision(migrated_engine) == "0011"
     assert _tables(migrated_engine) == set(schema.metadata.tables) | {"alembic_version"}
 
 
@@ -389,7 +391,7 @@ def test_a_0001_database_upgrades_to_0002_keeping_its_data(settings: Settings) -
             connection.execute(sa.insert(schema.exercise).values(row))
         assert migrate.pending(engine)
         migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0010" and "goal" in _tables(engine)
+        assert migrate.current_revision(engine) == "0011" and "goal" in _tables(engine)
         with engine.connect() as connection:
             assert connection.execute(sa.select(schema.exercise.c.name)).scalars().all() == ["Squat"]
     finally:
@@ -460,7 +462,7 @@ def test_a_0002_database_upgrades_to_the_head_keeping_its_goals(settings: Settin
         with engine.begin() as connection:
             connection.execute(sa.insert(schema.goal).values(row))
         migrate.upgrade_to_head(engine)
-        assert migrate.current_revision(engine) == "0010" and "body_measurement" in _tables(engine)
+        assert migrate.current_revision(engine) == "0011" and "body_measurement" in _tables(engine)
         with engine.connect() as connection:
             assert connection.execute(sa.select(schema.goal.c.target_value)).scalars().all() == [85_000]
     finally:
@@ -789,7 +791,7 @@ def test_0007_downgrades_to_0006_and_back_keeping_the_plans(migrated_engine: Eng
     assert migrate.current_revision(migrated_engine) == "0006"
     assert "raw_input" not in _tables(migrated_engine) and _tables(migrated_engine) >= PLAN_TABLES
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0010" and "raw_input" in _tables(migrated_engine)
+    assert migrate.current_revision(migrated_engine) == "0011" and "raw_input" in _tables(migrated_engine)
 
 
 # --- 0009: the aiport connection edited in the app (A2a, D-201)

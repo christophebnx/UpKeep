@@ -1,6 +1,7 @@
-"""Nutrition plan rules (N4, D-150 to D-152): a plan's draft, the fixed role of each nutrient,
-non-overlap of periods and the successor rule, the plan of a day, and the judgement of a day's
-amounts against a plan's targets. Refusals are `catalog.CatalogError` (codes map to
+"""Nutrition plan rules (N4, N5; D-150 to D-152, D-213 to D-217): a plan's draft, the fixed role of
+each nutrient, overlapping periods, the plan judging a day (the default plan when it covers the
+day, else the latest start), the successor and next-default rules, the judgement of a day's
+amounts against a plan's targets and the progress bar steps. Refusals are `catalog.CatalogError` (codes map to
 `catalog.error.*` strings in `web/`).
 
 Targets are canonical integers (whole kcal for energy, mg for the others); a plan's period is
@@ -10,12 +11,12 @@ local dates, both bounds included, an open end meaning no end.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Protocol
 
-from upkeep.domain import foods, metrics
-from upkeep.domain.catalog import CatalogError, Problem, date_input, raise_if, text_input, unit_input
+from upkeep.domain import foods, indicators, metrics
+from upkeep.domain.catalog import Problem, date_input, raise_if, text_input, unit_input
 from upkeep.domain.foods import Amounts, Nutrients
 
 NAME_MAX = 60
@@ -95,11 +96,13 @@ def plan_draft(
 
 @dataclass(frozen=True)
 class Period:
-    """A plan's id and local period (`end` None: open-ended), both bounds included."""
+    """A plan's id and local period (`end` None: open-ended), both bounds included, and whether it
+    is the user's default plan."""
 
     id: int
     start: date
     end: date | None
+    is_default: bool = False
 
     def covers(self, day: date) -> bool:
         """True when `day` is inside the period."""
@@ -115,24 +118,6 @@ def overlapping(start: date, end: date | None, others: Iterable[Period]) -> list
     ]
 
 
-def check_no_overlap(start: date, end: date | None, others: Iterable[Period]) -> None:
-    """Refuse a period sharing a day with another one (`plan_overlap` on `start`): the edit rule."""
-    if overlapping(start, end, others):
-        raise CatalogError([Problem("start", "plan_overlap")])
-
-
-def to_close(start: date, end: date | None, others: Iterable[Period]) -> Period | None:
-    """The creation rule: no overlap → None; exactly one overlap, open-ended and starting before
-    `start` → that period (the caller ends it the day before `start`); anything else is refused
-    (`plan_overlap` on `start`)."""
-    clashes = overlapping(start, end, others)
-    if not clashes:
-        return None
-    if len(clashes) == 1 and clashes[0].end is None and clashes[0].start < start:
-        return clashes[0]
-    raise CatalogError([Problem("start", "plan_overlap")])
-
-
 def day_before(day: date) -> date:
     """The day before `day`: the end given to a period closed by a successor."""
     return day - timedelta(days=1)
@@ -145,9 +130,65 @@ class PeriodLike(Protocol):
     def period(self) -> Period: ...
 
 
+def _latest_first(plan: PeriodLike) -> tuple[date, int]:
+    return plan.period.start, plan.period.id
+
+
+def plans_on[T: PeriodLike](plans: Iterable[T], day: date) -> list[T]:
+    """Every plan covering `day`, the judging plan first (the default when it covers the day),
+    then the others by start descending, then id descending (D-215)."""
+    covering = sorted((plan for plan in plans if plan.period.covers(day)), key=_latest_first, reverse=True)
+    covering.sort(key=lambda plan: not plan.period.is_default)
+    return covering
+
+
 def plan_on[T: PeriodLike](plans: Iterable[T], day: date) -> T | None:
-    """The plan covering `day` (at most one by the non-overlap rule), else None."""
-    return next((plan for plan in plans if plan.period.covers(day)), None)
+    """The plan judging `day` (D-215): the default plan when it covers it, else the covering plan
+    with the latest start, then the highest id; None when no plan covers it."""
+    choices = plans_on(plans, day)
+    return choices[0] if choices else None
+
+
+def successor_of(start: date, plans: Iterable[Period]) -> Period | None:
+    """The plan a new plan starting on `start` may end the day before (D-213): the plan judging
+    `start` when it is open-ended and starts strictly before `start`; else None."""
+    judging = plan_on([_Bare(plan) for plan in plans], start)
+    if judging is None:
+        return None
+    found = judging.period
+    return found if found.end is None and found.start < start else None
+
+
+def next_default(plans: Iterable[Period], today: date, removed_id: int) -> Period | None:
+    """The default plan once `removed_id` is gone (D-214): the plan judging `today` among the
+    rest (default flags ignored), else the latest start then highest id; None when none remains."""
+    rest = [plan for plan in plans if plan.id != removed_id]
+    judging = plan_on([_Bare(replace(plan, is_default=False)) for plan in rest], today)
+    if judging is not None:
+        return next(plan for plan in rest if plan.id == judging.period.id)
+    return max(rest, key=lambda plan: (plan.start, plan.id)) if rest else None
+
+
+@dataclass(frozen=True)
+class _Bare:
+    """A `Period` as a `PeriodLike`."""
+
+    period: Period
+
+
+BAR_SCALE_PERCENT = 150
+BAR_STEP_PERCENT = 5
+BAR_STEPS = BAR_SCALE_PERCENT // BAR_STEP_PERCENT
+TARGET_STEP = 100 // BAR_STEP_PERCENT
+
+
+@dataclass(frozen=True)
+class Bar:
+    """A progress bar: `step` of `BAR_STEPS` (the target is at `TARGET_STEP`) and whether the
+    amount is beyond the scale."""
+
+    step: int
+    beyond: bool
 
 
 @dataclass(frozen=True)
@@ -186,3 +227,19 @@ def judge(targets: Nutrients, eaten: Amounts, *, energy: int | None = None) -> t
         state, amount = _state(role, target, known)
         judgements.append(Judgement(key, role, target, known, state, amount, key in eaten.incomplete))
     return tuple(judgements)
+
+
+def bar(judged: Judgement) -> Bar:
+    """The bar of a judgement (D-217), consistent with its state: 0 only when nothing is eaten,
+    never the target step below the target, always past it above, `beyond` over 150 %."""
+    eaten, target = judged.eaten, judged.target
+    raw = indicators.rounded_ratio(eaten * TARGET_STEP, target)
+    if eaten == 0:
+        step = 0
+    elif eaten < target:
+        step = min(max(raw, 1), TARGET_STEP - 1)
+    elif eaten == target:
+        step = TARGET_STEP
+    else:
+        step = min(max(raw, TARGET_STEP + 1), BAR_STEPS)
+    return Bar(step, eaten * 100 > target * BAR_SCALE_PERCENT)

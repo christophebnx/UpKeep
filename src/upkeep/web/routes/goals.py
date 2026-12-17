@@ -155,6 +155,7 @@ def goals_page(request: Request, supprime: str | None = None) -> HTMLResponse:
         "reliability": overview.reliability,
         "adherence": overview.adherence,
         "plan_today": overview.plan,
+        "other_plans": overview.other_plans,
         "show_reliability": overview.plan is not None or any(g.metric_key == body.WEIGHT for g in active),
         "any_goal": overview.plan is not None or any(not group.is_empty for group in overview.groups),
         "deleted": supprime == "1",

@@ -745,6 +745,17 @@ class Display:
         target = self.plan_target(judged.key, judged.target)
         return self._catalog.text("plan.progress", eaten=eaten, target=target)
 
+    def plan_bar(self, judged: Judgement) -> str:
+        """The class list of a progress bar fill: its step and, past the scale, `--beyond` (D-217)."""
+        found = plans.bar(judged)
+        base = f"plan-bar__fill plan-bar__fill--{found.step}"
+        return f"{base} plan-bar__fill--beyond" if found.beyond else base
+
+    def plan_choice(self, plan: PlanView) -> str:
+        """An option of the day view's plan select: the title, « (par défaut) » on the default."""
+        title = self.plan_title(plan)
+        return self._catalog.text("plan.choice_default", title=title) if plan.is_default else title
+
     def judgement(self, judged: Judgement) -> str:
         """The state of a judged nutrient with its amount: « Restant : 560 kcal »."""
         amount = self.nutrient(judged.key, judged.amount)

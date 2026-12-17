@@ -47,7 +47,7 @@
       <li>
         <a class="row row--goal" href="/plans/{{ plan_today.id }}">
           <span class="goal__main">
-            <span class="row__title">{{ show.plan_title(plan_today) }}<span class="tag">{{ t("plan.current_tag") }}</span></span>
+            <span class="row__title">{{ show.plan_title(plan_today) }}<span class="tag">{{ t("plan.current_tag") }}</span>{% if plan_today.is_default %}<span class="tag tag--accent">{{ t("plan.default_tag") }}</span>{% endif %}</span>
             <span class="row__meta">{{ show.plan_period(plan_today.start, plan_today.end) }}</span>
             <span class="goal__progress">
               {% if adherence %}<span>{{ show.adherence_line(adherence) }}</span>{% else %}<span class="muted">{{ t("adherence.none") }}</span>{% endif %}
@@ -58,6 +58,7 @@
       </li>
     </ul>
     <p class="muted">{{ show.adherence_rule() }}</p>
+    {% if other_plans %}<p class="muted"><a class="inline-link" href="/plans">{{ t("goals.nutrition_other_plans_one") if other_plans == 1 else t("goals.nutrition_other_plans", count=other_plans) }}</a></p>{% endif %}
     {% else %}
     <p class="muted">{{ t("goals.nutrition_plan_none") }}</p>
     <a class="inline-link" href="/plans/nouveau">{{ t("plan.define") }}</a>

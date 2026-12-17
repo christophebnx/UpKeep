@@ -804,3 +804,11 @@ Accepted default, reversible. Supersedes the « three queries » of the A2 desig
 
 **D-225 — Prompt `session-v1` clarifications: an unmatched item's sets carry `measures: []`; `said` is the words as spoken, never the catalog name; a set `type` of null is read as `work`.**
 Refines D-208. The prompt text is the design note's §B.7, identical to `src/upkeep/prompts/session-v1.txt`; its SHA-256 pin covers them, so any further change needs `session-v2`.
+
+### Settled in N5
+
+**D-226 — `HX-Current-URL` is read for the shown plan only when it parses, is this day's page (`/nutrition/{date}`) and is same-origin (a relative URL counts as ours); otherwise it is ignored and the judging plan is shown.**
+Review finding; refines D-216. The header is client-controlled, so a malformed, foreign-origin or other-day value never changes what a write answers and never causes a 4xx (`web/routes/food_log.shown_plan_id`). Rejected: trusting any `plan` found in the header.
+
+**D-227 — The create form's « Terminer le plan … la veille » label and pre-check come from the `?debut=` start at render time (`successor_of`); the box is re-evaluated against the typed start on submit, and a box with nothing to close is ignored.**
+Settled in N5; refines D-213. The explicit « Chevauche : » line (`plan.overlaps_label`) is shown on `/plans` and the plan page for plans sharing a day. Rejected: a script recomputing the label on each keystroke (CSP, D-034).

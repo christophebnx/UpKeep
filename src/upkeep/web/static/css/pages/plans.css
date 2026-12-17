@@ -33,6 +33,11 @@
 
 .row--plan > .row__title {
   grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: var(--space-1);
+  margin-bottom: var(--space-1);
 }
 
 .plan__energy {
@@ -87,4 +92,13 @@
     align-items: center;
     justify-content: space-between;
   }
+}
+
+/* N5 — overlapping plans (docs/ui-spec.md "N5 — Style"). */
+.plan-overlap {
+  margin: var(--space-1) 0 0;
+}
+
+.tag--accent {
+  border-color: var(--color-accent);
 }

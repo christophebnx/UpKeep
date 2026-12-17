@@ -1,17 +1,30 @@
-{# The N4 day panel (docs/ui-spec.md "N4 — Day view plan panel"): the day judged against the plan
-   covering it. Reads `panel.context.plan` (services.nutrition_plans.DayPlanView) and `view`. #}
+{# The day panel (docs/ui-spec.md "N4 — Day view plan panel", "N5 — Day view plan panel"): the day
+   judged against the shown plan, one progress bar per nutrient with a target (`focus_select`: the
+   re-rendered select takes the focus). Reads
+   `panel.context.plan` (services.nutrition_plans.DayPlanView) and `view`. #}
 {% set day_plan = panel.context.plan %}
 {% set main_keys = ("energy", "protein", "carbohydrate", "fat") %}
 {% macro row(judged) -%}
-<li class="plan-row" data-state="{{ judged.state }}">
+<li class="plan-row" data-state="{{ judged.state }}"{% if judged.partial %} data-partial="true"{% endif %}>
   <span class="plan-row__label">{{ show.plan_label(judged.key) }}</span>
   <span class="plan-row__value">{{ show.plan_progress(judged) }}</span>
+  <span class="plan-bar" aria-hidden="true"><span class="{{ show.plan_bar(judged) }}"></span></span>
   <span class="plan-row__state">{% if judged.state == "over_cap" %}<span aria-hidden="true">⚠</span> {% endif %}{{ show.judgement(judged) }}{% if judged.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</span>
 </li>
 {%- endmacro %}
 <section class="panel" id="jour-plan" aria-labelledby="jour-plan-titre">
   <h2 id="jour-plan-titre">{{ t("plan.panel_heading") }}</h2>
   {% if day_plan.plan %}
+  {% if day_plan.choices | length > 1 %}
+  <form class="plan-switch" method="get" action="/nutrition/{{ view.date.isoformat() }}" hx-get="/nutrition/{{ view.date.isoformat() }}/plan" hx-trigger="change" hx-target="#jour-plan" hx-swap="outerHTML">
+    <label class="field__label" for="plan-affiche">{{ t("plan.shown_label") }}</label>
+    <select class="input" id="plan-affiche" name="plan"{% if focus_select is defined and focus_select %} autofocus{% endif %}>
+      {% for choice in day_plan.choices %}<option value="{{ choice.id }}"{% if choice.id == day_plan.plan.id %} selected{% endif %}>{{ show.plan_choice(choice) }}</option>{% endfor %}
+    </select>
+    <noscript><button class="button" type="submit">{{ t("plan.shown_submit") }}</button></noscript>
+  </form>
+  {% if not day_plan.is_judging %}<p class="notice">{{ t("plan.shown_notice", title=show.plan_title(day_plan.judging)) }}</p>{% endif %}
+  {% endif %}
   <p><a class="inline-link" href="/plans/{{ day_plan.plan.id }}">{{ show.plan_title(day_plan.plan) }}</a></p>
   {% set main = day_plan.judgements | selectattr("key", "in", main_keys) | list %}
   {% set others = day_plan.judgements | rejectattr("key", "in", main_keys) | list %}

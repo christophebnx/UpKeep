@@ -21,7 +21,7 @@ from upkeep.services import nutrition_plans as service
 from upkeep.services.nutrition_plans import PlanForm, PlanFormView, PlanView
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
-from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, nutrient_body
+from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, checked, form_errors, nutrient_body
 from upkeep.web.rendering import render
 from upkeep.web.routes.history import local_today
 
@@ -45,11 +45,15 @@ class _PlanBase(BaseModel):
     name: str | None = Field(default=None, max_length=TEXT_MAX)
     start: str | None = Field(default=None, max_length=TEXT_MAX)
     end: str | None = Field(default=None, max_length=TEXT_MAX)
+    make_default: str | None = Field(default=None, max_length=TEXT_MAX)
+    close_previous: str | None = Field(default=None, max_length=TEXT_MAX)
 
     def form(self) -> PlanForm:
-        """The service form: the targets by key."""
+        """The service form: the targets by key; the two checkboxes are sent only when checked."""
         targets = {key: getattr(self, key) for key in metrics.NUTRIENTS}
-        return PlanForm(self.name, self.start, self.end, targets)
+        return PlanForm(
+            self.name, self.start, self.end, targets, checked(self.make_default), checked(self.close_previous)
+        )
 
     def texts(self) -> dict[str, Any]:
         """The typed values to show again after a refusal."""
@@ -58,6 +62,8 @@ class _PlanBase(BaseModel):
             "start": self.start or "",
             "end": self.end or "",
             "targets": {key: getattr(self, key) or "" for key in metrics.NUTRIENTS},
+            "make_default": checked(self.make_default),
+            "close_previous": checked(self.close_previous),
         }
 
 
@@ -85,6 +91,8 @@ def _texts_of(request: Request, plan: PlanView | None, view: PlanFormView | None
         "name": plan.name or "" if plan is not None else "",
         "start": plan.start.isoformat() if plan is not None else view.start.isoformat() if view else "",
         "end": plan.end.isoformat() if plan is not None and plan.end else "",
+        "make_default": False,
+        "close_previous": view is not None and view.closes is not None,
         "targets": {
             key: show.input_text(nutrient_kind(key), source.of(key)) if source is not None else ""
             for key in metrics.NUTRIENTS
@@ -104,6 +112,7 @@ def _form_context(
         "texts": texts,
         "closes": view.closes if view is not None else None,
         "closes_end": view.closes_end if view is not None else None,
+        "first_plan": view.first_plan if view is not None else False,
         "nutrient_keys": metrics.NUTRIENTS,
         "errors": NO_ERRORS,
         "saved": None,
@@ -162,7 +171,7 @@ def plan_page(request: Request, plan_id: RowId) -> HTMLResponse:
     """A plan: its form (edit mode) and the delete section."""
     plan = service.get(_engine(request), device_user(request), plan_id)
     context = _form_context(request, plan, _texts_of(request, plan, None), None)
-    context.update({"title_key": "plan.edit_title", "section": SECTION})
+    context.update({"title_key": "plan.edit_title", "section": SECTION, "overlaps": _overlaps(request, plan)})
     return render(request, "plan.html", context)
 
 
@@ -186,20 +195,48 @@ def update_plan(request: Request, plan_id: RowId, body: PlanBody) -> HTMLRespons
     return render(request, "plan_form.html", context)
 
 
+def _overlaps(request: Request, plan: PlanView) -> tuple[PlanView, ...]:
+    """The live plans sharing a day with `plan`."""
+    page = service.plans_page(_engine(request), device_user(request), _today(request))
+    return page.overlaps.get(plan.id, ())
+
+
+# --- default plan
+
+
+@router.post(PLANS + "/{plan_id}/defaut", response_class=HTMLResponse)
+def set_default_plan(request: Request, plan_id: RowId) -> HTMLResponse:
+    """Make the plan the default plan → its default section with the saved state (D-214)."""
+    plan = service.set_default(_engine(request), device_user(request), plan_id)
+    title = _show(request).plan_title(plan)
+    announce = request.app.state.catalog.text("plan.default_saved", title=title)
+    context = {
+        "plan": plan,
+        "overlaps": _overlaps(request, plan),
+        "announce": announce,
+        "focus_heading": True,
+    }
+    return render(request, "plan_default.html", context)
+
+
 # --- delete
 
 
 @router.get(PLANS + "/{plan_id}/suppression", response_class=HTMLResponse)
 def confirm_delete_plan(request: Request, plan_id: RowId, annuler: str | None = None) -> HTMLResponse:
     """The in-place confirmation of a plan delete (`?annuler=1` puts the button back)."""
-    plan = service.get(_engine(request), device_user(request), plan_id)
+    engine, user = _engine(request), device_user(request)
+    plan = service.get(engine, user, plan_id)
     if annuler == "1":
         return render(request, "plan_delete.html", {"plan": plan, "focus": "plan-supprimer"})
-    return render(request, "plan_delete_confirm.html", {"plan": plan})
+    successor = service.delete_preview(engine, user, plan_id, _today(request))
+    return render(request, "plan_delete_confirm.html", {"plan": plan, "next_default": successor})
 
 
 @router.delete(PLANS + "/{plan_id}", response_class=HTMLResponse)
 def delete_plan(request: Request, plan_id: RowId) -> Response:
     """Soft delete a plan → the list with its notice."""
-    service.delete(_engine(request), device_user(request), plan_id, request.app.state.clock())
+    service.delete(
+        _engine(request), device_user(request), plan_id, request.app.state.clock(), _today(request)
+    )
     return Response(status_code=204, headers={"HX-Redirect": f"{PLANS}?supprime=1"})

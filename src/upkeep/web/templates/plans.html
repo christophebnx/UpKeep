@@ -3,13 +3,15 @@
 {% extends "base.html" %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/plans.css">{% endblock %}
+{% from "_plan_overlaps.html" import overlap_line with context %}
 {% macro plan_row(plan) -%}
 <li>
   <a class="row row--plan" href="/plans/{{ plan.id }}">
-    <span class="row__title">{{ show.plan_title(plan) }}</span>
+    <span class="row__title">{{ show.plan_title(plan) }}{% if plan.is_default %}<span class="tag tag--accent">{{ t("plan.default_tag") }}</span>{% endif %}{% if page.judging_today and page.judging_today.id == plan.id %}<span class="tag">{{ t("plan.used_today_tag") }}</span>{% endif %}</span>
     <span class="row__meta plan__period">{{ show.plan_period(plan.start, plan.end) }}</span>
     <span class="row__meta plan__energy">{{ show.plan_target("energy", plan.targets.of("energy")) }}</span>
   </a>
+  {% if page.overlaps.get(plan.id) %}{{ overlap_line(page.overlaps[plan.id]) }}{% endif %}
 </li>
 {%- endmacro %}
 {% macro plan_section(key, heading, plans) -%}

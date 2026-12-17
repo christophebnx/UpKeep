@@ -1,0 +1,6 @@
+{# The plan panel chosen with the select (docs/ui-spec.md "N5 — Day view plan panel"), plus the
+   announcement. Context: panel (the plan DayPanel), view, announce. #}
+{% from "_fields.html" import oob_announce %}
+{% set focus_select = true %}
+{% include "food_log_plan.html" %}
+{{ oob_announce(announce) }}

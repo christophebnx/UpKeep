@@ -55,13 +55,14 @@ def test_plan_pages_are_secure_html(client: TestClient) -> None:
     assert_secure_page(client.get("/exclusions", headers=PAGE), 200)
 
 
-def test_create_redirects_to_the_plan_and_the_new_form_announces_the_closing(client: TestClient) -> None:
-    first = make_plan(client, start="2026-10-01")
-    second = make_plan(client, start="2026-10-20")
+def test_create_redirects_to_the_plan_and_the_new_form_offers_the_closing(client: TestClient) -> None:
+    first = make_plan(client, start="2026-10-01", name="Alpha")
+    second = make_plan(client, start="2026-10-20", name="Beta")
     assert first != second
     form = client.get("/plans/nouveau?debut=2026-11-01", headers=PAGE).text
-    assert TEXT("plan.closes_note", start="20/10/2026", end="31/10/2026") in form  # only the open plan
-    assert TEXT("plan.closes_note", start="01/10/2026", end="19/10/2026") not in form
+    assert TEXT("plan.close_previous", title="Alpha", end="31/10/2026") in form  # the default judges
+    assert 'name="close_previous"' in form and "checked" in form.split('name="close_previous"')[1][:80]
+    assert 'name="make_default"' in form and TEXT("plan.make_default_first") not in form
 
 
 def test_new_form_with_a_bad_start_falls_back_to_today(client: TestClient) -> None:
@@ -106,19 +107,73 @@ def test_out_of_range_messages_name_the_bounds(client: TestClient) -> None:
     assert "g." in high and "1" in high
 
 
-def test_overlap_is_refused_on_create_and_update_and_the_typed_values_are_kept(
-    client: TestClient, migrated_engine: Engine
-) -> None:
-    a = make_plan(client, start="2026-10-01", end="2026-10-31", name="A")
+def test_overlap_is_accepted_on_create_and_update(client: TestClient, migrated_engine: Engine) -> None:
+    make_plan(client, start="2026-10-01", end="2026-10-31", name="A")
     b = make_plan(client, start="2026-11-01", name="B")
-    refused = client.post("/plans", json={"start": "2026-10-15", "energy": "1900", "name": "C"}, headers=HTMX)
-    assert refused.status_code == 200 and TEXT("catalog.error.plan_overlap") in refused.text
-    assert 'value="1900"' in refused.text and 'value="C"' in refused.text
-    assert count(migrated_engine, schema.nutrition_plan) == 2
+    created = client.post("/plans", json={"start": "2026-10-15", "energy": "1900", "name": "C"}, headers=HTMX)
+    assert created.status_code == 204
     patched = client.patch(f"/plans/{b}", json={"start": "2026-10-20", "energy": "2200"}, headers=HTMX)
-    assert patched.status_code == 200 and TEXT("catalog.error.plan_overlap") in patched.text
-    assert client.get(f"/plans/{b}", headers=PAGE).text.count('value="2026-11-01"') >= 1
-    assert a != b
+    assert patched.status_code == 200 and TEXT("status.saved") in patched.text
+    assert count(migrated_engine, schema.nutrition_plan) == 3
+    assert "plan_overlap" not in client.get("/plans", headers=PAGE).text
+
+
+def test_create_with_the_two_checkboxes(client: TestClient, migrated_engine: Engine) -> None:
+    first = make_plan(client, start="2026-10-01", name="A")
+    body = {
+        "start": "2026-11-01",
+        "energy": "1900",
+        "name": "B",
+        "close_previous": "on",
+        "make_default": "on",
+    }
+    second = int(client.post("/plans", json=body, headers=HTMX).headers["hx-redirect"].rsplit("/", 1)[1])
+    with migrated_engine.connect() as connection:
+        stored = {r.id: r for r in connection.execute(sa.select(schema.nutrition_plan))}
+    assert stored[first].end_date == "2026-10-31" and not stored[first].is_default
+    assert stored[second].is_default and stored[second].end_date is None
+    third = make_plan(client, start="2026-12-01", name="C")  # no checkbox: nothing closed, not default
+    with migrated_engine.connect() as connection:
+        stored = {r.id: r for r in connection.execute(sa.select(schema.nutrition_plan))}
+    assert stored[second].end_date is None and not stored[third].is_default
+
+
+def test_set_default_route(client: TestClient, migrated_engine: Engine) -> None:
+    first = make_plan(client, name="A")
+    second = make_plan(client, name="B")
+    page = client.get(f"/plans/{second}", headers=PAGE).text
+    assert f'hx-post="/plans/{second}/defaut"' in page and TEXT("plan.set_default") in page
+    saved = client.post(f"/plans/{second}/defaut", json={}, headers=HTMX)
+    assert saved.status_code == 200 and TEXT("plan.is_default") in saved.text
+    assert 'id="annonce"' in saved.text and TEXT("plan.default_saved", title="").strip(" .") in saved.text
+    listing = client.get("/plans", headers=PAGE).text
+    assert listing.count(TEXT("plan.default_tag")) == 1
+    assert TEXT("plan.is_default") in client.get(f"/plans/{second}", headers=PAGE).text
+    assert TEXT("plan.is_default") not in client.get(f"/plans/{first}", headers=PAGE).text
+    assert client.post("/plans/999/defaut", json={}, headers=HTMX).status_code == 404
+    assert client.post("/plans/0/defaut", json={}, headers=HTMX).status_code == 404
+    assert client.post(f"/plans/{second}/defaut", data="x=1", headers=HTMX).status_code in (400, 415, 422)
+
+
+def test_plans_list_and_page_show_the_overlaps_and_the_judging_plan(client: TestClient) -> None:
+    a = make_plan(client, start="2026-10-01", name="Alpha")
+    b = make_plan(client, start="2026-10-15", end="2026-12-31", name="Beta")
+    listing = client.get("/plans", headers=PAGE).text
+    assert TEXT("plan.default_tag") in listing and TEXT("plan.used_today_tag") in listing
+    assert TEXT("plan.overlaps_label") in listing
+    page = client.get(f"/plans/{b}", headers=PAGE).text
+    assert TEXT("plan.overlaps_label") in page and f'href="/plans/{a}"' in page
+
+
+def test_the_delete_confirmation_names_the_next_default(client: TestClient) -> None:
+    default = make_plan(client, start="2026-10-01", name="Alpha")
+    other = make_plan(client, start="2026-10-15", name="Beta")
+    confirm = client.get(f"/plans/{default}/suppression", headers=HTMX).text
+    assert TEXT("plan.delete_next_default", title="Beta") in confirm
+    not_default = client.get(f"/plans/{other}/suppression", headers=HTMX).text
+    assert "Le plan par défaut sera" not in not_default
+    alone = client.get(f"/plans/{default}/suppression?annuler=1", headers=HTMX)
+    assert alone.status_code == 200
 
 
 def test_patch_saves_and_refuses_in_the_form(client: TestClient) -> None:

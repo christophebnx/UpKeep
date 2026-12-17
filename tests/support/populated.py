@@ -272,8 +272,8 @@ def _food_log(engine: Engine, lentils: int) -> None:
 
 
 def _plans_and_exclusions(engine: Engine, lentils: int) -> None:
-    """A closed plan and an open-ended one with every target, a soft-deleted plan; a refused food,
-    a limited term and a soft-deleted exclusion."""
+    """A closed plan, an open-ended default one with every target and a plan overlapping it, a
+    soft-deleted plan; a refused food, a limited term and a soft-deleted exclusion."""
     every = {
         "energy": "2200",
         "protein": "120",
@@ -285,9 +285,10 @@ def _plans_and_exclusions(engine: Engine, lentils: int) -> None:
         "salt": "6",
     }
     plans.create(engine, USER, PlanForm('Sèche; "été"', "2026-09-01", "2026-10-31", every), NOW)
-    plans.create(engine, USER, PlanForm(None, "2026-11-01", None, every), NOW)
+    plans.create(engine, USER, PlanForm(None, "2026-11-01", None, every, make_default=True), NOW)
+    plans.create(engine, USER, PlanForm("Chevauche", "2026-12-01", "2026-12-31", {"energy": "1800"}), NOW)
     gone = plans.create(engine, USER, PlanForm("Ancien", "2026-01-01", "2026-02-01", {"energy": "2000"}), NOW)
-    plans.delete(engine, USER, gone, NOW)
+    plans.delete(engine, USER, gone, NOW, NOW.date())
     exclusions.create(engine, USER, ExclusionForm(food_id=lentils, kind="refused"), NOW)
     exclusions.create(engine, USER, ExclusionForm(term="porc", kind="limited"), NOW)
     removed = exclusions.create(engine, USER, ExclusionForm(term="arachide", kind="refused"), NOW)
