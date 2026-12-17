@@ -64,16 +64,21 @@ def insert_session(
     started_at: str,
     location: str,
     template_id: int | None,
+    ended_at: str | None = None,
+    notes: str | None = None,
 ) -> int:
-    """Insert an open session and return its id; another open session → `SessionOpenError`."""
+    """Insert a session and return its id: open, so another open session → `SessionOpenError`; or,
+    with `ended_at`, closed at once (a past session, A2b: the one-open index never applies)."""
     statement = sa.insert(session).values(
         user_id=user_id,
         local_date=local_date,
         time_zone=time_zone,
         started_at=started_at,
+        ended_at=ended_at,
         location=location,
         template_id=template_id,
-        status="open",
+        notes=notes,
+        status="open" if ended_at is None else "closed",
     )
     result = guarded_write(
         connection, lambda: connection.execute(statement), SessionOpenError("a session is already open")
@@ -265,7 +270,11 @@ def close_session(connection: sa.Connection, session_id: int, ended_at: str) -> 
 
 
 def insert_session_exercise(
-    connection: sa.Connection, session_id: int, exercise_id: int, slot_id: int | None
+    connection: sa.Connection,
+    session_id: int,
+    exercise_id: int,
+    slot_id: int | None,
+    notes: str | None = None,
 ) -> int:
     """Append a row (last position) and return its id."""
     position = positions.next_position(
@@ -273,7 +282,11 @@ def insert_session_exercise(
     )
     result = connection.execute(
         sa.insert(session_exercise).values(
-            session_id=session_id, exercise_id=exercise_id, template_slot_id=slot_id, position=position
+            session_id=session_id,
+            exercise_id=exercise_id,
+            template_slot_id=slot_id,
+            position=position,
+            notes=notes,
         )
     )
     return int(result.inserted_primary_key[0])

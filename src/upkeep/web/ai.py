@@ -12,6 +12,7 @@ from upkeep.services.ai_connection import AiClients, Gateway
 from upkeep.web.auth import device_user
 
 DEFAULT_TIMEOUT_S = 60
+DEFAULT_STT_TIMEOUT_S = 180
 
 
 @dataclass(frozen=True)
@@ -44,12 +45,26 @@ def require_llm(request: Request) -> AiClients:
     return clients
 
 
+def require_audio(request: Request) -> AiClients:
+    """The clients with a speech-to-text adapter, or a 404: the dictation is absent without one."""
+    clients = require_llm(request)
+    if clients.stt is None:
+        raise HTTPException(status_code=404)
+    return clients
+
+
 def ai_features(request: Request) -> AiFeatures:
     """The features available now (template global, called with the request)."""
     clients = clients_of(request)
     if clients is None:
         return AiFeatures()
-    return AiFeatures(text_meal=True, audio_session=clients.connection.audio_enabled)
+    return AiFeatures(text_meal=True, audio_session=clients.stt is not None)
+
+
+def stt_timeout_s(request: Request) -> int:
+    """The effective speech-to-text timeout in seconds."""
+    clients = clients_of(request)
+    return clients.connection.stt_timeout_seconds if clients else DEFAULT_STT_TIMEOUT_S
 
 
 def llm_timeout_s(request: Request) -> int:

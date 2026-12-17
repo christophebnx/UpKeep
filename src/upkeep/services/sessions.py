@@ -61,6 +61,7 @@ class FieldInfo:
     label: str | None = None
     unit: str | None = None
     enum_values: tuple[EnumValue, ...] = ()
+    code: str | None = None
 
     @property
     def name(self) -> str:
@@ -447,9 +448,75 @@ def exercise_fields(
             rule = SessionField(
                 rules.variable_field(view.variable.id), view.kind, view.params, variable_id=view.variable.id
             )
-            info = FieldInfo(rule, draft.label, draft.unit, draft.enum_values or ())
+            info = FieldInfo(rule, draft.label, draft.unit, draft.enum_values or (), view.variable.code)
             (settings if draft.scope == SETTING_SCOPE else measures).append(info)
     return tuple(measures), tuple(settings)
+
+
+@dataclass(frozen=True)
+class RecordedExercise:
+    """A row of a past session: the exercise, its fields, validated settings and sets."""
+
+    exercise_id: int
+    fields: tuple[FieldInfo, ...]
+    settings: Mapping[int, FieldValue | None]
+    sets: tuple[SetFacts, ...]
+    notes: str | None = None
+
+
+@dataclass(frozen=True)
+class RecordedSession:
+    """A whole past session to write: it is closed at once (D-210)."""
+
+    local_date: str
+    started_at: datetime
+    ended_at: datetime
+    location: str
+    notes: str | None
+    exercises: tuple[RecordedExercise, ...]
+
+
+def record_closed_session_in(
+    connection: sa.Connection, user_id: int, recorded: RecordedSession, tz: tzinfo
+) -> int:
+    """Write a whole past session on the caller's connection and return its id: the session closed
+    at `ended_at` (so an open session never refuses it), its rows in order, each set completed at
+    `ended_at`, its variable values and the row's settings; no template, one write per fact."""
+    _, zone = rules.local_start(recorded.started_at, tz)
+    session_id = queries.insert_session(
+        connection,
+        user_id,
+        local_date=recorded.local_date,
+        time_zone=zone,
+        started_at=to_text(recorded.started_at),
+        location=recorded.location,
+        template_id=None,
+        ended_at=to_text(recorded.ended_at),
+        notes=recorded.notes,
+    )
+    for item in recorded.exercises:
+        row_id = queries.insert_session_exercise(connection, session_id, item.exercise_id, None, item.notes)
+        if item.settings:
+            queries.upsert_settings(connection, row_id, item.settings)
+        for facts in item.sets:
+            _append_set(connection, row_id, facts, item.fields, recorded.ended_at)
+    return session_id
+
+
+def _append_set(
+    connection: sa.Connection,
+    row_id: int,
+    facts: SetFacts,
+    fields: Sequence[FieldInfo],
+    completed_at: datetime,
+) -> int:
+    """Append one validated set with its variable values to a row; the new set's id."""
+    core, variables = _split(facts, fields)
+    set_id = queries.insert_set(
+        connection, row_id, set_type=facts.type, core=core, completed_at=to_text(completed_at)
+    )
+    queries.insert_set_values(connection, set_id, variables)
+    return set_id
 
 
 def _facts(row: sa.Row, values: Mapping[int, FieldValue]) -> SetFacts:
@@ -895,11 +962,7 @@ def confirm_set(
         row = _row(context, row_id)
         fields, setting_fields = exercise_fields(connection, row.exercise_id)
         facts = rules.set_draft(row.category, [item.field for item in fields], raw_type, raw_values)
-        core, variables = _split(facts, fields)
-        set_id = queries.insert_set(
-            connection, row_id, set_type=facts.type, core=core, completed_at=to_text(now)
-        )
-        queries.insert_set_values(connection, set_id, variables)
+        set_id = _append_set(connection, row_id, facts, fields, now)
         _write_missing_settings(connection, user_id, context, row, setting_fields)
         view = _block(connection, user_id, session_row, row_id)
         assert view.block is not None

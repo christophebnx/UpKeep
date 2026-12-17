@@ -35,7 +35,7 @@ class Catalog:
         """Every key of the catalog."""
         return frozenset(self._strings)
 
-    def text(self, key: str, **params: object) -> str:
+    def text(self, key: str, /, **params: object) -> str:
         """The string of `key` with its placeholders filled; the key itself when it is missing."""
         template = self._strings.get(key)
         if template is None:

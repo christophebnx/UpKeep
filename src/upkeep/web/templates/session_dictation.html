@@ -1,0 +1,11 @@
+{# The upload page (docs/ui-spec.md "A2b — Upload"): the file form and the recent dictations. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/session_dictation.css">{% endblock %}
+{% block scripts %}<script src="/static/js/audio-upload.js" defer></script>{% endblock %}
+{% block content %}
+<h1>{{ t("session_dictation.title") }}</h1>
+<p class="muted">{{ t("session_dictation.intro") }}</p>
+{% include "session_dictation_form.html" %}
+{% include "session_dictation_recent.html" %}
+{% endblock %}

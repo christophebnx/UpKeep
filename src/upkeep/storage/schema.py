@@ -508,6 +508,11 @@ raw_input = sa.Table(
     _text("processed_at", nullable=True),
     _text("committed_at", nullable=True),
     _text("deleted_at", nullable=True),
+    _text("stt_profile", nullable=True),
+    _text("stt_engine", nullable=True),
+    _text("stt_id", nullable=True),
+    _text("language", nullable=True),
+    _fk("committed_session_id", "session", nullable=True),
     _one_of("kind", vocabulary.RAW_INPUT_KINDS),
     _one_of("subject", vocabulary.RAW_INPUT_SUBJECTS),
     _one_of("meal", vocabulary.MEALS),
@@ -521,6 +526,14 @@ raw_input = sa.Table(
         "(status <> 'committed' OR committed_at IS NOT NULL) AND "
         "(status = 'committed' OR committed_at IS NULL)",
         name="committed",
+    ),
+    sa.CheckConstraint(
+        "kind <> 'voice' OR (stt_profile IS NOT NULL AND stt_engine IS NOT NULL)", name="voice"
+    ),
+    sa.CheckConstraint("committed_session_id IS NULL OR subject = 'session'", name="session_link"),
+    sa.CheckConstraint(
+        "subject <> 'session' OR status <> 'committed' OR committed_session_id IS NOT NULL",
+        name="session_committed",
     ),
     sa.Index(None, "user_id", "id"),
 )

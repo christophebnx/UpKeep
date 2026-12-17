@@ -12,15 +12,18 @@ them."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
 from support.catalog import build_catalog
-from support.fake_llm import FakeLlm, StaticGateway
+from support.fake_llm import FakeLlm, FakeSpeech, StaticGateway
 from upkeep.domain.ai_connection import ConnectionRaw
+from upkeep.domain.audio import AudioUpload
 from upkeep.domain.catalog import ValueInput
 from upkeep.domain.ciqual import CiqualFood
 from upkeep.domain.foods import Nutrients
@@ -39,6 +42,7 @@ from upkeep.services import (
     profile,
     progress,
     recipes,
+    session_dictation,
     templates,
     variables,
 )
@@ -55,6 +59,7 @@ from upkeep.services.llm import LlmError
 from upkeep.services.nutrition_plans import PlanForm
 from upkeep.services.profile import ProfileForm
 from upkeep.services.recipes import RecipeForm
+from upkeep.services.session_dictation import RowForm, SessionCommitForm, SetForm
 from upkeep.services.templates import TemplateForm
 from upkeep.services.variables import VariableForm
 from upkeep.storage import foods as food_queries
@@ -63,6 +68,7 @@ from upkeep.storage import sessions as queries
 
 USER = 1
 NOW = datetime(2026, 11, 3, 18, 42, tzinfo=UTC)
+TZ = ZoneInfo("Europe/Brussels")
 QUOTED_NOTE = 'Prise « large »; "serrée"\nsuite'
 
 
@@ -402,6 +408,49 @@ def _aiport_connection(engine: Engine) -> None:
     ai_connection.save(engine, StaticGateway(), USER, raw, NOW)
 
 
+def _dictation(engine: Engine, press: int) -> None:
+    """A committed voice session: the transcript, the analysis and the closed session it created (A2b)."""
+    answer = {
+        "date": None,
+        "start_time": "09:00",
+        "duration_s": 3600,
+        "location": "gym",
+        "exercises": [
+            {
+                "order": 0,
+                "exercise": f"e{press}",
+                "said": "développé couché",
+                "settings": [],
+                "sets": [
+                    {
+                        "type": None,
+                        "reps": 8,
+                        "weight_g": 60000,
+                        "duration_s": None,
+                        "distance_m": None,
+                        "measures": [],
+                    }
+                ],
+                "notes": "note de ligne",
+            }
+        ],
+        "unmatched": [],
+        "notes": "bonne séance",
+    }
+    clients = StaticGateway(FakeLlm(json.dumps(answer)), FakeSpeech("j'ai fait du développé couché")).clients(
+        USER
+    )
+    assert clients is not None
+    raw_id = session_dictation.submit(engine, clients, USER, AudioUpload(b"audio", "audio/mp4"), NOW, TZ)
+    rows = (
+        RowForm(
+            "0", press, True, {}, (SetForm(True, "work", {"reps": "8", "weight": "60"}),), "note de ligne"
+        ),
+    )
+    form = SessionCommitForm(NOW.date().isoformat(), "09:00", "60", "gym", "bonne séance", rows)
+    session_dictation.commit(engine, USER, raw_id, form, NOW, TZ)
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
@@ -417,3 +466,4 @@ def populate(engine: Engine) -> None:
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)
     _optional_columns(engine, press)
+    _dictation(engine, press)

@@ -1,0 +1,11 @@
+{# The draft of a parsed dictation (docs/ui-spec.md "A2b — Draft"): the transcript, the session fields,
+   the rows in the order said, the commit bar. Imported macros read `view`, `row_errors`, `row_lines`. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/session_dictation.css">{% endblock %}
+{% block content %}
+<h1>{{ t("session_dictation.draft_title") }}</h1>
+{% include "session_dictation_commit_form.html" %}
+{% set confirming = false %}
+{% include "session_dictation_discard.html" %}
+{% endblock %}

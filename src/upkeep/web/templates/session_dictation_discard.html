@@ -1,0 +1,18 @@
+{# The discard of a dictation with its in-place confirmation (L2 pattern). Reads `raw_id` (or
+   `view.id`) and `confirming`. #}
+{% from "_form_status.html" import form_status %}
+{% set rid = raw_id if raw_id is defined else view.id %}
+<div id="suppression-{{ rid }}" class="section" data-request-scope>
+  {{ form_status() }}
+  {% if confirming is defined and confirming %}
+  <div class="confirm" role="group" aria-labelledby="suppression-{{ rid }}-titre">
+    <p id="suppression-{{ rid }}-titre" class="confirm__title">{{ t("session_dictation.discard_confirm") }}</p>
+    <div class="actions actions--inline">
+      <button class="button" type="button" hx-get="/seance-audio/{{ rid }}/suppression?annuler=1" hx-target="#suppression-{{ rid }}" hx-swap="outerHTML" autofocus>{{ t("action.cancel") }}</button>
+      <button class="button button--danger" type="button" hx-delete="/seance-audio/{{ rid }}" hx-swap="none">{{ t("session_dictation.discard_yes") }}</button>
+    </div>
+  </div>
+  {% else %}
+  <button class="button" type="button" hx-get="/seance-audio/{{ rid }}/suppression" hx-target="#suppression-{{ rid }}" hx-swap="outerHTML">{{ t("session_dictation.discard") }}</button>
+  {% endif %}
+</div>

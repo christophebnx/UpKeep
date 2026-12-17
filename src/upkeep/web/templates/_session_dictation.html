@@ -1,0 +1,87 @@
+{# One row of the dictation draft (docs/ui-spec.md "A2b — Draft"): what was said beside what was
+   understood, its state and reasons, the row and set checkboxes, the exercise change, settings and sets.
+   Imported `with context` (view, raw_id, row_errors, row_lines, show). Every row change is a GET
+   re-render (nothing written); the picks live in the form values until « Enregistrer la séance ». #}
+{% from "_fields.html" import field_error %}
+{% from "_session_fields.html" import input as field_input %}
+{% from "_labels.html" import LOCATION_KEYS %}
+{% set SET_TYPE_KEYS = {"warmup": "session.set_type.warmup", "work": "session.set_type.work", "rm_test": "session.set_type.rm_test"} %}
+{% macro row_hx(base, rid) -%}
+hx-get="{{ base }}" hx-trigger="change" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace"
+{%- endmacro %}
+{% macro draft_set(row, item, fields, base, rid) -%}
+{% set sid = item.key | replace(".", "-") %}
+{% set line = row_lines.get(item.key, "") %}
+{% set message = row_errors.get(item.key, "") %}
+<div class="draft-set" id="serie-{{ sid }}">
+  <input class="draft-set__include" type="checkbox" id="inclure-{{ sid }}" name="include_{{ item.key }}" value="1"{% if item.include %} checked{% endif %} aria-label="{{ t('session_dictation.set_keep_aria', n=item.number, name=row.exercise.name) }}"{% if focus_id == "inclure-" ~ sid %} autofocus{% endif %} {{ row_hx(base, rid) }}>
+  <details class="draft-set__details"{% if item.flagged or message %} open{% endif %}>
+    <summary>{{ t("session_dictation.set_summary", n=item.number, type=t(SET_TYPE_KEYS[item.type]), values=line or t("session_dictation.set_empty_value")) }}</summary>
+    {% if message %}<p class="field__error" role="alert">{{ message }}</p>{% endif %}
+    <div class="field">
+      <label class="field__label" for="type-{{ sid }}">{{ t("session.set_type_legend") }}</label>
+      <select class="input" id="type-{{ sid }}" name="type_{{ item.key }}"{% if focus_id == "type-" ~ sid %} autofocus{% endif %} {{ row_hx(base, rid) }}>
+        {% for kind in show.set_types(row.exercise.category) %}
+        <option value="{{ kind }}"{% if kind == item.type %} selected{% endif %}>{{ t(SET_TYPE_KEYS[kind]) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% for f in fields.measures %}
+    {{ field_input(f, "dictee-" ~ sid, item.texts, errors, suffix="_" ~ item.key) }}
+    {% endfor %}
+    {% for reason in item.reasons %}<p class="muted">{{ show.dictation_reason(reason) }}</p>{% endfor %}
+  </details>
+</div>
+{%- endmacro %}
+{% macro draft_row(row) -%}
+{% set rid = row.key | replace(".", "-") %}
+{% set key = row.key %}
+{% set base = "/seance-audio/" ~ view.id ~ "/lignes/" ~ key %}
+{% set message = row_errors.get(key, "") %}
+<fieldset class="draft-row draft-row--{{ row.state }}" id="ligne-{{ rid }}">
+  <legend>{{ t("session_dictation.said", text=row.said) | replace("« ", "«\u00a0") | replace(" »", "\u00a0»") }}</legend>
+  {% if message %}<p class="field__error" role="alert">{{ message }}</p>{% endif %}
+  <input type="hidden" name="row_{{ key }}" value="1">
+  {% if row.exercise %}
+  {% set fields = view.fields[row.exercise.id] %}
+  <input type="hidden" name="exercise_{{ key }}" value="{{ row.exercise.id }}">
+  <input type="hidden" name="sets_{{ key }}" value="{{ row.sets | length }}">
+  {% if row.notes %}<input type="hidden" name="notes_{{ key }}" value="{{ row.notes }}">{% endif %}
+  <h3 class="draft-row__food">{{ row.exercise.name }} <span class="tag">{{ show.dictation_state(row.state) }}</span></h3>
+  {% else %}
+  <h3 class="draft-row__food"><span class="tag">{{ show.dictation_state(row.state) }}</span></h3>
+  {% endif %}
+  {% for reason in row.reasons %}<p class="muted" id="raison-{{ rid }}-{{ loop.index }}">{{ show.dictation_reason(reason) }}</p>{% endfor %}
+  <label class="choice draft-row__include"><input type="checkbox" id="inclure-{{ rid }}" name="include_{{ key }}" value="1"{% if row.include %} checked{% endif %} aria-label="{{ t('session_dictation.include_row_label', name=(row.exercise.name if row.exercise else row.said)) }}"{% if focus_id == "inclure-" ~ rid %} autofocus{% endif %} {{ row_hx(base, rid) }}> {{ t("session_dictation.include") }}</label>
+  {% if not row.exercise %}<p class="muted">{{ t("session_dictation.include_hint") }}</p>
+  <p class="muted">{{ t("session_dictation.dictated_sets", sets=row_lines.get(key, "")) }}</p>{% endif %}
+  <details class="draft-row__change"{% if not row.exercise or message %} open{% endif %}>
+    <summary class="button" id="changer-{{ rid }}"{% if focus_id == "changer-" ~ rid %} autofocus{% endif %} aria-label="{{ t('session_dictation.change_exercise') }}">{{ t("session_dictation.choose_exercise") if not row.exercise else t("session_dictation.change_exercise") }}</summary>
+    <input type="hidden" name="said" value="{{ row.said }}">
+    <div class="field">
+      <label class="field__label" for="recherche-{{ rid }}">{{ t("session_dictation.search_label") }}</label>
+      <input class="input" id="recherche-{{ rid }}" type="search" name="q"{% if focus_row == rid %} autofocus{% endif %} autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="80" hx-get="{{ base }}/recherche" hx-trigger="input changed delay:200ms, search" hx-include="closest .draft-row__change" hx-target="#resultats-{{ rid }}" hx-swap="innerHTML">
+    </div>
+    <div id="resultats-{{ rid }}" class="draft-row__results"></div>
+  </details>
+  {% if row.exercise %}
+  {% if fields.settings %}
+  <fieldset class="draft-row__settings">
+    <legend class="field__label">{{ t("session_dictation.settings_legend") }}</legend>
+    {% for f in fields.settings %}
+    {{ field_input(f, "dictee-reglage-" ~ rid, row.settings, errors, name_prefix="setting_", suffix="_" ~ key) }}
+    {% endfor %}
+  </fieldset>
+  {% endif %}
+  {% if row.sets %}
+  {% for item in row.sets %}{{ draft_set(row, item, fields, base, rid) }}{% endfor %}
+  {% if row.include and not row.kept_sets %}<p class="muted">{{ t("session_dictation.no_sets_kept") }}</p>{% endif %}
+  {% else %}
+  <p class="muted">{{ t("session_dictation.reason.no_sets") }}</p>
+  {% endif %}
+  {% endif %}
+</fieldset>
+{%- endmacro %}
+{% macro total(oob=false) -%}
+<p id="dictee-total" class="commit-bar__total" aria-live="polite"{% if oob %} hx-swap-oob="true"{% endif %}>{{ show.dictation_totals(view.draft.exercise_count, view.draft.set_count) }}</p>
+{%- endmacro %}

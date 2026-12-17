@@ -1,0 +1,71 @@
+{# The draft form: session fields, rows, counts and the commit button (re-rendered after a refusal). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, oob_announce %}
+{% from "_session_dictation.html" import draft_row, total with context %}
+{% from "_labels.html" import LOCATION_KEYS %}
+{% set no_errors = field_errors %}
+{% set session = session_values if session_values is defined else {} %}
+{% set draft_session = view.draft.session %}
+{% set defaults = draft_session.defaults %}
+<form id="dictee-validation" class="form" hx-post="/seance-audio/{{ view.id }}/validation" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#dictee-validation button">
+  {{ form_status(slot, "error" if slot else "") }}
+  <p class="muted">{{ t("session_dictation.draft_intro") }}</p>
+  <details class="draft-transcript">
+    <summary>{{ t("session_dictation.your_dictation") }}</summary>
+    <p>{{ view.text }}</p>
+  </details>
+  <fieldset class="draft-session">
+    <legend class="field__label">{{ t("session_dictation.session_legend") }}</legend>
+    <div class="draft-session__line">
+      <div class="field">
+        <label class="field__label" for="dictee-date">{{ t("session_dictation.date_label") }}</label>
+        <input class="input" id="dictee-date" name="local_date" type="date" max="{{ today }}" value="{{ session.get('local_date', draft_session.local_date) }}" required{{ described("dictee-date", field_errors, hint="date" in defaults or "date_ignored" in defaults) }}>
+        {{ field_error("dictee-date", field_errors) }}
+        {% if "date_ignored" in defaults %}<p id="dictee-date-aide" class="field__hint">{{ t("session_dictation.default.date_ignored") }}</p>
+        {% elif "date" in defaults %}<p id="dictee-date-aide" class="field__hint">{{ t("session_dictation.default.date") }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label class="field__label" for="dictee-debut">{{ t("session_dictation.start_label") }}</label>
+        <input class="input" id="dictee-debut" name="start_time" type="time" value="{{ session.get('start_time', draft_session.start_time) }}" required{{ described("dictee-debut", field_errors, hint="start" in defaults) }}>
+        {{ field_error("dictee-debut", field_errors) }}
+        {% if "start" in defaults %}<p id="dictee-debut-aide" class="field__hint">{{ t("session_dictation.default.start") }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label class="field__label" for="dictee-duree">{{ t("session_dictation.duration_label") }}</label>
+        <input class="input" id="dictee-duree" name="duration_min" type="text" inputmode="numeric" value="{{ session.get('duration_min', draft_session.duration_min) }}" autocomplete="off"{{ described("dictee-duree", field_errors, hint="duration" in defaults) }}>
+        {{ field_error("dictee-duree", field_errors) }}
+        {% if "duration" in defaults %}<p id="dictee-duree-aide" class="field__hint">{{ t("session_dictation.default.duration") }}</p>{% endif %}
+      </div>
+    </div>
+    <fieldset class="chips" id="dictee-lieu"{% if field_errors.get("dictee-lieu") %} aria-describedby="dictee-lieu-erreur"{% endif %}>
+      <legend class="field__label">{{ t("home.location_legend") }}</legend>
+      {% set chosen = session.get('location', draft_session.location) %}
+      {% for place in ("gym", "home") %}
+      <label class="chip"><input class="chip__input" type="radio" name="location" value="{{ place }}"{% if chosen == place %} checked{% endif %}>{{ t(LOCATION_KEYS[place]) }}</label>
+      {% endfor %}
+      {{ field_error("dictee-lieu", field_errors) }}
+      {% if "location" in defaults %}<p class="field__hint">{{ t("session_dictation.default.location") }}</p>{% endif %}
+    </fieldset>
+    <div class="field">
+      <label class="field__label" for="dictee-notes">{{ t("session_dictation.notes_label") }}</label>
+      <textarea class="input" id="dictee-notes" name="notes" rows="2" maxlength="{{ notes_max }}"{{ described("dictee-notes", field_errors, hint=false) }}>{{ session.get('notes', draft_session.notes) }}</textarea>
+      {{ field_error("dictee-notes", field_errors) }}
+    </div>
+  </fieldset>
+  {% if view.draft.rows %}
+  {% for row in view.draft.rows %}{{ draft_row(row) }}{% endfor %}
+  {% else %}
+  <p>{{ t("session_dictation.empty_result") }}</p>
+  {% endif %}
+  <div class="commit-bar">
+    {% if view.draft.rows %}
+    {{ total() }}
+    <button class="button button--primary button--confirm" type="submit">{{ t("session_dictation.commit") }}</button>
+    {% else %}
+    <p id="chargement-analyse" class="loading htmx-indicator" role="status">{{ t("session_dictation.reprocess_loading") }}</p>
+    <button class="button button--primary" type="button" hx-post="/seance-audio/{{ view.id }}/analyse" hx-swap="none" hx-request='{"timeout": {{ timeout_ms }}}' hx-indicator="#chargement-analyse" hx-disabled-elt="this">{{ t("action.retry") }}</button>
+    <a class="button" href="/seance-audio">{{ t("session_dictation.again") }}</a>
+    {% endif %}
+  </div>
+</form>
+{{ oob_announce(announce) }}

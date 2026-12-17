@@ -272,8 +272,12 @@ def save_aiport(request: Request, body: ConnectionBody) -> HTMLResponse:
         announce = _text(request, "aiport.fix_fields")
         context = _aiport_form_context(request, raw, errors=errors, announce=announce)
         return render(request, "settings_aiport_form.html", context)
-    message = _text(request, "aiport.saved" if raw.enabled else "aiport.saved_off")
-    context = _aiport_form_context(request, saved=message, announce=message, oob_nav=True)
+    context = _aiport_form_context(request, oob_nav=True)
+    no_key = raw.enabled and context["state"].key_state == "none"
+    message = _text(
+        request, "aiport.saved_no_key" if no_key else "aiport.saved" if raw.enabled else "aiport.saved_off"
+    )
+    context.update(saved=message, announce=message)
     return render(request, "settings_aiport_form.html", context)
 
 

@@ -1,0 +1,131 @@
+/* A2b session from an audio dictation (docs/ui-spec.md "A2b — Style"): tokens only, light and dark
+   through them. The rows, the commit bar, the loading text and the steppers are A1 / L4 classes. */
+.audio-file {
+  display: block;
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+progress {
+  display: block;
+  width: 100%;
+  height: var(--space-3);
+  margin-top: var(--space-3);
+  accent-color: var(--color-accent);
+}
+
+progress[hidden] {
+  display: none;
+}
+
+.audio-state {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+}
+
+.draft-transcript {
+  margin: 0 0 var(--space-4);
+}
+
+.draft-transcript summary {
+  min-height: var(--target-min);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.draft-transcript p {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.draft-session {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.draft-session__line {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .draft-session__line {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.draft-set {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.draft-set__include {
+  flex: none;
+  width: var(--target-min);
+  height: var(--target-min);
+  margin: 0;
+}
+
+.draft-set__details {
+  flex: 1;
+  min-width: 0;
+}
+
+.draft-set__details > summary {
+  min-height: var(--target-min);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.draft-row__settings {
+  min-width: 0;
+  margin: var(--space-3) 0;
+  padding: 0;
+  border: 0;
+}
+
+.draft-row__include {
+  width: 100%;
+  min-height: var(--target-min);
+}
+
+.draft-row__include > input {
+  flex: none;
+  width: var(--target-min);
+  height: var(--target-min);
+  margin: 0;
+}
+
+.draft-transcript > summary,
+.draft-set__details > summary {
+  list-style: none;
+  gap: var(--space-2);
+}
+
+.draft-transcript > summary::-webkit-details-marker,
+.draft-set__details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.draft-transcript > summary::before,
+.draft-set__details > summary::before {
+  flex: none;
+  content: "▸" / "";
+  color: var(--color-muted);
+}
+
+.draft-transcript[open] > summary::before,
+.draft-set__details[open] > summary::before {
+  content: "▾" / "";
+}

@@ -2954,7 +2954,7 @@ Task: set up the AI connection, know whether it works, undo. One column (`--text
 
 - h1 `aiport.title`, intro, « Origine des valeurs » with a `.tag` (`aiport.source.*`) and one muted sentence. Form `#aiport-formulaire` (slot first, `hx-patch`, explicit « Enregistrer », no save on change): `enabled` checkbox; `base_url` (`type=url`, `inputmode=url`, required); `model` (text, required); `timeout_seconds` (number 5–300); fieldset « Reconnaissance vocale » with `stt_profile` (facultatif), `stt_language` (2–3 letters), `stt_timeout_seconds` (10–900); fieldset « Clé d’accès » with the key state sentence, the clear-text warning, `api_key` (`type=password`, `autocomplete=new-password`, never prefilled) and, with a stored key, the checkbox `remove_key`. All text inputs: `autocapitalize=off`, `spellcheck=false`. Labels, hints (`aria-describedby`), errors (`aria-invalid` + `aria-describedby`) as every form (D-050); unchecked boxes are absent from the JSON (`forms.checked`).
 - Key state, one sentence of three: stored (« Clé enregistrée le {date}, se terminant par {tail}. »), file (« Clé du fichier .env, … »), none. `{tail}` is at most the last four characters and only when the key has eight or more; the key itself never reaches the browser.
-- Saved: slot `kind=ok` « Connexion enregistrée. » (« … Les fonctions d’IA sont désactivées. » when `enabled` is off), announced, navigation out of band, focus on « Enregistrer ». Refused: `200`, messages under the fields, focus on the first invalid field, `#annonce` « Des champs sont à corriger. ». Request failure: D-053.
+- Saved: slot `kind=ok` « Connexion enregistrée. » (« … Les fonctions d’IA sont désactivées. » when `enabled` is off; « … restent désactivées tant qu’aucune clé n’est saisie. » (`aiport.saved_no_key`) when enabled but no usable key, D-219), announced, navigation out of band, focus on « Enregistrer ». Refused: `200`, messages under the fields, focus on the first invalid field, `#annonce` « Des champs sont à corriger. ». Request failure: D-053.
 - « Tester la connexion » (own `section` with `data-request-scope` and slot): secondary button, `hx-post /reglages/aiport/test` with the form's values (nothing saved), long timeout, loading text under `.htmx-request`, result into `#aiport-test-result` (`role=status`, `aria-live=polite`): « Résultat avec les valeurs saisies, non enregistrées. » then three `.check` lines (glyph `aria-hidden`, name, status tag in words, message): Modèle autorisé, Réponse du modèle, Reconnaissance vocale (« Non configurée » without a profile). A failure does not hide the next lines. Refused values: one line « {champ} : {message} », no call. Failure of the request itself: slot « Test impossible, réessayer ».
 - « Revenir au fichier de réglages » (only with a stored row): L2 in-place confirmation, then `DELETE` and `HX-Redirect: /reglages/aiport?retabli=1` with the page notice « Valeurs du fichier de réglages rétablies. ». The confirmation route `GET /reglages/aiport/reinitialisation` (`?annuler=1`) is added to the routes of the design note §A.3.
 - `GET /reglages`: a fourth section after « Données »: h2 « Connexion à aiport », one sentence, the origin tag, link-button « Régler la connexion ».
@@ -3022,6 +3022,7 @@ Removed: `nav.catalog`, `nav.nutrition`. Renamed: `meal_text.error.*` → `ai.er
 | `aiport.key_remove_hint` | La clé du fichier .env sera utilisée s’il y en a une. |
 | `aiport.saved` | Connexion enregistrée. |
 | `aiport.saved_off` | Connexion enregistrée. Les fonctions d’IA sont désactivées. |
+| `aiport.saved_no_key` | Connexion enregistrée. Les fonctions d’IA restent désactivées tant qu’aucune clé n’est saisie. |
 | `aiport.fix_fields` | Des champs sont à corriger. |
 | `aiport.test_heading` | Tester la connexion |
 | `aiport.test_hint` | Trois vérifications avec les valeurs saisies, sans rien enregistrer. L’une envoie une très courte requête au modèle, facturée par aiport (quelques jetons). |
@@ -3058,6 +3059,141 @@ Removed: `nav.catalog`, `nav.nutrition`. Renamed: `meal_text.error.*` → `ai.er
 
 The error codes are those `domain/ai_connection.connection_draft` raises; the developer aligns the key suffixes with them (the rule set is the D-161 one) and the test audits that every code has a key.
 
-## A2b — Session from an audio dictation (sketch, not binding until A2b starts)
+## A2b — Session from an audio dictation
 
-Wireframes, states, focus and indicative strings: design note `docs/architecture/2026-12-17-a2-audio-session.md`, « UI design » §UI.B. Summary: `/seance-audio` (file input read by `static/js/audio-upload.js`, button disabled until read, long-wait text, « Dictées récentes »), `/seance-audio/{id}` (draft modelled on the A1 draft: « Votre dictée » details, session fields, rows with « Vous avez dit : « … » », per-set values, unmatched rows « À compléter » with « Choisir un exercice » or a cleared « Ajouter cette ligne », sticky « Enregistrer la séance »; failed, pending, empty and committed states as A1), entry points « Dicter une séance » (group, home, history) and the « Dictée » tag on the closed session page. Strings `session_dictation.*` and the `catalog.error.audio_*` codes are written into this file when A2b starts.
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-17-a2-audio-session.md`, « UI design » §UI.B (binding). User decisions 2, 3, 4 of 2026-12-17, D-200 to D-211: no approval needed. The include model (per set and per row) is a new decision for the architect to record (D-220). No new dependency, colour, token or breakpoint; new files `static/js/audio-upload.js` (third first-party script, loaded on `/seance-audio` only) and `pages/session_dictation.css`. Every route is 404 without an STT profile; entry points are not rendered.
+
+### A2b — Upload (`GET /seance-audio`, `POST /seance-audio`)
+
+- h1 « Dicter une séance », intro, form `#dictee-formulaire` (slot first, long timeout `(stt_timeout + 2 × timeout + 10) s`, button and file input disabled while sending): `<input type=file accept="audio/*,.m4a" data-audio-upload>` with a visible label and no `name`, hint on Dictaphone and the 20 Mo cap, primary « Analyser l’enregistrement » disabled until the file is read.
+- Phases through `data-phase` on the form (`idle`, `read`, `ready`, `send`, `wait`): a native `<progress>` (determinate while reading, from `FileReader` progress, and sending, from `htmx:xhr:progress`; indeterminate once the upload is complete) and `<p id="dictee-etat" role="status">` that the script fills from `data-text-*` attributes (no French in the script, no inline script or style). Back to `idle` on any error or refusal.
+- Refusals under the input (`catalog.error.audio_*`, over-size also caught in the browser); STT failure or silence in the slot with « Rien n’a été enregistré : envoyez le fichier à nouveau. »; request failure D-053.
+- « Dictées récentes »: `ul.rows`, last 20, link to the page: date and time, status tag (En cours, À valider, Échec, Enregistrée), first 80 characters, exercise count. Empty: « Aucune dictée pour l’instant. ».
+
+### A2b — Draft (`GET /seance-audio/{id}`; `session_dictation_draft.html`, `_row.html`, `_set.html`)
+
+- h1 « Vérifier la séance », intro; « Votre dictée » (`<details>`, closed, full transcript, on every state); fieldset « Séance » (date, start, duration in minutes, place chips, notes; muted lines when a default was used); one `fieldset.draft-row` per item in the order said (A1 pattern: legend « Vous avez dit : « … » », state tag in words « Reconnu » / « À vérifier » / « À compléter », reasons in words, 4 px border for check and unresolved).
+- Row: include checkbox « Ajouter cette ligne »; « Changer d’exercice » (search, A1 pattern; « Choisir un exercice » open on an unmatched row); settings in L4 inputs; sets; dropped values as « Valeur ignorée : {champ} ({valeur}) » (the field by its French label, the value in display units: « Valeur ignorée : Charge (20 kg) »).
+- Set: `div.draft-set` = include checkbox (48 px) + `<details>` whose `summary` is one line « Série {n} · {type} · {valeurs} » (display units, tabular); inside: type select, one plain text input per recorded quantity (`inputmode` decimal or numeric by kind, decimal comma accepted, inputs hold `raw_texts`; deliberately no L4 steppers: a draft value is corrected, not stepped), flags in words. Flagged sets are `open`. Inputs of a closed `details` are still submitted.
+- Include model: a set is committed iff its row and itself are checked; a row without set or with no set kept is not committed (« Aucune série : la ligne sera ignorée. », « Aucune série retenue. »). Unmatched and included: refused on the row (« Choisissez un exercice ou décochez la ligne. »).
+- Every change is a `GET` re-render of the row plus the commit bar count out of band; nothing is written before the commit. Commit bar: « 1 exercice · 3 séries » (singular and plural), primary « Enregistrer la séance » (sticky below 64rem). Success: `HX-Redirect /seances/{id}` with the notice « Séance enregistrée depuis votre dictée. »; refusal: draft `200`, messages on rows, `#annonce` « Des lignes sont à corriger. ».
+- Tab order: session fields, rows (search, include, settings, each set's checkbox then summary and fields), commit bar.
+
+### A2b — Failed, pending, empty, committed, discarded
+
+- `failed`: h1 « L’analyse a échoué », alert `ai.error.<code>`, « Le texte est conservé : seule l’analyse est relancée. », transcript, primary « Réessayer », « Dicter à nouveau », « Supprimer cette dictée ».
+- `pending`: h1 « Analyse non terminée » with the A1 sentence, same actions. Parsed with no item: « Aucun exercice repéré dans cette dictée. », « Réessayer », « Dicter à nouveau ».
+- `committed`: h1 « Séance enregistrée », « {count} exercices, {sets} séries, le {date}. », primary « Voir la séance », read-only.
+- Discard: L2 in-place « Supprimer cette dictée ? La séance déjà enregistrée reste. ».
+
+### A2b — « Dictée » tag and entry points
+
+Tag « Dictée » (`a.tag`, aria-label with the action) beside the title of a closed session that came from a dictation, to `/seance-audio/{id}`. Entry « Dicter une séance » in the « Entraînement » group, a secondary link-button on the home page below the start / resume block, and one above the list on `/historique`.
+
+### A2b — Style (`pages/session_dictation.css`, tokens only)
+
+`.audio-file`, `progress` (accent-color), `.draft-transcript`, `.draft-set`; everything else is A1 / L4 (`.draft-row`, `.commit-bar`, `.loading`, `.rows`, `.tag`, `.stepper`). Checked at 360 and 1280 px, light and dark, targets ≥ 48 px, no horizontal scroll (`overflow-wrap: anywhere`), no state by colour alone.
+
+### A2b — Strings (`web/locales/fr.json`)
+
+Reused: `action.retry`, `action.cancel`, `error.not_saved`, `exercise.location.gym` / `.home`, `home.location_legend`, `session.set_type_legend`, `session.set_type.*`, `catalog.error.date_in_future`, `catalog.error.bad_date`, `ai.error.*`, the L4 stepper and unit keys, `nav.audio_session`.
+
+| Key | Text |
+|---|---|
+| `session_dictation.title` | Dicter une séance |
+| `session_dictation.intro` | Dictez ce que vous avez fait, envoyez l’enregistrement, puis vérifiez la séance avant de l’enregistrer. Le fichier audio n’est pas conservé. |
+| `session_dictation.file_label` | Fichier audio |
+| `session_dictation.file_hint` | Dans Dictaphone : Partager, puis Enregistrer dans Fichiers. Jusqu’à 20 Mo, environ 40 minutes. Choisissez d’abord le fichier. |
+| `session_dictation.submit` | Analyser l’enregistrement |
+| `session_dictation.progress_label` | Avancement de l’envoi |
+| `session_dictation.phase_read` | Lecture du fichier… |
+| `session_dictation.phase_send` | Envoi du fichier… |
+| `session_dictation.phase_wait` | Transcription et analyse en cours. Cela peut prendre quelques minutes. Si l’écran se verrouille, l’analyse se termine quand même : retrouvez-la dans « Dictées récentes ». |
+| `session_dictation.nothing_saved` | Rien n’a été enregistré : envoyez le fichier à nouveau. |
+| `session_dictation.recent_heading` | Dictées récentes |
+| `session_dictation.recent_empty` | Aucune dictée pour l’instant. |
+| `session_dictation.recent_line` | {date} · {time} |
+| `session_dictation.exercises_count.one` / `.other` | {count} exercice / {count} exercices |
+| `session_dictation.status.pending` / `.parsed` / `.failed` / `.committed` | En cours / À valider / Échec / Enregistrée |
+| `session_dictation.draft_title` | Vérifier la séance |
+| `session_dictation.draft_intro` | Vérifiez chaque ligne. Décochez une série ou une ligne pour l’écarter. Rien n’est enregistré avant « Enregistrer la séance ». |
+| `session_dictation.your_dictation` | Votre dictée |
+| `session_dictation.session_legend` | Séance |
+| `session_dictation.date_label` | Date |
+| `session_dictation.start_label` | Début |
+| `session_dictation.duration_label` | Durée (minutes) |
+| `session_dictation.notes_label` | Notes de la séance |
+| `session_dictation.default.date` | Date : jour de l’enregistrement. |
+| `session_dictation.default.date_ignored` | La date dictée est dans le futur : jour de l’enregistrement utilisé. |
+| `session_dictation.default.start` | Heure estimée : non précisée dans la dictée. |
+| `session_dictation.default.duration` | Durée non précisée dans la dictée. |
+| `session_dictation.default.location` | Lieu : celui de votre dernière séance. |
+| `session_dictation.said` | Vous avez dit : « {text} » |
+| `session_dictation.state.ok` / `.check` / `.unresolved` | Reconnu / À vérifier / À compléter |
+| `session_dictation.reason.unknown_exercise` | Exercice absent de votre catalogue. |
+| `session_dictation.reason.no_exercise` | Aucun exercice du catalogue ne correspond. |
+| `session_dictation.reason.dropped_value` | Valeur ignorée : {field} ({value}) |
+| `session_dictation.reason.type_changed` | Type de série changé en « Travail ». |
+| `session_dictation.reason.unit_suspect` | Poids très faible : en kilogrammes ? |
+| `session_dictation.reason.reps_implausible` | Nombre de répétitions inhabituel. |
+| `session_dictation.reason.weight_implausible` | Charge inhabituelle. |
+| `session_dictation.reason.duration_implausible` | Durée inhabituelle. |
+| `session_dictation.reason.distance_implausible` | Distance inhabituelle. |
+| `session_dictation.reason.many_sets` | Plus de 30 séries : à vérifier. |
+| `session_dictation.reason.no_sets` | Aucune série : la ligne sera ignorée. |
+| `session_dictation.reason.picked` | Exercice choisi par vous. |
+| `session_dictation.include` | Ajouter cette ligne |
+| `session_dictation.include_row_label` | Ajouter « {name} » à la séance |
+| `session_dictation.include_hint` | Décochez pour ignorer cette ligne. |
+| `session_dictation.change_exercise` | Changer d’exercice |
+| `session_dictation.choose_exercise` | Choisir un exercice |
+| `session_dictation.search_label` | Rechercher un exercice |
+| `session_dictation.no_match` | Aucun exercice trouvé. |
+| `session_dictation.pick_aria` | Choisir {exercise} pour « {said} » |
+| `session_dictation.dictated_sets` | Séries dictées : {sets} |
+| `session_dictation.settings_legend` | Réglages |
+| `session_dictation.set_summary` | Série {n} · {type} · {values} |
+| `session_dictation.set_keep_aria` | Garder la série {n} de {name} |
+| `session_dictation.set_empty_value` | non précisé |
+| `session_dictation.row_note` | Note : {text} |
+| `session_dictation.no_sets_kept` | Aucune série retenue. |
+| `session_dictation.totals` | {exercises} · {sets} (counts from `session_dictation.exercises_count.*` and `session_dictation.sets_count.one` « {count} série » / `.other` « {count} séries ») |
+| `session_dictation.file_size` | {name} ({size} Mo) |
+| `ai.error.ai_audio_unreadable` | Le serveur d’IA n’a pas pu lire ce fichier audio. |
+| `session_dictation.commit` | Enregistrer la séance |
+| `session_dictation.fix_rows` | Des lignes sont à corriger. |
+| `session_dictation.committed_notice` | Séance enregistrée depuis votre dictée. |
+| `session_dictation.empty_result` | Aucun exercice repéré dans cette dictée. |
+| `session_dictation.failed_title` | L’analyse a échoué |
+| `session_dictation.failed_text` | Le texte est conservé : seule l’analyse est relancée. |
+| `session_dictation.pending_title` | Analyse non terminée |
+| `session_dictation.pending_text` | Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. |
+| `session_dictation.reprocess_loading` | Analyse en cours. Cela peut prendre jusqu’à une minute. |
+| `session_dictation.again` | Dicter à nouveau |
+| `session_dictation.committed_title` | Séance enregistrée |
+| `session_dictation.committed_text` | {count} exercices, {sets} séries, le {date}. |
+| `session_dictation.view_session` | Voir la séance |
+| `session_dictation.discard` | Supprimer cette dictée |
+| `session_dictation.discard_confirm` | Supprimer cette dictée ? La séance déjà enregistrée reste. |
+| `session_dictation.discard_yes` | Supprimer la dictée |
+| `session_dictation.tag` | Dictée |
+| `session_dictation.tag_aria` | Séance enregistrée depuis une dictée : voir la dictée |
+| `home.audio_entry` | Dicter une séance |
+| `history.audio_entry` | Dicter une séance |
+| `catalog.error.audio_required` | Choisissez un fichier audio. |
+| `catalog.error.audio_unreadable` | Ce fichier n’a pas pu être lu. Choisissez-le à nouveau. |
+| `catalog.error.audio_too_large` | Ce fichier dépasse 20 Mo. Dictez une séance plus courte ou exportez l’audio en qualité réduite. |
+| `catalog.error.audio_unsupported` | Format non pris en charge. Utilisez un enregistrement .m4a, .mp3, .wav, .ogg, .flac ou .webm. |
+| `catalog.error.empty_transcript` | Aucune parole reconnue dans cet enregistrement. |
+| `catalog.error.transcript_too_long` | Cette dictée est trop longue : découpez-la en deux enregistrements. |
+| `catalog.error.exercise_unavailable` | Cet exercice n’est plus disponible. |
+| `catalog.error.bad_time` | Heure invalide (hh:mm). |
+| `catalog.error.nothing_to_commit` | Aucune série à enregistrer : cochez au moins une série. |
+| `catalog.error.unresolved_row` | Choisissez un exercice ou décochez la ligne. |
+| `catalog.error.raw_input_committed` | Cette dictée a déjà donné une séance. |
+| `catalog.error.raw_input_not_parsed` | Cette dictée n’est pas prête à être enregistrée. |
+| `ai.error.ai_audio_too_large` | Le serveur d’IA refuse ce fichier : trop volumineux. |
+| `ai.error.ai_audio_unsupported` | Le serveur d’IA ne reconnaît pas ce format audio. |
+| `ai.error.invalid_answer` | L’IA a renvoyé une réponse inutilisable, deux fois de suite. Réessayez. |
+
+The `session_dictation.reason.*` keys cover every `reason` code of `domain/session_resolution`; a test audits that each code has a key, as for the aiport errors.

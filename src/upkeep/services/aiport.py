@@ -1,8 +1,9 @@
-"""The HTTP adapters of the AI port (A1, A2a, D-162, D-204): `AiportClient` (`POST {base_url}/api/runs`)
-and `AiportProbe` (the connection test of the settings page). The only importer of httpx in `src/`.
+"""The HTTP adapters of the AI ports (A1, A2a, A2b, D-162, D-204, D-211): `AiportClient`
+(`POST {base_url}/api/runs`), `AiportSttClient` (`POST {base_url}/api/stt/transcriptions`) and
+`AiportProbe` (the connection test). The only importer of httpx in `src/`.
 One private `_Gateway` holds what every call shares (URL join, Bearer header, timeouts, the status
-table, the one log line). Never retries (only an invalid answer is retried, by `services/meal_text`),
-never logs the key or the text.
+table, the one log line). Never retries (only an invalid answer is retried, by `services/raw_inputs`),
+never logs the key, the text or the audio.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from upkeep.services.llm import LlmAnswer, LlmError, LlmMessage
+from upkeep.services.speech import Transcript
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +39,15 @@ _STATUS_CODES = {
     503: "ai_unavailable",
     400: "ai_refused",
     504: "ai_timeout",
+}
+# The transcription call reads a few statuses differently (D-211): a file too large, in a format
+# aiport does not read, or unreadable (a validation error on the `file` part). 422 also covers the
+# `profile` and `language` fields (validated on the settings page): a rarer cause of the same code.
+_STT_STATUS_CODES = {
+    **_STATUS_CODES,
+    413: "ai_audio_too_large",
+    415: "ai_audio_unsupported",
+    422: "ai_audio_unreadable",
 }
 
 
@@ -89,6 +100,27 @@ class _Profiles(BaseModel):
     limits: _Limits = Field(default_factory=_Limits)
 
 
+@dataclass(frozen=True)
+class Upload:
+    """A multipart upload: the `file` part and the plain form fields."""
+
+    data: bytes
+    media_type: str
+    fields: Mapping[str, str]
+
+
+class _Transcription(BaseModel):
+    """The fields of aiport's `SttTranscription` that Upkeep reads (a tolerant reader)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str | None = None
+    profile: str | None = None
+    engine: str
+    language: str | None = None
+    text: str
+
+
 class _Gateway:
     """What the calls to one aiport share: URL, credentials, timeouts, the status table."""
 
@@ -108,12 +140,30 @@ class _Gateway:
         """`path` joined to the base URL."""
         return f"{self._base}{path}"
 
-    def call(self, method: str, path: str, body: Mapping[str, object] | None = None) -> httpx.Response:
-        """One request; the `200` response, or an `LlmError` for every failure."""
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: Mapping[str, object] | None = None,
+        *,
+        upload: Upload | None = None,
+        statuses: Mapping[int, str] = _STATUS_CODES,
+    ) -> httpx.Response:
+        """One request (JSON `body`, or a multipart `upload`); the `200` response, or an `LlmError`
+        for every failure."""
         headers = {"Authorization": f"Bearer {self._api_key}", "Accept": "application/json"}
         try:
             with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
-                response = client.request(method, self.url(path), json=body, headers=headers)
+                if upload is None:
+                    response = client.request(method, self.url(path), json=body, headers=headers)
+                else:
+                    response = client.request(
+                        method,
+                        self.url(path),
+                        headers=headers,
+                        files={"file": ("audio", upload.data, upload.media_type)},
+                        data=dict(upload.fields),
+                    )
         except httpx.TimeoutException:
             raise self.failure("ai_timeout", None, None) from None
         except httpx.TransportError:
@@ -123,7 +173,7 @@ class _Gateway:
         if response.status_code == 200:
             return response
         raise self.failure(
-            _STATUS_CODES.get(response.status_code, "ai_failed"),
+            statuses.get(response.status_code, "ai_failed"),
             response.status_code,
             self._upstream_code(response),
         )
@@ -173,6 +223,49 @@ class AiportClient:
         except ValidationError:
             raise self.gateway.failure("ai_failed", 200, None) from None
         return LlmAnswer(result.output, result.model, result.id, result.finish_reason == "length")
+
+
+class AiportSttClient:
+    """Calls `POST /api/stt/transcriptions` (contract v1) of an aiport gateway; satisfies
+    `services.speech.SpeechPort`. Never retries; the audio is only ever in memory."""
+
+    def __init__(
+        self,
+        base_url: str,
+        profile: str,
+        language: str,
+        timeout_seconds: int,
+        api_key: str,
+        *,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.profile = profile
+        self.language = language
+        self.gateway = _Gateway(base_url, timeout_seconds, api_key, transport)
+
+    def __repr__(self) -> str:
+        return (
+            f"AiportSttClient(url={self.gateway.url('/api/stt/transcriptions')!r}, profile={self.profile!r})"
+        )
+
+    def transcribe(self, audio: bytes, media_type: str, language: str | None) -> Transcript:
+        """Send `audio` and read the transcript; every failure is an `LlmError`."""
+        fields = {"profile": self.profile, "language": language or self.language}
+        response = self.gateway.call(
+            "POST",
+            "/api/stt/transcriptions",
+            upload=Upload(audio, media_type, fields),
+            statuses=_STT_STATUS_CODES,
+        )
+        if response.headers.get(STT_CONTRACT_HEADER) != STT_CONTRACT_VERSION:
+            raise self.gateway.failure("ai_contract", 200, None)
+        try:
+            result = _Transcription.model_validate_json(response.content)
+        except ValidationError:
+            raise self.gateway.failure("ai_contract", 200, None) from None
+        return Transcript(
+            result.text, result.profile or self.profile, result.engine, result.language, result.id
+        )
 
 
 @dataclass(frozen=True)

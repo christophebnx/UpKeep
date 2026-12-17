@@ -1,6 +1,6 @@
 # A2 — aiport connection settings, grouped navigation (A2a) and session from an audio dictation (A2b) (design note)
 
-Status: APPROVED FOR AUTONOMOUS MODE. Release 2.1.0 (2.0.0 stays frozen). Every scope item is a user decision of 2026-12-17 (listed below); the design keeps every CLAUDE.md invariant as written (no exception to invariant 11, no new runtime dependency). New decisions D-200 to D-212 (written in `docs/decisions.md`, section « Release 2.1.0 »). Superseded in part, explicitly: D-086 (« in 2.0 only text meal parsing », settings list), the brief's 2.x classification of voice session input, D-161 (YAML-only aiport settings, visibility), D-070 / D-074 / D-154 / D-166 and the N3 header (navigation). No released data format changes meaning: the export gains one table and nullable columns (`format_version` stays 2, default to confirm). No data is at risk: writes go through existing services, one transaction per commit; the audio is never stored.
+Status: APPROVED FOR AUTONOMOUS MODE. Release 2.1.0 (2.0.0 stays frozen). Every scope item is a user decision of 2026-12-17 (listed below); the design keeps every CLAUDE.md invariant as written (no exception to invariant 11, no new runtime dependency). New decisions D-200 to D-212 (written in `docs/decisions.md`, section « Release 2.1.0 »); D-220 to D-225 settle in A2b what this note left open or changed (include model, paired-only large upload, STT status table, plain inputs in the draft, catalog read, prompt clarifications). Superseded in part, explicitly: D-086 (« in 2.0 only text meal parsing », settings list), the brief's 2.x classification of voice session input, D-161 (YAML-only aiport settings, visibility), D-070 / D-074 / D-154 / D-166 and the N3 header (navigation). No released data format changes meaning: the export gains one table and nullable columns (`format_version` stays 2, default to confirm). No data is at risk: writes go through existing services, one transaction per commit; the audio is never stored.
 
 **User decisions (2026-12-17)**, recorded in D-200 (1), D-209 (2, 3), D-207 (4), D-201 / D-202 / D-204 (5), D-212 (6):
 1. Session from audio = release 2.1.0, milestone A2 (here A2b); 2.0.0 frozen.
@@ -122,7 +122,7 @@ The audio feature exists when the effective connection has an `stt_profile` (`Ai
 
 **`services/llm.LlmError`** becomes the error of every aiport call (name kept: no churn in A1). `LLM_ERROR_CODES` gains `ai_audio_too_large` (413), `ai_audio_unsupported` (415), `ai_contract` (STT contract header missing or not 1).
 
-**`services/aiport.py`** (extended): one private `_Gateway` helper holds what the three callers share (URL join, Bearer headers, `httpx.Timeout`, transport, the status table, `_upstream_code`, the one log line); `AiportClient` (unchanged behaviour), `AiportSttClient(base_url, profile, language, timeout_seconds, api_key, *, transport=)` and `AiportProbe` use it. Status table, now shared:
+**`services/aiport.py`** (extended): one private `_Gateway` helper holds what the three callers share (URL join, Bearer headers, `httpx.Timeout`, transport, the status table, `_upstream_code`, the one log line); `AiportClient` (unchanged behaviour), `AiportSttClient(base_url, profile, language, timeout_seconds, api_key, *, transport=)` and `AiportProbe` use it. Status table of the LLM client and the probe (the STT call has its own: 413 `ai_audio_too_large`, 415 `ai_audio_unsupported`, 422 `ai_audio_unreadable`, D-222):
 
 | aiport answer | code |
 |---|---|
@@ -142,7 +142,7 @@ The audio feature exists when the effective connection has an `stt_profile` (`Ai
 
 The upload stays JSON (invariant 11 unchanged; D-034's « a file upload later gets its own documented exception » is not used): a multipart POST is a CORS « simple » request a cross-site page can send without preflight, while a JSON POST needs one, which this server never answers; and multipart would need `python-multipart`.
 - First-party script `static/js/audio-upload.js` (no French, no rule): on `change` of `input[type=file][data-audio-upload]` it reads the file (`FileReader.readAsDataURL`), keeps the base64 part and the file's type in memory, and on `htmx:configRequest` of its form adds `audio_base64` and `media_type` to the JSON parameters (json-enc). The `<input type=file accept="audio/*,.m4a">` has no `name` (never sent itself). Size above the cap is refused in the browser too (message from a `data-` attribute), the server stays the authority.
-- `SecurityMiddleware` gains `BODY_LIMITS = {("POST", "/seance-audio"): AUDIO_BODY_MAX_BYTES}` (exact method and path; base64 of 20 MiB plus 64 KiB of fields, about 27 MiB); everything else keeps 64 KiB; `Content-Type` must still be JSON, origin checks unchanged; for that path a missing `Content-Length` is refused (413) so the cap is known before buffering.
+- `SecurityMiddleware` gains `BODY_LIMITS = {("POST", "/seance-audio"): AUDIO_BODY_MAX_BYTES}` (exact method and path; base64 of 20 MiB plus 64 KiB of fields, about 27 MiB); everything else keeps 64 KiB; `Content-Type` must still be JSON, origin checks unchanged; for that path a missing `Content-Length` is refused (413) so the cap is known before buffering. The large cap applies only to a paired device (`services/devices.is_paired`, read only, checked after the Host, Origin and media type checks) and one large upload runs at a time (`429 busy`); otherwise the 64 KiB cap holds (D-221).
 - `domain/audio.py` (new, pure): `AUDIO_MAX_BYTES = 20 MiB`, `AUDIO_MEDIA_TYPES` (aiport's six types and their aliases, `application/octet-stream`, empty), `audio_upload(raw_base64, raw_media_type) -> AudioUpload(data, media_type)` (`base64.b64decode(validate=True)`; refusals `audio_required`, `audio_unreadable`, `audio_too_large`, `audio_unsupported` as `CatalogError`). The bytes live in memory only and are dropped after the STT call: never written to disk, never logged.
 
 #### B.4 Data: `raw_input` generalised (revision `0010_raw_input_audio.py`, down `0009`; D-207)
@@ -211,7 +211,7 @@ Model validators: `date` a real calendar date, `start_time` a real time, unmatch
 
 **Prompt resource and invariant 12.** The prompt is English, but it must quote French dictation phrases. It lives in a package data file `src/upkeep/prompts/session-v1.txt` (not code, not user-facing), read once by `services/session_dictation` through `importlib.resources` and passed to the domain builder, which substitutes `{schema}`. The French-in-code audit keeps covering `.py` files and templates; the prompt directory is listed as its one data exception (D-208).
 
-**Catalog given to the LLM** (built by `domain/session_dictation.catalog_json(exercises)` from one read, `storage/exercises.prompt_catalog(connection, user_id)`: live exercises, their aliases, their fields with variables, three queries): exercise key `e<id>` (a string, so it is never confused with a number), name, aliases, category, `core` (the core quantities the exercise records, as answer field names `reps`, `weight_g`, `duration_s`, `distance_m`), `variables` (key = `variable.code`, label, kind = variable type, `scale` for decimals, scope, live enum values `{key, label}`, unit text when set). Sorted by name; archived exercises and retired enum keys never appear.
+**Catalog given to the LLM** (built by `domain/session_dictation.catalog_json(exercises)` from the existing exercise readers, one query per exercise, measured 23 ms for 150 exercises: D-224, not a dedicated `prompt_catalog` read): exercise key `e<id>` (a string, so it is never confused with a number), name, aliases, category, `core` (the core quantities the exercise records, as answer field names `reps`, `weight_g`, `duration_s`, `distance_m`), `variables` (key = `variable.code`, label, kind = variable type, `scale` for decimals, scope, live enum values `{key, label}`, unit text when set). Sorted by name; archived exercises and retired enum keys never appear.
 
 #### B.7 The prompt `session-v1` (full text of `src/upkeep/prompts/session-v1.txt`)
 
@@ -261,7 +261,9 @@ SETS
 - A self-correction replaces the value it corrects: "à 80, non à 75" → 75000.
 - A cardio effort done once is one set: "5 minutes de rameur" → duration_s 300. "2 km en 10 minutes" → distance_m 2000 and duration_s 600. "20 minutes de vélo résistance 8" → duration_s 1200, and the resistance as a setting or a measure according to its scope.
 - Intervals: each round is one set; "8 fois 30 secondes" → eight sets of duration_s 30.
-- "type": "warmup" only when the user says it was a warm-up ("échauffement", "série d'échauffement", "pour m'échauffer"); "rm_test" only when they say they tested a maximum ("test de 1RM", "j'ai testé mon max") and only for category "strength"; otherwise "work".
+- "type": "warmup" only when the user says it was a warm-up ("échauffement", "série d'échauffement", "pour m'échauffer"); "rm_test" only when they say they tested a maximum ("test de 1RM", "j'ai testé mon max") and only for category "strength"; otherwise "work". "type" may be null when you cannot tell; it is then read as "work".
+- "said": the exact words of the transcript that name the exercise, copied as spoken (for example "développer couché", "presse à cuisses"), not the catalog name. The user reads it beside your answer to check the match.
+- In "unmatched", "measures" is always [] in every set: put the core quantities (reps, weight_g, duration_s, distance_m) that were said, and leave anything else out.
 - An exercise named without any set detail ("j'ai fait du gainage") has "sets": [].
 - Two separate mentions of the same exercise stay two items, in order.
 
@@ -442,7 +444,7 @@ New map rows (`docs/architecture.md`):
 
 ## Impacts
 
-- **Decisions** D-200 to D-212 (`docs/decisions.md`, « Release 2.1.0 »). Superseded in part: D-086, D-161, D-070, D-074 (nav part), D-154 (« no new header link »), D-166 (« no navigation item »), the N3 header layout. Refined: D-034 (the upload stays JSON), D-047 (one route's body cap), D-085 (provenance by link), D-160 (raw input kinds, subjects, columns), D-162 (shared error table, STT adapter), D-163 (shared reading), D-190 (export unchanged in version, one secret column more).
+- **Decisions** D-200 to D-212 and D-220 to D-225 (`docs/decisions.md`, « Release 2.1.0 »). Superseded in part: D-086, D-161, D-070, D-074 (nav part), D-154 (« no new header link »), D-166 (« no navigation item »), the N3 header layout. Refined: D-034 (the upload stays JSON), D-047 (one route's body cap), D-085 (provenance by link), D-160 (raw input kinds, subjects, columns), D-162 (shared error table, STT adapter), D-163 (shared reading), D-190 (export unchanged in version, one secret column more).
 - **Brief**: a short `docs/release-2.1.0-brief.md` (scope = this note, the six user decisions, out of scope unchanged otherwise: photo, OCR, meal generation, adaptive TDEE stay 2.x); `CLAUDE.md` « What this is » and « Out of scope » lines updated for 2.1.0 (voice input for sessions is in; voice for meals stays out).
 - **Roadmap**: a « Release 2.1.0 » section with A2a and A2b and their « Done when » (from the test plan below), then R2.1 (CHANGELOG, WebKit run, version 2.1.0).
 - **Migrations**: `0009_aiport_connection.py` (A2a), `0010_raw_input_audio.py` (A2b, batch rebuild of `raw_input`; downgrade refuses while a `voice` or `session` row exists, else drops the columns and restores the checks). Head pins move.
@@ -496,7 +498,7 @@ A2b (footer `Milestone: A2b`): 1. `refactor(domain): share LLM answer reading an
 
 ## UI design
 
-Designer: ui-designer, 2026-12-17. Nothing here contradicts the approved note: no new dependency, token, colour or breakpoint (`40rem`, `64rem` kept); A2a adds no script and no inline style. Binding text of the A2a screens and every key: `docs/ui-spec.md`, « A2a ». A2b is a sketch (§UI.B), to be confirmed when A2b starts. French texts only in `fr.json`.
+Designer: ui-designer, 2026-12-17. Nothing here contradicts the approved note: no new dependency, token, colour or breakpoint (`40rem`, `64rem` kept); A2a adds no script and no inline style. Binding text of the A2a screens and every key: `docs/ui-spec.md`, « A2a ». A2b is binding in §UI.B and `docs/ui-spec.md`, « A2b ». French texts only in `fr.json`.
 
 ### UI.A — A2a
 
@@ -618,37 +620,117 @@ Check failure sentences come from `ai.error.<code>` (the existing eight codes) p
 
 In `docs/ui-spec.md`, « A2a — Strings » (key and text, French). Style changes: `components.css` (`.site-nav__group`, `.site-nav__panel`, chevron, `[aria-current]` on `summary`; the `.site-nav__more` and `.site-nav__list--catalog` rules and the two-copies markup removed), `pages/aiport.css` (new). No token added.
 
-### UI.B — A2b sketch (not binding until A2b starts; routes of §B.10)
+### UI.A.7 — Follow-up (D-219): saved with AI left off
 
-Task: turn a dictation recorded in the car into a session, with the fewest taps and nothing written before a check. Decisions: which file, which exercise for an unmatched line, include or leave out, commit.
+After a save, if the effective connection is still unusable because no key is available (stored key empty and the file's key not usable for this origin, `domain/ai_connection.usable_key`), the slot stays `kind="ok"` (the save worked) with the text `aiport.saved_no_key`: « Connexion enregistrée. Les fonctions d’IA restent désactivées tant qu’aucune clé n’est saisie. ». It replaces `aiport.saved` (and wins over `aiport.saved_off` only when `enabled` is on; with `enabled` off, `aiport.saved_off` stays). The key state sentence under it already reads « Aucune clé : … ». Focus and navigation unchanged (no AI links appear). One string, one condition computed by the service (`ConnectionView.key_state == "none"`), no new component.
+
+### UI.B — A2b (binding; routes of §B.10)
+
+Task: turn a dictation recorded in the car into a session with the fewest taps and nothing written before a check. Decisions the user makes: which file; for each unmatched line, which exercise or drop it; for each set, keep or drop it and fix a value; commit. Information needed to decide: what they said (beside each row), what the app understood (exercise, sets in display units), what is doubtful (reasons in words).
+
+#### UI.B.1 Upload (`GET /seance-audio`; `session_dictation.html`, `session_dictation_recent.html`)
 
 ```
-Upload /seance-audio (360)            Draft /seance-audio/{id} (360)
-+----------------------------+        +-------------------------------+
-| Dicter une séance          |        | Vérifier la séance            |
-| intro + Voice Memos hint   |        | [Votre dictée ▸] (details)    |
-| [slot]                     |        | Séance                        |
-| Fichier audio              |        |  Date [17/12/2026]            |
-| [Choisir un fichier]       |        |  Début [18:00] Durée (min)[70]|
-| [ Analyser l’enregistrement]|       |  Lieu (Salle) (Maison)        |
-| (disabled until read)      |        |  Notes [..............]       |
-| Analyse en cours… (loading)|        | ┃ Vous avez dit : « rameur » |
-| Dictées récentes           |        | ┃ Rameur  [Reconnu]          |
-|  17 déc. · À valider · …   |        | ┃ Réglage  Résistance [6]    |
-+----------------------------+        | ┃ [x] Série 1 Échauff. [300 s]|
-                                      | ┃ ...                         |
-                                      | ┃ Vous avez dit : « presse »  |
-                                      | ┃ [À compléter]  [x] Ajouter  |
-                                      | ┃ ▸ Choisir un exercice       |
-                                      | 5 exercices · 17 séries       |
-                                      | [   Enregistrer la séance   ] | sticky
-                                      +-------------------------------+
+360 px                                  1280 px (column --text-max, left)
++------------------------------+        +----------------------------------------+
+| Dicter une séance            |        | Dicter une séance                      |
+| intro (muted)                |        | intro                                  |
+| [slot: errors, nothing saved]|        | [slot]                                 |
+| Fichier audio                |        | Fichier audio                          |
+| [ Choisir un fichier ]       | 48     | [ Choisir un fichier ]  nom.m4a 3,2 Mo |
+| hint Dictaphone, 20 Mo       |        | hint                                   |
+| [ Analyser l’enregistrement ]| primary| [ Analyser l’enregistrement ]          |
+|   (disabled until read)      |        | -------------------------------------- |
+| ▓▓▓▓▓░░░░ progress           |        | Dictées récentes                       |
+| status text (role=status)    |        |  17 déc. 19:40  À valider  3 exerc.    |
+| ---------------------------- |        |  16 déc. 18:05  Échec                  |
+| Dictées récentes             |        +----------------------------------------+
+|  17 déc. · À valider · ...   |
++------------------------------+
 ```
 
-- **Upload**: `input[type=file][data-audio-upload]` with a visible `<label>`, hint « Dans Dictaphone : Partager, puis Enregistrer dans Fichiers. Jusqu’à 20 Mo, environ 40 minutes. » The button is `disabled` until `audio-upload.js` has read the file (no French in the script; the over-size message comes from a `data-` attribute). Long wait text: « Transcription et analyse en cours. Cela peut prendre quelques minutes. Si l’écran se verrouille, l’analyse se termine quand même : retrouvez-la dans « Dictées récentes ». » Refusals under the input (`catalog.error.audio_*`), STT failure in the form (`ai.error.*`, « Rien n’a été enregistré, envoyez le fichier à nouveau. »). Recent list: A1 `rows` pattern with the status tags (En cours, À valider, Échec, Enregistrée).
-- **Draft**: modelled on A1's draft (`fieldset.draft-row`, state by tag text + 4 px left border for `check` and `unresolved`, commit bar sticky below 64rem). Session fields in one `fieldset` (date `<input type="date">`, start `<input type="time">`, duration in minutes `inputmode="numeric"`, place as two chips, notes textarea); a muted line when a value is a default (« Heure estimée : non précisée dans la dictée. », « Date : jour de l’enregistrement. »). Transcript in a closed `<details>` « Votre dictée » (full text). Each row: legend « Vous avez dit : « … » », exercise name with `<details>` « Changer d’exercice » (search, A1 pattern), settings inputs, one line per set with the include checkbox (48 px), the set type select, and one labelled input per recorded quantity in display units (`raw_texts`, `inputmode` by kind); a dropped value as a muted line « Valeur ignorée : {clé} = {valeur} ». Flags (« À vérifier » with the reason in words: « poids très faible, en kilogrammes ? »). Unmatched row: state « À compléter », its dictated sets read-only, « Choisir un exercice » open, checkbox « Ajouter cette ligne » (on by default; included and unresolved is refused with « Choisissez un exercice ou décochez la ligne. », per the note). Every change is a `GET` re-render of the row, nothing written before the commit (A1).
-- **Commit bar**: « {n} exercices · {m} séries » and primary « Enregistrer la séance »; success `HX-Redirect` to the closed session page; refusal re-renders the draft `200` with the message on its row, picks kept.
-- **Failed / pending / empty / committed**: as A1 (« L’analyse a échoué », « Analyse non terminée », « Aucun exercice repéré dans cette dictée. », « Séance enregistrée » with « Voir la séance »); transcript always visible; « Réessayer » runs the LLM only. Delete: L2 confirmation « Supprimer cette dictée ? La séance déjà enregistrée reste. ».
-- **Entry points and tag**: « Dicter une séance » in the group, as a secondary link-button on the home page below the start / resume block and on `/historique`; « Dictée » `.tag` linking to `/seance-audio/{id}` on the closed session page.
-- **Script**: `static/js/audio-upload.js` is the third first-party script; add it to the list in the web `CLAUDE.md` and in « Platform » of `docs/ui-spec.md` when A2b lands.
-- Open points for A2b: whether per-set include checkboxes are worth their 48 px each on a 17-set session (alternative: one include per exercise, sets editable only); to settle with the user on the first real dictation. Not a blocker for A2a.
+- Form `#dictee-formulaire` (slot first, `hx-post="/seance-audio"`, `hx-ext="json-enc"`, long timeout `(stt_timeout + 2 × timeout + 10) × 1 000` ms, `hx-disabled-elt` on the button and the file input). The `<input type="file" accept="audio/*,.m4a" data-audio-upload>` has a visible `<label>`, no `name`, `aria-describedby` the hint and the field error; it uses the native control styled as the existing `.input` (48 px, no custom picker). After a pick the chosen name and size (from `data-` formatted by the script with `Intl.NumberFormat`, no words) sit in `<output class="audio-file" for="…">`.
+- **Phases** (one `data-phase` attribute on the form, set by `audio-upload.js`; CSS never hides the button label, only the progress and the status line):
+  1. `idle`: button disabled until a file is read (a disabled submit is a stated rule in the hint, not a trap: hint says what to do first).
+  2. `read` (file reading, `FileReader` `progress`): `<progress id="dictee-progres" max="100" aria-label="…">` determinate; status text `data-text-read`.
+  3. `ready`: progress hidden, button enabled.
+  4. `send` (`htmx:xhr:progress` `loaded / total`): the same `<progress>` determinate; status `data-text-send`.
+  5. `wait` (upload complete, `loaded == total`): `<progress>` without a `value` (indeterminate); status `data-text-wait` (the long text, with the screen-lock reassurance).
+  6. back to `idle` on `htmx:responseError`, `htmx:sendError`, `htmx:timeout` or a `200` refusal (the form fragment is swapped; its `data-phase="idle"` and its slot hold the message). Success is an `HX-Redirect`.
+  The three status texts and the over-size and unreadable messages are `data-*` attributes rendered from `fr.json`; the script only copies them into `<p id="dictee-etat" role="status" aria-live="polite">` (no French, no rule in the script, CSP-safe: no inline script or style, the progress value is set as a property). The `<progress>` carries the text in `aria-label` from `data-progress-label`.
+- Size over 20 Mo is refused in the browser before reading: the same `catalog.error.audio_too_large` text (from `data-too-large`) goes into the field error, `aria-invalid`, focus stays on the input; the server stays the authority.
+- Refusals (server, `200`): under the input (`catalog.error.audio_required`, `audio_unreadable`, `audio_too_large`, `audio_unsupported`). STT failure or silence: slot `kind="error"` with `ai.error.<code>` / `catalog.error.empty_transcript` then `session_dictation.nothing_saved` (« Rien n’a été enregistré : envoyez le fichier à nouveau. »); the file input is empty again (a file cannot be re-populated), focus on it. Request failure (D-053): « Non enregistré, réessayer », same.
+- **Recent list** « Dictées récentes » (`ul.rows`, A1 pattern): each row a link to `/seance-audio/{id}`: « 17 déc. · 19:40 » (local recording time), status tag in words (En cours, À valider, Échec, Enregistrée), the first 80 characters of the transcript, « 5 exercices » when parsed. Empty: « Aucune dictée pour l’instant. ». Last 20.
+- Tab order: header, file input, « Analyser l’enregistrement », the recent links.
+
+#### UI.B.2 Draft (`GET /seance-audio/{id}`, parsed; `session_dictation_draft.html`, `session_dictation_row.html`, `session_dictation_set.html`)
+
+```
+360 px                                   1280 px (column --text-max; commit bar inline)
++--------------------------------+       +-----------------------------------------------+
+| Vérifier la séance             |       | Vérifier la séance                            |
+| intro (muted)                  |       | intro                                         |
+| ▸ Votre dictée   (details)     |       | ▸ Votre dictée                                |
+| -- Séance (fieldset) --------- |       | Séance                                        |
+| Date    [17/12/2026]           |       |  Date [17/12/2026] Début [18:00] Durée [70]   |
+| Début   [18:00]  Durée [70] min|       |  Lieu (Salle) (Maison)   Notes [...........]  |
+| muted: Heure estimée…          |       | ┃ Vous avez dit : « rameur »                  |
+| Lieu  (Salle) (Maison)         |       | ┃ Rameur  [Reconnu]   [x] Ajouter cette ligne |
+| Notes [.....................]  |       | ┃  Résistance [- 6 +]                         |
+| ┃ Vous avez dit : « rameur »   |       | ┃  [x] Série 1 · Échauffement · 5:00   ▸      |
+| ┃ Rameur    [Reconnu]          |       | ┃ ...                                         |
+| ┃ [x] Ajouter cette ligne      |       | ┃ Vous avez dit : « presse à cuisses »        |
+| ┃ ▸ Changer d’exercice         |       | ┃ [À compléter]  ▾ Choisir un exercice (open) |
+| ┃ Résistance  [- 6 +]          |       | ┃  Séries dictées (lecture seule): 3 × 12 …   |
+| ┃ [x] Série 1 Échauff. 5:00  ▸ |       |        [x] Ajouter cette ligne                |
+| ┃ Valeur ignorée : … (muted)   |       | 5 exercices · 17 séries  [Enregistrer la séance]|
+| ┃ Vous avez dit : « presse… »  |       +-----------------------------------------------+
+| ┃ [À compléter]  [ ] Ajouter…  |
+| ┃ ▾ Choisir un exercice (open) |
+| 5 exercices · 17 séries        |
+| [   Enregistrer la séance   ]  | sticky < 64rem
++--------------------------------+
+```
+
+- **Order** follows the decision: transcript (closed, to settle doubts), session fields (rarely changed, compact), rows in the order said, commit bar. Page-level `<form id="dictee-validation">` wraps the session fieldset, the rows and the commit bar; every row change is a `GET` re-render of the row (`hx-get` on `change`, `hx-include` the row's fields, `hx-target` the row, `hx-swap="outerHTML"`), plus the count in the bar out of band; nothing is written before the commit (A1 pattern). A re-render keeps the row's open `<details>`: the re-render marks `open` on the ones that were open (the request carries `open_<key>` flags through a hidden input toggled by the `toggle` event of A1's helper; if A1 has none, rows re-render with all set details closed except flagged ones: acceptable, listed for the developer).
+- **Transcript**: `<details class="draft-transcript">` « Votre dictée », closed; inside, the full text in a `<p>` with `white-space: pre-wrap`, `overflow-wrap: anywhere`, `max-height: none`. Shown on every state (draft, failed, pending, committed). Not editable.
+- **Session fieldset** (`<fieldset>`, legend « Séance »): `<input type="date" name="local_date" max="{today}" required>`, `<input type="time" name="start_time" required>`, duration `inputmode="numeric"` `name="duration_min"` « Durée (minutes) » (stepper not used: one rare field), location as two radio chips (`exercise.location.gym` / `.home`, legend `home.location_legend`), notes `<textarea maxlength="2000" rows="2">`. From 40rem date, start and duration sit on one line (grid), place and notes below. One muted line per default used (`session_dictation.default.date`, `.start`, `.duration`, `.location`), tied to its field by `aria-describedby`; when the date said was in the future, `session_dictation.default.date_ignored`. Errors under the field (`catalog.error.date_in_future`, `bad_date`, `bad_time`, `out_of_range_*`).
+- **Row** (`fieldset.draft-row` of A1, `--check` / `--unresolved` 4 px left border; the state is also a tag in words): legend « Vous avez dit : « {said} » » (kept outside the name, so it reads first); line one: the exercise name (h3 level) + state tag + reason tags in words; then:
+  - `Ajouter cette ligne` checkbox (`include_<key>`, 48 px, label `session_dictation.include_row_label` « Ajouter « {name} » à la séance »), checked unless `unresolved` (then it reads « Ajouter cette ligne » and is checked but the row is refused until a pick: see below).
+  - `<details class="draft-row__change">` « Changer d’exercice » (search field + results, the A1 pattern: results are buttons that `GET` the row with `exercice=`); on an unmatched row it is `open` and its summary is « Choisir un exercice ».
+  - Settings (`setting_<field>_<key>`): L4 stepper (or select / chips / checkbox by kind, the L4 variable inputs through the existing `_fields.html` macros), one per setting variable.
+  - Sets: one `div.draft-set` per set (below).
+  - Dropped values: muted `<p>` « Valeur ignorée : {key} = {value} » per drop, with the reason (`session_dictation.reason.dropped_value`).
+  - Row notes: muted line « Note : {text} » when the exercise has notes (read-only here, written to `session_exercise.notes`; hidden input `notes_<key>`).
+- **Set line** (`div.draft-set`, flex, gap `--space-2`): include checkbox (48 × 48, `include_<key.j>`, `aria-label` « Garder la série {n} de {name} », checked) then `<details>`: the `<summary>` (min-height 48 px) holds, on one line, « Série {n} · {type} · {values} » with values in display units (« 10 × 40 kg », « 5:00 », « 2 km · 10:00 »), `tabular-nums`, and a small « Modifier » word is not shown: the summary has the native disclosure chevron (CSS, as the nav) and its accessible name is the same text. Inside the `<details>` (open by default when the set is flagged): the set type `<select>` (legend `session.set_type_legend`, `session.set_type.*`, only the types of the category), then one input per recorded quantity (reps, charge, durée, distance and the set-scope variables; as built, plain inputs with `inputmode` and chips, not L4 steppers: D-223; read by the one `domain/sessions.set_draft`; inputs hold `raw_texts`), flag lines in words under it. Rationale: 17 sets with two 56 px steppers each would be 2 500 px; as a one-line summary a correct set costs 48 px and one tap to drop, and only the doubtful sets show steppers. All inputs of a closed `<details>` stay in the DOM and are submitted.
+- **Unmatched row** (`unresolved`): the dictated sets are shown read-only in one muted line (« Séries dictées : 3 × 12 à 120 kg »); the exercise picker is open; checkbox « Ajouter cette ligne » stays and is the way to drop it (label is the same text, hint under the picker: « Décochez pour ignorer cette ligne. »). A pick turns the row into a normal row (state « À vérifier », reason `session_dictation.reason.picked`, « Choisi par vous »), its sets editable with the dictated core values it could take (a value the picked exercise does not record is shown as « Valeur ignorée »). Included and unresolved at commit: refused on the row, « Choisissez un exercice ou décochez la ligne. », focus on the row's search field.
+- **Include model (settled, D-220)**: two levels. Per set: a checkbox (`include_<key.j>`, on by default) is the only way to drop one wrongly parsed set without retyping it; per row: « Ajouter cette ligne » drops an exercise or an unmatched line in one tap. A set is committed iff its row and itself are checked. Per-set boxes are cheap because a set is a one-line summary (see above); the alternative (per-exercise only) cannot remove one bad set, and per-set only needs up to 17 taps to drop a bad line. A row with every set unchecked is not committed and shows « Aucune série retenue. »; a matched row that has no set (« j’ai fait du gainage ») is shown with « Aucune série : la ligne sera ignorée. » and is not committed (a session exercise with no set is not a fact). The commit needs at least one set (`nothing_to_commit`).
+- **Commit bar** (`.commit-bar`, sticky below 64rem; inline from 64rem): « {n} exercices · {m} séries » (`aria-live="polite"`, tabular), primary « Enregistrer la séance » (`hx-post="/seance-audio/{id}/validation"`, `hx-ext="json-enc"`, `hx-disabled-elt`). Counts follow the checked boxes (re-render out of band). Refusal: the draft re-rendered `200` with the message on its row or field, picks and edits kept, `#annonce` « Des lignes sont à corriger. », focus on the first invalid field. Success: `HX-Redirect: /seances/{id}`; the closed session page shows a one-time notice « Séance enregistrée depuis votre dictée. » (L5 success notice).
+- Keyboard and focus: Tab goes session fields, then each row (search, include, settings, each set's checkbox then its `summary` and, when open, its fields), then the bar; Enter / Space toggles `details` and the checkbox; after a row re-render, focus returns to the control that triggered it (`hx-preserve` of the focused id, as A1). Every control ≥ 48 px, 8 px gap, 3 px focus ring.
+
+#### UI.B.3 Other states
+
+| State | Page | Content |
+|---|---|---|
+| uploading / transcribing / parsing | upload form | phases of UI.B.1; nothing is stored until the transcript exists |
+| pending (row `pending`, after a server stop or a browser that gave up) | `/seance-audio/{id}` | h1 « Analyse non terminée », « Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. », transcript, « Réessayer », « Supprimer cette dictée » |
+| failed | same | h1 « L’analyse a échoué », alert with `ai.error.<code>` (or `invalid_answer`), transcript, primary « Réessayer » (`POST /analyse`, long timeout `(2 × timeout + 10) s`, loading text « Analyse en cours. Cela peut prendre jusqu’à une minute. »), « Dicter à nouveau », « Supprimer cette dictée ». « Réessayer » runs the LLM only; the sentence says so: « Le texte est conservé : seule l’analyse est relancée. » |
+| parsed, nothing found | same | « Aucun exercice repéré dans cette dictée. » + transcript + « Réessayer », « Dicter à nouveau » |
+| committed | same, read-only | h1 « Séance enregistrée », « {count} exercices, {sets} séries, le {date}. », primary « Voir la séance » (`/seances/{session_id}`), transcript, no delete of the session |
+| discarded | confirmation | L2 in place: « Supprimer cette dictée ? La séance déjà enregistrée reste. » / « Annuler » (`autofocus`) / « Supprimer la dictée »; done `HX-Redirect: /seance-audio` |
+| row picker, searching | row | A1 loading; no result: `food_log.no_match`-style key `session_dictation.no_match` « Aucun exercice trouvé. » |
+| row picker, request failure | row | D-053 slot on the row |
+
+#### UI.B.4 « Dictée » tag and entry points
+
+- Closed session page (`/seances/{id}`), next to the session title: `a.tag` « Dictée » (`session_dictation.tag`, `aria-label` « Séance enregistrée depuis une dictée : voir la dictée » `session_dictation.tag_aria`) to `/seance-audio/{raw_id}`; read through `by_session`; absent for sessions that did not come from a dictation. Words, not colour.
+- « Dicter une séance » (`nav.audio_session`): in the « Entraînement » group (A2a), on the home page as a secondary link-button below the start / resume block (`home.audio_entry`), and on `/historique` as a secondary link-button above the list (`history.audio_entry`). Never rendered without `audio_session`.
+- Script: `static/js/audio-upload.js`, third first-party script; add it to the list in the web `CLAUDE.md` and in « Platform » of this file. It is loaded only on `/seance-audio` (`<script src defer>` in that template).
+
+#### UI.B.5 Style
+
+`pages/session_dictation.css` (new, tokens only): `.audio-file`, `progress` (native element, `accent-color: var(--color-accent)`, full width, height `--space-3`), `.draft-transcript`, `.draft-set` (flex, align-items center, the `summary` fills), `.draft-set summary` chevron (the nav chevron class reused if it can be shared, else a copy of 4 lines). `.draft-row`, `.commit-bar`, `.loading`, `.rows`, `.tag`, `.stepper` are A1 / L4 classes, unchanged. No new token, colour, breakpoint (`40rem`, `64rem`) or dependency. Checked at 360 and 1280 px, light and dark, no horizontal scroll (long transcripts and `said` text wrap with `overflow-wrap: anywhere`), targets ≥ 48 px, no state by colour alone, `prefers-reduced-motion`: no animation on the indeterminate progress beyond the native one.
+
+#### UI.B.6 Settled open point
+
+Include checkboxes: per set and per row (UI.B.2, « Include model »). Recorded as D-220. The commit body of §B.10 already carries `include_<key>` and `include_<key.j>`.

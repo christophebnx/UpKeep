@@ -1,0 +1,22 @@
+{# The upload form (docs/ui-spec.md "A2b — Upload"). `audio-upload.js` reads the chosen file and adds
+   `audio_base64` and `media_type` to the JSON body; the file input has no name. The texts the
+   script shows are data attributes (no French in the script). The request carries a long timeout. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+<form id="dictee-formulaire" class="form" data-phase="idle" hx-post="/seance-audio" hx-target="this" hx-swap="outerHTML" hx-request='{"timeout": {{ upload_timeout_ms }}}' hx-disabled-elt="#dictee-formulaire button"
+  data-max-bytes="{{ max_mb * 1048576 }}" data-too-large="{{ t('catalog.error.audio_too_large') }}" data-unreadable="{{ t('catalog.error.audio_unreadable') }}"
+  data-text-size="{{ t('session_dictation.file_size', name='{name}', size='{size}') }}" data-text-read="{{ t('session_dictation.phase_read') }}" data-text-send="{{ t('session_dictation.phase_send') }}" data-text-wait="{{ t('session_dictation.phase_wait') }}">
+  {{ form_status(slot, "error" if slot else "") }}
+  {% if slot %}<p class="muted">{{ t("session_dictation.nothing_saved") }}</p>{% endif %}
+  <div class="field">
+    <label class="field__label" for="dictee-fichier">{{ t("session_dictation.file_label") }}</label>
+    <input class="input" id="dictee-fichier" type="file" accept="audio/*,.m4a" data-audio-upload{{ described("dictee-fichier", errors) }}>
+    <output class="audio-file" id="dictee-nom" for="dictee-fichier"></output>
+    {{ field_error("dictee-fichier", errors) }}
+    {{ field_hint("dictee-fichier", t("session_dictation.file_hint")) }}
+  </div>
+  <button class="button button--primary" id="dictee-envoi" type="submit" disabled>{{ t("session_dictation.submit") }}</button>
+  <progress id="dictee-progres" max="100" hidden aria-label="{{ t('session_dictation.progress_label') }}"></progress>
+  <p id="dictee-etat" class="audio-state" role="status" aria-live="polite"></p>
+</form>
+{{ oob_announce(announce) }}

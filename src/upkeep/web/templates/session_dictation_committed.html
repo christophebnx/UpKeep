@@ -1,0 +1,16 @@
+{# A committed dictation: read-only summary and the link to the session it created. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/session_dictation.css">{% endblock %}
+{% block content %}
+<h1>{{ t("session_dictation.committed_title") }}</h1>
+<p>{{ t("session_dictation.committed_text", count=view.committed.exercise_count, sets=view.committed.set_count, date=show.local_date(view.committed.local_date) if view.committed.local_date else "") }}</p>
+<details class="draft-transcript">
+  <summary>{{ t("session_dictation.your_dictation") }}</summary>
+  <p>{{ view.text }}</p>
+</details>
+<div class="actions">
+  <a class="button button--primary" href="/seances/{{ view.committed.session_id }}">{{ t("session_dictation.view_session") }}</a>
+</div>
+{% include "session_dictation_discard.html" %}
+{% endblock %}

@@ -35,3 +35,24 @@ def test_a_real_aiport_extracts_a_french_meal() -> None:
         retry = [LlmMessage(r, c) for r, c in rules.retry_messages(text, answer.output, error.problem)]
         extraction = rules.read_extraction(client.run(retry).output)
     assert extraction.items
+
+
+def test_a_real_aiport_transcribes_an_audio_file() -> None:
+    """Needs `UPKEEP_LIVE_AIPORT_STT_PROFILE` and `UPKEEP_LIVE_AUDIO_FILE` (your shell only)."""
+    from pathlib import Path
+
+    from upkeep.services.aiport import AiportSttClient
+
+    path = Path(_env("UPKEEP_LIVE_AUDIO_FILE"))
+    client = AiportSttClient(
+        _env("UPKEEP_LIVE_AIPORT_URL"),
+        _env("UPKEEP_LIVE_AIPORT_STT_PROFILE"),
+        "fr",
+        180,
+        _env("UPKEEP_LIVE_AIPORT_KEY"),
+    )
+    media = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4"}.get(
+        path.suffix.lower(), "audio/mp4"
+    )
+    transcript = client.transcribe(path.read_bytes(), media, None)
+    assert transcript.text.strip() and transcript.engine

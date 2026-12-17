@@ -1,0 +1,17 @@
+{# Search results of one row: a button picks the exercise for it. #}
+{% from "_fields.html" import oob_announce %}
+{% set rid = key | replace(".", "-") %}
+{% set base = "/seance-audio/" ~ raw_id ~ "/lignes/" ~ key %}
+{% if exercises %}
+<ul class="rows rows--pick">
+  {% for item in exercises %}
+  <li>
+    <button class="row__pick" type="button" hx-get="{{ base }}?exercice={{ item.id }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" aria-label="{{ t('session_dictation.pick_aria', exercise=item.draft.name, said=said) }}">
+      <span class="row__title">{{ item.draft.name }}</span>
+    </button>
+  </li>
+  {% endfor %}
+</ul>
+{% elif q %}
+<p class="muted">{{ t("session_dictation.no_match") }}</p>
+{% endif %}

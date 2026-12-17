@@ -11,7 +11,7 @@ itself. The device, or None, is in `request.state.device`.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from fastapi import Request
@@ -122,3 +122,16 @@ def _with_cookie(send: Send, cookie: str | None) -> Send:
         await send(message)
 
     return sending
+
+
+def paired_check(engine: Engine, clock: Callable[[], datetime]) -> Callable[[Scope], Awaitable[bool]]:
+    """The `SecurityMiddleware` check: does the request carry the cookie of an active paired device?
+    Read before the body, so an unpaired client is held to the default body cap."""
+
+    async def paired(scope: Scope) -> bool:
+        token = Request(scope).cookies.get(COOKIE_NAME)
+        if token is None:
+            return False
+        return await run_in_threadpool(devices.is_paired, engine, token, clock())
+
+    return paired

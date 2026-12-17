@@ -16,12 +16,13 @@
 {{ {"int": "numeric", "weight": "decimal", "decimal": "decimal"}.get(f.field.kind.kind, "text") }}
 {%- endmacro %}
 
-{% macro chip_group(f, id, value, errors) -%}
+{% macro chip_group(f, id, value, errors, name="") -%}
+{% set name = name or f.name %}
 {% set items = show.choices(f, value) %}
 {% if items | length > show.CHIP_LIMIT + 1 %}
 <div class="field">
   <label class="field__label" for="{{ id }}">{{ label_text(f) }}</label>
-  <select class="input" id="{{ id }}" name="{{ f.name }}"{{ described(id, errors, hint=false) }}>
+  <select class="input" id="{{ id }}" name="{{ name }}"{{ described(id, errors, hint=false) }}>
     {% for item_value, text in items %}
     <option value="{{ item_value }}"{% if item_value == value %} selected{% endif %}>{{ text }}</option>
     {% endfor %}
@@ -32,17 +33,17 @@
 <fieldset class="chips" id="{{ id }}"{% if errors.get(id) %} aria-describedby="{{ id }}-erreur"{% endif %}>
   <legend class="field__label">{{ label_text(f) }}</legend>
   {% for item_value, text in items %}
-  <label class="chip"><input class="chip__input" type="radio" name="{{ f.name }}" value="{{ item_value }}" id="{{ id }}-{{ loop.index }}"{% if item_value == value %} checked{% endif %}{% if errors.first_id == id and loop.first %} autofocus{% endif %}>{{ text }}</label>
+  <label class="chip"><input class="chip__input" type="radio" name="{{ name }}" value="{{ item_value }}" id="{{ id }}-{{ loop.index }}"{% if item_value == value %} checked{% endif %}{% if errors.first_id == id and loop.first %} autofocus{% endif %}>{{ text }}</label>
   {% endfor %}
   {{ field_error(id, errors) }}
 </fieldset>
 {% endif %}
 {%- endmacro %}
 
-{% macro text_input(f, id, value, errors, hint="") -%}
+{% macro text_input(f, id, value, errors, hint="", name="") -%}
 <div class="field">
   <label class="field__label" for="{{ id }}">{{ label_text(f) }}</label>
-  <input class="input" id="{{ id }}" name="{{ f.name }}" type="text" inputmode="{{ inputmode(f) }}" value="{{ value }}" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="done"{{ described(id, errors, hint=hint != "") }}>
+  <input class="input" id="{{ id }}" name="{{ name or f.name }}" type="text" inputmode="{{ inputmode(f) }}" value="{{ value }}" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="done"{{ described(id, errors, hint=hint != "") }}>
   {{ field_error(id, errors) }}
   {% if hint %}{{ field_hint(id, hint) }}{% endif %}
 </div>
@@ -67,17 +68,18 @@
 </div>
 {%- endmacro %}
 
-{% macro input(f, prefix, texts, errors, step_url=None, form_id="", confirm_id="") -%}
+{% macro input(f, prefix, texts, errors, step_url=None, form_id="", confirm_id="", name_prefix="", suffix="") -%}
+{% set name = name_prefix ~ f.name ~ suffix %}
 {% set id = prefix ~ "-" ~ f.name %}
 {% set value = texts.get(f.name) or "" %}
 {% set kind = f.field.kind %}
 {% set hint = t("session.first_value_hint") if step_url and f.field.params.required and not value else "" %}
 {% if kind.kind in ("bool", "enum") or (kind.numeric and f.field.params.discrete_values) %}
-{{ chip_group(f, id, value, errors) }}
+{{ chip_group(f, id, value, errors, name) }}
 {% elif step_url and f.field.stepped %}
 {{ stepper(f, id, value, errors, step_url, form_id, confirm_id, hint) }}
 {% else %}
-{{ text_input(f, id, value, errors, hint) }}
+{{ text_input(f, id, value, errors, hint, name) }}
 {% endif %}
 {%- endmacro %}
 

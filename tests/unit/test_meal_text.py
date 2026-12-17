@@ -7,6 +7,7 @@ from datetime import time
 
 import pytest
 
+from upkeep.domain import llm_answers
 from upkeep.domain import meal_text as rules
 from upkeep.domain.catalog import CatalogError
 
@@ -55,7 +56,7 @@ def test_the_schema_accepts_an_item_with_parts() -> None:
 def test_the_schema_refuses_bad_answers(payload: object) -> None:
     with pytest.raises(rules.AnswerError) as caught:
         reading(payload)
-    assert 0 < len(caught.value.problem) <= rules.PROBLEM_MAX
+    assert 0 < len(caught.value.problem) <= llm_answers.PROBLEM_MAX
 
 
 def test_a_code_fence_is_stripped_but_prose_is_refused() -> None:

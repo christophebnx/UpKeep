@@ -5,6 +5,9 @@
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/history.css">{% endblock %}
 {% block content %}
 <h1>{{ t("history.title") }}</h1>
+{% if ai_features(request).audio_session %}
+<div class="actions"><a class="button" href="/seance-audio">{{ t("history.audio_entry") }}</a></div>
+{% endif %}
 {% if deleted %}<p class="form-status" data-kind="ok" role="status">{{ t("history.deleted_notice") }}</p>{% endif %}
 {% if page.count %}
 {% if consistency %}

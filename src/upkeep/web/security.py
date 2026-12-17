@@ -6,7 +6,8 @@ Outermost application middleware, applied to every request (static files and err
    (else 403 `forbidden_origin`);
 3. non-GET/HEAD requests must be `application/json` (else 415 `unsupported_media_type`);
 4. bodies above `MAX_BODY_BYTES` are refused (413 `payload_too_large`), from `Content-Length`
-   before reading, or while counting a streamed body.
+   before reading, or while counting a streamed body; `BODY_LIMITS` raises the cap for one method
+   and path only (the base64 audio upload, D-206), which must then carry a `Content-Length`.
 Every response gets the CSP, `Referrer-Policy`, `nosniff`, `Cache-Control: no-store` outside
 `/static/` and on every error status (>= 400), and HSTS only when HTTPS is configured. Never a CORS header.
 """
@@ -14,13 +15,17 @@ Every response gets the CSP, `Referrer-Policy`, `nosniff`, `Cache-Control: no-st
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from upkeep.domain.audio import body_max_bytes
 from upkeep.domain.text import is_digits
 
 MAX_BODY_BYTES = 65536
+BODY_LIMITS: dict[tuple[str, str], int] = {("POST", "/seance-audio"): body_max_bytes()}
+"""Exact (method, path) → body cap above the default: the audio upload only (D-206)."""
 SAFE_METHODS = frozenset({"GET", "HEAD"})
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 ALLOWED_FETCH_SITES = frozenset({"same-origin", "none"})
@@ -44,7 +49,10 @@ INVALID_HOST = "invalid_host"
 FORBIDDEN_ORIGIN = "forbidden_origin"
 UNSUPPORTED_MEDIA_TYPE = "unsupported_media_type"
 PAYLOAD_TOO_LARGE = "payload_too_large"
+BUSY = "busy"
 HSTS = "max-age=31536000"
+PairedCheck = Callable[[Scope], Awaitable[bool]]
+"""Tells whether a request comes from an active paired device (`auth.paired_check`)."""
 
 
 class _RejectedError(Exception):
@@ -59,8 +67,15 @@ class _RejectedError(Exception):
 class SecurityMiddleware:
     """Pure ASGI middleware: checks requests, then adds the security headers to every response."""
 
-    def __init__(self, app: ASGIApp, *, public_host: str, https: bool) -> None:
+    def __init__(
+        self, app: ASGIApp, *, public_host: str, https: bool, paired: PairedCheck | None = None
+    ) -> None:
+        """`paired` (the application passes it, read-only): the larger body cap of `BODY_LIMITS` applies
+        only to a request it accepts, so an unpaired client never makes the server buffer it, and one
+        such upload runs at a time (429 `busy`). Without it every request has the default cap."""
         self.app = app
+        self.paired = paired
+        self._uploading = False
         self.allowed_hosts = LOOPBACK_HOSTS | {public_host.lower()}
         self.https = https
 
@@ -69,14 +84,30 @@ class SecurityMiddleware:
             await self.app(scope, receive, send)
             return
         send_with_headers = self._with_headers(scope, send)
+        large = False
         try:
             self._check_headers(scope)
+            limit = await self._limit(scope)
+            self._check_length(scope, limit)
+            if limit != MAX_BODY_BYTES:
+                if self._uploading:
+                    raise _RejectedError(429, BUSY)
+                self._uploading = large = True
             if scope["method"] not in SAFE_METHODS:
-                receive = await _bounded_body(receive)
+                receive = await _bounded_body(receive, limit)
+            await self.app(scope, receive, send_with_headers)
         except _RejectedError as rejection:
             await _reject(rejection, send_with_headers)
-            return
-        await self.app(scope, receive, send_with_headers)
+        finally:
+            if large:
+                self._uploading = False
+
+    async def _limit(self, scope: Scope) -> int:
+        """The body cap of the request; a raised one only for a paired device."""
+        limit = _limit(scope)
+        if limit == MAX_BODY_BYTES or self.paired is None or scope["method"] in SAFE_METHODS:
+            return MAX_BODY_BYTES
+        return limit if await self.paired(scope) else MAX_BODY_BYTES
 
     def _check_headers(self, scope: Scope) -> None:
         headers = Headers(scope=scope)
@@ -90,8 +121,15 @@ class SecurityMiddleware:
             media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
             if media_type != JSON_MEDIA_TYPE:
                 raise _RejectedError(415, UNSUPPORTED_MEDIA_TYPE)
-            length = headers.get("content-length")
-            if length is not None and (not is_digits(length) or int(length) > MAX_BODY_BYTES):
+
+    @staticmethod
+    def _check_length(scope: Scope, limit: int) -> None:
+        """`Content-Length` against the cap (required on a path with a raised cap)."""
+        if scope["method"] not in SAFE_METHODS:
+            length = Headers(scope=scope).get("content-length")
+            if limit != MAX_BODY_BYTES and length is None:
+                raise _RejectedError(413, PAYLOAD_TOO_LARGE)
+            if length is not None and (not is_digits(length) or int(length) > limit):
                 raise _RejectedError(413, PAYLOAD_TOO_LARGE)
 
     def _check_origin(self, headers: Headers, host: str) -> None:
@@ -128,7 +166,12 @@ def hostname(host: str) -> str:
     return host.rsplit(":", 1)[0] if ":" in host else host
 
 
-async def _bounded_body(receive: Receive) -> Receive:
+def _limit(scope: Scope) -> int:
+    """The body cap of the request's method and path."""
+    return BODY_LIMITS.get((scope["method"], scope["path"]), MAX_BODY_BYTES)
+
+
+async def _bounded_body(receive: Receive, limit: int) -> Receive:
     """Read the whole body, refusing it as soon as it exceeds the limit; return a replaying `receive`."""
     chunks: list[bytes] = []
     size = 0
@@ -139,7 +182,7 @@ async def _bounded_body(receive: Receive) -> Receive:
             return _replay(message, receive)
         body = message.get("body", b"")
         size += len(body)
-        if size > MAX_BODY_BYTES:
+        if size > limit:
             raise _RejectedError(413, PAYLOAD_TOO_LARGE)
         chunks.append(body)
         more = message.get("more_body", False)

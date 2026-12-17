@@ -59,6 +59,7 @@ class VariableRef:
     id: int
     draft: VariableDraft
     archived: bool
+    code: str = ""
 
 
 @dataclass(frozen=True)
@@ -200,7 +201,7 @@ def set_archived(engine: Engine, user_id: int, exercise_id: int, now: datetime |
 
 
 def _variable_ref(row: sa.Row, variable_id: int, archived_at: str | None) -> VariableRef:
-    return VariableRef(variable_id, variable_queries.draft_of(row), archived_at is not None)
+    return VariableRef(variable_id, variable_queries.draft_of(row), archived_at is not None, row.code)
 
 
 def _field_view(row: sa.Row) -> FieldView:

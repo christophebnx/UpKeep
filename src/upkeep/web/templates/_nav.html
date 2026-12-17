@@ -32,6 +32,9 @@
     {{ link("/exercices", "exercises", "nav.exercises") }}
     {{ link("/variables", "variables", "nav.variables") }}
     {{ link("/seances-types", "templates", "nav.templates") }}
+    {% if features.audio_session %}
+    {{ link("/seance-audio", "audio_session", "nav.audio_session") }}
+    {% endif %}
   {% endcall %}
   {% call group("nav.group_nutrition", nutrition) %}
     {{ link("/nutrition", "nutrition", "nav.nutrition_day") }}

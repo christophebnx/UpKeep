@@ -22,6 +22,7 @@ from upkeep.domain.text import is_digits
 from upkeep.services import energy as energy_service
 from upkeep.services import sessions
 from upkeep.services.energy import SessionBlock
+from upkeep.services.session_dictation import dictation_of
 from upkeep.services.sessions import (
     SESSION_CLOSED,
     FieldInfo,
@@ -260,6 +261,7 @@ def show_session(
     exercice: str | None = None,
     menu: str | None = None,
     terminee: str | None = None,
+    dictee: str | None = None,
 ) -> HTMLResponse:
     """The open session with its current item, or the summary of a closed one."""
     row, slot = _query_id(exercice), _query_id(menu)
@@ -269,6 +271,8 @@ def show_session(
         context = detail_context(
             found,
             closed_notice=terminee == "1",
+            dictation_notice=dictee == "1",
+            dictation_id=dictation_of(_engine(request), device_user(request), session_id),
             page_title=_title(request, found.session.title),
             section="history",
         )

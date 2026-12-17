@@ -1,0 +1,19 @@
+<section aria-labelledby="dictees-recentes-titre">
+  <h2 id="dictees-recentes-titre">{{ t("session_dictation.recent_heading") }}</h2>
+  {% if recent %}
+  <ul class="rows">
+    {% for item in recent %}
+    <li>
+      <a class="row row--raw" href="/seance-audio/{{ item.id }}">
+        <span class="row__title">{{ t("session_dictation.recent_line", date=show.short_date(show.local_day(item.created_at, tz_name)), time=show.local_time(item.created_at, tz_name)) }}</span>
+        <span class="tag">{{ show.dictation_status(item.status) }}</span>
+        <span class="row__meta">« {{ item.snippet }} »</span>
+        {% if item.item_count is not none %}<span class="row__meta">{{ show.dictation_count(item.item_count) }}</span>{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{{ t("session_dictation.recent_empty") }}</p>
+  {% endif %}
+</section>

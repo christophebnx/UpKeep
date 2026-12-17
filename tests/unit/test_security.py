@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
+from upkeep.domain.audio import body_max_bytes
 from upkeep.web.security import (
     COMMON_HEADERS,
     HSTS,
@@ -52,10 +53,15 @@ def _scope(
 
 
 def _call(
-    scope: Scope, chunks: list[Message] | None = None, *, https: bool = False
+    scope: Scope, chunks: list[Message] | None = None, *, https: bool = False, paired: object = "yes"
 ) -> tuple[FakeApp, list[Message]]:
     app = FakeApp()
-    middleware = SecurityMiddleware(app, public_host="Upkeep", https=https)
+    if paired == "yes":
+
+        async def paired(scope: Scope) -> bool:  # the default: a paired device
+            return True
+
+    middleware = SecurityMiddleware(app, public_host="Upkeep", https=https, paired=paired)  # type: ignore[arg-type]
     incoming = list(chunks or [{"type": "http.request", "body": b"", "more_body": False}])
     sent: list[Message] = []
 
@@ -250,3 +256,141 @@ def test_non_http_scopes_pass_through_untouched() -> None:
     app, sent = _call({"type": "lifespan"})
     assert [scope["type"] for scope, _ in app.calls] == ["lifespan"]
     assert sent == []
+
+
+# --- the audio upload route alone has a larger body cap (A2b, D-206)
+
+UPLOAD = "/seance-audio"
+
+
+def _upload_scope(
+    method: str = "POST", path: str = UPLOAD, length: int | None = None, kind: bytes = b"application/json"
+) -> Scope:
+    headers = [(b"content-type", kind)]
+    if length is not None:
+        headers.append((b"content-length", str(length).encode()))
+    return _scope(method, path, headers)
+
+
+def test_the_upload_path_accepts_a_body_far_above_the_default_cap() -> None:
+    size = body_max_bytes()
+    assert size > 20 * 1024 * 1024
+    chunk: Message = {"type": "http.request", "body": b"a" * size, "more_body": False}
+    app, sent = _call(_upload_scope(length=size), [chunk])
+    assert _status(sent) == 200 and len(app.calls) == 1
+
+
+def test_the_upload_path_needs_a_content_length_and_refuses_above_its_cap() -> None:
+    app, sent = _call(_upload_scope())
+    assert (_status(sent), _error(sent)) == (413, {"error": "payload_too_large"}) and app.calls == []
+    app, sent = _call(_upload_scope(length=body_max_bytes() + 1))
+    assert _status(sent) == 413 and app.calls == []
+
+
+def test_the_upload_path_still_refuses_streamed_bodies_above_its_cap() -> None:
+    cap = body_max_bytes()
+    chunks: list[Message] = [
+        {"type": "http.request", "body": b"a" * cap, "more_body": True},
+        {"type": "http.request", "body": b"b", "more_body": False},
+    ]
+    app, sent = _call(_upload_scope(length=cap), chunks)
+    assert _status(sent) == 413 and app.calls == []
+
+
+def test_the_upload_path_refuses_multipart() -> None:
+    app, sent = _call(_upload_scope(length=10, kind=b"multipart/form-data; boundary=x"))
+    assert (_status(sent), _error(sent)) == (415, {"error": "unsupported_media_type"}) and app.calls == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path"), [("PUT", UPLOAD), ("POST", "/seance-audio/1"), ("POST", "/repas-texte")]
+)
+def test_every_other_method_and_path_keeps_the_default_cap(method: str, path: str) -> None:
+    app, sent = _call(_upload_scope(method, path, length=MAX_BODY_BYTES + 1))
+    assert _status(sent) == 413 and app.calls == []
+
+
+# --- the larger cap needs a paired device, and one upload runs at a time (review A2b)
+
+
+def _verdict(answer: bool):  # type: ignore[no-untyped-def]
+    async def paired(scope: Scope) -> bool:
+        return answer
+
+    return paired
+
+
+def test_an_unpaired_client_is_held_to_the_default_cap_on_the_upload_path() -> None:
+    size = MAX_BODY_BYTES + 1
+    app, sent = _call(_upload_scope(length=size), paired=_verdict(False))
+    assert (_status(sent), _error(sent)) == (413, {"error": "payload_too_large"}) and app.calls == []
+
+
+def test_a_paired_client_gets_the_upload_cap() -> None:
+    size = MAX_BODY_BYTES + 1
+    chunk: Message = {"type": "http.request", "body": b"a" * size, "more_body": False}
+    app, sent = _call(_upload_scope(length=size), [chunk], paired=_verdict(True))
+    assert _status(sent) == 200 and len(app.calls) == 1
+
+
+def test_a_second_upload_in_flight_is_refused_busy() -> None:
+    release = asyncio.Event()
+
+    class Slow:
+        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+            await release.wait()
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+    middleware = SecurityMiddleware(Slow(), public_host="Upkeep", https=False, paired=_verdict(True))
+    done: list[list[Message]] = []
+
+    async def run() -> None:
+        async def one() -> list[Message]:
+            sent: list[Message] = []
+            incoming = [{"type": "http.request", "body": b"x", "more_body": False}]
+
+            async def receive() -> Message:
+                return incoming.pop(0) if incoming else {"type": "http.disconnect"}
+
+            async def send(message: Message) -> None:
+                sent.append(message)
+
+            await middleware(_upload_scope(length=1), receive, send)
+            return sent
+
+        first = asyncio.create_task(one())
+        await asyncio.sleep(0.05)
+        second = await one()
+        release.set()
+        done.extend([second, await first])
+        third = await one()
+        done.append(third)
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(asyncio.run, run()).result()
+    second, first, third = done
+    assert (_status(second), _error(second)) == (429, {"error": "busy"})
+    assert _status(first) == 200 and _status(third) == 200
+
+
+def test_without_a_paired_check_the_default_cap_applies_to_every_path() -> None:
+    app, sent = _call(_upload_scope(length=MAX_BODY_BYTES + 1), paired=None)
+    assert _status(sent) == 413 and app.calls == []
+
+
+def test_headers_are_checked_before_the_paired_check_is_asked() -> None:
+    asked: list[Scope] = []
+
+    async def paired(scope: Scope) -> bool:
+        asked.append(scope)
+        return True
+
+    cross = _scope(
+        "POST", UPLOAD, [JSON_TYPE, (b"origin", b"http://evil.example"), (b"content-length", b"2")]
+    )
+    app, sent = _call(cross, paired=paired)
+    assert _status(sent) == 403 and asked == [] and app.calls == []
+    wrong_type = _upload_scope(length=2, kind=b"text/plain")
+    _, sent = _call(wrong_type, paired=paired)
+    assert _status(sent) == 415 and asked == []

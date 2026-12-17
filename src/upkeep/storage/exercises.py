@@ -142,6 +142,7 @@ def search_candidates(connection: sa.Connection, user_id: int, *, include_archiv
 
 _FIELD_COLUMNS = (
     exercise_field,
+    variable.c.code,
     variable.c.label,
     variable.c.type,
     variable.c.scope,

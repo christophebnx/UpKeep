@@ -28,8 +28,9 @@ from upkeep.domain.ai_connection import (
 )
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.timestamps import to_text
-from upkeep.services.aiport import AiportClient, AiportProbe, ProbeReport
+from upkeep.services.aiport import AiportClient, AiportProbe, AiportSttClient, ProbeReport
 from upkeep.services.llm import LlmPort
+from upkeep.services.speech import SpeechPort
 from upkeep.storage import ai_connection as queries
 from upkeep.storage import db
 
@@ -42,12 +43,22 @@ class AiClients:
 
     llm: LlmPort
     connection: AiConnection
+    stt: SpeechPort | None = None
 
 
 def default_factory(connection: AiConnection) -> AiClients:
     """The real adapters for `connection`."""
     llm = AiportClient(connection.base_url, connection.model, connection.timeout_seconds, connection.api_key)
-    return AiClients(llm, connection)
+    stt = None
+    if connection.stt_profile is not None:
+        stt = AiportSttClient(
+            connection.base_url,
+            connection.stt_profile,
+            connection.stt_language,
+            connection.stt_timeout_seconds,
+            connection.api_key,
+        )
+    return AiClients(llm, connection, stt)
 
 
 def default_probe(connection: AiConnection) -> AiportProbe:

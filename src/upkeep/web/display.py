@@ -3,7 +3,7 @@ of proposed values, unit labels. Registered as template globals by `rendering`."
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
@@ -19,11 +19,14 @@ from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, Nutriti
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
-from upkeep.domain.sessions import FieldValue, SetFacts
+from upkeep.domain.session_resolution import DictatedCore, Reason
+from upkeep.domain.sessions import FieldValue, SetFacts, set_types
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
 from upkeep.services.goals import GoalView
+from upkeep.services.llm import LLM_ERROR_CODES
 from upkeep.services.nutrition_plans import PlanView
+from upkeep.services.raw_inputs import INVALID_ANSWER
 from upkeep.services.sessions import FieldInfo
 from upkeep.web.locale import Catalog
 
@@ -221,6 +224,10 @@ class Display:
                 parts.append(self._catalog.text("session.set.variable", label=field.label, value=text))
         return VALUE_SEPARATOR.join(parts)
 
+    def local_day(self, utc_text: str, tz_name: str) -> str:
+        """A stored UTC timestamp as a local date `YYYY-MM-DD` in the given zone (D-065)."""
+        return from_text(utc_text).astimezone(ZoneInfo(tz_name)).date().isoformat()
+
     def local_time(self, utc_text: str, tz_name: str) -> str:
         """A stored UTC timestamp as a local time in the session's zone: « 18:42 » (D-065)."""
         return from_text(utc_text).astimezone(ZoneInfo(tz_name)).strftime("%H:%M")
@@ -397,6 +404,79 @@ class Display:
     def raw_input_status(self, status: str) -> str:
         """« En cours », « À valider », « Échec », « Ajouté »."""
         return self._catalog.text(f"meal_text.status.{status}")
+
+    def ai_or_catalog_error(self, code: str | None) -> str:
+        """The sentence of an operation error code: `ai.error.<code>` for an aiport code, else
+        `catalog.error.<code>` (A2b: an upload refusal or a dictation rule)."""
+        known = code in LLM_ERROR_CODES or code == INVALID_ANSWER
+        return self._catalog.text(f"{'ai' if known else 'catalog'}.error.{code or 'ai_failed'}")
+
+    def set_types(self, category: str) -> tuple[str, ...]:
+        """The set types offered for an exercise of `category` (`domain.sessions.set_types`)."""
+        return set_types(category)
+
+    def dictation_status(self, status: str) -> str:
+        """« En cours », « À valider », « Échec », « Enregistrée »."""
+        return self._catalog.text(f"session_dictation.status.{status}")
+
+    def dictation_state(self, state: str) -> str:
+        """« Reconnu », « À vérifier », « À compléter »."""
+        return self._catalog.text(f"session_dictation.state.{state}")
+
+    def dictation_reason(self, reason: Reason) -> str:
+        """A row or set flag in words (`session_dictation.reason.<code>`)."""
+        params = dict(reason.params)
+        if reason.code in ("dropped_value", "value_implausible"):
+            params = {**params, **self._reason_value(params)}
+        return self._catalog.text(f"session_dictation.reason.{reason.code}", **params)
+
+    def _reason_value(self, params: Mapping[str, str]) -> dict[str, str]:
+        """The `field` (a core quantity's word, a variable's label, else the answer's key) and the
+        `value` (display units when the reason carries its kind) of a dropped or implausible value."""
+        quantity = params.get("quantity")
+        name = self.quantity(quantity) if quantity else params.get("label") or params.get("key", "")
+        value = params.get("value", "")
+        if "kind" in params:
+            scale = int(params["scale"]) if "scale" in params else None
+            value = self.value(params["kind"], int(value), scale, params.get("unit"))
+        return {"field": name, "value": value}
+
+    def dictation_count(self, count: int) -> str:
+        """« 1 exercice », « 5 exercices »."""
+        return self._catalog.text(
+            "session_dictation.exercises_count." + ("one" if count < 2 else "other"), count=count
+        )
+
+    def dictation_totals(self, exercises: int, sets: int) -> str:
+        """The commit bar counts: « 1 exercice · 3 séries »."""
+        return self._catalog.text(
+            "session_dictation.totals",
+            exercises=self.dictation_count(exercises),
+            sets=self._catalog.text(
+                "session_dictation.sets_count." + ("one" if sets < 2 else "other"), count=sets
+            ),
+        )
+
+    def dictated_sets(self, cores: Sequence[DictatedCore]) -> str:
+        """The core values of dictated sets as one line: « 12 x 120 kg, 12 x 120 kg »."""
+        facts = [
+            SetFacts(
+                "work",
+                {
+                    name: value
+                    for name, value in (
+                        ("reps", core.reps),
+                        ("weight", core.weight_g),
+                        ("duration", core.duration_s),
+                        ("distance", core.distance_m),
+                    )
+                    if value is not None
+                },
+            )
+            for core in cores
+        ]
+        lines = [self.set_text(item, ()) for item in facts if not item.is_empty]
+        return ", ".join(lines) or self._catalog.text("session_dictation.set_empty_value")
 
     def draft_state(self, state: str) -> str:
         """« Reconnu », « À vérifier », « À compléter »."""

@@ -64,11 +64,11 @@ MEALS: tuple[str, ...] = ("breakfast", "lunch", "snack", "dinner")
 ENTRY_PRECISIONS: tuple[str, ...] = ("weighed", "estimated")
 """How well a logged quantity is known (D-143)."""
 
-RAW_INPUT_KINDS: tuple[str, ...] = ("text",)
-"""What a raw input is made of (A1, D-160); 2.x adds voice and photo."""
+RAW_INPUT_KINDS: tuple[str, ...] = ("text", "voice")
+"""What a raw input is made of (A1, D-160; A2b adds a transcribed voice recording, D-207); photo is 2.x."""
 
-RAW_INPUT_SUBJECTS: tuple[str, ...] = ("meal",)
-"""What a raw input describes (A1, D-160); 2.x adds session."""
+RAW_INPUT_SUBJECTS: tuple[str, ...] = ("meal", "session")
+"""What a raw input describes (A1, D-160; A2b adds a training session, D-207)."""
 
 RAW_INPUT_STATUSES: tuple[str, ...] = ("pending", "parsed", "failed", "committed")
 """Life of a raw input (A1, D-160)."""

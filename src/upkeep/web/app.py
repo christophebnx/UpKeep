@@ -16,7 +16,7 @@ from upkeep.config import Settings
 from upkeep.services.ai_connection import AiGateway, Gateway
 from upkeep.web import errors, scheduler
 from upkeep.web.ai import ai_features
-from upkeep.web.auth import DeviceAuthMiddleware
+from upkeep.web.auth import DeviceAuthMiddleware, paired_check
 from upkeep.web.locale import load_catalog
 from upkeep.web.rendering import create_environment
 from upkeep.web.routes import (
@@ -33,6 +33,7 @@ from upkeep.web.routes import (
     pairing,
     progress,
     recipes,
+    session_dictation,
     session_templates,
     sessions,
     variables,
@@ -87,6 +88,7 @@ def create_app(
     app.include_router(recipes.router)
     app.include_router(food_log.router)
     app.include_router(meal_text.router)
+    app.include_router(session_dictation.router)
     app.include_router(nutrition_plans.router)
     app.include_router(exclusions.router)
     app.include_router(session_templates.router)
@@ -100,6 +102,9 @@ def create_app(
     app.add_middleware(DeviceAuthMiddleware, engine=engine, clock=clock, https=settings.server.https)
     errors.install(app)
     app.add_middleware(
-        SecurityMiddleware, public_host=settings.server.public_host, https=settings.server.https
+        SecurityMiddleware,
+        public_host=settings.server.public_host,
+        https=settings.server.https,
+        paired=paired_check(engine, clock),
     )
     return app

@@ -8,6 +8,8 @@
 {% set info = summary.session %}
 <div class="session">
   <h1>{{ page_title }}</h1>
+  {% if dictation_id and ai_features(request).audio_session %}<p><a class="tag" href="/seance-audio/{{ dictation_id }}" aria-label="{{ t('session_dictation.tag_aria') }}">{{ t("session_dictation.tag") }}</a></p>{% endif %}
+  {% if dictation_notice %}<p class="form-status" data-kind="ok" role="status">{{ t("session_dictation.committed_notice") }}</p>{% endif %}
   <p class="muted">{{ t("session.summary_meta", location=t(LOCATION_KEYS[info.location])) }}</p>
   <p class="muted">{{ t("session.summary_when", date=show.local_date(info.local_date), start=show.local_time(info.started_at, info.time_zone), end=show.local_time(info.ended_at, info.time_zone), duration=show.elapsed(info.started_at, info.ended_at)) }}</p>
   {% if closed_notice %}<p class="form-status" data-kind="error" role="alert">{{ t("session.closed_notice") }}</p>{% endif %}

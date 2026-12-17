@@ -784,3 +784,23 @@ Architect decision; the release placement is a default, to confirm (the user ask
 
 **D-219 — The `.env` key serves a stored connection only when its effective base URL has the same origin (scheme, host, port; host case-insensitive, default port filled) as the settings file's base URL; a stored row pointing at another server with no stored key leaves AI off, and « Tester la connexion » reports the key as required.**
 Found in the A2a review; refines D-201 (the key fallback) and D-202 (a key is never sent to a server it was not set for, now also for the file's key). One rule, `domain/ai_connection.usable_key(stored_key, file, base_url) -> (source, key)`, used by `effective`, `resulting` and the page's key state. Rejected: falling back to the `.env` key for any URL (sends it to a new host).
+
+### Settled in A2b (session from an audio dictation)
+
+**D-220 — The dictation draft has two include levels: a checkbox per row (`include_<key>`) and one per set (`include_<key.j>`), both on by default; a set is committed only if its row and the set are both checked; a row with no kept set is skipped, shown with « Aucune série retenue » (or « Aucune série : la ligne sera ignorée » when the answer had none); the commit needs at least one set (`nothing_to_commit`).**
+ui-designer choice, accepted by the architect. Refines D-209 and D-210. A session exercise with no set is not a fact, so it is never written. An included unmatched row with no pick is refused on its row. Rejected: per-row only (cannot drop one wrongly parsed set without retyping), per-set only (up to 17 taps to drop a bad line).
+
+**D-221 — The large body cap of `POST /seance-audio` applies only to a paired device: after the Host, Origin and media type checks, `SecurityMiddleware` asks `services/devices.is_paired` (read only, the device is not touched, no `last_seen` write); one large upload may be in flight at a time (a second one is refused `429`, busy); a request without a paired device keeps the 64 KiB cap.**
+Architect decision. Refines D-206 and D-047: the 27 MiB body is buffered before the route's own device check, so an unauthenticated client must not be able to make the server buffer it. Rejected: the large cap for any caller (memory pressure by an unpaired host), several uploads at once (one user, one phone, memory held per upload).
+
+**D-222 — The STT call has its own aiport status table: 413 → `ai_audio_too_large`, 415 → `ai_audio_unsupported`, 422 → `ai_audio_unreadable` (it also covers a profile or language field error), the other codes as D-205; the LLM table of A1 is unchanged.**
+Refines D-205 (which listed one shared table). The shared helper in `services/aiport` keeps the mechanics; each caller passes its table. Rejected: one table with 422 → `ai_config` for both (a rejected audio would read as a bad configuration).
+
+**D-223 — In the draft, a flagged set uses plain inputs with `inputmode` and chips instead of the L4 steppers (`+` / `-`).**
+Deviation from the UI design note, accepted by the UI review: a set is a one-line summary and the steppers' parsing and steps stay with the logging page; the inputs hold `domain/sessions.raw_texts` and are read by the same `set_draft`, so no second conversion exists. Real-iPhone check of the decimal keypad is a user validation.
+
+**D-224 — The prompt catalog is built from the existing readers, one query per exercise (`storage/exercises.prompt_catalog` composing them), not a dedicated three-query read; measured 23 ms for 150 exercises.**
+Accepted default, reversible. Supersedes the « three queries » of the A2 design note §B.6. Rejected: a dedicated read (a second implementation of exercise fields, invariant 2) while the measure is far under the budget (the draft page stays under 1 s, D-211).
+
+**D-225 — Prompt `session-v1` clarifications: an unmatched item's sets carry `measures: []`; `said` is the words as spoken, never the catalog name; a set `type` of null is read as `work`.**
+Refines D-208. The prompt text is the design note's §B.7, identical to `src/upkeep/prompts/session-v1.txt`; its SHA-256 pin covers them, so any further change needs `session-v2`.

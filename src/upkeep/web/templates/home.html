@@ -18,5 +18,8 @@
 {% else %}
 {% include "home_start_form.html" %}
 {% endif %}
+{% if ai_features(request).audio_session %}
+<div class="actions"><a class="button" href="/seance-audio">{{ t("home.audio_entry") }}</a></div>
+{% endif %}
 {% include "home_summary.html" %}
 {% endblock %}

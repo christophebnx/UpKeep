@@ -148,17 +148,32 @@ def _charge_miss(connection: sa.Connection, now: datetime) -> PairingResult:
     return PairingResult(outcome, remaining_attempts=remaining)
 
 
+def _live_row(connection: sa.Connection, token: str, now: datetime) -> tuple[sa.Row, datetime | None] | None:
+    """The device row holding `token` and its last use, when its token is still valid; else None."""
+    row = queries.device_by_token_hash(connection, rules.hash_secret(token))
+    if row is None:
+        return None
+    last_seen = from_text(row.last_seen_at) if row.last_seen_at else None
+    return (row, last_seen) if rules.token_valid(last_seen, now) else None
+
+
+def is_paired(engine: Engine, token: str, now: datetime) -> bool:
+    """Whether `token` belongs to an active paired device. Read-only: nothing is touched or renewed."""
+    if not rules.looks_like_token(token):
+        return False
+    with engine.connect() as connection:
+        return _live_row(connection, token, now) is not None
+
+
 def authenticate(engine: Engine, token: str, now: datetime) -> Device | None:
     """The active device holding `token`, or None; refreshes its last use at most once an hour."""
     if not rules.looks_like_token(token):
         return None
     with engine.begin() as connection:
-        row = queries.device_by_token_hash(connection, rules.hash_secret(token))
-        if row is None:
+        found = _live_row(connection, token, now)
+        if found is None:
             return None
-        last_seen = from_text(row.last_seen_at) if row.last_seen_at else None
-        if not rules.token_valid(last_seen, now):
-            return None
+        row, last_seen = found
         renewed = rules.needs_renewal(last_seen, now)
         if renewed:
             queries.touch(connection, row.id, to_text(now))

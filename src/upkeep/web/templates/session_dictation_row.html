@@ -1,0 +1,4 @@
+{# A row re-rendered (a pick, a checkbox or a type change) and the commit bar's counts out of band. #}
+{% from "_session_dictation.html" import draft_row, total with context %}
+{{ draft_row(row) }}
+{{ total(true) }}
