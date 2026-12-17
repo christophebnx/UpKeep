@@ -178,7 +178,7 @@ def test_an_unavailable_ai_leaves_a_failed_text_that_can_be_retried(
     llm.script(LlmError("ai_unreachable"), json.dumps(EXTRACTION))  # the first call fails
     url = capture(ai_client)
     failed = ai_client.get(url, headers=PAGE)
-    assert TEXT("meal_text.error.ai_unreachable") in failed.text and TEXT("action.retry") in failed.text
+    assert TEXT("ai_input.error.ai_unreachable") in failed.text and TEXT("action.retry") in failed.text
     assert triggers_without_slot(failed.text) == []
     assert ai_client.post(f"{url}/analyse", json={}, headers=HTMX).status_code == 204
     assert TEXT("meal_text.state.unresolved") in ai_client.get(url, headers=PAGE).text

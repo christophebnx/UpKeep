@@ -1,0 +1,61 @@
+"""HTTP helpers of every AI page (A1, V1, D-162, D-211): the router dependency that hides the
+feature without an adapter, and the long request timeout of the controls that call the AI.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from fastapi import HTTPException, Request
+from fastapi.responses import Response
+
+from upkeep.services.ai_inputs import AiInputError
+from upkeep.web.forms import NO_ERRORS
+
+DEFAULT_TIMEOUT_S = 60
+LLM_CALLS = 2
+LLM_MARGIN_S = 10
+
+
+def require_llm(request: Request) -> None:
+    """404 on every route of a router when no AI adapter is configured."""
+    if request.app.state.llm is None:
+        raise HTTPException(status_code=404)
+
+
+def timeout_ms(request: Request) -> int:
+    """The htmx timeout of a control that calls the AI: two calls and a margin (D-162)."""
+    aiport = request.app.state.settings.aiport
+    seconds = aiport.timeout_seconds if aiport else DEFAULT_TIMEOUT_S
+    return (LLM_CALLS * seconds + LLM_MARGIN_S) * 1000
+
+
+def redirect(url: str) -> Response:
+    """`204` with `HX-Redirect`: the answer of every successful AI write."""
+    return Response(status_code=204, headers={"HX-Redirect": url})
+
+
+def base_context(request: Request, section: str, **overrides: Any) -> dict[str, Any]:
+    """The context every AI page starts from: section, long timeout, no errors, no announcement."""
+    context: dict[str, Any] = {
+        "section": section,
+        "timeout_ms": timeout_ms(request),
+        "errors": NO_ERRORS,
+        "row_errors": {},
+        "slot": "",
+        "announce": None,
+    }
+    return {**context, **overrides}
+
+
+def reprocess_response(
+    request: Request, base: str, raw_id: int, run: Callable[[], None], again: Callable[[str], Response]
+) -> Response:
+    """Run a reprocess: success → the same page (`HX-Redirect`); a refusal (`AiInputError`) → `again`
+    called with the message for the page's slot."""
+    try:
+        run()
+    except AiInputError as error:
+        return again(str(request.app.state.catalog.text(f"catalog.error.{error.code}")))
+    return redirect(f"{base}/{raw_id}")

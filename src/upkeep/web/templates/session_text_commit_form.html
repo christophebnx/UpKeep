@@ -1,0 +1,54 @@
+{# The draft form: where the sets go, the rows and the commit bar. Every row change is a GET
+   re-render (nothing written); the picks live in the form values until « Ajouter ». #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import oob_announce %}
+{% from "_labels.html" import LOCATION_KEYS %}
+{% from "_session_text_row.html" import draft_row with context %}
+{% set target = view.target %}
+<form id="brouillon-formulaire" class="form" hx-post="/seance-texte/{{ view.id }}/validation" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#brouillon-formulaire button">
+  {{ form_status(slot, "error" if slot else "") }}
+  <fieldset class="target">
+    <legend class="field__label">{{ t("session_text.target_legend") }}</legend>
+    {% if target.open is not none and target.default == "open" %}
+    <div class="chips">
+      <label class="chip"><input class="chip__input" type="radio" name="target" value="open"{% if chosen.target == "open" %} checked{% endif %}>{{ t("session_text.target_open") }}</label>
+      <label class="chip"><input class="chip__input" type="radio" name="target" value="new"{% if chosen.target != "open" %} checked{% endif %}>{{ t("session_text.target_new") }}</label>
+    </div>
+    <p class="muted">{{ t("session_text.target_open_since", time=show.local_time(target.open.started_at, target.open.time_zone)) }}</p>
+    {% else %}
+    <input type="hidden" name="target" value="new">
+    <p>{{ t("session_text.target_new_on", date=show.short_date(chosen.local_date)) }}</p>
+    {% endif %}
+    <p class="muted">{{ t({"past": "session_text.target_new_past", "today": "session_text.target_new_today", "other_open": "session_text.target_new_closed"}[target.new_note]) }}</p>
+  </fieldset>
+  <details class="when">
+    <summary class="button">{{ t("session_text.change_when") }}</summary>
+    <div class="field">
+      <label class="field__label" for="brouillon-date">{{ t("food_log.date_label") }}</label>
+      <input class="input" id="brouillon-date" name="local_date" type="date" value="{{ chosen.local_date }}" required>
+    </div>
+    <fieldset class="chips">
+      <legend class="field__label">{{ t("home.location_legend") }}</legend>
+      {% for place in locations %}
+      <label class="chip"><input class="chip__input" type="radio" name="location" value="{{ place }}"{% if place == chosen.location %} checked{% endif %}>{{ t(LOCATION_KEYS[place]) }}</label>
+      {% endfor %}
+    </fieldset>
+  </details>
+  <h2>{{ t("session_text.your_text") }}</h2>
+  <blockquote class="raw-text">{{ view.text }}</blockquote>
+  {% if view.rows %}
+  <p class="muted">{{ t("session_text.draft_intro") }}</p>
+  {% for row in view.rows %}
+  {{ draft_row(row) }}
+  {% endfor %}
+  {% include "_session_text_bar.html" %}
+  {% else %}
+  <p>{{ t("session_text.empty_result") }}</p>
+  <div class="commit-bar">
+    <p id="chargement-analyse" class="loading htmx-indicator" role="status">{{ t("ai_input.loading") }}</p>
+    <button class="button button--primary" type="button" hx-post="/seance-texte/{{ view.id }}/analyse" hx-swap="none" hx-request='{"timeout": {{ timeout_ms }}}' hx-indicator="#chargement-analyse" hx-disabled-elt="this">{{ t("action.retry") }}</button>
+    <a class="button" href="/seance-texte?date={{ view.local_date }}">{{ t("session_text.another") }}</a>
+  </div>
+  {% endif %}
+</form>
+{{ oob_announce(announce) }}

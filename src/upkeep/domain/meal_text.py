@@ -5,40 +5,42 @@ rules. No call is made here: `services/meal_text` talks to the AI through `servi
 
 from __future__ import annotations
 
-import json
-import re
 from dataclasses import dataclass
 from datetime import time
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import Field, StringConstraints
 
 from upkeep.domain import units
+from upkeep.domain.ai_answer import (
+    PROBLEM_MAX as PROBLEM_MAX,
+)
+from upkeep.domain.ai_answer import (
+    SYSTEM,
+    USER,
+    AnswerError,
+    Message,
+    Strict,
+    read_model,
+    retry_request,
+    schema_text,
+)
 from upkeep.domain.catalog import Problem, choice_input, date_input, raise_if, text_input
-from upkeep.domain.errors import DomainError
 from upkeep.domain.vocabulary import FOOD_STATES, MEALS
 
 PROMPT_VERSION = "meal-v1"
 ESTIMATE_PROMPT_VERSION = "estimate-v1"
 TEXT_MAX = 2000
-PROBLEM_MAX = 500
-PROBLEM_ERRORS = 3
 ITEMS_MAX = 30
 PARTS_MAX = 12
-SYSTEM, USER, ASSISTANT = "system", "user", "assistant"
 MASS_UNITS = {"g": 1, "kg": 1000}
 VOLUME_UNITS = {"ml": 1, "cl": 10, "l": 1000}
 
 _Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 _Unit = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
-_FENCE = re.compile(r"^```[A-Za-z]*\s*\n?(.*?)\n?```$", re.DOTALL)
 
 
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class ExtractedPart(_Strict):
+class ExtractedPart(Strict):
     """A component of a composite dish, as the text says it."""
 
     name: _Name
@@ -52,13 +54,13 @@ class ExtractedItem(ExtractedPart):
     parts: Annotated[list[ExtractedPart], Field(min_length=1, max_length=PARTS_MAX)] | None = None
 
 
-class MealExtraction(_Strict):
+class MealExtraction(Strict):
     """What the AI found in the text, in text order."""
 
     items: Annotated[list[ExtractedItem], Field(max_length=ITEMS_MAX)]
 
 
-class NutrientEstimate(_Strict):
+class NutrientEstimate(Strict):
     """An estimate of one food, per 100 g (D-165)."""
 
     state: str | None
@@ -72,27 +74,12 @@ class NutrientEstimate(_Strict):
     salt_g: Annotated[float, Field(ge=0, le=100)] | None
 
 
-class AnswerError(DomainError):
-    """The AI's answer cannot be used; `problem` is a short English summary for the retry."""
-
-    def __init__(self, problem: str) -> None:
-        super().__init__(problem)
-        self.problem = problem
-
-
-Message = tuple[str, str]
-
-
-def _schema_text(model: type[BaseModel]) -> str:
-    return json.dumps(model.model_json_schema(), sort_keys=True, ensure_ascii=False)
-
-
 def system_prompt() -> str:
     """The system message of `PROMPT_VERSION`: the generated schema and the rules."""
     return (
         "You split a meal description into the foods eaten.\n"
         "Answer with one JSON object only: no prose, no code fence.\n"
-        f"The JSON Schema of the object:\n{_schema_text(MealExtraction)}\n"
+        f"The JSON Schema of the object:\n{schema_text(MealExtraction)}\n"
         "Rules:\n"
         "- Keep each name in the language and words of the text, singular, without a brand unless written.\n"
         "- Never give calories, nutrients or any nutritional value.\n"
@@ -119,53 +106,14 @@ def extraction_messages(text: str) -> list[Message]:
     return [(SYSTEM, system_prompt()), (USER, _user_message(text))]
 
 
-def retry_request(messages: list[Message], bad_output: str, problem: str) -> list[Message]:
-    """`messages` (the first request), the unusable answer (left out when blank: aiport refuses a
-    blank message) and the request to fix it: the one retry builder of every prompt."""
-    retry = list(messages)
-    if bad_output.strip():
-        retry.append((ASSISTANT, bad_output))
-    retry.append(
-        (
-            USER,
-            f"Your previous answer could not be used: {problem}. "
-            "Reply again with only one JSON object that follows the schema.",
-        )
-    )
-    return retry
-
-
 def retry_messages(text: str, bad_output: str, problem: str) -> list[Message]:
     """The extraction request, the unusable answer and the request to fix it."""
     return retry_request(extraction_messages(text), bad_output, problem)
 
 
-def _json_of(output: str) -> object:
-    body = output.strip()
-    fenced = _FENCE.match(body)
-    if fenced:
-        body = fenced.group(1).strip()
-    try:
-        return json.loads(body)
-    except json.JSONDecodeError as error:
-        raise AnswerError(f"not valid JSON ({error.msg})") from None
-
-
-def _read[M: BaseModel](model: type[M], output: str) -> M:
-    data = _json_of(output)
-    try:
-        return model.model_validate(data)
-    except ValidationError as error:
-        parts = [
-            f"{'.'.join(str(p) for p in e['loc']) or 'root'}: {e['msg']}"
-            for e in error.errors()[:PROBLEM_ERRORS]
-        ]
-        raise AnswerError("; ".join(parts)[:PROBLEM_MAX]) from None
-
-
 def read_extraction(output: str) -> MealExtraction:
     """The validated extraction of the AI's `output`, else `AnswerError`."""
-    return _read(MealExtraction, output)
+    return read_model(MealExtraction, output)
 
 
 def estimate_system_prompt() -> str:
@@ -173,7 +121,7 @@ def estimate_system_prompt() -> str:
     return (
         "You estimate the nutrients of one food, per 100 g.\n"
         "Answer with one JSON object only: no prose, no code fence.\n"
-        f"The JSON Schema of the object:\n{_schema_text(NutrientEstimate)}\n"
+        f"The JSON Schema of the object:\n{schema_text(NutrientEstimate)}\n"
         "Rules: `state` is one of "
         f"{', '.join(FOOD_STATES)} or null; energy in kcal; masses in grams; null when unknown."
     )
@@ -186,7 +134,7 @@ def estimate_messages(name: str) -> list[Message]:
 
 def read_estimate(output: str) -> NutrientEstimate:
     """The validated estimate of the AI's `output`, else `AnswerError`."""
-    estimate = _read(NutrientEstimate, output)
+    estimate = read_model(NutrientEstimate, output)
     if estimate.state is not None and estimate.state not in FOOD_STATES:
         raise AnswerError("state: unknown state")
     return estimate

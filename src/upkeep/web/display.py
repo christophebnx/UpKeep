@@ -19,11 +19,14 @@ from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, Nutriti
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
+from upkeep.domain.report_resolution import grams_of
+from upkeep.domain.session_report import ReportedSets
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
 from upkeep.services.goals import GoalView
 from upkeep.services.nutrition_plans import PlanView
+from upkeep.services.session_text import Reason
 from upkeep.services.sessions import FieldInfo
 from upkeep.web.locale import Catalog
 
@@ -414,7 +417,7 @@ class Display:
 
     def ai_error(self, code: str | None) -> str:
         """The sentence of a stored AI error code."""
-        return self._catalog.text(f"meal_text.error.{code or 'ai_failed'}")
+        return self._catalog.text(f"ai_input.error.{code or 'ai_failed'}")
 
     def items_count(self, count: int) -> str:
         """« 1 élément », « 2 éléments »."""
@@ -425,6 +428,89 @@ class Display:
         number = None if quantity is None else units.grouped(f"{quantity:g}".replace(".", ","))
         text = ", ".join(part for part in (name, " ".join(p for p in (number, unit) if p)) if part)
         return self._catalog.text("meal_text.said", text=text)
+
+    # --- session reports (V1, docs/ui-spec.md "V1 — Strings")
+
+    def report_status(self, status: str) -> str:
+        """« En cours », « À valider », « Échec », « Ajouté »."""
+        return self._catalog.text(f"session_text.status.{status}")
+
+    def report_state(self, state: str) -> str:
+        """« Reconnu », « À vérifier », « À compléter »."""
+        return self._catalog.text(f"session_text.state.{state}")
+
+    def report_summary(self, exercises: int, sets: int) -> str:
+        """« 2 exercices · 6 séries »."""
+        text = self._catalog.text
+        return self._join_parts(
+            text("session_text.exercises_count." + ("one" if exercises < 2 else "other"), count=exercises),
+            text("session_text.sets_count." + ("one" if sets < 2 else "other"), count=sets),
+        )
+
+    def report_commit(self, count: int) -> str:
+        """« Ajouter 1 série » / « Ajouter 6 séries »."""
+        return self._catalog.text("session_text.commit." + ("one" if count < 2 else "other"), count=count)
+
+    def report_count(self, sets: int, exercises: int) -> str:
+        """« 6 séries sur 2 exercices »."""
+        text = self._catalog.text
+        return text(
+            "session_text.count",
+            sets=text("session_text.sets_count." + ("one" if sets < 2 else "other"), count=sets),
+            exercises=text(
+                "session_text.exercises_count." + ("one" if exercises < 2 else "other"), count=exercises
+            ),
+        )
+
+    def _join_parts(self, *parts: str) -> str:
+        return VALUE_SEPARATOR.join(parts)
+
+    def report_line(self, line: ReportedSets) -> str:
+        """What was said of a line of sets: « 3 x 8 à 80 kg », « 1:30 · 5 km »."""
+        if line.reps is not None:
+            head = (
+                self._catalog.text("session_text.said_times", count=line.count, reps=line.reps)
+                if line.count > 1
+                else str(line.reps)
+            )
+        else:
+            head = self._catalog.text("session_text.said_count", count=line.count) if line.count > 1 else ""
+        if line.weight_kg is not None:
+            load = self.value("weight", grams_of(line.weight_kg))
+            head = self._catalog.text("session_text.said_load", head=head, load=load) if head else load
+        parts = [head] if head else []
+        if line.duration_s is not None:
+            parts.append(self.value("duration", line.duration_s))
+        if line.distance_m is not None:
+            parts.append(self.value("distance", line.distance_m))
+        return VALUE_SEPARATOR.join(parts)
+
+    def report_reason(self, reason: Reason) -> str:
+        """The sentence of a reason of a row or a set."""
+        params = dict(reason.params)
+        if reason.code == "not_recorded":
+            quantity = str(params["quantity"])
+            value = params["value"]
+            assert isinstance(value, int | float)
+            field_key = {
+                "reps": "reps",
+                "weight_kg": "weight",
+                "duration_s": "duration",
+                "distance_m": "distance",
+            }[quantity]
+            shown = {
+                "reps": lambda: f"{value} {self.quantity('reps').lower()}",
+                "weight_kg": lambda: self.value("weight", grams_of(float(value))),
+                "duration_s": lambda: self.value("duration", int(value)),
+                "distance_m": lambda: self.value("distance", int(value)),
+            }[quantity]()
+            return self._catalog.text(
+                "session_text.reason.not_recorded",
+                quantity=shown,
+                exercise=params["exercise"],
+                field=self._catalog.text(f"session_text.not_recorded_field.{field_key}"),
+            )
+        return self._catalog.text(f"session_text.reason.{reason.code}")
 
     # --- goals (C1, docs/ui-spec.md "C1 — Objectifs list")
 

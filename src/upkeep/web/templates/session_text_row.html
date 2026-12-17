@@ -1,0 +1,6 @@
+{# One row re-rendered (a pick or a stepper tap) and the commit bar out of band. #}
+{% from "_session_text_row.html" import draft_row with context %}
+{% from "_fields.html" import oob_announce %}
+{{ draft_row(row) }}
+{% with oob = true %}{% include "_session_text_bar.html" %}{% endwith %}
+{{ oob_announce(announce) }}

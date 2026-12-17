@@ -1,0 +1,21 @@
+{# Search results of one row: a button picks the exercise for it. #}
+{% from "_fields.html" import oob_announce %}
+{% set rid = key | replace(".", "-") %}
+{% set base = "/seance-texte/" ~ raw_id ~ "/exercices/" ~ key %}
+{% if exercises %}
+<ul class="rows rows--pick">
+  {% for item in exercises %}
+  <li>
+    <button class="row__pick" type="button" hx-get="{{ base }}?exercice={{ item.id }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML">
+      <span class="row__title">{{ item.draft.name }}</span>
+    </button>
+  </li>
+  {% endfor %}
+</ul>
+{% if q %}{{ oob_announce(t("foods.results", count=exercises | length)) }}{% endif %}
+{% elif q %}
+<div class="empty">
+  <p class="empty__title">{{ t("session_text.no_match") }}</p>
+  <div class="actions actions--inline"><a class="button" href="/exercices/nouveau">{{ t("session_text.create_exercise") }}</a></div>
+</div>
+{% endif %}

@@ -29,5 +29,6 @@
   </div>
   <button class="button start__free" name="template_id" value="" aria-describedby="demarrer-libre-aide">{{ t("home.free_session") }}</button>
   <p id="demarrer-libre-aide" class="field__hint">{{ t("home.free_session_hint") }}</p>
+  {% if ai_enabled %}<a class="button start__dictate" href="/seance-texte">{{ t("session_text.entry_home") }}</a>{% endif %}
 </form>
 {{ oob_announce(errors.first_message) }}

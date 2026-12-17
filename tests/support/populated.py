@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
@@ -23,6 +24,8 @@ from upkeep.domain.catalog import ValueInput
 from upkeep.domain.ciqual import CiqualFood
 from upkeep.domain.foods import Nutrients
 from upkeep.domain.meal_resolution import CommitBody, CommitItem
+from upkeep.domain.report_resolution import CommitBody as ReportCommitBody
+from upkeep.domain.report_resolution import ExercisePick, SetPick
 from upkeep.domain.timestamps import to_text
 from upkeep.services import (
     body,
@@ -36,6 +39,7 @@ from upkeep.services import (
     profile,
     progress,
     recipes,
+    session_text,
     templates,
     variables,
 )
@@ -313,6 +317,20 @@ def _raw_inputs(engine: Engine) -> None:
     meal_text.discard(engine, USER, dropped, NOW)
 
 
+def _session_reports(engine: Engine) -> None:
+    """Two session reports: a committed one (a closed session on 20 October) and a failed one."""
+    form = session_text.ReportForm("développé couché 1 fois 8 à 60 kg", "2026-10-20")
+    today = date(2026, 11, 3)
+    committed = session_text.submit(engine, FakeLlm(), USER, form, NOW, today)
+    press = next(
+        e.id for e in exercises.list_exercises(engine, USER) if e.draft.name.startswith("Développé couché")
+    )
+    sets = (SetPick("0.0", "work", {"reps": "8", "weight": "60"}),)
+    body = ReportCommitBody("new", "2026-10-20", "gym", (ExercisePick("0", press, False, sets),))
+    session_text.commit(engine, USER, committed, body, NOW, today, ZoneInfo("Europe/Brussels"))
+    session_text.submit(engine, FakeLlm(LlmError("ai_timeout", "provider_timeout")), USER, form, NOW, today)
+
+
 def _optional_columns(engine: Engine, press: int) -> None:
     """Set the columns that no service flow above reaches (D-191: every exported column holds a
     value in the dump): defaults of fields, a template link, a note, a text setting, endurance
@@ -402,6 +420,7 @@ def populate(engine: Engine) -> None:
     _body(engine)
     _foods(engine)
     _raw_inputs(engine)
+    _session_reports(engine)
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)
     _optional_columns(engine, press)

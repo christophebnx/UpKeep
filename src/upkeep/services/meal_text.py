@@ -7,7 +7,7 @@ page until `commit`, which is one transaction.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -34,29 +34,22 @@ from upkeep.domain.meal_resolution import (
 )
 from upkeep.domain.search import Prepared, prepare
 from upkeep.domain.timestamps import to_text
+from upkeep.services import ai_inputs
 from upkeep.services import food_log as log_service
 from upkeep.services import foods as food_service
-from upkeep.services.llm import LlmError, LlmMessage, LlmPort
+from upkeep.services.ai_inputs import AiInputError
+from upkeep.services.llm import LlmError, LlmPort
 from upkeep.storage import db
 from upkeep.storage import food_log as log_queries
 from upkeep.storage import foods as food_queries
 from upkeep.storage import raw_inputs as queries
 
 RECENT_LIMIT = 20
-SNIPPET_CHARS = 80
-INVALID_ANSWER = "invalid_answer"
+SNIPPET_CHARS = ai_inputs.SNIPPET_CHARS
+SUBJECT = "meal"
 DEFAULT_GRAMS = "100"
 DEFAULT_SERVINGS = "1"
 PRECISION = "estimated"
-
-
-class MealTextError(Exception):
-    """A raw input operation failed; `code` is a key of `catalog.error.*` or `meal_text.error.*`."""
-
-    def __init__(self, code: str, upstream_code: str | None = None) -> None:
-        super().__init__(code)
-        self.code = code
-        self.upstream_code = upstream_code
 
 
 @dataclass(frozen=True)
@@ -179,98 +172,41 @@ class _Reference:
 # --- capture and parse
 
 
-def _messages(pairs: Sequence[tuple[str, str]]) -> list[LlmMessage]:
-    return [LlmMessage(role, content) for role, content in pairs]
-
-
 def submit(engine: Engine, llm: LlmPort, user_id: int, form: CaptureForm, now: datetime, today: date) -> int:
     """Validate the form, store the text as `pending`, parse it; returns the id whatever the outcome
     (an AI failure is a stored state). A refused form raises `CatalogError`, nothing stored."""
     draft = rules.capture_draft(form.text, form.local_date, form.meal, today.isoformat())
-    with engine.begin() as connection:
-        raw_id = queries.insert_meal(
-            connection, user_id, draft.text, draft.local_date, draft.meal, rules.PROMPT_VERSION, to_text(now)
-        )
-    _parse(engine, llm, raw_id, draft.text, now)
+    raw_id = ai_inputs.store(
+        engine, user_id, SUBJECT, draft.text, draft.local_date, draft.meal, rules.PROMPT_VERSION, now
+    )
+    ai_inputs.parse_stored(
+        engine, llm, raw_id, rules.extraction_messages(draft.text), rules.read_extraction, now
+    )
     return raw_id
 
 
-def _ask(llm: LlmPort, text: str) -> tuple[rules.MealExtraction, str, str | None]:
-    """The validated extraction with the model and run id; one retry on an invalid answer."""
-    answer = llm.run(_messages(rules.extraction_messages(text)))
-    try:
-        if answer.truncated:
-            raise rules.AnswerError("the answer was cut before its end")
-        return rules.read_extraction(answer.output), answer.model, answer.run_id
-    except rules.AnswerError as error:
-        problem = error.problem
-    retry = llm.run(_messages(rules.retry_messages(text, answer.output, problem)))
-    if retry.truncated:
-        raise MealTextError(INVALID_ANSWER)
-    try:
-        return rules.read_extraction(retry.output), retry.model, retry.run_id
-    except rules.AnswerError:
-        raise MealTextError(INVALID_ANSWER) from None
-
-
-@dataclass(frozen=True)
-class _Outcome:
-    """What one attempt to parse produced, as `storage/raw_inputs.write_outcome` stores it."""
-
-    status: str
-    model: str
-    run_id: str | None = None
-    parse_json: str | None = None
-    error_code: str | None = None
-    upstream_code: str | None = None
-
-
-def _parse(engine: Engine, llm: LlmPort, raw_id: int, text: str, now: datetime) -> None:
-    """Call the AI, then write the outcome (guarded: not once committed or discarded)."""
-    outcome = _Outcome("failed", llm.model)
-    try:
-        extraction, model, run_id = _ask(llm, text)
-        outcome = _Outcome("parsed", model, run_id=run_id, parse_json=extraction.model_dump_json())
-    except LlmError as error:
-        outcome = _Outcome("failed", llm.model, error_code=error.code, upstream_code=error.upstream_code)
-    except MealTextError as error:
-        outcome = _Outcome("failed", llm.model, error_code=error.code)
-    with engine.begin() as connection:
-        queries.write_outcome(
-            connection,
-            raw_id,
-            status=outcome.status,
-            processed_at=to_text(now),
-            model=outcome.model,
-            run_id=outcome.run_id,
-            parse_json=outcome.parse_json,
-            error_code=outcome.error_code,
-            upstream_code=outcome.upstream_code,
-        )
-
-
 def _live(connection: sa.Connection, user_id: int, raw_id: int) -> sa.Row:
-    row = queries.get(connection, user_id, raw_id)
-    if row is None:
-        raise NotFoundError(f"no raw input {raw_id}")
-    return row
+    return ai_inputs.live(connection, user_id, raw_id, SUBJECT)
 
 
 def reprocess(engine: Engine, llm: LlmPort, user_id: int, raw_id: int, now: datetime) -> None:
     """Parse the text again (not once committed); the previous parse is replaced."""
-    with engine.begin() as connection:
-        row = _live(connection, user_id, raw_id)
-        if row.status == "committed":
-            raise MealTextError("raw_input_committed")
-        queries.mark_pending(connection, raw_id, rules.PROMPT_VERSION)
-    _parse(engine, llm, raw_id, row.text, now)
+    ai_inputs.reprocess(
+        engine,
+        llm,
+        user_id,
+        raw_id,
+        SUBJECT,
+        rules.PROMPT_VERSION,
+        rules.extraction_messages,
+        rules.read_extraction,
+        now,
+    )
 
 
 def discard(engine: Engine, user_id: int, raw_id: int, now: datetime) -> None:
     """Soft delete a raw input (a committed one too: its entries stay)."""
-    with engine.begin() as connection:
-        _live(connection, user_id, raw_id)
-        queries.soft_delete(connection, raw_id, to_text(now))
+    ai_inputs.discard(engine, user_id, raw_id, SUBJECT, now)
 
 
 def _count(row: sa.Row) -> int | None:
@@ -281,8 +217,7 @@ def _count(row: sa.Row) -> int | None:
 
 def recent(engine: Engine, user_id: int, limit: int = RECENT_LIMIT) -> list[RawInputSummary]:
     """The latest live raw inputs, newest first."""
-    with db.read_transaction(engine) as connection:
-        rows = queries.recent(connection, user_id, limit)
+    rows = ai_inputs.recent_rows(engine, user_id, SUBJECT, limit)
     return [
         RawInputSummary(r.id, r.created_at, r.local_date, r.meal, r.text[:SNIPPET_CHARS], r.status, _count(r))
         for r in rows
@@ -560,20 +495,12 @@ def _item_name(engine: Engine, user_id: int, raw_id: int, key: str) -> str:
 
 def estimate(engine: Engine, llm: LlmPort, user_id: int, raw_id: int, key: str) -> food_service.FoodForm:
     """The N1 food form prefilled from an AI estimate of the row's item (D-165): a second call,
-    nothing written. Failures raise `MealTextError`."""
+    nothing written. Failures raise `AiInputError`."""
     name = _item_name(engine, user_id, raw_id, key)
-    messages = _messages(rules.estimate_messages(name))
     try:
-        answer = llm.run(messages)
-        try:
-            found = rules.read_estimate(answer.output)
-        except rules.AnswerError as error:
-            retry = rules.retry_request(rules.estimate_messages(name), answer.output, error.problem)
-            found = rules.read_estimate(llm.run(_messages(retry)).output)
+        found = ai_inputs.ask(llm, rules.estimate_messages(name), rules.read_estimate).value
     except LlmError as error:
-        raise MealTextError(error.code, error.upstream_code) from None
-    except rules.AnswerError:
-        raise MealTextError(INVALID_ANSWER) from None
+        raise AiInputError(error.code, error.upstream_code) from None
     texts = rules.estimate_form_texts(found)
     state = texts.pop("state")
     return food_service.FoodForm(name, state, food_rules.LOW, texts)
@@ -593,36 +520,26 @@ def create_estimated_food(
 def _remember(connection: sa.Connection, user_id: int, food_id: int, corrections: Corrections) -> None:
     """Save a row's corrections; one refused by its own rule is skipped, never blocking."""
     if corrections.alias is not None:
-        _skippable(
-            lambda: food_service.add_alias_in(connection, user_id, food_id, corrections.alias), connection
+        ai_inputs.skippable(
+            connection, lambda: food_service.add_alias_in(connection, user_id, food_id, corrections.alias)
         )
     portion = corrections.portion
     if portion is None:
         return
     grams = str(portion.grams)
     if portion.rewrite_id is None:
-        _skippable(
-            lambda: food_service.add_portion_in(connection, user_id, food_id, portion.label, grams),
+        ai_inputs.skippable(
             connection,
+            lambda: food_service.add_portion_in(connection, user_id, food_id, portion.label, grams),
         )
     else:
         rewrite_id = portion.rewrite_id
-        _skippable(
+        ai_inputs.skippable(
+            connection,
             lambda: food_service.update_portion_in(
                 connection, user_id, food_id, rewrite_id, portion.label, grams
             ),
-            connection,
         )
-
-
-def _skippable(write: Callable[[], object], connection: sa.Connection) -> None:
-    savepoint = connection.begin_nested()
-    try:
-        write()
-    except (CatalogError, NotFoundError):
-        savepoint.rollback()
-        return
-    savepoint.commit()
 
 
 def commit(
@@ -638,9 +555,9 @@ def commit(
     with engine.begin() as connection:
         raw = _live(connection, user_id, raw_id)
         if raw.status == "committed":
-            raise MealTextError("raw_input_committed")
+            raise AiInputError("raw_input_committed")
         if raw.status != "parsed":
-            raise MealTextError("raw_input_not_parsed")
+            raise AiInputError("raw_input_not_parsed")
         extraction = rules.MealExtraction.model_validate_json(raw.parse_json)
         local_date, meal, items = resolution.commit_plan(extraction, body, today.isoformat())
         ref = _reference(connection, user_id, raw, [i.food_id for i in items if i.food_id is not None])

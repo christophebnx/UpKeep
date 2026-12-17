@@ -5,33 +5,20 @@ here is stored: the resolution is computed again on every read (invariant 9).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
 from upkeep.domain import search
+from upkeep.domain.ai_answer import HIGH, KEY_PATTERN, LOW, MEDIUM, NameMatch, alias_to_offer, match_name
 from upkeep.domain.catalog import CatalogError, Problem, choice_input, date_input, raise_if
 from upkeep.domain.food_log import ENTRY_MAX_G, SERVINGS_MAX
 from upkeep.domain.foods import PORTION_MAX_G, portion_key
 from upkeep.domain.indicators import half_up
 from upkeep.domain.meal_text import MASS_UNITS, VOLUME_UNITS, ExtractedPart, MealExtraction
-from upkeep.domain.text import normalise
 from upkeep.domain.vocabulary import MEALS
 
-HIGH, MEDIUM, LOW = "high", "medium", "low"
 OK, CHECK, UNRESOLVED = "ok", "check", "unresolved"
-ALTERNATIVES = 3
-MATCH_LIMIT = ALTERNATIVES + 1
-KEY_PATTERN = re.compile(r"^\d{1,2}(\.\d{1,2})?$")
-_TIER_CONFIDENCE = {
-    search.EXACT: HIGH,
-    search.PREFIX: MEDIUM,
-    search.TOKENS: MEDIUM,
-    search.INITIALS: LOW,
-    search.SUBSTRING: LOW,
-    search.FUZZY: LOW,
-}
 
 
 @dataclass(frozen=True)
@@ -54,13 +41,13 @@ class FoodFacts:
     portions: tuple[PortionFact, ...] = ()
 
 
-@dataclass(frozen=True)
-class FoodMatch:
-    """The best food for a name, its confidence and the next candidates."""
+class FoodMatch(NameMatch):
+    """The best food for a name (a `NameMatch`: `id` is the food id)."""
 
-    food_id: int
-    confidence: str
-    alternatives: tuple[int, ...]
+    @property
+    def food_id(self) -> int:
+        """The matched food's id."""
+        return self.id
 
 
 @dataclass(frozen=True)
@@ -96,15 +83,9 @@ def _fraction(number: float) -> Fraction:
 def match_food(
     name: str, candidates: Sequence[search.Candidate | search.Prepared], recent: Sequence[int]
 ) -> FoodMatch | None:
-    """The best candidate for `name` with its confidence (D-163), or None."""
-    found = search.ranked(name, candidates, limit=MATCH_LIMIT, recent=recent)
-    if not found:
-        return None
-    best_id, tier = found[0]
-    confidence = _TIER_CONFIDENCE[tier]
-    if tier == search.EXACT and len(found) > 1 and found[1][1] == search.EXACT:
-        confidence = MEDIUM
-    return FoodMatch(best_id, confidence, tuple(food_id for food_id, _ in found[1:]))
+    """The best food for `name` with its confidence (D-163), or None."""
+    found = match_name(name, candidates, recent)
+    return None if found is None else FoodMatch(found.id, found.confidence, found.alternatives)
 
 
 def _grams(value: Fraction) -> int | None:
@@ -268,11 +249,13 @@ def corrections(
     """The alias and the portion a corrected row offers to remember (D-164); `food` is the final one."""
     if food is None or final_food_id is None:
         return Corrections()
-    alias = None
-    if final_food_id != auto_food_id:
-        known = {normalise(food.name), *(normalise(a) for a in food.aliases)}
-        if normalise(item.name) not in known:
-            alias = item.name
+    alias = alias_to_offer(
+        item.name,
+        auto_id=auto_food_id,
+        final_id=final_food_id,
+        owner_name=food.name,
+        owner_aliases=food.aliases,
+    )
     return Corrections(alias, _portion_correction(item, final_grams, food))
 
 

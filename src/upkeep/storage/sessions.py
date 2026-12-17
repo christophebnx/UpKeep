@@ -64,8 +64,10 @@ def insert_session(
     started_at: str,
     location: str,
     template_id: int | None,
+    ended_at: str | None = None,
 ) -> int:
-    """Insert an open session and return its id; another open session → `SessionOpenError`."""
+    """Insert a session and return its id: open, or closed when `ended_at` is given (it then never
+    meets the open-session index); a second open session → `SessionOpenError`."""
     statement = sa.insert(session).values(
         user_id=user_id,
         local_date=local_date,
@@ -73,7 +75,8 @@ def insert_session(
         started_at=started_at,
         location=location,
         template_id=template_id,
-        status="open",
+        ended_at=ended_at,
+        status="open" if ended_at is None else "closed",
     )
     result = guarded_write(
         connection, lambda: connection.execute(statement), SessionOpenError("a session is already open")

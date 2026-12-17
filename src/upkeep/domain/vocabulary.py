@@ -67,7 +67,7 @@ ENTRY_PRECISIONS: tuple[str, ...] = ("weighed", "estimated")
 RAW_INPUT_KINDS: tuple[str, ...] = ("text",)
 """What a raw input is made of (A1, D-160); 2.x adds voice and photo."""
 
-RAW_INPUT_SUBJECTS: tuple[str, ...] = ("meal",)
+RAW_INPUT_SUBJECTS: tuple[str, ...] = ("meal", "session")
 """What a raw input describes (A1, D-160); 2.x adds session."""
 
 RAW_INPUT_STATUSES: tuple[str, ...] = ("pending", "parsed", "failed", "committed")

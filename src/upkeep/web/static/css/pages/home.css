@@ -92,3 +92,10 @@
     max-width: none;
   }
 }
+
+.start__dictate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--space-3);
+}

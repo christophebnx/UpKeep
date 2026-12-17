@@ -1,0 +1,96 @@
+{# One exercise of the draft (docs/ui-spec.md "V1 — Draft"): what was said beside the resolved
+   exercise, its state and reasons, one fieldset per set (include box, type chips, the exercise's
+   measure inputs as steppers), the exercise change and the remembered alias. Imported `with context`
+   (view, raw_id, row_errors, show). Every change is a GET re-render of the row: nothing is written. #}
+{% from "_session_fields.html" import label_text, inputmode, at_zero, word %}
+{% macro measure(f, s, base, rid) -%}
+{% set id = "serie-" ~ (s.key | replace(".", "-")) ~ "-" ~ f.name %}
+{% set name = f.name ~ "_" ~ s.key %}
+{% set value = s.texts.get(f.name) or "" %}
+{% set kind = f.field.kind %}
+{% if kind.kind in ("bool", "enum") or (kind.numeric and f.field.params.discrete_values) %}
+<div class="field">
+  <label class="field__label" for="{{ id }}">{{ label_text(f) }}</label>
+  <select class="input" id="{{ id }}" name="{{ name }}">
+    {% for item_value, text in show.choices(f, value) %}
+    <option value="{{ item_value }}"{% if item_value == value %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% elif f.field.stepped %}
+{% set step = show.value(kind.kind, f.field.params.increment, kind.scale, f.unit) %}
+<div class="stepper">
+  <label class="field__label" for="{{ id }}">{{ label_text(f) }}</label>
+  <div class="stepper__row">
+    <button type="button" class="button stepper__button" id="{{ id }}-moins" name="pas" value="{{ s.key }}:{{ f.name }}:down" hx-get="{{ base }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace" aria-label="{{ t('session.step_down', field=word(f), step=step) }}"{% if at_zero(value) %} disabled{% endif %}>−</button>
+    <input class="input stepper__input" id="{{ id }}" name="{{ name }}" type="text" inputmode="{{ inputmode(f) }}" value="{{ value }}" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="done" hx-get="{{ base }}" hx-trigger="change" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace">
+    <button type="button" class="button stepper__button" id="{{ id }}-plus" name="pas" value="{{ s.key }}:{{ f.name }}:up" hx-get="{{ base }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" hx-sync="closest form:replace" aria-label="{{ t('session.step_up', field=word(f), step=step) }}">+</button>
+  </div>
+</div>
+{% else %}
+<div class="field">
+  <label class="field__label" for="{{ id }}">{{ label_text(f) }}</label>
+  <input class="input" id="{{ id }}" name="{{ name }}" type="text" inputmode="{{ inputmode(f) }}" value="{{ value }}" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="done">
+</div>
+{% endif %}
+{%- endmacro %}
+{% macro draft_set(row, s, number, base, rid) -%}
+{% set sid = s.key | replace(".", "-") %}
+{% set message = row_errors.get(s.key, "") %}
+<fieldset class="draft-set draft-set--{{ s.state }}" id="serie-{{ sid }}">
+  <legend>{{ t("session_text.set_legend", n=number) }}</legend>
+  <p class="draft-set__said muted">{% if s.first_of_line %}{{ show.report_line(s.said) }}{% else %}{{ t("session_text.said_same") }}{% endif %}</p>
+  {% if message %}<p class="field__error" role="alert">{{ message }}</p>{% endif %}
+  <label class="choice draft-row__include"><input type="checkbox" name="include" value="{{ s.key }}" id="inclure-{{ sid }}"{% if row.exercise is none %} disabled aria-describedby="raison-{{ rid }}"{% elif s.included %} checked{% endif %} aria-label="{{ t('session_text.include_label', n=number, name=row.said_name) }}"> {{ t("session_text.include") }}</label>
+  {% if s.state != "ok" and row.exercise is not none %}<p><span class="tag">{{ show.report_state(s.state) }}</span></p>{% endif %}
+  {% if row.exercise is not none %}
+  <fieldset class="chips chips--row" id="type-{{ sid }}">
+    <legend class="visually-hidden">{{ t("session.set_type_legend") }}</legend>
+    {% for kind in s.types %}
+    <label class="chip"><input class="chip__input" type="radio" name="type_{{ s.key }}" value="{{ kind }}"{% if kind == s.type %} checked{% endif %}>{{ t({"warmup": "session.set_type.warmup", "work": "session.set_type.work", "rm_test": "session.set_type.rm_test"}[kind]) }}</label>
+    {% endfor %}
+  </fieldset>
+  <div class="draft-set__fields">
+    {% for f in s.fields if f.visible %}{{ measure(f, s, base, rid) }}{% endfor %}
+  </div>
+  {% for reason in s.reasons %}<p class="{{ 'draft-set__dropped' if reason.code == 'not_recorded' else 'muted' }}">{{ show.report_reason(reason) }}</p>{% endfor %}
+  {% endif %}
+</fieldset>
+{%- endmacro %}
+{% macro draft_row(row) -%}
+{% set rid = row.key | replace(".", "-") %}
+{% set key = row.key %}
+{% set base = "/seance-texte/" ~ view.id ~ "/exercices/" ~ key %}
+<fieldset class="draft-row draft-row--{{ row.state }}" id="ligne-{{ rid }}">
+  <legend>{{ t("session_text.said", text=row.said_name) }}</legend>
+  <p><span class="tag">{{ show.report_state(row.state) }}</span></p>
+  {% for reason in row.reasons %}<p id="raison-{{ rid }}" class="muted">{{ show.report_reason(reason) }}</p>{% endfor %}
+  {% if row.exercise is not none %}
+  <h3 class="draft-row__food" id="nom-{{ rid }}" tabindex="-1">{{ row.exercise.name }}{% if row.confidence in ("medium", "low") %} <span class="tag">{{ show.match_confidence(row.confidence) }}</span>{% endif %}</h3>
+  <input type="hidden" name="exercise_{{ key }}" value="{{ row.exercise.id }}">
+  {% endif %}
+  {% for s in row.sets %}{{ draft_set(row, s, loop.index, base, rid) }}{% endfor %}
+  {% if row.alias %}
+  <div class="draft-row__remember">
+    <label class="choice"><input type="checkbox" name="remember_{{ key }}" value="1" checked> {{ t("session_text.remember") }}</label>
+    <p class="muted">{{ t("session_text.remember_alias", alias=row.alias, exercise=row.exercise.name) }}</p>
+  </div>
+  {% endif %}
+  <details class="draft-row__change"{% if row.exercise is none %} open{% endif %}>
+    <summary class="button" aria-label="{{ t('session_text.change_exercise_aria', name=row.said_name) }}">{{ t("session_text.choose_exercise") if row.exercise is none else t("session_text.change_exercise") }}</summary>
+    {% if row.alternatives %}
+    <p class="field__label">{{ t("session_text.alternatives") }}</p>
+    <ul class="rows rows--pick">
+      {% for alt in row.alternatives %}
+      <li><button class="row__pick" type="button" hx-get="{{ base }}?exercice={{ alt.id }}" hx-include="closest form" hx-target="#ligne-{{ rid }}" hx-swap="outerHTML" aria-label="{{ t('session_text.pick_aria', exercise=alt.name, name=row.said_name) }}"><span class="row__title">{{ alt.name }}</span></button></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <div class="field">
+      <label class="field__label" for="recherche-{{ rid }}">{{ t("session_text.search_label") }}</label>
+      <input class="input" id="recherche-{{ rid }}" type="search" name="q" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="80" hx-get="{{ base }}/recherche" hx-trigger="input changed delay:200ms, search" hx-target="#resultats-{{ rid }}" hx-swap="innerHTML">
+    </div>
+    <div id="resultats-{{ rid }}" class="draft-row__results"></div>
+  </details>
+</fieldset>
+{%- endmacro %}

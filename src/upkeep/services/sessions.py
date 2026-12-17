@@ -891,21 +891,89 @@ def confirm_set(
     missing; a stored setting is never overwritten."""
     with engine.begin() as connection:
         session_row = _session_row(connection, user_id, session_id, writable=True)
-        context = _context(connection, session_row)
-        row = _row(context, row_id)
-        fields, setting_fields = exercise_fields(connection, row.exercise_id)
-        facts = rules.set_draft(row.category, [item.field for item in fields], raw_type, raw_values)
-        core, variables = _split(facts, fields)
-        set_id = queries.insert_set(
-            connection, row_id, set_type=facts.type, core=core, completed_at=to_text(now)
-        )
-        queries.insert_set_values(connection, set_id, variables)
-        _write_missing_settings(connection, user_id, context, row, setting_fields)
+        set_id = record_set_in(connection, user_id, session_row, row_id, raw_type, raw_values, to_text(now))
         view = _block(connection, user_id, session_row, row_id)
         assert view.block is not None
         confirmed = view.block.set(set_id)
         assert confirmed is not None
         return Confirmed(view, confirmed)
+
+
+def record_set_in(
+    connection: sa.Connection,
+    user_id: int,
+    session_row: sa.Row,
+    row_id: int,
+    raw_type: str | None,
+    raw_values: Mapping[str, str | None],
+    completed_at: str,
+) -> int:
+    """Record one set of row `row_id` on the caller's connection and return its id: validated by
+    `domain/sessions.set_draft`, inserted with its variable values, the settings the row holds no
+    fact for written from the prefill (the L4 path, also used by V1's report commit). A refusal
+    raises `CatalogError`; nothing is checked about the session being open."""
+    context = _context(connection, session_row)
+    row = _row(context, row_id)
+    fields, setting_fields = exercise_fields(connection, row.exercise_id)
+    facts = rules.set_draft(row.category, [item.field for item in fields], raw_type, raw_values)
+    core, variables = _split(facts, fields)
+    set_id = queries.insert_set(connection, row_id, set_type=facts.type, core=core, completed_at=completed_at)
+    queries.insert_set_values(connection, set_id, variables)
+    _write_missing_settings(connection, user_id, context, row, setting_fields)
+    return set_id
+
+
+def row_for_exercise_in(
+    connection: sa.Connection, user_id: int, session_row: sa.Row, exercise_id: int
+) -> int:
+    """The row of the session for `exercise_id`: the live row first in plan order, else the pending
+    menu offering it (inserted with its slot, as `pick`), else an added row (`exercise_unavailable`
+    when archived)."""
+    context = _context(connection, session_row)
+    for item in context.items:
+        if item.row_id is not None and _row(context, item.row_id).exercise_id == exercise_id:
+            return item.row_id
+    picked = {row.template_slot_id for row in context.rows}
+    for slot in context.slots:
+        if slot.kind == MENU and slot.id not in picked and exercise_id in _plan_slot(slot).choices:
+            return queries.insert_session_exercise(connection, session_row.id, exercise_id, slot.id)
+    chosen = _offered(connection, user_id, None, exercise_id)
+    return queries.insert_session_exercise(connection, session_row.id, chosen, None)
+
+
+def record_session_in(
+    connection: sa.Connection,
+    user_id: int,
+    *,
+    local_date: str,
+    location: str,
+    started_at: str,
+    time_zone: str,
+    closed: bool,
+) -> int:
+    """Insert a free session on the caller's connection and return its id: open, or closed at its
+    start (a reported past day); a closed insert never meets the open-session index."""
+    return queries.insert_session(
+        connection,
+        user_id,
+        local_date=local_date,
+        time_zone=time_zone,
+        started_at=started_at,
+        location=location,
+        template_id=None,
+        ended_at=started_at if closed else None,
+    )
+
+
+def open_session_in(connection: sa.Connection, user_id: int) -> SessionInfo | None:
+    """The open session of the user, or None."""
+    row = queries.open_session(connection, user_id)
+    return None if row is None else session_info(connection, row)
+
+
+def session_row_in(connection: sa.Connection, user_id: int, session_id: int) -> sa.Row:
+    """The non-deleted session row (`NotFoundError` otherwise), for `record_set_in` callers."""
+    return _session_row(connection, user_id, session_id, writable=False)
 
 
 def _write_missing_settings(

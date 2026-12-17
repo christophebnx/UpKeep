@@ -14,17 +14,20 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from upkeep.domain import metrics
+from upkeep.domain.ai_answer import KEY_PATTERN
 from upkeep.domain.catalog import CatalogError
-from upkeep.domain.meal_resolution import KEY_PATTERN, CommitBody, CommitItem
+from upkeep.domain.meal_resolution import CommitBody, CommitItem
 from upkeep.domain.meal_text import default_meal
 from upkeep.domain.vocabulary import MEALS
 from upkeep.services import meal_text as service
+from upkeep.services.ai_inputs import AiInputError
 from upkeep.services.food_log import LoggableFood
 from upkeep.services.foods import FoodForm
-from upkeep.services.meal_text import CaptureForm, DraftRow, DraftView, ItemChoice, MealTextError
+from upkeep.services.meal_text import CaptureForm, DraftRow, DraftView, ItemChoice
+from upkeep.web.ai import base_context, redirect, reprocess_response, require_llm, timeout_ms
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
-from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, as_list, checked, form_errors, row_id, select_id
+from upkeep.web.forms import FormErrors, RowId, as_list, checked, form_errors, row_id, select_id
 from upkeep.web.rendering import render
 from upkeep.web.routes.foods import FOOD_IDS, FoodBody, food_form_context
 from upkeep.web.routes.history import local_today
@@ -32,19 +35,10 @@ from upkeep.web.routes.history import local_today
 TEXT_MAX = 2000
 FIELD_MAX = 200
 BASE = "/repas-texte"
-DEFAULT_TIMEOUT_S = 60
-LLM_CALLS = 2
-LLM_MARGIN_S = 10
 SECTION = "nutrition"
 
 
-def _require_llm(request: Request) -> None:
-    """404 on every route of this module when no AI adapter is configured."""
-    if request.app.state.llm is None:
-        raise HTTPException(status_code=404)
-
-
-router = APIRouter(dependencies=[Depends(_require_llm)])
+router = APIRouter(dependencies=[Depends(require_llm)])
 
 
 class CaptureBody(BaseModel):
@@ -132,22 +126,8 @@ def _t(request: Request, key: str, **params: object) -> str:
     return str(request.app.state.catalog.text(key, **params))
 
 
-def _timeout_ms(request: Request) -> int:
-    aiport = request.app.state.settings.aiport
-    seconds = aiport.timeout_seconds if aiport else DEFAULT_TIMEOUT_S
-    return (LLM_CALLS * seconds + LLM_MARGIN_S) * 1000
-
-
 def _context(request: Request, **overrides: Any) -> dict[str, Any]:
-    context: dict[str, Any] = {
-        "section": SECTION,
-        "timeout_ms": _timeout_ms(request),
-        "errors": NO_ERRORS,
-        "row_errors": {},
-        "slot": "",
-        "announce": None,
-    }
-    return {**context, **overrides}
+    return base_context(request, SECTION, **overrides)
 
 
 def _raw_id(raw_id: int) -> int:
@@ -158,10 +138,6 @@ def _key(key: str) -> str:
     if not KEY_PATTERN.match(key):
         raise HTTPException(status_code=404)
     return key
-
-
-def _redirect(url: str) -> Response:
-    return Response(status_code=204, headers={"HX-Redirect": url})
 
 
 # --- capture
@@ -204,7 +180,7 @@ def submit(request: Request, body: CaptureBody) -> Response:
         values = {"text": body.text or "", "local_date": body.local_date or "", "meal": body.meal or ""}
         context = _context(request, values=values, meals=MEALS, errors=errors, announce=errors.first_message)
         return render(request, "meal_text_form.html", context)
-    return _redirect(f"{BASE}/{raw_id}")
+    return redirect(f"{BASE}/{raw_id}")
 
 
 # --- draft
@@ -260,20 +236,22 @@ def draft_page(request: Request, raw_id: RowId) -> HTMLResponse:
 @router.post(BASE + "/{raw_id}/analyse", response_class=HTMLResponse)
 def reprocess(request: Request, raw_id: RowId) -> Response:
     """Parse the text again → the same page."""
-    try:
+
+    def run() -> None:
         service.reprocess(
             _engine(request), _llm(request), device_user(request), raw_id, request.app.state.clock()
         )
-    except MealTextError as error:
-        return _show_draft(request, raw_id, slot=_t(request, f"catalog.error.{error.code}"))
-    return _redirect(f"{BASE}/{raw_id}")
+
+    return reprocess_response(
+        request, BASE, raw_id, run, lambda slot: _show_draft(request, raw_id, slot=slot)
+    )
 
 
 @router.delete(BASE + "/{raw_id}", response_class=HTMLResponse)
 def discard(request: Request, raw_id: RowId) -> Response:
     """Discard the text from the list."""
     service.discard(_engine(request), device_user(request), raw_id, request.app.state.clock())
-    return _redirect(BASE)
+    return redirect(BASE)
 
 
 @router.get(BASE + "/{raw_id}/suppression", response_class=HTMLResponse)
@@ -350,7 +328,7 @@ def _estimate_context(
         "key": key,
         "form_action": f"{BASE}/{raw_id}/elements/{key}/aliment",
         "form_target": f"#estimation-{key.replace('.', '-')}",
-        "timeout_ms": _timeout_ms(request),
+        "timeout_ms": timeout_ms(request),
         "row_errors": {},
         "slot": "",
     }
@@ -362,7 +340,7 @@ def estimate(request: Request, raw_id: RowId, key: str) -> HTMLResponse:
     key = _key(key)
     try:
         form = service.estimate(_engine(request), _llm(request), device_user(request), raw_id, key)
-    except MealTextError as error:
+    except AiInputError as error:
         context = _context(
             request, raw_id=raw_id, key=key, slot=Display(request.app.state.catalog).ai_error(error.code)
         )
@@ -412,10 +390,10 @@ def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
         row_errors[error.key] = _first_message(request, error)
     except CatalogError as error:
         slot = _first_message(request, error)
-    except MealTextError as error:
+    except AiInputError as error:
         slot = _t(request, f"catalog.error.{error.code}")
     else:
-        return _redirect(f"/nutrition/{result.local_date.isoformat()}#repas-{result.meal}")
+        return redirect(f"/nutrition/{result.local_date.isoformat()}#repas-{result.meal}")
     choices = _choices(body.values())
     view = service.draft(engine, user, raw_id, choices)
     context = _view_context(request, view, row_errors=row_errors, slot=slot, announce=slot or None)
