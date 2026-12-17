@@ -4,6 +4,8 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+- aiport connection page (A2a, release 2.1.0, `/reglages/aiport`): edit the URL, model alias, timeout, STT profile, STT language and API key in the app, test them with « Tester la connexion » (alias, minimal run, STT profile; nothing written), and see text meal parsing appear or disappear without a restart. A stored connection replaces the `aiport:` section of the settings file; the `.env` key serves it only for the file's own server (same scheme, host and port), and a changed host needs the key typed again. The key is never shown, logged or exported, but travels in clear over HTTP and is in backups. The `aiport:` section gains optional `stt_profile`, `stt_language` and `stt_timeout_seconds`. New revision `0009` (`aiport_connection`) (D-200 to D-204, D-219).
+- The header groups « Entraînement », « Nutrition » and « Réglages » in native submenus beside « Historique », « Progression », « Objectifs » and « Corps » (D-212).
 - Text meal parsing: the « Repas ajouté » page now shows the day, the meal and the number of entries actually added (it showed the captured day and meal and the number of parsed items, so « Voir la journée » could open the wrong day after « Changer »); the raw input keeps the day and meal of the commit (D-169).
 - Text meal parsing: a recognised food whose quantity the text does not give now starts at 100 g (1 serving for a recipe), « À vérifier » and ticked, instead of a disabled line that dropped the quantity you typed; typing a quantity refreshes the line, and the default is never remembered as a portion (D-168).
 - The day view no longer answers an error on 9999-12-31 and 0001-01-01: the link past the calendar is hidden.

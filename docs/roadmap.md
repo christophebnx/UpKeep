@@ -123,6 +123,36 @@ Done when:
 
 ---
 
+# Release 2.1.0
+
+Design notes: `docs/architecture/2026-12-17-a2-audio-session.md` (A2a, A2b, D-200 to D-212, D-219) and `docs/architecture/2026-12-17-n5-plan-progress.md` (N5, D-213 to D-218). Order: A2a, A2b, N5 (D-200, D-218). 2.0.0 stays frozen.
+
+## A2a — aiport connection page and grouped navigation (done)
+
+`aiport_connection` table (revision `0009`), live `AiGateway`, `/reglages/aiport` with « Tester la connexion », STT profile and language stored and probed (not yet used), header grouped into « Entraînement », « Nutrition », « Réglages ».
+
+Done when:
+- Saving the connection in the page shows or hides text meal parsing without a restart; a stored row wins over the YAML section; the key never leaves the server and is never exported; a changed host needs the key typed again; the `.env` key serves only the file's own server (D-219).
+- « Tester la connexion » checks the alias, one minimal run and the STT profile, writing nothing.
+- The navigation has three native submenus, no script, no inline style.
+- *(user validation)* Configure aiport in the page, test it against the real aiport, check the menus on the iPhone.
+
+## A2b — Training session from an audio dictation
+
+STT port and aiport adapter, base64 JSON upload on `/seance-audio`, `raw_input` generalised (revision `0010`), prompt `session-v1`, draft computed on read against the catalog (unmatched exercises picked or ignored, never created), commit into one closed session. The audio is never stored.
+
+Done when: the A2b list of the design note, « Test plan ». *(user validation)* Dictate a real session on the iPhone, upload, commit.
+
+## N5 — Overlapping nutrition plans, default plan, progress bars
+
+Overlapping plans, one default plan, a plan select in the day view, progress bars for every nutrient with a target; revision `0011`.
+
+Done when: the N5 « Test plan » of the design note.
+
+**Planned stop** after N5 (then CHANGELOG, WebKit run and version 2.1.0).
+
+---
+
 # Release 1.0.0 (done)
 
 Kept for reference; names are those of 1.0.0 (Rack Overflow, `rack`).

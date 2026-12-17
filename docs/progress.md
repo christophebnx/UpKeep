@@ -43,6 +43,16 @@ Rules for sub-sessions:
 | A1 Text meal parsing | done | 210fd10 | Built in sub-session (branch `claude/upkeep-a1`): raw input stored (D-160); optional `aiport` settings section, no provider (D-161); `LlmPort` and the httpx `AiportClient` on `POST /api/runs` (D-162, httpx now a runtime dependency); meal-v1 schema validated with one retry, resolution recomputed on read (D-163, D-164); `llm_estimate` foods through a second on-demand call prefilling the N1 form (D-165); « /repas-texte » draft and commit (D-166, D-167); revision 0007 (down 0006).<br>Tests: 4314 passed, 296 skipped (WebKit); ruff clean; duplicate-code 10/10; draft page median ≈ 220 ms at CIQUAL size.<br>Open: WebKit run pending; design-note body still says 0006 (deviations section current); per-CHECK migration tests of the note's plan not written. |
 | R2 Operations and release 2.0.0 | done | f43a680 | Built in sub-session (branch `claude/upkeep-r2`): export `format_version` 2 with every 2.0 table, reads 1 and 2 (D-190, D-191); `install.sh` for any macOS or Linux host with input checks, optional CIQUAL import (`.7z` via `7zz` / `7z` / `7za` / `bsdtar`), `--service` (systemd user unit + linger, launchd agent, else the printed command), `--pair`, `--data-dir` (D-192 to D-195); guides start with `install.sh` (D-196); timing tests skipped inside parallel workers and run alone (D-197); `/audit` (`docs/architecture/2026-12-16-audit.md`: 0 blocking, 7 to fix, 8 suggestions; flakes, roundings, date parsers and a docs drift fixed); version 2.0.0, CHANGELOG. No revision (head 0008).<br>Tests: 4509 passed, 320 skipped (WebKit, timing tests in workers); ruff clean; duplicate-code 10/10; shellcheck clean; 51 `install.sh` integration tests.<br>Planned stop. Local tag `v2.0.0` not pushed: tag `main` after the merge.<br>Post-release code review (2026-12-17): three bugs fixed in branch `claude/upkeep-fix-review` (5837eb3): the « Repas ajouté » page shows the committed day, meal and entry count (D-169); a known food without a readable quantity gets a low-confidence default instead of being dropped silently (D-168); the day view no longer fails at date.min / date.max. Tests: 4520 passed, 320 skipped; ruff clean.<br>Open (audit, to fix later): many public domain functions not named by a unit test; A1 estimate error paths and the nested `items` commit body untested. |
 
+## Release 2.1.0
+
+Decision ranges: A2 D-200–D-212 and D-219, N5 D-213–D-218.
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| A2a aiport connection and grouped navigation | done | 8ffc565 | `aiport_connection` (revision 0009), `AiConnection` replaces `config.AiportSettings` (`Settings.aiport` is `AiConnection \| None`), `AiGateway`, `/reglages/aiport` with the connection test, grouped navigation (D-200–D-212); the review added the same-origin key rule (D-219).<br>Open: WebKit run pending. Environment note: in the cloud environment the e2e tests need `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`. |
+| A2b Session from an audio dictation | todo | | Next milestone. |
+| N5 Plan overlap, default plan, bars | todo | | Design note and D-213–D-218 written; after A2b. |
+
 ## Release 1.0.0
 
 | Milestone | Status | Commit | Notes |
@@ -87,6 +97,12 @@ Release 2.0.0:
 - R2: run the browser tests on WebKit (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e` on a machine with WebKit); only Chromium ran in the build environment.
 - Review fixes (D-168, default to confirm): a known food whose quantity the text does not give gets 100 g (1 serving for a recipe) at low confidence, checked by default.
 - Open question: a thousands separator in displayed numbers (« 2 200 kcal » instead of « 2200 kcal »), app-wide.
+
+Release 2.1.0:
+- A2a (D-200–D-212, D-219, defaults to confirm): a stored connection replaces the YAML section as a whole; the `.env` key serves only the file's own server; a changed scheme, host or port needs the key typed again; the key crosses the LAN in clear and snapshots hold it; « Tester la connexion » makes a minimal paid run; no audio test; the STT timeout 180 s and language `fr`; audio cap 20 MiB and transcript cap 30 000 characters (A2b); dictated session time defaults and `completed_at` = session end, closed at once (A2b); export keeps `format_version` 2 without the key; navigation labels, order and one submenu open at a time.
+- A2a: configure aiport in `/reglages/aiport` on the iPhone and the desktop, press « Tester la connexion » against the real aiport, check the grouped menus on the iPhone.
+- A2a: run the browser tests on WebKit (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e`).
+- Next milestone: A2b.
 
 Release 1.0.0: its validations are replaced by the 2.0.0 ones above (1.0.0 was never installed; the seed templates are gone since D-083; the commands are now `upkeep …`).
 

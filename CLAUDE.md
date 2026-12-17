@@ -11,7 +11,7 @@ Upkeep is a personal tracker for a single user: training (strength, kettlebell, 
 3. Log a session fast: prefilled sets and settings, steppers, one tap per unchanged set.
 4. Track progress: history, records, RM measured or estimated, charts.
 
-Release 2.0.0 (in progress) extends the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
+Release 2.0.0 (in progress) extends the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 2.1.0 follows, frozen 2.0.0 untouched: the aiport connection edited in the app (A2a, done), a training session recorded from an audio dictation (A2b), overlapping nutrition plans with a default plan and progress bars (N5); design notes `docs/architecture/2026-12-17-a2-audio-session.md` and `docs/architecture/2026-12-17-n5-plan-progress.md` (D-200 to D-219). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
 
 ## Commands
 
@@ -106,6 +106,6 @@ Release 2.0.0 excludes (brief `docs/release-2.0.0-brief.md` section 3.2):
 - HTTPS and reverse proxy (D-013).
 - Rest timer, work / rest ratio of intervals, unit switch (D-028, D-041, D-029).
 - Every external integration: Garmin (scale, watch, Connect), Apple Health, Strava, OpenFoodFacts (D-084). Body and energy data are typed by hand.
-- Voice and photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text meal parsing through aiport is the only AI feature (D-086).
-- AI providers in Upkeep: every AI call goes through aiport; no provider setting, SDK, key or model name here (D-086).
+- Voice input for meals, photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); AI features are text meal parsing and, in 2.1.0, a session from an audio dictation (D-086, D-200).
+- AI providers in Upkeep: every AI call goes through aiport; no provider setting, SDK or provider key here, only the aiport connection (URL, alias, STT profile, aiport key), editable in `/reglages/aiport` (D-086, D-201).
 - Excel import, %1RM targets, exercise variants (2.x); actual multi-user; social; auto-progression programs.
