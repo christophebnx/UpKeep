@@ -11,7 +11,7 @@ Upkeep is a personal tracker for a single user: training (strength, kettlebell, 
 3. Log a session fast: prefilled sets and settings, steppers, one tap per unchanged set.
 4. Track progress: history, records, RM measured or estimated, charts.
 
-Release 2.0.0 (in progress) extends the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 2.1.0 follows, frozen 2.0.0 untouched: the aiport connection edited in the app (A2a, done), a training session recorded from an audio dictation (A2b), overlapping nutrition plans with a default plan and progress bars (N5); design notes `docs/architecture/2026-12-17-a2-audio-session.md` and `docs/architecture/2026-12-17-n5-plan-progress.md` (D-200 to D-219). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
+Release 2.0.0 (in progress) extends the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 2.1.0 follows, frozen 2.0.0 untouched: the aiport connection edited in the app (A2a, done), a training session recorded from an audio dictation (A2b, done), overlapping nutrition plans with a default plan and progress bars (N5); design notes `docs/architecture/2026-12-17-a2-audio-session.md` and `docs/architecture/2026-12-17-n5-plan-progress.md` (D-200 to D-225). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
 
 ## Commands
 
@@ -29,6 +29,8 @@ uv run pytest -q tests/integration/test_ciqual_import_performance.py   # time th
 uv run pytest -q tests/integration/test_food_log_performance.py   # time the day view and one-year day_totals alone (median < 1 s, N3)
 uv run pytest -q tests/integration/test_meal_text_performance.py   # time the 10-item draft page at CIQUAL size alone (median < 1 s, A1)
 UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=… uv run pytest -q -m live tests/live/test_aiport_live.py   # real aiport, your shell's env only (skipped when absent)
+UPKEEP_LIVE_AIPORT_STT_PROFILE=… UPKEEP_LIVE_AUDIO_FILE=… uv run pytest -q -m live tests/live/test_aiport_live.py   # same test file, plus the STT and session-v1 check with your own recording (also needs the three UPKEEP_LIVE_AIPORT_* above; never commit the file)
+uv run pytest -q tests/integration/test_session_dictation_performance.py   # time the dictation draft page and a row re-render at 150 exercises alone (median < 1 s, A2b)
 uv run pytest -q tests/integration/test_energy_performance.py   # time days_energy over a year and the day view alone
 uv run pytest -q tests/integration/test_goals_performance.py   # time the goals pages and home alone (median < 1 s)
 uv run ruff check . && uv run ruff format --check .

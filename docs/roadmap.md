@@ -125,7 +125,7 @@ Done when:
 
 # Release 2.1.0
 
-Design notes: `docs/architecture/2026-12-17-a2-audio-session.md` (A2a, A2b, D-200 to D-212, D-219) and `docs/architecture/2026-12-17-n5-plan-progress.md` (N5, D-213 to D-218). Order: A2a, A2b, N5 (D-200, D-218). 2.0.0 stays frozen.
+Design notes: `docs/architecture/2026-12-17-a2-audio-session.md` (A2a, A2b, D-200 to D-212, D-219, D-220 to D-225) and `docs/architecture/2026-12-17-n5-plan-progress.md` (N5, D-213 to D-218). Order: A2a, A2b, N5 (D-200, D-218). 2.0.0 stays frozen.
 
 ## A2a — aiport connection page and grouped navigation (done)
 
@@ -137,7 +137,7 @@ Done when:
 - The navigation has three native submenus, no script, no inline style.
 - *(user validation)* Configure aiport in the page, test it against the real aiport, check the menus on the iPhone.
 
-## A2b — Training session from an audio dictation
+## A2b — Training session from an audio dictation (done)
 
 STT port and aiport adapter, base64 JSON upload on `/seance-audio`, `raw_input` generalised (revision `0010`), prompt `session-v1`, draft computed on read against the catalog (unmatched exercises picked or ignored, never created), commit into one closed session. The audio is never stored.
 

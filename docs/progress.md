@@ -45,12 +45,12 @@ Rules for sub-sessions:
 
 ## Release 2.1.0
 
-Decision ranges: A2 D-200–D-212 and D-219, N5 D-213–D-218.
+Decision ranges: A2 D-200–D-212, D-219 and D-220–D-225, N5 D-213–D-218.
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | A2a aiport connection and grouped navigation | done | 8ffc565 | `aiport_connection` (revision 0009), `AiConnection` replaces `config.AiportSettings` (`Settings.aiport` is `AiConnection \| None`), `AiGateway`, `/reglages/aiport` with the connection test, grouped navigation (D-200–D-212); the review added the same-origin key rule (D-219).<br>Open: WebKit run pending. Environment note: in the cloud environment the e2e tests need `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`. |
-| A2b Session from an audio dictation | todo | | Next milestone. |
+| A2b Session from an audio dictation | done | d75e1c0 | STT port and `AiportSttClient` (own status table, D-222), base64 JSON upload on `/seance-audio` with a larger body cap for a paired device only (D-221), `raw_input` generalised (revision 0010), prompt `session-v1`, draft computed on read, include per row and per set (D-220), commit into one closed session (`record_closed_session_in`), « Dictée » tag, entry points (D-205–D-212, D-220–D-225).<br>Open: live STT test and WebKit run pending. |
 | N5 Plan overlap, default plan, bars | todo | | Design note and D-213–D-218 written; after A2b. |
 
 ## Release 1.0.0
@@ -102,7 +102,11 @@ Release 2.1.0:
 - A2a (D-200–D-212, D-219, defaults to confirm): a stored connection replaces the YAML section as a whole; the `.env` key serves only the file's own server; a changed scheme, host or port needs the key typed again; the key crosses the LAN in clear and snapshots hold it; « Tester la connexion » makes a minimal paid run; no audio test; the STT timeout 180 s and language `fr`; audio cap 20 MiB and transcript cap 30 000 characters (A2b); dictated session time defaults and `completed_at` = session end, closed at once (A2b); export keeps `format_version` 2 without the key; navigation labels, order and one submenu open at a time.
 - A2a: configure aiport in `/reglages/aiport` on the iPhone and the desktop, press « Tester la connexion » against the real aiport, check the grouped menus on the iPhone.
 - A2a: run the browser tests on WebKit (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e`).
-- Next milestone: A2b.
+- A2b (D-220–D-225, defaults to confirm): include checkboxes per row and per set, a row with no kept set skipped; the large upload cap only for a paired device, one large upload at a time (429 busy); flagged sets edited with plain inputs, not L4 steppers; prompt catalog from existing readers (23 ms for 150 exercises); prompt clarifications (unmatched sets without measures, `said` as spoken, null set type read as work); plus the A2 defaults above (time defaults, `completed_at`, closed at once, 20 MiB, 180 s).
+- A2b: dictate a real session in the car, upload it from Safari on the iPhone, check the draft and commit it.
+- A2b: run the live STT test (`UPKEEP_LIVE_AIPORT_URL`, `UPKEEP_LIVE_AIPORT_MODEL`, `UPKEEP_LIVE_AIPORT_KEY`, `UPKEEP_LIVE_AIPORT_STT_PROFILE`, `UPKEEP_LIVE_AUDIO_FILE` in your shell).
+- A2b: run the browser tests on WebKit; check the decimal keypad on the iPhone in the draft's flagged sets.
+- Next milestone: N5.
 
 Release 1.0.0: its validations are replaced by the 2.0.0 ones above (1.0.0 was never installed; the seed templates are gone since D-083; the commands are now `upkeep …`).
 
