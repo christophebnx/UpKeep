@@ -64,7 +64,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Write a file atomically (temp + fsync + rename; `overwrite=False`: never replace an existing name) | `storage/files.atomic_write` (bytes), `storage/files.atomic_produce` (from a writer) |
 | Map an error to a CLI exit code and message | `cli.main` |
 | Load settings and secrets | `config.load_settings` |
-| Time zone of session local dates and times | `config.Settings.calendar` (`[calendar] time_zone`, D-065) |
+| Time zone of session local dates and times | `config.Settings.calendar` (`calendar: time_zone`, D-065, D-081) |
 | Allowed values of enumerated columns | `domain/vocabulary` |
 | Parse a form field into `Problem`s: free text, a choice among allowed keys, a number typed in display units (optional or `required=`) | `domain/catalog.text_input`, `choice_input`, `unit_input`; never a private copy in a module |
 | A metric's needed core quantities, in canonical order | `domain/metrics.MetricDefinition.needed_quantities` |
@@ -98,7 +98,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Name uniqueness after normalisation (exercises, templates; error code as a parameter) | `domain/catalog.check_name` |
 | Template, menu, target and slot / option limit rules | `domain/templates` |
 | Fuzzy ranking of exercises and foods; tier scores (`ranked`, one ranking, `rank` built on it); a candidate set normalised once (`prepare`, `Prepared`, for speed) | `domain/search` |
-| Strict AI answer reading (one fence stripped, `AnswerError`), retry request, schema text, name match confidence (`match_name`), draft states, alias to offer, row key pattern, exact decimal of a model float (V1, D-211; moved out of A1) | `domain/ai_answer` |
+| Strict AI answer reading (one fence stripped, `AnswerError`), retry request, schema text, name match confidence (`match_name`), draft states, alias to offer, row key pattern, exact decimal of a model float (V1, D-211; moved out of A1); the capture text rule `captured_text` and `TEXT_MAX` (R3) | `domain/ai_answer` |
 | Meal extraction and estimate schemas, prompts and their versions (A1, D-163) | `domain/meal_text` (on `ai_answer`) |
 | Resolution of parsed items (food, quantity, state), corrections to remember, commit plan (A1, D-163, D-164) | `domain/meal_resolution` (`match_food` calls `ai_answer.match_name`) |
 | Session report schema, prompt `session-v1`, capture rules (V1, D-212) | `domain/session_report` |
@@ -109,12 +109,12 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | The AI port (messages, answer, error codes) | `services/llm` (`LlmPort`, `LlmMessage`, `LlmAnswer`, `LlmError`) |
 | The one HTTP call to aiport (`POST /api/runs`) and its error mapping; the only importer of httpx | `services/aiport.AiportClient` |
 | Raw input queries, filtered by subject (`meal`, `session`; pending, parsed, failed, committed; `session_id` link) | `storage/raw_inputs` |
-| Raw input life cycle for any subject: store, `ask` with one retry, outcome, reprocess, discard, `live` by subject, skippable correction (V1, D-211) | `services/ai_inputs` (`AiInputError`) |
+| Raw input life cycle for any subject: store, `ask` with one retry, outcome, reprocess, discard, `live` by subject, skippable correction, commit precondition `check_committable` (V1, D-211; R3) | `services/ai_inputs` (`AiInputError`) |
 | Text meal operations (submit, reprocess, draft, row, search, estimate, commit, discard) | `services/meal_text` |
 | Session report operations (submit, reprocess, draft, search, commit in one transaction) | `services/session_text` |
 | One set written on a caller's connection (the body of `confirm_set`); the row of an exercise; a session recorded on a day; the open session | `services/sessions.record_set_in`, `row_for_exercise_in`, `record_session_in`, `open_session_in` |
 | Exercise alias on a caller's connection | `services/exercises.add_alias_in` |
-| AI route dependency (404 without aiport), long htmx timeout, shared form helpers (`text`, `first_message`, `FIELD_MAX`) | `web/ai` |
+| AI route dependency (404 without aiport), long htmx timeout, shared form helpers (`text`, `first_message`, `FIELD_MAX`, `CAPTURE_BODY_MAX`) | `web/ai` |
 | Text meal routes (404 without aiport) | `web/routes/meal_text` |
 | Session report routes (404 without aiport) | `web/routes/session_text` |
 | Dictation-friendly textarea (meal and report) | `_fields.html` `dictation_textarea` |
@@ -176,8 +176,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Goal routes (list, chooser, form, status, delete) | `web/routes/goals` |
 | Goal target, title, subject, status; metric label, family, comparator and target hint texts | `web/display.Display.goal_target`, `goal_title`, `goal_subject`, `goal_status`, `metric_label`, `family`, `comparator`, `target_hint` |
 | Body measurement rules: draft, daily mean, trend EMA, display-step rounding `rounded_to_step`, steppers `stepped_value` / `step_text`, lean mass, `composition`, goal `coherence` (B1, D-110 to D-113) | `domain/body` |
-| A required ISO date not after today in a form | `domain/catalog.date_input` |
-| Integer division rounded half up | `domain/indicators.rounded_ratio` |
+| Integer division rounded half up; an exact `Fraction` rounded half up (the one such rounding: `energy`, `foods`, `forecast`, `meal_resolution`, `report_resolution`) | `domain/indicators.rounded_ratio`, `domain/indicators.half_up` |
 | Body measurement schema (`body_measurement`, revision `0003`) | `storage/schema.body_measurement`, `storage/migrations/versions/0003_body_measurement.py` |
 | Body measurement queries (soft delete, latest per metric, keyset page) | `storage/body` |
 | Active goals of given metrics, in goal order | `services/goals.active_goals` (`active_goals_in` on a caller's connection) |
@@ -194,6 +193,9 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Goal progress, ETA, reliability, adherence texts (G1) | `web/display.Display.goal_current`, `goal_gap`, `progress_basis`, `eta_text`, `eta_how`, `rate_text`, `reliability`, `adherence_text` |
 | Core quantity keys of a problem as words (`needs` parameter) | `web/display.needs_text` (through `web/forms.problem_text`) |
 | An id from a request within the database integer range (path, body), else 404 | `web/forms.RowId`, `row_id`, `select_id` (text from a select or button) |
+| A JSON body with one text field per nutrient (foods, plans, N5 quick entries) | `web/forms.nutrient_body` |
+| A multi-value JSON field read as a list, a checkbox read as a boolean | `web/forms.as_list`, `web/forms.checked` |
+| The failed and pending page of any AI input (meals, session reports, D-211) | `web/templates/_ai_failed.html` |
 | Unique-constraint guard of a write (savepoint) | `storage/db.guarded_write` |
 | Unknown or foreign row | `domain/errors.NotFoundError` |
 | Template, slot and menu-option queries | `storage/templates` |
