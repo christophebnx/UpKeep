@@ -1,6 +1,6 @@
 # Move the data between the NAS and Jelastic
 
-Moving Upkeep from the Synology NAS to Infomaniak Jelastic Cloud, or back, is a backup on the source, a copy, and a restore on the target (D-075, D-076). The database file carries everything (catalog, sessions, food, body, goals, settings, devices); the devices pair again because their cookie is bound to the host name. Written for `upkeep 1.0.0` (release 2.0.0 in progress).
+Moving Upkeep from the Synology NAS to Infomaniak Jelastic Cloud, or back, is a backup on the source, a copy, and a restore on the target (D-075, D-076). The database file carries everything (catalog, sessions, food, body, goals, settings, devices); the devices pair again because their cookie is bound to the host name. Written for `upkeep 2.1.0`.
 
 > **Only data written by Upkeep can be moved.** A database, snapshot or export from release 1.0.0 (the former name, revisions 0002 to 0004) cannot be upgraded or imported (D-082): `upkeep migrate` and `upkeep restore` refuse it with `… is at revision 0004, unknown to this version (head 0001): it needs newer code, or it comes from release 1.0.0, which cannot be upgraded (D-082)` and change nothing. Start from scratch instead, with the install guides.
 

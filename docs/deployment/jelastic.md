@@ -1,6 +1,6 @@
 # Install and update on Infomaniak Jelastic Cloud
 
-Target: one Infomaniak Jelastic Cloud environment holding a single **Linux / VPS node** (Ubuntu or AlmaLinux), running `upkeep serve` under systemd, with the database on the node's own disk and plain HTTP on a high, non-standard port (D-013, D-038, D-076). Not the Jelastic Python application server: it is built for WSGI apps, while Upkeep is its own ASGI server with a CLI. Design: `docs/architecture/2026-11-03-l6-operations.md` (names amended by D-090). Written for `upkeep 1.0.0` (release 2.0.0 in progress), a from-scratch install: the app starts empty, you create your exercises and templates in it (D-083).
+Target: one Infomaniak Jelastic Cloud environment holding a single **Linux / VPS node** (Ubuntu or AlmaLinux), running `upkeep serve` under systemd, with the database on the node's own disk and plain HTTP on a high, non-standard port (D-013, D-038, D-076). Not the Jelastic Python application server: it is built for WSGI apps, while Upkeep is its own ASGI server with a CLI. Design: `docs/architecture/2026-11-03-l6-operations.md` (names amended by D-090). Written for `upkeep 2.1.0`, a from-scratch install: the app starts empty, you create your exercises and templates in it (D-083).
 
 Each step ends with a **Check**: a command and the output to expect. Commands run over SSH on the node, as `root` (prompt `#`) or as the dedicated user `upkeep` (prompt `$`, after `sudo -iu upkeep`).
 
@@ -103,7 +103,7 @@ $ .venv/bin/upkeep migrate --config config.yaml
 
 When the data will come from another install (NAS), follow `docs/deployment/migration.md` from here: the restore sets the empty database aside (`install.sh` already created it) and replaces it.
 
-**Check**: `upkeep 1.0.0` (or the current version), then `database /home/upkeep/data/upkeep.sqlite at revision 0001` (or the current head). Nothing else is printed: the database is empty. Create your exercises and templates in the app once it runs (section 9).
+**Check**: `upkeep 2.1.0` (or the current version), then `database /home/upkeep/data/upkeep.sqlite at revision 0010` (or the current head). Nothing else is printed: the database is empty. Create your exercises and templates in the app once it runs (section 9).
 
 ## 7. systemd unit
 
@@ -163,7 +163,7 @@ Open the printed URL in Safari on the iPhone (with the public port when using an
 - Stop / start / restart: `# systemctl stop upkeep`, `# systemctl start upkeep`, `# systemctl restart upkeep`.
 - Manual backup: `$ .venv/bin/upkeep backup --config config.yaml` (the server also takes one every day into `/home/upkeep/data/backups/`).
 - With the script's user unit, replace `# systemctl …` and `# journalctl -u upkeep` by `$ systemctl --user …` and `$ journalctl --user -u upkeep`, here and in the update and restore sections.
-- Export (`format_version` 2, every table of release 2.0.0): `$ .venv/bin/upkeep export /home/upkeep/export-$(date +%Y%m%d).json --config config.yaml` (or `--format csv`), or « Réglages » → « Données » in the browser.
+- Export (`format_version` 2, every table of release 2.1.0): `$ .venv/bin/upkeep export /home/upkeep/export-$(date +%Y%m%d).json --config config.yaml` (or `--format csv`), or « Réglages » → « Données » in the browser.
 - Revoke a lost device: `$ .venv/bin/upkeep device revoke <name> --config config.yaml`.
 
 **Check**: `$ ls /home/upkeep/data/backups` → `upkeep-<UTC time>.sqlite` files, the newest less than a day old.
@@ -179,6 +179,8 @@ $ .venv/bin/upkeep update --config config.yaml
 ```
 
 `upkeep update` refuses unless the clone is on `main` with no local changes, then pulls, runs `uv sync --frozen` and migrates the database (after a backup when a revision is pending), as on the NAS (D-052). It ends with `no upkeep supervise running; restart the server yourself`: systemd runs the server here, so restart it with `systemctl restart upkeep`. If a step fails, fix the cause and run `upkeep update` again before restarting.
+
+From 2.0.0 to 2.1.0 the update applies two revisions, `0009` (quick entries) and `0010` (session reports), after the backup; every 2.0.0 row is kept and nothing needs re-entering (tested by `tests/integration/test_upgrade_2_0_to_2_1.py`).
 
 **Check**: `# journalctl -u upkeep -n 20` shows a fresh `Uvicorn running on …` line; `$ .venv/bin/upkeep --version` → the new version.
 
