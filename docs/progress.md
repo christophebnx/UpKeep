@@ -9,7 +9,7 @@ Built like 2.0.0: one sub-session per milestone, coordinated by the main session
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | U1 Thousands separator | done | 520df90 | Built in sub-session (branch `claude/upkeep-u1`): narrow no-break space for numbers of four digits or more everywhere on screen (D-200, supersedes the D-185 « kcal without separator » clause); one server formatter `domain/units.grouped` / `ungrouped` and one chart tick formatter (D-201); inputs accept « 2200 » and « 2 200 » with a regular, no-break or narrow space; exports and CLI unchanged. No revision.<br>Tests: 4698 passed, 330 skipped (WebKit); ruff clean; duplicate-code 10/10.<br>Open: WebKit, 200 % zoom and VoiceOver not checked. |
-| N5 Quick macro entry | in progress | | User request, 2026-12-17. |
+| N5 Quick macro entry | done | 11b6480 | User request, 2026-12-17. Built in sub-session (branch `claude/upkeep-n5`): `quick_entry` table, always `estimated`, no catalogue food (D-230); counted as one more part of the day and meal totals, so plan, energy and goals needed no change (D-231); plausible ranges (D-232); « Saisie rapide » form and routes under « /nutrition » (D-233); export stays `format_version` 2 with the new table (D-234); revision 0009 (down 0008).<br>Tests: 4739 passed, 336 skipped (WebKit); ruff clean; duplicate-code 10/10. |
 | V1 Voice input by dictation (session reports, meals) | in progress | | iOS keyboard dictation, user choice 2026-12-17; former V2 merged into V1. |
 
 ## Coordination of the 2.0.0 build (user request, 2026-12-16)
@@ -98,6 +98,8 @@ Release 2.0.0:
 - Review fixes (D-168, default to confirm): a known food whose quantity the text does not give gets 100 g (1 serving for a recipe) at low confidence, checked by default.
 - U1 (D-201, default to confirm): in a discrete-values list field a regular space still separates values (« 1 000 » with a plain space reads as two values); no-break and narrow spaces group digits.
 - U1: on the iPhone, check that grouped numbers read well and that typing or pasting « 2 200 » works in the kcal, food-log and set forms.
+- N5 (D-230–D-234, defaults to confirm): ranges 1 to 5 000 kcal and 0 to 500 g per other nutrient, a part never above its total; quick entries listed after a meal's food entries; « Saisie rapide » button at the top of the add panel; « Saisie rapide » as the label when none is typed; the partial-total hint reads « au moins une entrée n’a pas cette valeur ».
+- N5: on the iPhone, reach the quick entry in two taps from the day view and log a real one.
 
 Release 1.0.0: its validations are replaced by the 2.0.0 ones above (1.0.0 was never installed; the seed templates are gone since D-083; the commands are now `upkeep …`).
 
