@@ -2,7 +2,7 @@
 
 # Release 2.1.0 (in progress)
 
-Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → V1 → V2** (V1 and V2 are specified once the capture question in `docs/progress.md` is settled).
+Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → N5 → V1 → V2** (N5 added by the user on 2026-12-17) (V1 and V2 are specified once the capture question in `docs/progress.md` is settled).
 
 ## U1 — Thousands separator
 
@@ -13,6 +13,17 @@ Done when:
 - A form accepts « 2 200 », « 2 200 » and « 2200 » and stores the same integer.
 - JSON and CSV exports and CLI output contain no separator.
 - Browser checks at 360 px show no wrap inside a number.
+
+## N5 — Quick macro entry
+
+In the day log, add an entry by its nutrients instead of a food, for when the user knows the meal's totals but has no time to log each food (user request, 2026-12-17): a meal, energy in kcal and optionally protein, carbohydrate, fat (and the other nutrients a plan can judge: sugar, saturated fat, salt, fibre), and an optional short label (« Resto midi »). The numbers typed are the stored facts (canonical integer units, invariant 7); no food is created in the catalogue and nothing is searchable afterwards. The entry counts everywhere a food entry counts: day and meal totals, plan judgement (N4), energy balance (E1), goal adherence and forecast (G1), export and restore. It can be edited and soft-deleted like a food entry; its precision is `estimated`.
+
+Done when:
+- From « Nutrition », a quick entry of 850 kcal, 40 g protein, 90 g carbohydrate, 30 g fat at lunch appears in the lunch list with its label and adds exactly those numbers to the day and meal totals, the plan panel, the energy balance and the goals page.
+- A quick entry with only kcal is accepted; unknown nutrients stay unknown (not zero) and the day shows that its nutrient totals are incomplete for the nutrients missing, the same way an incomplete food would.
+- Plausible ranges refuse absurd values (e.g. 50 000 kcal) with a readable message; numbers accept the thousands separator (D-200).
+- Editing and deleting work like a food entry; export `format_version` stays readable and the round-trip and restore tests include a quick entry.
+- Two taps to reach the form from the day view on a phone.
 
 # Release 2.0.0 (done)
 
