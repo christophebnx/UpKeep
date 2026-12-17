@@ -1,5 +1,21 @@
 # Roadmap
 
+# Release 2.1.0 (in progress)
+
+Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → V1 → V2** (V1 and V2 are specified once the capture question in `docs/progress.md` is settled).
+
+## U1 — Thousands separator
+
+Every number shown to the user with four digits or more gets a thousands separator, a narrow no-break space (U+202F), as in French typography: « 2 200 kcal », « 12 345 kg », « 1 000 m ». One formatting function used everywhere (`units.format` and the display helpers it feeds); inputs keep accepting digits without a separator, and also accept one typed or pasted. Exports and the CLI are unchanged (machine-readable). Decision D-200 (user request, 2026-12-17).
+
+Done when:
+- « 2200 kcal », « 7700 », « 12345 kg » and every chart label, stepper value and summary render with the separator; numbers below 1 000 and decimals (« 1 234,5 ») are right.
+- A form accepts « 2 200 », « 2 200 » and « 2200 » and stores the same integer.
+- JSON and CSV exports and CLI output contain no separator.
+- Browser checks at 360 px show no wrap inside a number.
+
+# Release 2.0.0 (done)
+
 Release 2.0.0 as approved in `docs/release-2.0.0-brief.md`, which holds the content of each module; this file holds the order and the acceptance criteria. Run each milestone through `/feature`, or all of them with `/build-roadmap`, on the session's designated branch (it plays the role of `dev`). A milestone is done when its acceptance criteria pass, the definition of done in CLAUDE.md is met (checked locally: CI is paused, D-079) and its commits follow the git workflow. The branch is pushed at the end of each milestone; the user reviews and merges into `main` through a pull request.
 
 Milestone ids go in the `Milestone:` footer of every commit. Order: **F0 → C1 → B1 → N1 → N2 → N3 → N4 → E1 → G1 → A1 → R2.** N2 (CIQUAL import) may be skipped and come back later if BLOCKED (brief §10); nothing else depends on it. Criteria marked *(user validation)* can only be checked by the user; the run notes them in `docs/progress.md` and continues. Every milestone with UI passes the browser checks: 360 and 1280 px, light and dark, Chromium and WebKit (WebKit skipped where not installed), no external resource, no inline script or style.

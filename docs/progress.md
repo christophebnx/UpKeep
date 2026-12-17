@@ -2,6 +2,16 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
+## Release 2.1.0 (in progress, user request 2026-12-17)
+
+Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-219, V2 D-220–D-229. Alembic: next free revision `0009`.
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| U1 Thousands separator | in progress | | |
+| V1 Voice input: capture and transcription | todo | | Waits for the capture question below. |
+| V2 Voice and text session reports | todo | | Waits for V1. |
+
 ## Coordination of the 2.0.0 build (user request, 2026-12-16)
 
 Each milestone is built by its own Claude Code sub-session (`/feature <id>` in autonomous mode), started and coordinated by the main session, which alone updates this file and merges the milestone branches into the session's designated branch. Sub-sessions and the main session talk in English (D-089).
@@ -92,4 +102,4 @@ Release 1.0.0: its validations are replaced by the 2.0.0 ones above (1.0.0 was n
 
 ## Blocking question
 
-None.
+Voice capture on the iPhone (V1): Safari only gives a page the microphone on HTTPS (or localhost), and HTTPS is out of scope (D-013). Asked to the user on 2026-12-17: iOS keyboard dictation into the text fields, HTTPS on the host, or recording elsewhere and uploading the audio file.
