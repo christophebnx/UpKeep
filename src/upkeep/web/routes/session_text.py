@@ -25,6 +25,7 @@ from upkeep.services import session_text as service
 from upkeep.services.ai_inputs import AiInputError
 from upkeep.services.session_text import ReportChoice, ReportDraft, ReportForm, ReportRow
 from upkeep.web.ai import (
+    CAPTURE_BODY_MAX,
     FIELD_MAX,
     base_context,
     first_message,
@@ -38,7 +39,6 @@ from upkeep.web.forms import RowId, as_list, checked, form_errors, row_id, selec
 from upkeep.web.rendering import render
 from upkeep.web.routes.history import local_today
 
-TEXT_MAX = 2000
 BASE = "/seance-texte"
 SECTION = "history"
 SET_FIELDS = frozenset({"reps", "weight", "duration", "distance"})
@@ -50,7 +50,7 @@ router = APIRouter(dependencies=[Depends(require_llm)])
 class CaptureBody(BaseModel):
     """The capture form as typed."""
 
-    text: str | None = Field(default=None, max_length=TEXT_MAX * 4)
+    text: str | None = Field(default=None, max_length=CAPTURE_BODY_MAX)
     local_date: str | None = Field(default=None, max_length=FIELD_MAX)
 
 

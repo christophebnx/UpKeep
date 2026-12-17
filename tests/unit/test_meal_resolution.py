@@ -162,3 +162,21 @@ def test_resolve_part_estimated_caps_the_quantity_at_low() -> None:
         "0.1", part("lentilles", 200, "g"), [Candidate(1, "Lentilles")], {1: LENTILS}, [], estimated=True
     )
     assert row.quantity is not None and row.quantity.confidence == "low" and row.state == "check"
+
+
+def test_keys_of_lists_each_item_then_its_parts() -> None:
+    assert res.keys_of(_dish_extraction()) == ["0", "1", "1.0", "1.1"]
+    assert res.keys_of(MealExtraction(items=[])) == []
+
+
+def test_matched_ids_cover_items_parts_and_alternatives_once() -> None:
+    candidates = [
+        Candidate(1, "Pain"),
+        Candidate(2, "Pâte brisée", ("pâte",)),
+        Candidate(3, "Oeuf"),
+        Candidate(4, "Oeuf dur"),
+    ]
+    ids = res.matched_ids(_dish_extraction(), candidates, [])
+    assert {1, 2, 3} <= set(ids)  # the item, then each part of the unknown dish
+    assert len(ids) == len(set(ids))  # each id once
+    assert res.matched_ids(_dish_extraction(), [Candidate(9, "Riz")], []) == []

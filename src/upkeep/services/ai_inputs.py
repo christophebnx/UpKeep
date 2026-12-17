@@ -142,6 +142,15 @@ def live(connection: sa.Connection, user_id: int, raw_id: int, subject: str) -> 
     return row
 
 
+def check_committable(raw: sa.Row) -> None:
+    """A raw input can be committed only once, and only when parsed: `raw_input_committed`, else
+    `raw_input_not_parsed` (`AiInputError`; the one rule of meals and session reports)."""
+    if raw.status == "committed":
+        raise AiInputError("raw_input_committed")
+    if raw.status != "parsed":
+        raise AiInputError("raw_input_not_parsed")
+
+
 def reprocess(
     engine: Engine,
     llm: LlmPort,

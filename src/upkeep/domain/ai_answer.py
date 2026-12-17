@@ -14,9 +14,12 @@ from fractions import Fraction
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from upkeep.domain import search
+from upkeep.domain.catalog import Problem, text_input
 from upkeep.domain.errors import DomainError
 from upkeep.domain.text import normalise
 
+TEXT_MAX = 2000
+"""The longest text an AI capture form takes (meals and session reports)."""
 PROBLEM_MAX = 500
 PROBLEM_ERRORS = 3
 SYSTEM, USER, ASSISTANT = "system", "user", "assistant"
@@ -139,3 +142,13 @@ def alias_to_offer(
         return None
     known = {normalise(owner_name), *(normalise(a) for a in owner_aliases)}
     return None if normalise(said_name) in known else said_name
+
+
+def captured_text(problems: list[Problem], raw: str | None) -> str | None:
+    """The text of an AI capture form: stripped, 1 to `TEXT_MAX` characters, else `text_required`
+    or `text_too_long` on `text` (the one capture text rule of meals and session reports)."""
+    found: list[Problem] = []
+    text = text_input(found, "text", raw, TEXT_MAX, required=True)
+    renamed = {"required": "text_required", "too_long": "text_too_long"}
+    problems.extend(Problem(p.field, renamed.get(p.code, p.code), p.params) for p in found)
+    return text

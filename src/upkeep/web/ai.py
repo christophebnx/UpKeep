@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
+from upkeep.domain.ai_answer import TEXT_MAX
 from upkeep.domain.catalog import CatalogError
 from upkeep.services.ai_inputs import AiInputError
 from upkeep.web.forms import NO_ERRORS, FormErrors, form_errors
@@ -18,6 +19,9 @@ DEFAULT_TIMEOUT_S = 60
 LLM_CALLS = 2
 LLM_MARGIN_S = 10
 FIELD_MAX = 200
+CAPTURE_BODY_MAX = TEXT_MAX * 4
+"""The longest capture text a request body takes: above the domain limit, so a text a little too
+long gets the readable `text_too_long` rather than a 422."""
 
 
 def require_llm(request: Request) -> None:

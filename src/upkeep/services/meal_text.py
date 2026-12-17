@@ -554,10 +554,7 @@ def commit(
     the raw input becomes `committed`. A refusal raises `EntryRefusedError` (the row's key and problems)."""
     with engine.begin() as connection:
         raw = _live(connection, user_id, raw_id)
-        if raw.status == "committed":
-            raise AiInputError("raw_input_committed")
-        if raw.status != "parsed":
-            raise AiInputError("raw_input_not_parsed")
+        ai_inputs.check_committable(raw)
         extraction = rules.MealExtraction.model_validate_json(raw.parse_json)
         local_date, meal, items = resolution.commit_plan(extraction, body, today.isoformat())
         ref = _reference(connection, user_id, raw, [i.food_id for i in items if i.food_id is not None])

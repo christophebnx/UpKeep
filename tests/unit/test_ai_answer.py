@@ -120,3 +120,20 @@ def test_schema_text_is_one_line_of_valid_json() -> None:
     assert "\n" not in text
     assert json.loads(text) == Model.model_json_schema()
     assert json.loads(text)["additionalProperties"] is False
+
+
+# --- the capture text rule shared by meals and session reports (R3 audit)
+
+
+def test_captured_text_strips_and_renames_the_problems() -> None:
+    from upkeep.domain.ai_answer import TEXT_MAX, captured_text
+    from upkeep.domain.catalog import Problem
+
+    problems: list[Problem] = []
+    assert captured_text(problems, "  deux œufs ") == "deux œufs" and problems == []
+    assert captured_text(problems, "x" * TEXT_MAX) == "x" * TEXT_MAX and problems == []
+    assert captured_text(problems, " ") is None
+    assert [(p.field, p.code) for p in problems] == [("text", "text_required")]
+    problems.clear()
+    captured_text(problems, "x" * (TEXT_MAX + 1))
+    assert [(p.field, p.code) for p in problems] == [("text", "text_too_long")]

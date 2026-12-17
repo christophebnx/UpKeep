@@ -21,16 +21,16 @@ from upkeep.domain.ai_answer import (
     AnswerError,
     Message,
     Strict,
+    captured_text,
     read_model,
     retry_request,
     schema_text,
 )
-from upkeep.domain.catalog import Problem, choice_input, date_input, raise_if, text_input
+from upkeep.domain.catalog import Problem, choice_input, date_input, raise_if
 from upkeep.domain.vocabulary import FOOD_STATES, MEALS
 
 PROMPT_VERSION = "meal-v1"
 ESTIMATE_PROMPT_VERSION = "estimate-v1"
-TEXT_MAX = 2000
 ITEMS_MAX = 30
 PARTS_MAX = 12
 MASS_UNITS = {"g": 1, "kg": 1000}
@@ -177,9 +177,7 @@ def capture_draft(
 ) -> CaptureDraft:
     """Validate the capture form: text 1 to 2 000 characters, a date not in the future, a meal."""
     problems: list[Problem] = []
-    text = text_input(problems, "text", raw_text, TEXT_MAX, required=True)
-    renamed = {"required": "text_required", "too_long": "text_too_long"}
-    problems = [Problem(p.field, renamed.get(p.code, p.code), p.params) for p in problems]
+    text = captured_text(problems, raw_text)
     local_date = date_input(problems, "local_date", raw_date, today)
     meal = choice_input(problems, "meal", raw_meal, MEALS)
     raise_if(problems)

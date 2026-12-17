@@ -123,3 +123,15 @@ def test_said_groups_a_big_quantity() -> None:
 
 def test_servings_text_groups() -> None:
     assert f"1{NNBSP}000" in _show().servings(100_000)
+
+
+def test_report_reps_are_grouped_like_every_number() -> None:
+    """D-200: a dictated « 1 000 » reps reads with the narrow no-break space."""
+    from upkeep.domain.session_report import ReportedSets
+    from upkeep.services.session_text import Reason
+
+    show = Display(load_catalog(CATALOG))
+    assert show.report_line(ReportedSets(reps=1000)) == "1\u202f000"
+    assert "1\u202f000" in show.report_line(ReportedSets(count=2, reps=1000))
+    reason = Reason("not_recorded", {"quantity": "reps", "value": 1000, "exercise": "Gainage"})
+    assert "1\u202f000 " in show.report_reason(reason)

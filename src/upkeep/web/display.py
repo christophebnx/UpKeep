@@ -502,7 +502,7 @@ class Display:
             head = (
                 self._catalog.text("session_text.said_times", count=line.count, reps=line.reps)
                 if line.count > 1
-                else str(line.reps)
+                else self.number(line.reps)
             )
         else:
             head = self._catalog.text("session_text.said_count", count=line.count) if line.count > 1 else ""
@@ -530,7 +530,7 @@ class Display:
                 "distance_m": "distance",
             }[quantity]
             shown = {
-                "reps": lambda: f"{value} {self.quantity('reps').lower()}",
+                "reps": lambda: f"{self.number(int(value))} {self.quantity('reps').lower()}",
                 "weight_kg": lambda: self.value("weight", grams_of(float(value))),
                 "duration_s": lambda: self.value("duration", int(value)),
                 "distance_m": lambda: self.value("distance", int(value)),

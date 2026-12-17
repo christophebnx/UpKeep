@@ -25,6 +25,7 @@ from upkeep.services.food_log import LoggableFood
 from upkeep.services.foods import FoodForm
 from upkeep.services.meal_text import CaptureForm, DraftRow, DraftView, ItemChoice
 from upkeep.web.ai import (
+    CAPTURE_BODY_MAX,
     FIELD_MAX,
     base_context,
     first_message,
@@ -41,7 +42,6 @@ from upkeep.web.rendering import render
 from upkeep.web.routes.foods import FOOD_IDS, FoodBody, food_form_context
 from upkeep.web.routes.history import local_today
 
-TEXT_MAX = 2000
 BASE = "/repas-texte"
 SECTION = "nutrition"
 
@@ -52,7 +52,7 @@ router = APIRouter(dependencies=[Depends(require_llm)])
 class CaptureBody(BaseModel):
     """The capture form as typed."""
 
-    text: str | None = Field(default=None, max_length=TEXT_MAX * 4)
+    text: str | None = Field(default=None, max_length=CAPTURE_BODY_MAX)
     local_date: str | None = Field(default=None, max_length=FIELD_MAX)
     meal: str | None = Field(default=None, max_length=FIELD_MAX)
 

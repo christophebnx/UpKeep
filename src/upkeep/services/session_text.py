@@ -507,10 +507,7 @@ def commit(
     (its key and problems); a refusal of the plan or the target raises `CatalogError`."""
     with engine.begin() as connection:
         raw = _live(connection, user_id, raw_id)
-        if raw.status == "committed":
-            raise ai_inputs.AiInputError("raw_input_committed")
-        if raw.status != "parsed":
-            raise ai_inputs.AiInputError("raw_input_not_parsed")
+        ai_inputs.check_committable(raw)
         report = SessionReport.model_validate_json(raw.parse_json)
         open_session = session_services.open_session_in(connection, user_id)
         plan = resolution.commit_plan(

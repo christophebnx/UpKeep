@@ -10,11 +10,10 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from upkeep.domain.ai_answer import SYSTEM, USER, Message, Strict, read_model, schema_text
-from upkeep.domain.catalog import Problem, date_input, raise_if, text_input
+from upkeep.domain.ai_answer import SYSTEM, USER, Message, Strict, captured_text, read_model, schema_text
+from upkeep.domain.catalog import Problem, date_input, raise_if
 
 PROMPT_VERSION = "session-v1"
-TEXT_MAX = 2000
 EXERCISES_MAX = 20
 LINES_MAX = 20
 COUNT_MAX = 20
@@ -108,9 +107,7 @@ class ReportCapture:
 def capture_draft(raw_text: str | None, raw_date: str | None, today: str) -> ReportCapture:
     """Validate the capture form: text 1 to 2 000 characters, a date not in the future."""
     problems: list[Problem] = []
-    text = text_input(problems, "text", raw_text, TEXT_MAX, required=True)
-    renamed = {"required": "text_required", "too_long": "text_too_long"}
-    problems = [Problem(p.field, renamed.get(p.code, p.code), p.params) for p in problems]
+    text = captured_text(problems, raw_text)
     local_date = date_input(problems, "local_date", raw_date, today)
     raise_if(problems)
     assert text is not None and local_date is not None
