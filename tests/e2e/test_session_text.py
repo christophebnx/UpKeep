@@ -127,6 +127,7 @@ def test_the_open_session_page_offers_the_entry_and_the_target_defaults_to_it(
     page.get_by_role("button", name=TEXT("session_text.submit")).click()
     expect(page.locator("#brouillon-formulaire")).to_be_visible(timeout=15000)
     expect(page.locator("input[name=target][value=open]")).to_be_checked()
+    page.wait_for_load_state("load")  # styles applied: a layout read earlier can see unstyled widths
     audit(watched)
 
 
