@@ -8,7 +8,7 @@ Built like 2.0.0: one sub-session per milestone, coordinated by the main session
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
-| U1 Thousands separator | in progress | | |
+| U1 Thousands separator | done | 520df90 | Built in sub-session (branch `claude/upkeep-u1`): narrow no-break space for numbers of four digits or more everywhere on screen (D-200, supersedes the D-185 « kcal without separator » clause); one server formatter `domain/units.grouped` / `ungrouped` and one chart tick formatter (D-201); inputs accept « 2200 » and « 2 200 » with a regular, no-break or narrow space; exports and CLI unchanged. No revision.<br>Tests: 4698 passed, 330 skipped (WebKit); ruff clean; duplicate-code 10/10.<br>Open: WebKit, 200 % zoom and VoiceOver not checked. |
 | V1 Voice input: capture and transcription | todo | | Waits for the capture question below. |
 | V2 Voice and text session reports | todo | | Waits for V1. |
 
@@ -96,7 +96,8 @@ Release 2.0.0:
 - R2: run a restore drill following the deployment guide.
 - R2: run the browser tests on WebKit (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e` on a machine with WebKit); only Chromium ran in the build environment.
 - Review fixes (D-168, default to confirm): a known food whose quantity the text does not give gets 100 g (1 serving for a recipe) at low confidence, checked by default.
-- Open question: a thousands separator in displayed numbers (« 2 200 kcal » instead of « 2200 kcal »), app-wide.
+- U1 (D-201, default to confirm): in a discrete-values list field a regular space still separates values (« 1 000 » with a plain space reads as two values); no-break and narrow spaces group digits.
+- U1: on the iPhone, check that grouped numbers read well and that typing or pasting « 2 200 » works in the kcal, food-log and set forms.
 
 Release 1.0.0: its validations are replaced by the 2.0.0 ones above (1.0.0 was never installed; the seed templates are gone since D-083; the commands are now `upkeep …`).
 
