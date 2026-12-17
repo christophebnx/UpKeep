@@ -472,3 +472,18 @@ def test_no_inline_script_style_or_external_resource_on_the_day_fragments(
         assert not re.search(
             r"<style|style=|<script(?![^>]*src=)|\son[a-z]+=|https?://(?!testserver)", text
         ), text[:200]
+
+
+@pytest.mark.parametrize(
+    ("path", "neighbour", "missing"),
+    [
+        ("/nutrition/9999-12-31", "/nutrition/9999-12-30", "food_log.next"),
+        ("/nutrition/0001-01-01", "/nutrition/0001-01-02", "food_log.prev"),
+    ],
+)
+def test_the_first_and_last_days_have_no_link_past_the_calendar(
+    client: TestClient, path: str, neighbour: str, missing: str
+) -> None:
+    page = client.get(path, headers=PAGE)
+    assert_secure_page(page, 200)
+    assert f'href="{neighbour}"' in page.text and TEXT(missing) not in page.text

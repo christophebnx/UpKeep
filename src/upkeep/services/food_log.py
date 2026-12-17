@@ -90,8 +90,8 @@ class DayView:
     complete: bool
     is_today: bool
     can_log: bool
-    previous: date
-    next: date
+    previous: date | None
+    next: date | None
 
 
 @dataclass(frozen=True)
@@ -209,8 +209,8 @@ def day(engine: Engine, user_id: int, local_date: date, today: date) -> DayView:
         complete,
         local_date == today,
         local_date <= today,
-        local_date - timedelta(days=1),
-        local_date + timedelta(days=1),
+        None if local_date == date.min else local_date - timedelta(days=1),
+        None if local_date == date.max else local_date + timedelta(days=1),
     )
 
 

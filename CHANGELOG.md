@@ -4,6 +4,8 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+- The day view no longer answers an error on 9999-12-31 and 0001-01-01: the link past the calendar is hidden.
+
 ## [2.0.0] - 2026-12-16
 
 - Pre-release audit (R2, `docs/architecture/2026-12-16-audit.md`): one half-up rounding of an exact fraction (`indicators.half_up`) instead of four, goal deadlines and birth dates parsed through `catalog.date_input`, and tests asserting a time limit (`timing` marker) skipped inside parallel workers and run alone (D-197), so the parallel run no longer fails on a busy machine.

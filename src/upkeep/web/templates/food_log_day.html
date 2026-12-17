@@ -7,13 +7,13 @@
   <div class="day-head">
     <h2 class="day-title">{{ show.day_title(view.date) }}{% if view.is_today %} <span class="tag">{{ t("food_log.today") }}</span>{% endif %}</h2>
     <nav class="day-nav" aria-label="{{ t('food_log.day_nav') }}">
-      <a class="button" href="/nutrition/{{ view.previous.isoformat() }}"><span aria-hidden="true">‹</span> {{ t("food_log.prev") }}</a>
+      {% if view.previous %}<a class="button" href="/nutrition/{{ view.previous.isoformat() }}"><span aria-hidden="true">‹</span> {{ t("food_log.prev") }}</a>{% endif %}
       {% if view.is_today %}
       <span class="day-nav__today" aria-current="date">{{ t("food_log.today") }}</span>
       {% else %}
       <a class="button" href="/nutrition">{{ t("food_log.today") }}</a>
       {% endif %}
-      <a class="button" href="/nutrition/{{ view.next.isoformat() }}">{{ t("food_log.next") }} <span aria-hidden="true">›</span></a>
+      {% if view.next %}<a class="button" href="/nutrition/{{ view.next.isoformat() }}">{{ t("food_log.next") }} <span aria-hidden="true">›</span></a>{% endif %}
     </nav>
     <details class="day-pick">
       <summary class="button">{{ t("food_log.pick_date") }}</summary>

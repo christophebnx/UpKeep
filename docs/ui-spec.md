@@ -2229,7 +2229,7 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 
 ### N3 — Day view (`GET /nutrition[/{date}]`, `GET /nutrition?date=`, `food_log_day.html`, `food_log_meal.html`, `food_log_totals.html`, `food_log_complete.html`)
 
-- Date title, nav « Précédent » / « Aujourd’hui » / « Suivant » (links, 3-column grid on the phone), `<details>` « Choisir une date » with a GET form (`<input type="date" name="date">`, « Afficher »): `GET /nutrition?date=` answers 303 to `/nutrition/{date}`, invalid date 404.
+- Date title, nav « Précédent » / « Aujourd’hui » / « Suivant » (links, 3-column grid on the phone; no « Précédent » on 0001-01-01, no « Suivant » on 9999-12-31), `<details>` « Choisir une date » with a GET form (`<input type="date" name="date">`, « Afficher »): `GET /nutrition?date=` answers 303 to `/nutrition/{date}`, invalid date 404.
 - Order on the phone: nav, `#jour-panneaux` (day totals, one `section.panel` per panel from `day_panels`), four meal sections (« Petit-déjeuner », « Déjeuner », « Collation », « Dîner »), `#jour-complet`. From 64rem: meals left, panels right (22rem).
 - Totals: energy large, then protéines, glucides, lipides; `<details>` « Autres nutriments ». An incomplete key shows « partiel » under the value. Per-meal total: energy only.
 - Entry = `<details class="entry">`; summary: name, tags (« Archivé » / « Archivée », « Recette »), « un bol · 200 g · Estimé », energy. Open: edit form (quantity, precision, meal select), « Enregistrer », then « Retirer » (`button--danger`, separate from « Enregistrer »; soft delete, no confirmation).
