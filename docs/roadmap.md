@@ -2,7 +2,7 @@
 
 # Release 2.1.0 (in progress)
 
-Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → N5 → V1 → V2** (N5 added by the user on 2026-12-17) (V1 and V2 are specified once the capture question in `docs/progress.md` is settled).
+Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → N5 ∥ V1** (N5 added by the user on 2026-12-17; voice is iOS keyboard dictation, user choice 2026-12-17, so the former V2 is merged into V1) .
 
 ## U1 — Thousands separator
 
@@ -13,6 +13,17 @@ Done when:
 - A form accepts « 2 200 », « 2 200 » and « 2200 » and stores the same integer.
 - JSON and CSV exports and CLI output contain no separator.
 - Browser checks at 360 px show no wrap inside a number.
+
+## V1 — Voice input by dictation: session reports and meals
+
+Voice input is the iOS keyboard dictation typed into a text field (user choice, 2026-12-17): no audio is recorded or sent, Upkeep stays on HTTP (D-013 unchanged) and no speech-to-text endpoint of aiport is used in 2.1. What V1 adds is the parsing of a dictated **session report** into sets, through aiport, reusing the A1 pipeline (raw input stored, one LLM call with a strict schema validated by Upkeep with one retry, entity resolution, draft, commit; D-086, D-160 to D-169): « développé couché 3 séries de 8 à 80 kg, puis tractions 3 fois 10 » becomes a draft of sets resolved against the exercises and their aliases, with the settings each exercise uses, then is committed into the open session (or a new one). The meal text field of A1 and the new report field are made dictation-friendly (large field, hint that the keyboard microphone works, no autocorrect fight). Decisions D-210 onwards.
+
+Done when:
+- With the fake adapter, the example above becomes a draft of 6 sets on two resolved exercises with weights in grams and reps; an unknown exercise is highlighted and can be resolved by search (no exercise is created silently).
+- Committing writes the sets to the open session exactly as if logged by hand (same storage, records and e1RM computed as usual); without an open session, a new session is started on the chosen day.
+- An invalid JSON answer triggers one retry then a readable error; an aiport error or timeout leaves the raw input stored and reprocessable; without `aiport` settings the entry point is hidden.
+- A correction (an alias for an exercise named differently) is reused by the next parse.
+- A `live` test against a real aiport exists and is excluded by default. *(user validation)* Dictate a real session report and a meal on the iPhone.
 
 ## N5 — Quick macro entry
 
