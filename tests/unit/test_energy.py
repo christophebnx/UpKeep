@@ -187,6 +187,13 @@ def test_balance() -> None:
     assert energy.balance(1850, None) is None
 
 
+def test_measured_range_error_bounds_are_grouped() -> None:
+    with pytest.raises(CatalogError) as error:
+        energy.measured_draft("6000", "manual")
+    params = error.value.problems[0].params
+    assert params["max"] == "5\u202f000" and params["min"] == "1"
+
+
 def test_measured_draft() -> None:
     assert energy.measured_draft("", "device").kcal is None
     draft = energy.measured_draft("650", "device")

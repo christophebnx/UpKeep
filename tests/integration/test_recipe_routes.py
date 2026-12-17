@@ -3,6 +3,7 @@ every route's success and refusal fragments, forged ids, archived recipes."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -51,6 +52,14 @@ def test_list_and_new_pages(client: TestClient, migrated_engine: Engine) -> None
     assert_secure_page(form, 200)
     assert 'value="4"' in form.text and 'name="cooked_grams"' in form.text
     assert_secure_page(client.get("/recettes?archives=1", headers=PAGE), 200)
+
+
+def test_the_cooked_weight_prefill_is_grouped(client: TestClient, migrated_engine: Engine) -> None:
+    made = recipes.create(migrated_engine, USER, RecipeForm("Bolo", "2", "1250"), NOW)
+    page = client.get(f"/recettes/{made}", headers=PAGE)
+    assert re.search(
+        r'name="cooked_grams"[^>]*value="1\u202f250"|value="1\u202f250"[^>]*name="cooked_grams"', page.text
+    )
 
 
 def test_create_redirects_to_the_new_recipe(client: TestClient) -> None:
@@ -123,7 +132,7 @@ def test_ingredient_search_add_edit_remove(client: TestClient, migrated_engine: 
     )
     assert TEXT("catalog.error.must_be_positive") in bad.text
     changed = send(client, "PATCH", f"/recettes/{made}/ingredients/{item.id}", {"grams": "600"})
-    assert changed.status_code == 200 and "1500" in changed.text  # 600 g at 250 kcal / 100 g
+    assert changed.status_code == 200 and "1\u202f500" in changed.text  # 600 g at 250 kcal / 100 g
     too_big = send(client, "PATCH", f"/recettes/{made}/ingredients/{item.id}", {"grams": "20001"})
     assert TEXT("catalog.error.ingredient_too_large") in too_big.text
     removed = send(client, "DELETE", f"/recettes/{made}/ingredients/{item.id}")

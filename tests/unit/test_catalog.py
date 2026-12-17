@@ -504,3 +504,39 @@ def test_removed_enum_keys_are_retired_and_never_reused() -> None:
     )
     assert [value.key for value in draft.enum_values or ()] == ["1", "2_2"]
     assert draft.retired_keys == ("2",)
+
+
+# --- discrete values with thousands (D-201 item 5)
+
+
+def test_discrete_values_group_with_a_narrow_or_no_break_space() -> None:
+    narrow = catalog.field_params(
+        catalog.core_kind("reps"), required=False, discrete_values="1\u202f000 2\u202f000"
+    )
+    assert narrow.discrete_values == (1000, 2000)
+    nobreak = catalog.field_params(catalog.core_kind("reps"), required=False, discrete_values="1\u00a0000 20")
+    assert nobreak.discrete_values == (20, 1000)
+    assert catalog.field_params(WEIGHT, required=False, discrete_values="16 20 24").discrete_values == (
+        16000,
+        20000,
+        24000,
+    )
+
+
+def test_a_regular_space_separates_discrete_values() -> None:
+    params = catalog.field_params(catalog.core_kind("reps"), required=False, discrete_values="100 200")
+    assert params.discrete_values == (100, 200)
+    with pytest.raises(CatalogError) as caught:
+        catalog.field_params(catalog.core_kind("reps"), required=False, discrete_values="1 000")
+    assert codes(caught) == [("discrete_values", "must_be_positive")]  # "1" then "000": two tokens
+
+
+def test_displayed_discrete_values_read_back() -> None:
+    from upkeep.web.app import CATALOG
+    from upkeep.web.display import Display
+    from upkeep.web.locale import load_catalog
+
+    text = Display(load_catalog(CATALOG)).input_texts("int", (1000, 2500, 12345))
+    assert text == "1\u202f000 2\u202f500 12\u202f345"
+    params = catalog.field_params(catalog.core_kind("reps"), required=False, discrete_values=text)
+    assert params.discrete_values == (1000, 2500, 12345)

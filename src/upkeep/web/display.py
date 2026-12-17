@@ -157,6 +157,10 @@ class Display:
         compact = units.compact_duration(seconds)
         return self._catalog.text(compact.key, **compact.params) if compact.key else compact.params["text"]
 
+    def number(self, value: int) -> str:
+        """A whole number as shown (thousands grouped, D-200): for an int a template prints."""
+        return units.format(units.INT, value).number_text
+
     def target(self, target: Target) -> str:
         """The one text of an indicative target (D-059; examples in docs/ui-spec.md "L3 — Target
         text"): sets, then the parts in the order duration, distance, reps joined by « / », then the
@@ -169,7 +173,9 @@ class Display:
         if target.reps_min is not None and target.reps_max is not None:
             low, high = target.reps_min, target.reps_max
             parts.append(
-                str(low) if low == high else self._catalog.text("target.reps_range", min=low, max=high)
+                self.number(low)
+                if low == high
+                else self._catalog.text("target.reps_range", min=low, max=high)
             )
         text = TARGET_PART_SEPARATOR.join(parts)
         if target.sets is not None:
@@ -229,7 +235,7 @@ class Display:
         """A session's local date `YYYY-MM-DD` as « 03/11/2026 »."""
         day = date.fromisoformat(local_date_text)
         return self._catalog.text(
-            "date.numeric", day=f"{day.day:02d}", month=f"{day.month:02d}", year=day.year
+            "date.numeric", day=f"{day.day:02d}", month=f"{day.month:02d}", year=str(day.year)
         )
 
     def short_date(self, local_date_text: str) -> str:
@@ -378,7 +384,7 @@ class Display:
             weekday=self._catalog.text(f"date.weekday_long.{day.isoweekday()}"),
             day=day.day,
             month=self._catalog.text(MONTH_KEYS[day.month - 1]),
-            year=day.year,
+            year=str(day.year),
         )
 
     def amount(self, key: str, amounts: Amounts) -> str:
@@ -416,7 +422,7 @@ class Display:
 
     def said(self, name: str, quantity: float | None, unit: str | None) -> str:
         """What the user wrote, rebuilt from the parse: « Vous avez écrit : « pâtes, 1 assiette » »."""
-        number = None if quantity is None else f"{quantity:g}".replace(".", ",")
+        number = None if quantity is None else units.grouped(f"{quantity:g}".replace(".", ","))
         text = ", ".join(part for part in (name, " ".join(p for p in (number, unit) if p)) if part)
         return self._catalog.text("meal_text.said", text=text)
 
@@ -486,7 +492,7 @@ class Display:
         if kind in (units.PACE, units.SPEED, units.DENSITY):
             return self.rate(kind, value)
         if kind == units.INT:
-            return str(value)
+            return self.number(value)
         return self.value(kind, value)
 
     def column_unit(self, kind: str) -> str | None:

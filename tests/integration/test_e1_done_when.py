@@ -59,9 +59,13 @@ def test_the_run_day_shows_gross_net_formula_and_a_higher_target(
     rest = client.get(f"/nutrition/{REST_DAY}", headers=PAGE).text
     run = client.get(f"/nutrition/{RUN_DAY}", headers=PAGE).text
     assert "Katch-McArdle" in run and "69" in run
-    assert "707" in run and "800" in run and "2907" in run.replace("\N{NO-BREAK SPACE}", "")
-    assert "2200" in rest.replace("\N{NO-BREAK SPACE}", "")
-    assert "2907" not in rest.replace("\N{NO-BREAK SPACE}", "")
+    assert (
+        "707" in run
+        and "800" in run
+        and "2907" in run.replace("\N{NO-BREAK SPACE}", "").replace("\u202f", "")
+    )
+    assert "2200" in rest.replace("\N{NO-BREAK SPACE}", "").replace("\u202f", "")
+    assert "2907" not in rest.replace("\N{NO-BREAK SPACE}", "").replace("\u202f", "")
     assert "jour-energie" in run
 
 

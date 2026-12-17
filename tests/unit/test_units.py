@@ -228,7 +228,7 @@ def test_parse_tolerates_spacing_case_and_leading_zeros(kind: str, raw: str, val
         ("weight", "1000000,001", "too_large"),
         ("weight", "2,5 kg", "not_a_number"),
         ("weight", "2,5,0", "not_a_number"),
-        ("weight", "1 000", "not_a_number"),
+        ("weight", "12 34", "not_a_number"),
         ("weight", "\u0661\u0662", "not_a_number"),
         ("weight", "+5", "not_a_number"),
         ("weight", "1e3", "not_a_number"),
@@ -369,7 +369,7 @@ def test_column_number_keeps_one_unit_per_column(kind: str, value: int, text: st
         (units.PERCENT, "20,5", 205),
         (units.LENGTH, "95,5", 955),
         (units.LENGTH, "95", 950),
-        (units.ENERGY, "2200", 2200),
+        (units.ENERGY, "2\u202f200", 2200),
         (units.NUTRIENT, "50", 50000),
         (units.NUTRIENT, "0,25", 250),
         (units.NUTRIENT, "5,5", 5500),
@@ -444,3 +444,169 @@ def test_grams_format_and_input() -> None:
     assert units.input_unit_key(units.GRAMS) == units.UNIT_G
     assert units.input_text(units.GRAMS, 200) == "200"
     assert all(units.parse(units.GRAMS, units.input_text(units.GRAMS, v)) == v for v in range(0, 5001))
+
+
+# --- thousands grouping (D-200, D-201)
+
+NNBSP = "\u202f"
+NBSP = "\u00a0"
+SEPARATORS = (" ", NBSP, NNBSP)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("0", "0"),
+        ("999", "999"),
+        ("1000", f"1{NNBSP}000"),
+        ("12345", f"12{NNBSP}345"),
+        ("1234567", f"1{NNBSP}234{NNBSP}567"),
+        ("1234,5", f"1{NNBSP}234,5"),
+        ("0,1234", "0,1234"),
+        ("-1234", f"-1{NNBSP}234"),
+        ("\u221212345", f"\u221212{NNBSP}345"),
+        ("+1000", f"+1{NNBSP}000"),
+        ("-999", "-999"),
+        ("", ""),
+        ("1:30:00", "1:30:00"),
+        ("abc", "abc"),
+        ("1234 kg", "1234 kg"),
+    ],
+)
+def test_grouped(text: str, expected: str) -> None:
+    assert units.grouped(text) == expected
+    assert units.grouped(units.grouped(text)) == expected  # idempotent
+
+
+@pytest.mark.parametrize(
+    ("kind", "value", "scale", "text"),
+    [
+        (units.ENERGY, 2200, None, f"2{NNBSP}200"),
+        (units.ENERGY, 999, None, "999"),
+        (units.GRAMS, 1000, None, f"1{NNBSP}000"),
+        (units.INT, 12345, None, f"12{NNBSP}345"),
+        (units.INT, 0, None, "0"),
+        (units.WEIGHT, 1_234_500, None, f"1{NNBSP}234,5"),
+        (units.DISTANCE, 999, None, "999"),
+        (units.DISTANCE, 12_345_000, None, f"12{NNBSP}345"),
+        (units.DECIMAL, 12345, 1, f"1{NNBSP}234,5"),
+        (units.NUTRIENT, 1_234_000, None, f"1{NNBSP}234"),
+        (units.PERCENT, 12345, None, f"1{NNBSP}234,5"),
+        (units.LENGTH, 12345, None, f"1{NNBSP}234,5"),
+        (units.DURATION, 3_600_000, None, "1000:00:00"),
+    ],
+)
+def test_format_groups_four_or_more_integer_digits(
+    kind: str, value: int, scale: int | None, text: str
+) -> None:
+    assert units.format(kind, value, scale=scale).number_text == text
+
+
+def test_format_leaves_clock_texts_alone() -> None:
+    assert units.format(units.DURATION, 3723).number_text == "1:02:03"
+    assert units.format(units.PACE, 320).number_text == "5:20"
+    assert NNBSP not in units.format(units.DURATION, 36_000).number_text
+
+
+@pytest.mark.parametrize(
+    ("value", "decimals", "keep", "text"),
+    [
+        (1234500, 3, False, f"1{NNBSP}234,5"),
+        (999, 0, False, "999"),
+        (1000, 0, False, f"1{NNBSP}000"),
+        (1000, 3, True, "1,000"),
+        (1_000_000, 0, False, f"1{NNBSP}000{NNBSP}000"),
+    ],
+)
+def test_decimal_text_groups(value: int, decimals: int, keep: bool, text: str) -> None:
+    assert units.decimal_text(value, decimals, keep_zeros=keep) == text
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        units.INT,
+        units.ENERGY,
+        units.GRAMS,
+        units.WEIGHT,
+        units.NUTRIENT,
+        units.PERCENT,
+        units.LENGTH,
+        units.DISTANCE,
+    ],
+)
+@pytest.mark.parametrize("value", [0, 999, 1000, 12345, 5_000_000])
+def test_input_text_grouped_round_trips(kind: str, value: int) -> None:
+    assert units.parse(kind, units.input_text(kind, value)) == value
+
+
+def test_input_text_round_trip_with_a_scale() -> None:
+    assert units.parse(units.DECIMAL, units.input_text(units.DECIMAL, 12345, scale=1), scale=1) == 12345
+
+
+@pytest.mark.parametrize("separator", SEPARATORS)
+@pytest.mark.parametrize(
+    ("kind", "raw", "value"),
+    [
+        (units.INT, "1{s}000", 1000),
+        (units.INT, "12{s}345", 12345),
+        (units.INT, "1{s}234{s}567", 1234567),
+        (units.ENERGY, "2{s}200", 2200),
+        (units.GRAMS, "1{s}250", 1250),
+        (units.WEIGHT, "1{s}234,5", 1_234_500),
+        (units.DISTANCE, "1{s}000 m", 1000),
+        (units.DISTANCE, "12{s}345 km", 12_345_000),
+        (units.DURATION, "3{s}600", 3600),
+        (units.NUTRIENT, "1{s}234,5", 1_234_500),
+    ],
+)
+def test_parse_accepts_every_group_separator(kind: str, raw: str, value: int, separator: str) -> None:
+    assert units.parse(kind, raw.format(s=separator)) == value
+    assert units.parse(kind, raw.format(s="")) == value
+
+
+def test_parse_accepts_a_grouped_decimal_with_a_scale() -> None:
+    assert units.parse(units.DECIMAL, f"1{NNBSP}234,5", scale=1) == 12345
+
+
+@pytest.mark.parametrize(
+    ("kind", "raw", "code"),
+    [
+        (units.INT, "12 34", "not_a_number"),
+        (units.INT, "1 2345", "not_a_number"),
+        (units.INT, "1  000", "not_a_number"),
+        (units.INT, "1 \u00a0000", "not_a_number"),
+        (units.INT, "10 5", "not_a_number"),
+        (units.WEIGHT, "0,123 4", "not_a_number"),
+        (units.WEIGHT, "1,234 567", "not_a_number"),
+        (units.INT, "-1 000", "negative"),
+    ],
+)
+def test_parse_refuses_a_bad_grouping(kind: str, raw: str, code: str) -> None:
+    with pytest.raises(UnitError) as error:
+        units.parse(kind, raw)
+    assert error.value.code == code
+
+
+def test_parse_still_checks_the_maximum_after_ungrouping() -> None:
+    with pytest.raises(UnitError) as error:
+        units.parse(units.INT, "1 000 000 000 000")
+    assert error.value.code == "too_large"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (f"1{NNBSP}000", "1000"),
+        ("1 000 2 000", "1000 2000"),
+        ("12 34", "12 34"),
+        ("1,234 567", "1,234 567"),
+        ("", ""),
+    ],
+)
+def test_ungrouped(text: str, expected: str) -> None:
+    assert units.ungrouped(text) == expected
+
+
+def test_parse_strips_a_trailing_space_before_grouping() -> None:
+    assert units.parse(units.INT, " 1 000 ") == 1000

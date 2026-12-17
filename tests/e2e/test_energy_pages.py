@@ -72,7 +72,7 @@ def test_the_day_panel_shows_remaining_burned_and_the_formula(phone: Page, energ
     phone.wait_for_load_state("load")
     panel = phone.locator("#jour-energie")
     expect(panel).to_contain_text("Katch-McArdle")
-    text = panel.inner_text().replace(NBSP, "")
+    text = panel.inner_text().replace(NBSP, "").replace("\u202f", "")
     assert "707" in text and "2907" in text
     phone.locator("#jour-energie summary").click()
     expect(phone.locator("#jour-energie .energy-how")).to_be_visible()

@@ -412,7 +412,16 @@ def measured_draft(raw_kcal: str | None, raw_source: str | None) -> MeasuredDraf
     kcal = unit_input(problems, "measured_kcal", units.ENERGY, raw_kcal, required=True)
     low, high = MEASURED_KCAL_RANGE
     if kcal is not None and not low <= kcal <= high:
-        problems.append(Problem("measured_kcal", "out_of_range_energy", {"min": str(low), "max": str(high)}))
+        problems.append(
+            Problem(
+                "measured_kcal",
+                "out_of_range_energy",
+                {
+                    "min": units.format(units.ENERGY, low).number_text,
+                    "max": units.format(units.ENERGY, high).number_text,
+                },
+            )
+        )
     provenance = provenance_draft(
         problems, raw_source, None, None, sources=SESSION_ENERGY_SOURCES, methods=(), confidences=()
     )

@@ -48,3 +48,21 @@ def test_percent_and_length_axes_are_decimal() -> None:
         show, catalog, (fat,), axis_key="progress.axis.weight", unit_key=None, label_of=lambda s: s.key
     )
     assert data["scale"] == "decimal" and data["series"][0]["values"] == [31.0]
+
+
+def test_chart_json_carries_the_separators_in_both_shapes() -> None:
+    show, catalog = _show()
+    empty = charts.chart_json(show, catalog, (), axis_key="", unit_key=None, label_of=lambda item: item.key)
+    assert (empty["group"], empty["decimal"]) == ("\u202f", ",")
+    series = Series("k", "weight", (Point("2026-12-01", 1_234_500), Point("2026-12-03", 1_000_000)))
+    full = charts.chart_json(
+        show,
+        catalog,
+        (series,),
+        axis_key="progress.axis.weight",
+        unit_key="unit.kg",
+        label_of=lambda s: s.key,
+    )
+    assert (full["group"], full["decimal"]) == ("\u202f", ",")
+    assert "1\u202f234,5" in full["series"][0]["texts"][0]
+    assert full["series"][0]["values"] == [1234.5, 1000.0]

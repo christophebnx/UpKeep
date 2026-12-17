@@ -264,7 +264,7 @@ def test_the_committed_page_shows_where_and_how_many_entries_were_written(
     expected = TEXT(
         "meal_text.committed_text",
         count=4,
-        date=TEXT("date.numeric", day="02", month="11", year=2026),
+        date=TEXT("date.numeric", day="02", month="11", year="2026"),
         meal=TEXT("meal.dinner"),
     )
     assert "/nutrition/2026-11-02#repas-dinner" in page and expected in page

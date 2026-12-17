@@ -519,7 +519,18 @@ def chart(client: TestClient, exercise_id: int) -> dict[str, object]:
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert response.headers["content-type"].startswith("application/json")
     data: dict[str, object] = response.json()
-    assert set(data) == {"unit", "axis", "tooltip", "scale", "step", "titles", "labels", "series"}
+    assert set(data) == {
+        "unit",
+        "axis",
+        "tooltip",
+        "scale",
+        "step",
+        "titles",
+        "labels",
+        "series",
+        "group",
+        "decimal",
+    }
     labels = data["labels"]
     assert isinstance(labels, list)
     for item in data["series"]:  # type: ignore[attr-defined]
@@ -540,6 +551,8 @@ def test_chart_json_empty_shapes(client: TestClient, migrated_engine: Engine) ->
         "titles": [],
         "labels": [],
         "series": [],
+        "group": "\u202f",
+        "decimal": ",",
     }
     run = make(migrated_engine, "Run", "cardio")
     assert chart(client, run)["series"] == []

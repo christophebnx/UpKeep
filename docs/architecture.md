@@ -90,7 +90,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Device, pairing code and token rules | `domain/devices` |
 | Text normalisation (search, aliases, name uniqueness, codes) | `domain/text` |
 | Text read as a non-negative integer (ASCII digits only, before `int()`) | `domain/text.is_digits` |
-| Canonical integers ↔ display and input text (kg, whole grams `GRAMS`, km / m, m:ss; compact target durations; pace, speed, density, chart numbers `chart_number`, duration tick steps `chart_duration_step`, data-table numbers `column_number`, L5) | `domain/units` |
+| Canonical integers ↔ display and input text (thousands grouping `grouped` with U+202F and its reading back `ungrouped`, D-200; kg, whole grams `GRAMS`, km / m, m:ss; compact target durations; pace, speed, density, chart numbers `chart_number`, duration tick steps `chart_duration_step`, data-table numbers `column_number`, L5) | `domain/units` |
 | Catalog rules (variables, exercises, fields, aliases) | `domain/catalog` |
 | Movement pattern and equipment of an exercise in their first-seen spelling | `domain/catalog.with_known_spellings` |
 | At least one measure per exercise (field removal, variable delete or scope change) | `domain/catalog.check_measures`, `check_linked_measures` |
@@ -229,6 +229,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Render a page or fragment | `web/rendering.render` |
 | Values in display units in pages (number + unit text) | `web/display.Display` (`show` in templates) |
 | Text of an indicative target (« 4 × 6–8 ») | `web/display.Display.target` |
+| An int a template prints directly, grouped (D-200); `int` placeholders of a catalog string are grouped by `web/locale.Catalog.text` | `web/display.Display.number`, `web/locale.Catalog.text` |
 | Text of a set, local time / date of a session, volume meta (L4) | `web/display.Display.set_text`, `local_time`, `local_date`, `volume` |
 | Short date, weekday, month name, one-decimal number (L5) | `web/display.Display.short_date`, `weekday`, `month`, `decimal1` |
 | Set rows and their edit forms (open block, closed detail, last performance) | `web/templates/_set_list.html` |
@@ -237,7 +238,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Word of a core quantity (quantity → string key) | `web/display.QUANTITY_KEYS` (`show.quantity` in templates) |
 | Refused catalog input → messages per input | `web/forms.form_errors` |
 | Show a failed htmx request (« Non enregistré, réessayer », focus back) | `web/static/js/request-errors.js` + `web/templates/_form_status.html` |
-| Draw a progress chart from its JSON (no text, no rule, no conversion) | `web/static/js/progress-chart.js` (Chart.js vendored) |
+| Draw a progress chart from its JSON (no text, no rule, no conversion); value-axis ticks through `number` with the separators of the chart JSON (D-200) | `web/static/js/progress-chart.js` (Chart.js vendored) |
 | Chart JSON shape (labels, display numbers, French labels), shared by progress and body | `web/charts.chart_json` |
 | Computed values, table cells, formula names, series labels, RM origin text (L5) | `web/display.Display.rate`, `cell`, `formula`, `series_label`, `rm_origin` |
 | Today's local date in a route | `web/routes/history.local_today` (through `domain/sessions.local_start`) |

@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from upkeep.domain import energy
+from upkeep.domain import energy, units
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.sessions import Item, SessionError
 from upkeep.domain.text import is_digits
@@ -180,7 +180,10 @@ def _energy_context(
     block = block or energy_service.session_block(_engine(request), device_user(request), session_id)
     se = block.session
     measured = se.origin == energy.MEASURED
-    values = {"measured_kcal": se.gross if measured else "", "source": se.source or "device"}
+    values = {
+        "measured_kcal": units.input_text(units.ENERGY, se.gross) if measured else "",
+        "source": se.source or "device",
+    }
     context: dict[str, Any] = {
         "eb": block,
         "MEASURED": energy.MEASURED,

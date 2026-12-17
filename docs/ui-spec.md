@@ -362,6 +362,8 @@ Values are typed and shown in display units; `domain/units` converts. A number a
 
 Discrete values are shown once with the unit at the end: « 16 · 20 · 24 kg ». Input fields carry `autocomplete="off"`, `spellcheck="false"`, `enterkeyhint="done"`. A unit-parse refusal (`not_a_number`, `too_many_decimals`, `negative`, `too_large`, `bad_duration`) is a field error under that input, never a 422.
 
+**Numbers (U1, D-200, D-201).** Every number with 4 or more integer digits is shown with U+202F between groups of three (« 2 200 kcal », « 1 234,5 kg »); the decimal mark stays the comma; durations and paces, dates, years and ids are never grouped. The number and its unit stay joined by a no-break space. Inputs accept digits with or without a space, U+00A0 or U+202F; server-written values (steppers, edit forms, chips) are grouped; a bad grouping is a field error. In the discrete-values list a regular space separates values. Chart ticks, tooltips and the data table follow the same rule. Examples elsewhere in this file written « 2200 » are to be read grouped.
+
 ### L2 — Exercise list and search (`GET /exercices`, `templates/exercises.html`, `templates/exercise_results.html`)
 
 Task: find an exercise to edit it, or check it exists before creating it. Decision: which row to open, or « Nouvel exercice ». Information: name, movement, equipment, location; archived ones only on demand. Mostly desktop; at the gym the user may search on the phone.
@@ -2214,7 +2216,7 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 | `catalog.error.age_range` | L’âge doit être compris entre 10 et 120 ans. |
 | `catalog.error.sedentary_range` | Le facteur doit être compris entre 1,00 et 1,50. |
 
-A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` under the target. A per-field text `catalog.error.<code>.<field>` overrides `catalog.error.<code>` when it exists (`catalog.error.not_a_number.height`: « Nombre attendu en cm, par ex. 175,5. »).
+A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` under the target. A per-field text `catalog.error.<code>.<field>` overrides `catalog.error.<code>` when it exists (`catalog.error.not_a_number.height`: « Nombre attendu en cm, par ex. 175,5. »; `catalog.error.not_a_number.measured_kcal`, U1: « Nombre entier de kcal attendu, par ex. 2 200. », with U+202F).
 
 `{needs}` = the quantity words (`quantity.*`) joined by « , » (« poids, répétitions »), given as the `Problem` parameter by the service. Dropped from the design note's list: `goals.intro`, `goals.add_family`, `goals.progress_later`, `goal.save`, `goal.saved`, `goal.delete_cancel`.
 

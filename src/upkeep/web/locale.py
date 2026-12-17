@@ -1,7 +1,8 @@
 """User-facing strings (D-036): one flat `{key: text}` catalog per language, resolved on the server.
 
-Imports no other project module. A malformed catalog fails at start-up; a missing key renders the
-key itself and logs a warning once per key, so a gap is visible without breaking the page.
+Imports only `domain/units` (D-200: an `int` placeholder is written grouped). A malformed catalog
+fails at start-up; a missing key renders the key itself
+and logs a warning once per key, so a gap is visible without breaking the page.
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ import json
 import logging
 import string
 from pathlib import Path
+
+from upkeep.domain import units
 
 logger = logging.getLogger(__name__)
 _FORMATTER = string.Formatter()
@@ -44,9 +47,17 @@ class Catalog:
                 logger.warning("missing string key %r", key)
             return key
         try:
-            return template.format_map(params)
+            return template.format_map(_grouped_ints(params))
         except KeyError as error:
             raise LocaleError(f"string {key!r} needs parameter {error.args[0]!r}") from None
+
+
+def _grouped_ints(params: dict[str, object]) -> dict[str, object]:
+    """`params` with every `int` (not a `bool`) written with its thousands separator (D-200)."""
+    return {
+        name: units.grouped(str(value)) if isinstance(value, int) and not isinstance(value, bool) else value
+        for name, value in params.items()
+    }
 
 
 def _check_entry(key: object, text: object) -> None:

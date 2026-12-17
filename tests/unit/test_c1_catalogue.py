@@ -182,7 +182,7 @@ def test_the_named_goals_of_the_milestone() -> None:
         (units.PERCENT, "1e3", "not_a_number"),
         (units.PERCENT, "٣", "not_a_number"),
         (units.LENGTH, "-0", "negative"),
-        (units.ENERGY, "1 000", "not_a_number"),
+        (units.ENERGY, "12 34", "not_a_number"),
         (units.NUTRIENT, "99999999,9", "too_large"),
     ],
 )
