@@ -77,7 +77,6 @@ def create_app(
     app.state.clock = clock
     app.state.llm = llm
     app.state.templates = create_environment(catalog)
-    app.state.templates.globals["meal_text_enabled"] = llm is not None  # until N5 moves the day view
     app.state.templates.globals["ai_enabled"] = llm is not None
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(home.router)

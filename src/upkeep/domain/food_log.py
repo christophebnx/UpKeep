@@ -18,9 +18,10 @@ from upkeep.domain.catalog import (
     Problem,
     choice_input,
     raise_if,
+    text_input,
     unit_input,
 )
-from upkeep.domain.foods import UNKNOWN, Amounts, Nutrients
+from upkeep.domain.foods import UNKNOWN, Amounts, NutrientLimits, Nutrients
 from upkeep.domain.sessions import SessionField, step_values
 from upkeep.domain.vocabulary import ENTRY_PRECISIONS, MEALS
 
@@ -30,6 +31,15 @@ SERVINGS_MAX = 2000
 GRAMS_STEP = 10
 SERVINGS_STEP = 50
 DEFAULT_PRECISION = "estimated"
+QUICK_LABEL_MAX = 60
+QUICK_ENERGY_MAX_KCAL = 5_000
+QUICK_MASS_MAX_MG = 500_000
+"""500 g of a nutrient in one quick entry."""
+QUICK_LIMITS = NutrientLimits(
+    QUICK_ENERGY_MAX_KCAL, QUICK_MASS_MAX_MG, "quick_energy_too_high", "quick_nutrient_too_large"
+)
+QUICK_PRECISION = DEFAULT_PRECISION
+"""A quick entry is always an estimate (D-230)."""
 
 type Source = Nutrients | recipes.Composition
 """What one food id contains: nutrients per 100 g, or a recipe's composition."""
@@ -54,6 +64,15 @@ class EntryDraft:
     servings: int | None
     portion_id: int | None
     precision: str
+
+
+@dataclass(frozen=True)
+class QuickDraft:
+    """A validated quick entry (D-230): nutrients are totals of the whole entry, not per 100 g."""
+
+    meal: str
+    label: str | None
+    nutrients: Nutrients
 
 
 def _future_problem(local_date: date, today: date) -> Problem | None:
@@ -154,6 +173,41 @@ def edit_draft(
         local_date=today,
         today=today,
     )
+
+
+def quick_draft(
+    raw_meal: str | None,
+    raw_label: str | None,
+    raw_nutrients: Mapping[str, str | None],
+    *,
+    local_date: date,
+    today: date,
+) -> QuickDraft:
+    """Validate a quick entry form (D-232): energy required and above zero, ranges of one entry,
+    every problem at once."""
+    problems: list[Problem] = []
+    meal = choice_input(problems, "meal", raw_meal, MEALS)
+    label = text_input(problems, "label", raw_label, QUICK_LABEL_MAX, required=False)
+    nutrients = foods.nutrients_draft(problems, raw_nutrients, energy_required=True, limits=QUICK_LIMITS)
+    if nutrients.of("energy") == 0:
+        problems.append(Problem("energy", "must_be_positive"))
+    if (future := _future_problem(local_date, today)) is not None:
+        problems.append(future)
+    raise_if(problems)
+    assert meal is not None
+    return QuickDraft(meal, label, nutrients)
+
+
+def quick_edit_draft(
+    raw_meal: str | None, raw_label: str | None, raw_nutrients: Mapping[str, str | None], *, today: date
+) -> QuickDraft:
+    """The edit of a quick entry: the rules of `quick_draft` without a date check."""
+    return quick_draft(raw_meal, raw_label, raw_nutrients, local_date=today, today=today)
+
+
+def quick_parts(nutrients: Nutrients) -> Parts:
+    """A quick entry as one part of 100 g: `foods.amounts` returns the typed totals exactly (D-231)."""
+    return [(nutrients, 100)]
 
 
 def entry_parts(source: Source, grams: int | None, servings: int | None) -> Parts:

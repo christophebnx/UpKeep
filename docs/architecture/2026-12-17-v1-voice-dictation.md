@@ -118,7 +118,7 @@ Inputs: the `SessionReport`; the exercise candidates (`storage/exercises.search_
 
 **Commit plan** (`commit_plan(report, body, today, open_session) -> ReportPlan`): known keys only, each once; a set only with its exercise; at least one set (`nothing_to_commit`); the target `open` (needs an open session, else `no_open_session`) or `new` (date through `date_input`, not in the future; location through `choice_input` over `SESSION_LOCATIONS`); the types through `set_types(category)` (checked again by `set_draft`).
 
-### 5. Data model: revision `0009_session_report.py` (`down_revision = "0008"`; D-215)
+### 5. Data model: revision `0010_session_report.py` (`down_revision = "0009"`; D-215; renumbered from `0009` at the merge of N5)
 
 `raw_input` through `op.batch_alter_table` (literal lists, Postgres-compatible):
 - `ck_raw_input_subject` rewritten: `subject IN ('meal', 'session')`; `vocabulary.RAW_INPUT_SUBJECTS` gains `session`. `kind` is unchanged (`text`).
@@ -126,7 +126,7 @@ Inputs: the `SessionReport`; the exercise candidates (`storage/exercises.search_
 - `ck_raw_input_session_fields`: `subject <> 'session' OR (local_date IS NOT NULL AND meal IS NULL)`. `local_date` holds the chosen day: captured, then the committed session's.
 - `ck_raw_input_session_link`: `session_id IS NULL OR (subject = 'session' AND status = 'committed')`.
 - Downgrade: refused while a `session` row exists (`MigrationError`-style `RuntimeError` naming the count: downgrading would lose them). Otherwise the column and checks are restored.
-- `storage/schema.raw_input` follows. Head pins move to `0009`. N5 may add a `0009` too: the main session renumbers the later merge (coordination rule).
+- `storage/schema.raw_input` follows. Head pins move to `0010` (N5 took `0009_quick_entry`).
 - Export: `exported_columns` picks the column up. `format_version` stays 2, because the change is additive and announced by `schema_revision`. `tests/support/populated.py` gains a committed session report (with `session_id`) and a failed one.
 
 Status machine and stored facts as in D-160: `pending` → `parsed` | `failed` → reprocess; `parsed` → `committed` (final). Resolution and picks are never stored. The picks live in the page until commit (A1 pattern).
@@ -201,7 +201,7 @@ Keys are checked against `KEY_PATTERN` (else 404), ids through `forms.row_id`. T
 
 - `src/upkeep/domain/ai_answer.py`, `src/upkeep/domain/session_report.py`, `src/upkeep/domain/report_resolution.py`
 - `src/upkeep/services/ai_inputs.py`, `src/upkeep/services/session_text.py`
-- `src/upkeep/storage/migrations/versions/0009_session_report.py`
+- `src/upkeep/storage/migrations/versions/0010_session_report.py`
 - `src/upkeep/web/ai.py`, `src/upkeep/web/routes/session_text.py`
 - Templates `session_text.html` (capture), `session_text_form.html`, `session_text_recent.html`, `session_text_draft.html`, `_session_text_row.html`, `session_text_results.html`, `session_text_committed.html`, `_ai_failed.html`; `static/css/pages/session_text.css`
 - Tests: `tests/unit/test_ai_answer.py`, `test_session_report.py`, `test_report_resolution.py`; `tests/integration/test_v1_done_when.py`, `test_session_text_service.py`, `test_session_text_routes.py`, `test_ai_inputs.py`; `tests/e2e/test_session_text.py`
@@ -253,11 +253,11 @@ New rows:
 ## Impacts
 
 - **Decisions** D-210 to D-218 added. None is superseded. Refined: D-086, D-160, D-162, D-163, D-164, D-166, D-061, D-062, D-064, D-065.
-- **Migration** `0009_session_report.py` (down `0008`); renumbered by the main session if N5's revision merges first.
+- **Migration** `0010_session_report.py` (down `0009`).
 - **Export**: one more column on `raw_input` and a new subject value; `format_version` unchanged (additive).
 - **Compatibility**: without the `aiport` section nothing changes (no link on home or the session page, routes 404). A1 behaviour is unchanged except that a truncated estimate answer is retried once and the recent meal list no longer shows session reports. The meal-v1 prompt is byte-identical.
 - **Layering**: no new package; `domain/` imports Pydantic only (declared). httpx is still imported only by `services/aiport`.
-- **Follow-up for the main session** after N5 merges: replace `meal_text_enabled` with `ai_enabled` in `food_log_day.html` and `food_log_add.html`, and drop the old global.
+- **Follow-up after N5 merges** (done at the merge): `meal_text_enabled` replaced by `ai_enabled` in `food_log_day.html` and `food_log_add.html`, old global dropped.
 
 ## Test plan
 
@@ -275,7 +275,7 @@ Other tests:
 - `tests/unit/test_report_resolution.py`: expansion by `count` and keys; each quantity → field and canonical value (80 kg → « 80 », 62,5 kg, 0,5 kg; 90 s; 5 000 m); dropped quantity on an exercise without the field; bodyweight with and without a `weight` field; empty set → `unresolved`; warmup type; states and worst-of-sets; recent ordering prefers the open session's exercises on a tie; `commit_plan` refusals (`nothing_to_commit`, unknown key, set without its exercise, `no_open_session`, future date, bad location).
 - `tests/integration/test_session_text_service.py`: `draft` choices (pick, stepper through `step_values`, include off); commit refusal maps to the set key and writes nothing; an alias refused by its rule is skipped; a commit after the open session was closed → `no_open_session`; discard of a committed report keeps the sets.
 - `tests/integration/test_sessions_service.py` (extended): `confirm_set` unchanged through `record_set_in`; `row_for_exercise_in` (existing row, pending menu, added row, archived refused); `record_session_in` open and closed (no `SessionOpenError` for a closed insert while one is open).
-- `tests/integration/test_migrations.py`: head `0009`; upgrade from empty equals `create_all`; down to `0008` and back with meal rows kept; downgrade refused with a session row; each new `CHECK` refuses its case.
+- `tests/integration/test_migrations.py`: head `0010`; upgrade from empty equals `create_all`; down to `0009` and back with meal rows kept; downgrade refused with a session row; each new `CHECK` refuses its case.
 - `tests/integration/test_meal_text_*`: A1 tests updated only for the renamed error class and string keys; recent list excludes session reports.
 - `tests/unit/test_layering.py` unchanged (httpx only in `services/aiport`).
 - `tests/e2e/test_session_text.py` (Chromium, WebKit when installed, live server with `FakeLlm`): at 360 and 1280 px, light and dark: home « Dicter une séance » → capture (the textarea has the dictation attributes and the hint) → draft with one highlighted row → resolve by search → commit → the session page shows 6 sets; the open-session path from the session page; no horizontal scroll, targets ≥ 48 px, long-timeout attribute on submit and reprocess; the meal capture textarea carries the same attributes.
@@ -287,7 +287,7 @@ Branch of the run, footer `Milestone: V1`, each commit green.
 
 1. `docs(docs): add the V1 design note and decisions D-210 to D-218`.
 2. `refactor(services): share the AI answer, retry and raw input life cycle`: `domain/ai_answer`, `services/ai_inputs`, `web/ai`, `storage/raw_inputs` (subject filters, `insert`), A1 modules on top, `_ai_failed.html`, string key moves, A1 tests adjusted.
-3. `feat(storage): add session reports to raw_input (revision 0009)`: schema, migration, vocabulary, `insert_session(ended_at=)`, migration tests, `populated.py`.
+3. `feat(storage): add session reports to raw_input (revision 0010)`: schema, migration, vocabulary, `insert_session(ended_at=)`, migration tests, `populated.py`.
 4. `feat(domain): add the session report schema and resolution`: `domain/session_report`, `domain/report_resolution`, `domain/sessions.noon_on`, unit tests.
 5. `feat(training): parse a dictated session report into sets`: `services/sessions` and `services/exercises` `_in` functions, `services/session_text`, routes, templates, CSS, display, strings, entry points, integration, live and e2e tests, package `CLAUDE.md`s.
 6. `feat(web): make the text fields dictation-friendly`: `dictation_textarea` macro on both forms, CSS, hint strings, e2e assertions.

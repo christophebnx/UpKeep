@@ -487,6 +487,22 @@ food_day = sa.Table(
     sa.UniqueConstraint("user_id", "local_date"),
 )
 
+quick_entry = sa.Table(
+    "quick_entry",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("local_date"),
+    _text("meal"),
+    _text("label", nullable=True),
+    *nutrient_columns(),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    _one_of("meal", vocabulary.MEALS),
+    sa.CheckConstraint("energy IS NOT NULL AND energy > 0", name="energy_required"),
+    sa.Index(None, "user_id", "local_date"),
+)
+
 raw_input = sa.Table(
     "raw_input",
     metadata,

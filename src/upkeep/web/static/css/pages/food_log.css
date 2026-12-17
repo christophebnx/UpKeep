@@ -308,3 +308,36 @@
   border-left: 4px solid var(--color-danger);
   background: var(--color-surface);
 }
+
+.quick-form__macros,
+.quick-form__others {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+.quick-form__more {
+  margin-bottom: var(--space-3);
+}
+
+.quick-form__more > summary {
+  list-style: none;
+}
+
+.quick-form__more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.quick-form__others {
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .quick-form__macros {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .quick-form__others {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

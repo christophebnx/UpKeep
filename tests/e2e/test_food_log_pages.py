@@ -219,3 +219,69 @@ def test_recipe_pages_render_clean_and_ingredients_update_in_place(
     check_page(watched)
     page.goto(food_app.url + "/recettes/nouvelle")
     check_page(watched)
+
+
+# --- N5 quick entry (roadmap N5 « Done when »: two taps from the day view)
+
+
+def test_a_quick_entry_is_two_taps_then_typing_with_totals_in_place(phone: Page, food_app: LiveApp) -> None:
+    phone.goto(food_app.url + "/nutrition")
+    phone.wait_for_load_state("load")
+    before = int(energy_total(phone).split()[0].replace(NBSP, "").replace("\u202f", ""))
+    phone.evaluate(MARK)
+    phone.locator("#ajouter-lunch").click()  # tap 1
+    quick = phone.locator("#rapide-lunch-ouvrir")
+    settled(quick)
+    quick.click()  # tap 2
+    energy = phone.locator("#rapide-lunch-energie")
+    expect(energy).to_be_visible()
+    expect(energy).to_be_focused()
+    phone.keyboard.type("850")
+    phone.locator("#rapide-lunch-proteines").fill("40")
+    phone.locator("#rapide-lunch-glucides").fill("90")
+    phone.locator("#rapide-lunch-lipides").fill("30")
+    phone.locator("#rapide-lunch-libelle").fill("Resto midi")
+    phone.locator("#rapide-lunch-confirmer").click()
+    expect(phone.locator("#repas-lunch")).to_contain_text("Resto midi")
+    expect(phone.locator("#repas-lunch")).to_contain_text(f"P 40{NBSP}g")
+    expect(phone.locator("dl.totals .totals__row--energy dd")).to_contain_text(str(before + 850)[-3:])
+    assert phone.evaluate(STILL_THERE) == "same document"  # no navigation
+    expect(phone.locator("#annonce")).to_contain_text("Resto midi")
+
+
+def test_a_refused_quick_entry_keeps_the_values_and_focuses_the_first_invalid_field(
+    phone: Page, food_app: LiveApp
+) -> None:
+    phone.goto(food_app.url + "/nutrition")
+    phone.wait_for_load_state("load")
+    phone.locator("#ajouter-snack").click()
+    settled(phone.locator("#rapide-snack-ouvrir"))
+    phone.locator("#rapide-snack-ouvrir").click()
+    settled(phone.locator("#rapide-snack-energie"))
+    phone.locator("#rapide-snack-energie").fill("50 000")
+    phone.locator("#rapide-snack-proteines").fill("12")
+    phone.locator("#rapide-snack-confirmer").click()
+    expect(phone.locator("#rapide-snack-formulaire .field__error").first).to_contain_text("5\u202f000 kcal")
+    expect(phone.locator("#rapide-snack-energie")).to_have_value("50 000")
+    expect(phone.locator("#rapide-snack-proteines")).to_have_value("12")
+    expect(phone.locator("#rapide-snack-energie")).to_be_focused()
+
+
+def test_the_quick_form_renders_clean(watched: Watched, food_app: LiveApp) -> None:
+    page = watched.page
+    page.goto(food_app.url + "/nutrition")
+    page.wait_for_load_state("load")
+    page.locator("#ajouter-dinner").click()
+    settled(page.locator("#rapide-dinner-ouvrir"))
+    page.locator("#rapide-dinner-ouvrir").click()
+    settled(page.locator("#rapide-dinner-energie"))
+    check_page(watched)
+    page.locator("#rapide-dinner-formulaire summary").click()  # « Autres nutriments »
+    check_page(watched)
+    page.locator("#rapide-dinner-energie").fill("600")
+    page.locator("#rapide-dinner-confirmer").click()
+    expect(page.locator("#repas-dinner")).to_contain_text("Saisie rapide")
+    check_page(watched)
+    page.locator("#repas-dinner details.entry summary").last.click()  # the edit form
+    expect(page.locator("#repas-dinner form.quick-form")).to_be_visible()
+    check_page(watched)

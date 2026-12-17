@@ -9,9 +9,11 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 
-from upkeep.domain.food_log import EntryDraft
+from upkeep.domain import metrics
+from upkeep.domain.food_log import EntryDraft, QuickDraft
 from upkeep.domain.vocabulary import MEALS
-from upkeep.storage.schema import food, food_day, food_entry, recipe
+from upkeep.storage.foods import nutrient_values
+from upkeep.storage.schema import food, food_day, food_entry, quick_entry, recipe
 
 RECENT_SCAN = 1000
 """How many of the latest entries `recent_food_ids` reads at most."""
@@ -143,6 +145,81 @@ def recent_food_ids(connection: sa.Connection, user_id: int, meal: str, limit: i
         row.food_id for row in rows if row.meal != meal
     ]
     return list(dict.fromkeys(ordered))[:limit]
+
+
+# --- quick entries (N5, D-230)
+
+
+def insert_quick(
+    connection: sa.Connection, user_id: int, local_date: str, draft: QuickDraft, created_at: str
+) -> int:
+    """Insert a quick entry and return its id."""
+    result = connection.execute(
+        sa.insert(quick_entry).values(
+            user_id=user_id,
+            local_date=local_date,
+            meal=draft.meal,
+            label=draft.label,
+            **nutrient_values(draft.nutrients),
+            created_at=created_at,
+        )
+    )
+    return int(result.inserted_primary_key[0])
+
+
+def get_quick(connection: sa.Connection, user_id: int, entry_id: int) -> sa.Row | None:
+    """The live quick entry `entry_id` of the user, or None."""
+    query = sa.select(quick_entry).where(
+        quick_entry.c.id == entry_id, quick_entry.c.user_id == user_id, quick_entry.c.deleted_at.is_(None)
+    )
+    return connection.execute(query).first()
+
+
+def update_quick(connection: sa.Connection, entry_id: int, draft: QuickDraft) -> None:
+    """Rewrite a quick entry's meal, label and nutrients; its date stays."""
+    connection.execute(
+        sa.update(quick_entry)
+        .where(quick_entry.c.id == entry_id)
+        .values(meal=draft.meal, label=draft.label, **nutrient_values(draft.nutrients))
+    )
+
+
+def soft_delete_quick(connection: sa.Connection, entry_id: int, deleted_at: str) -> None:
+    """Soft delete a quick entry: the row stays, the totals no longer count it."""
+    connection.execute(
+        sa.update(quick_entry).where(quick_entry.c.id == entry_id).values(deleted_at=deleted_at)
+    )
+
+
+def quick_of_day(connection: sa.Connection, user_id: int, local_date: str) -> list[sa.Row]:
+    """The day's live quick entries, in meal order then id."""
+    query = sa.select(quick_entry).where(
+        quick_entry.c.user_id == user_id,
+        quick_entry.c.local_date == local_date,
+        quick_entry.c.deleted_at.is_(None),
+    )
+    return sorted(connection.execute(query), key=lambda row: (MEALS.index(row.meal), row.id))
+
+
+def quick_between(connection: sa.Connection, user_id: int, first: str, last: str) -> list[sa.Row]:
+    """The live quick entries from `first` to `last` (local dates, both included), by date then
+    id, for range totals: `id`, `local_date`, `meal` and the nutrient columns."""
+    query = (
+        sa.select(
+            quick_entry.c.id,
+            quick_entry.c.local_date,
+            quick_entry.c.meal,
+            *[quick_entry.c[key] for key in metrics.NUTRIENTS],
+        )
+        .where(
+            quick_entry.c.user_id == user_id,
+            quick_entry.c.local_date >= first,
+            quick_entry.c.local_date <= last,
+            quick_entry.c.deleted_at.is_(None),
+        )
+        .order_by(quick_entry.c.local_date, quick_entry.c.id)
+    )
+    return list(connection.execute(query))
 
 
 # --- days

@@ -24,6 +24,7 @@ from upkeep.domain.session_report import ReportedSets
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
+from upkeep.services.food_log import QuickEntryView
 from upkeep.services.goals import GoalView
 from upkeep.services.nutrition_plans import PlanView
 from upkeep.services.session_text import Reason
@@ -32,6 +33,7 @@ from upkeep.web.locale import Catalog
 
 VALUE_SEPARATOR = " · "
 SERVINGS_SCALE = food_log.SERVINGS_SCALE
+QUICK_MACROS = ("protein", "carbohydrate", "fat")  # shown on a quick entry's row
 SERVINGS_PLURAL_FROM = 200  # hundredths: « 1,5 portion », « 2 portions »
 TARGET_PART_SEPARATOR = " / "
 # core quantity -> its word (the one map, read only by `Display.quantity`)
@@ -400,6 +402,35 @@ class Display:
         if "energy" in amounts.incomplete and amounts.values["energy"] == 0:
             return self._catalog.text("nutrient.unknown")
         return self.amount("energy", amounts)
+
+    def quick_label(self, label: str | None) -> str:
+        """The name of a quick entry: its label, else « Saisie rapide »."""
+        return label or self._catalog.text("food_log.quick_default_label")
+
+    def _quick_macros(self, entry: QuickEntryView, prefix: str) -> str:
+        """The known macros of a quick entry (`prefix` picks the string family), none for an unknown one."""
+        return "".join(
+            self._catalog.text(f"{prefix}.{key}", value=self.nutrient(key, value))
+            for key in QUICK_MACROS
+            if (value := entry.nutrients.of(key)) is not None
+        )
+
+    def quick_line(self, entry: QuickEntryView) -> str:
+        """The muted line of a quick entry: « Estimé · P 40 g · G 90 g · L 30 g » (known macros only)."""
+        return self._catalog.text(
+            "food_log.quick_line",
+            precision=self.precision(food_log.QUICK_PRECISION),
+            macros=self._quick_macros(entry, "food_log.quick_macro"),
+        )
+
+    def quick_aria(self, entry: QuickEntryView) -> str:
+        """The accessible name of a quick entry's summary."""
+        return self._catalog.text(
+            "food_log.quick_aria",
+            label=self.quick_label(entry.label),
+            energy=self.energy_of(entry.amounts),
+            macros=self._quick_macros(entry, "food_log.quick_aria_macro"),
+        )
 
     # --- text meal parsing (A1, docs/ui-spec.md "A1 — Strings")
 

@@ -15,15 +15,32 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from upkeep.domain import metrics
 from upkeep.domain.catalog import CatalogError
+from upkeep.domain.foods import nutrient_kind
 from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import MEALS
 from upkeep.services import energy as energy_service
 from upkeep.services import food_log, nutrition_plans
-from upkeep.services.food_log import DayView, EntryChange, EntryFormView, EntryInput
+from upkeep.services.food_log import (
+    DayView,
+    EntryChange,
+    EntryFormView,
+    EntryInput,
+    QuickEntryView,
+    QuickInput,
+)
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
-from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, row_id, select_id
+from upkeep.web.forms import (
+    NO_ERRORS,
+    FormErrors,
+    RowId,
+    form_errors,
+    nutrient_body,
+    row_id,
+    select_id,
+)
 from upkeep.web.rendering import render
 from upkeep.web.routes.history import local_today
 
@@ -40,6 +57,20 @@ FORM_FIELDS = {
     "meal": "repas",
     "precision": "precision",
 }
+# problem field -> input id suffix of the quick entry form (prefixed per form, N5)
+QUICK_FIELDS = {
+    "energy": "energie",
+    "protein": "proteines",
+    "carbohydrate": "glucides",
+    "sugars": "sucres",
+    "fat": "lipides",
+    "saturated_fat": "satures",
+    "fibre": "fibres",
+    "salt": "sel",
+    "label": "libelle",
+    "meal": "repas",
+}
+QUICK_OTHERS = ("sugars", "saturated_fat", "fibre", "salt")  # the fold « Autres nutriments »
 
 
 @dataclass(frozen=True)
@@ -84,6 +115,24 @@ class EntryBody(BaseModel):
         return self.precision is None
 
 
+class QuickBase(BaseModel):
+    """A quick entry as typed: the meal and an optional label (the nutrients are added below)."""
+
+    meal: str | None = Field(default=None, max_length=TEXT_MAX)
+    label: str | None = Field(default=None, max_length=TEXT_MAX)
+
+    def nutrients(self) -> dict[str, str | None]:
+        """The typed nutrient texts by key (also shown again after a refusal)."""
+        return {key: getattr(self, key) for key in metrics.NUTRIENTS}
+
+    def item(self) -> QuickInput:
+        """The service input."""
+        return QuickInput(self.meal, self.label, self.nutrients())
+
+
+QuickBody = nutrient_body("QuickBody", QuickBase, TEXT_MAX)
+
+
 def _engine(request: Request) -> Any:
     return request.app.state.engine
 
@@ -123,6 +172,7 @@ def _context(request: Request, view: DayView, **overrides: Any) -> dict[str, Any
         "add_meal": None,
         "add_ctx": None,
         "edit_ctx": None,
+        "quick_edit_ctx": None,
         "focus": None,
         "meal_slot": None,
         "complete_slot": None,
@@ -260,6 +310,58 @@ def entry_form(
     return render(request, "food_log_entry_form.html", context)
 
 
+# --- the quick entry form (N5)
+
+
+def _quick_ctx(
+    meal: str,
+    entry_id: int | None,
+    texts: Mapping[str, str | None],
+    label: str | None,
+    form_meal: str | None = None,
+    errors: FormErrors = NO_ERRORS,
+) -> dict[str, Any]:
+    prefix = f"rapide-{entry_id}" if entry_id else f"rapide-{meal}"
+    more_open = any(texts.get(key) or errors.get(f"{prefix}-{QUICK_FIELDS[key]}") for key in QUICK_OTHERS)
+    return {
+        "kind": "quick",
+        "meal": meal,
+        "entry_id": entry_id,
+        "texts": texts,
+        "label": label,
+        "form_meal": form_meal,
+        "errors": errors,
+        "prefix": prefix,
+        "ids": QUICK_FIELDS,
+        "others": QUICK_OTHERS,
+        "more_open": more_open,
+    }
+
+
+def _quick_texts(show: Display, entry: QuickEntryView) -> dict[str, str | None]:
+    return {key: show.input_text(nutrient_kind(key), value) for key, value in entry.nutrients.items()}
+
+
+@router.get(BASE + "/{day_text}/rapide", response_class=HTMLResponse)
+def quick_form(
+    request: Request, day_text: str, repas: str | None = None, entree: int | None = None
+) -> Response:
+    """The quick entry form (add, or edit with `entree`); nothing is written. A navigation gets
+    the day page with the add panel open."""
+    local_date, meal = _day(day_text), _meal(repas)
+    if "hx-request" not in request.headers:
+        target = f"{BASE}/{local_date.isoformat()}?repas={meal}#repas-{meal}"
+        return RedirectResponse(target, status_code=303)
+    ctx = _quick_ctx(meal, None, {}, None)
+    if entree is not None:
+        entry = food_log.quick_entry(_engine(request), device_user(request), row_id(entree))
+        if food_log.quick_date(_engine(request), device_user(request), entry.id) != local_date:
+            raise HTTPException(status_code=404)
+        ctx = _quick_ctx(meal, entry.id, _quick_texts(_show(request), entry), entry.label, entry.meal)
+    context = _context(request, _view(request, local_date), qctx=ctx)
+    return render(request, "food_log_quick_form.html", context)
+
+
 # --- writes
 
 
@@ -389,6 +491,80 @@ def delete_entry(request: Request, entry_id: RowId) -> HTMLResponse:
     engine, user = _engine(request), device_user(request)
     change: EntryChange = food_log.delete_entry(engine, user, entry_id, request.app.state.clock())
     announce = _text(request, "food_log.removed", food=change.name)
+    return _write_response(request, change.date, [change.meal], announce, focus=f"ajout-{change.meal}")
+
+
+# --- quick entry writes (N5)
+
+
+def _quick_errors(request: Request, error: CatalogError, prefix: str) -> FormErrors:
+    ids = {name: f"{prefix}-{suffix}" for name, suffix in QUICK_FIELDS.items()}
+    return form_errors(request.app.state.catalog, error, ids, f"{prefix}-general")
+
+
+@router.post(BASE + "/{day_text}/rapides", response_class=HTMLResponse)
+def add_quick(request: Request, day_text: str, body: QuickBody) -> HTMLResponse:
+    """Log a quick entry: the meal section, the day panels and the announcement come back; a
+    refusal re-renders the open form with its messages (typed values kept)."""
+    local_date, meal = _day(day_text), _meal(body.meal)
+    engine, user = _engine(request), device_user(request)
+    try:
+        new_id = food_log.add_quick(
+            engine, user, local_date, body.item(), request.app.state.clock(), _today(request)
+        )
+    except CatalogError as error:
+        errors = _quick_errors(request, error, f"rapide-{meal}")
+        ctx = _quick_ctx(meal, None, body.nutrients(), body.label, errors=errors)
+        return _write_response(request, local_date, [meal], errors.first_message, add_meal=meal, add_ctx=ctx)
+    view = _view(request, local_date)
+    entry = next(q for m in view.meals for q in m.quick_entries if q.id == new_id)
+    show = _show(request)
+    announce = _text(
+        request,
+        "food_log.quick_added",
+        label=show.quick_label(entry.label),
+        energy=show.energy_of(entry.amounts),
+        meal=show.meal(meal).lower(),
+    )
+    return _write_response(request, local_date, [meal], announce, focus=f"ajout-{meal}")
+
+
+@router.patch(BASE + "/rapides/{entry_id}", response_class=HTMLResponse)
+def update_quick(request: Request, entry_id: RowId, body: QuickBody) -> HTMLResponse:
+    """Change a quick entry: its section (and the old meal's when the meal changed), the panels
+    and the announcement come back; a refusal re-renders the open edit form."""
+    engine, user = _engine(request), device_user(request)
+    local_date = food_log.quick_date(engine, user, entry_id)
+    try:
+        change = food_log.update_quick(engine, user, entry_id, body.item(), _today(request))
+    except CatalogError as error:
+        return _quick_edit_refusal(request, local_date, entry_id, error, body)
+    meals = list(dict.fromkeys([change.previous_meal, change.meal]))
+    announce = _text(request, "food_log.quick_saved", label=_show(request).quick_label(change.name or None))
+    return _write_response(request, change.date, meals, announce, focus=f"rapide-{entry_id}")
+
+
+def _quick_edit_refusal(
+    request: Request, local_date: date, entry_id: int, error: CatalogError, body: Any
+) -> HTMLResponse:
+    view = _view(request, local_date)
+    section = next((m for m in view.meals if any(q.id == entry_id for q in m.quick_entries)), None)
+    if section is None:
+        raise HTTPException(status_code=404)
+    errors = _quick_errors(request, error, f"rapide-{entry_id}")
+    ctx = _quick_ctx(section.key, entry_id, body.nutrients(), body.label, body.meal, errors)
+    context = _context(request, view, quick_edit_ctx=ctx, announce=errors.first_message)
+    context["changed"] = [section]
+    return render(request, "food_log_changed.html", context)
+
+
+@router.delete(BASE + "/rapides/{entry_id}", response_class=HTMLResponse)
+def delete_quick(request: Request, entry_id: RowId) -> HTMLResponse:
+    """Remove (soft delete) a quick entry; the section and the panels come back."""
+    engine, user = _engine(request), device_user(request)
+    change = food_log.delete_quick(engine, user, entry_id, request.app.state.clock())
+    label = _show(request).quick_label(change.name or None)
+    announce = _text(request, "food_log.quick_removed", label=label)
     return _write_response(request, change.date, [change.meal], announce, focus=f"ajout-{change.meal}")
 
 

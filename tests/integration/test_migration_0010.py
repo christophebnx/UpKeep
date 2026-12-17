@@ -1,4 +1,4 @@
-"""Revision 0009 (V1): `raw_input` accepts the `session` subject with a `session_id` link."""
+"""Revision 0010 (V1): `raw_input` accepts the `session` subject with a `session_id` link."""
 
 from __future__ import annotations
 
@@ -45,8 +45,8 @@ def session_row(engine: Engine) -> int:
         )
 
 
-def test_head_is_0009_and_a_session_report_is_accepted(migrated_engine: Engine) -> None:
-    assert migrate.current_revision(migrated_engine) == "0009"
+def test_head_is_0010_and_a_session_report_is_accepted(migrated_engine: Engine) -> None:
+    assert migrate.current_revision(migrated_engine) == "0010"
     insert(migrated_engine)
     insert(migrated_engine, subject="meal", meal="lunch")
 
@@ -84,10 +84,10 @@ def _downgrade(engine: Engine, revision: str) -> None:
         migrate.command.downgrade(migrate._config(connection), revision)
 
 
-def test_downgrade_to_0008_keeps_meals_and_upgrade_restores_the_columns(migrated_engine: Engine) -> None:
+def test_downgrade_to_0009_keeps_meals_and_upgrade_restores_the_columns(migrated_engine: Engine) -> None:
     insert(migrated_engine, subject="meal", meal="lunch", text="meal text")
-    _downgrade(migrated_engine, "0008")
-    assert migrate.current_revision(migrated_engine) == "0008"
+    _downgrade(migrated_engine, "0009")
+    assert migrate.current_revision(migrated_engine) == "0009"
     columns = {c["name"] for c in sa.inspect(migrated_engine).get_columns("raw_input")}
     assert "session_id" not in columns
     with migrated_engine.connect() as connection:
@@ -95,7 +95,7 @@ def test_downgrade_to_0008_keeps_meals_and_upgrade_restores_the_columns(migrated
     with pytest.raises(sa.exc.IntegrityError):
         insert(migrated_engine)  # the subject check is back to meals only
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0009"
+    assert migrate.current_revision(migrated_engine) == "0010"
     insert(migrated_engine)
     with migrated_engine.connect() as connection:
         assert connection.execute(sa.text("SELECT COUNT(*) FROM raw_input")).scalar() == 2
@@ -104,8 +104,8 @@ def test_downgrade_to_0008_keeps_meals_and_upgrade_restores_the_columns(migrated
 def test_downgrade_is_refused_while_a_session_report_exists(migrated_engine: Engine) -> None:
     insert(migrated_engine)
     with pytest.raises(RuntimeError, match="1 session report"):
-        _downgrade(migrated_engine, "0008")
-    assert migrate.current_revision(migrated_engine) == "0009"
+        _downgrade(migrated_engine, "0009")
+    assert migrate.current_revision(migrated_engine) == "0010"
     with migrated_engine.connect() as connection:
         assert connection.execute(sa.text("SELECT COUNT(*) FROM raw_input")).scalar() == 1
 
@@ -113,4 +113,4 @@ def test_downgrade_is_refused_while_a_session_report_exists(migrated_engine: Eng
 def test_a_deleted_report_still_blocks_the_downgrade(migrated_engine: Engine) -> None:
     insert(migrated_engine, deleted_at="2026-11-03T19:00:00Z")
     with pytest.raises(RuntimeError):
-        _downgrade(migrated_engine, "0008")
+        _downgrade(migrated_engine, "0009")
