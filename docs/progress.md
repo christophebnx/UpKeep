@@ -4,14 +4,13 @@ Maintained by the `/build-roadmap` skill. Branch: the session's designated branc
 
 ## Release 2.1.0 (in progress, user request 2026-12-17)
 
-Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-219, V2 D-220–D-229, N5 D-230–D-239. Alembic: next free revision `0009`.
+Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-229, N5 D-230–D-239. Alembic: next free revision `0009`.
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | U1 Thousands separator | done | 520df90 | Built in sub-session (branch `claude/upkeep-u1`): narrow no-break space for numbers of four digits or more everywhere on screen (D-200, supersedes the D-185 « kcal without separator » clause); one server formatter `domain/units.grouped` / `ungrouped` and one chart tick formatter (D-201); inputs accept « 2200 » and « 2 200 » with a regular, no-break or narrow space; exports and CLI unchanged. No revision.<br>Tests: 4698 passed, 330 skipped (WebKit); ruff clean; duplicate-code 10/10.<br>Open: WebKit, 200 % zoom and VoiceOver not checked. |
 | N5 Quick macro entry | in progress | | User request, 2026-12-17. |
-| V1 Voice input: capture and transcription | todo | | Waits for the capture question below. |
-| V2 Voice and text session reports | todo | | Waits for V1. |
+| V1 Voice input by dictation (session reports, meals) | in progress | | iOS keyboard dictation, user choice 2026-12-17; former V2 merged into V1. |
 
 ## Coordination of the 2.0.0 build (user request, 2026-12-16)
 
@@ -104,4 +103,4 @@ Release 1.0.0: its validations are replaced by the 2.0.0 ones above (1.0.0 was n
 
 ## Blocking question
 
-Voice capture on the iPhone (V1): Safari only gives a page the microphone on HTTPS (or localhost), and HTTPS is out of scope (D-013). Asked to the user on 2026-12-17: iOS keyboard dictation into the text fields, HTTPS on the host, or recording elsewhere and uploading the audio file.
+None. (Voice capture settled on 2026-12-17: iOS keyboard dictation, no audio, HTTP kept.)
