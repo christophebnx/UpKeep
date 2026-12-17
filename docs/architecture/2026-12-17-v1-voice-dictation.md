@@ -1,6 +1,6 @@
 # V1 — Voice input by dictation: session reports and meals (design note)
 
-Status: APPROVED FOR AUTONOMOUS MODE. Implements roadmap V1 (release 2.1.0) under the user choice of 2026-12-17, recorded as D-210. New decisions D-210 to D-218 (written in `docs/decisions.md`, section « Voice input by dictation (V1) »). Nothing is superseded. Refined: D-086 (AI use extended to session reports), D-160 (a second subject, a link column), D-162 (one retry helper), D-163 / D-164 (shared match and alias rules), D-166 (a second capture page), D-061 / D-062 / D-064 / D-065 (sets written by the L4 path, sessions started on a chosen day). D-013 (plain HTTP) is unchanged. The data change is additive: a new subject value and a nullable column on `raw_input` (revision `0009`), which the export picks up without a format change (`schema_revision` announces it, D-072). No data is at risk: every write goes through existing services in one transaction per commit. Every user-visible behaviour is described in the roadmap.
+Status: BUILT (milestone V1; review fixes applied: see « As built » below). Implements roadmap V1 (release 2.1.0) under the user choice of 2026-12-17, recorded as D-210. New decisions D-210 to D-218 (written in `docs/decisions.md`, section « Voice input by dictation (V1) »). Nothing is superseded. Refined: D-086 (AI use extended to session reports), D-160 (a second subject, a link column), D-162 (one retry helper), D-163 / D-164 (shared match and alias rules), D-166 (a second capture page), D-061 / D-062 / D-064 / D-065 (sets written by the L4 path, sessions started on a chosen day). D-013 (plain HTTP) is unchanged. The data change is additive: a new subject value and a nullable column on `raw_input` (revision `0010`, written as `0009` and renumbered at the merge of N5), which the export picks up without a format change (`schema_revision` announces it, D-072). No data is at risk: every write goes through existing services in one transaction per commit. Every user-visible behaviour is described in the roadmap.
 
 **Defaults to confirm** (reversible; recorded « default, to confirm » in the decisions named; the main session lists them under user validations):
 1. A new session for **today**, when no session is open, is left **open** (the user can go on by hand and close it as usual). A new session on a **past day**, or created while another one is open, is created **closed** (D-216).
@@ -13,6 +13,14 @@ Status: APPROVED FOR AUTONOMOUS MODE. Implements roadmap V1 (release 2.1.0) unde
 8. A new session's location defaults to the last session's (`domain/sessions.default_location`, D-061) (D-216).
 9. Dictation textareas: `autocorrect="off"`, `spellcheck="false"`, `autocapitalize="sentences"`, `enterkeyhint="enter"`, 6 rows (D-218).
 10. The committed page shows the parsed report and a link to the session. It does not count the sets written: they can be edited afterwards (D-215).
+
+**As built** (differences from the design below, from the review):
+- `domain/ai_answer` also holds the draft states `OK` / `CHECK` / `UNRESOLVED` (shared by `meal_resolution` and `report_resolution`) and `exact_decimal(number)` (the `Fraction` of a float's written decimal, used for kg → g).
+- `web/ai` also holds `redirect`, `base_context`, `reprocess_response`, `FIELD_MAX` (200) with `text(value)` (a form text clipped to it) and `first_message(request, error)`; the route modules use them instead of private copies.
+- `services/session_text._remember` skips the alias when the exercise was archived since the parse (its live row still takes the sets).
+- `.row__pick` and `.empty` moved to `components.css` (shared by both drafts); the meal draft's pick buttons are 48 px.
+- The migration is `0010_session_report` (down `0009_quick_entry`); `meal_text_enabled` was replaced by `ai_enabled` at the N5 merge.
+- Templates added beyond the list: `session_text_commit_form.html`, `_session_text_bar.html`; `commit_plan` takes `has_open_session=` instead of the session itself.
 
 ## Context
 
@@ -118,7 +126,7 @@ Inputs: the `SessionReport`; the exercise candidates (`storage/exercises.search_
 
 **Commit plan** (`commit_plan(report, body, today, open_session) -> ReportPlan`): known keys only, each once; a set only with its exercise; at least one set (`nothing_to_commit`); the target `open` (needs an open session, else `no_open_session`) or `new` (date through `date_input`, not in the future; location through `choice_input` over `SESSION_LOCATIONS`); the types through `set_types(category)` (checked again by `set_draft`).
 
-### 5. Data model: revision `0010_session_report.py` (`down_revision = "0009"`; D-215; renumbered from `0009` at the merge of N5)
+### 5. Data model: revision `0010_session_report.py` (`down_revision = "0009"`, `0009_quick_entry`; D-215; renumbered from `0009` at the merge of N5)
 
 `raw_input` through `op.batch_alter_table` (literal lists, Postgres-compatible):
 - `ck_raw_input_subject` rewritten: `subject IN ('meal', 'session')`; `vocabulary.RAW_INPUT_SUBJECTS` gains `session`. `kind` is unchanged (`text`).

@@ -106,6 +106,6 @@ Release 2.0.0 excludes (brief `docs/release-2.0.0-brief.md` section 3.2):
 - HTTPS and reverse proxy (D-013).
 - Rest timer, work / rest ratio of intervals, unit switch (D-028, D-041, D-029).
 - Every external integration: Garmin (scale, watch, Connect), Apple Health, Strava, OpenFoodFacts (D-084). Body and energy data are typed by hand.
-- Voice and photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text meal parsing through aiport is the only AI feature (D-086).
+- Audio recording, speech-to-text endpoints, photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text parsing through aiport (meals, and session reports dictated with the keyboard microphone) is the only AI feature (D-086, D-210).
 - AI providers in Upkeep: every AI call goes through aiport; no provider setting, SDK, key or model name here (D-086).
 - Excel import, %1RM targets, exercise variants (2.x); actual multi-user; social; auto-progression programs.
