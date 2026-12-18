@@ -32,6 +32,7 @@ from upkeep.domain.timestamps import to_text
 from upkeep.domain.vocabulary import MEALS
 from upkeep.services import exclusions as exclusion_service
 from upkeep.services import foods as food_service
+from upkeep.storage import db
 from upkeep.storage import food_log as queries
 from upkeep.storage import foods as food_queries
 
@@ -222,7 +223,7 @@ def day(engine: Engine, user_id: int, local_date: date, today: date) -> DayView:
     """The day's meals (all four, in order), totals and completion: one read of the entries,
     `sources` for their foods, the quick entries and the completion."""
     key = local_date.isoformat()
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.entries_of_day(connection, user_id, key)
         views, parts = _entry_views(connection, user_id, rows)
         quick = [_quick_view(row) for row in queries.quick_of_day(connection, user_id, key)]
@@ -277,7 +278,7 @@ def day_totals_in(connection: sa.Connection, user_id: int, first: date, last: da
 
 def day_totals(engine: Engine, user_id: int, first: date, last: date) -> dict[date, DayTotals]:
     """`day_totals_in` in its own transaction (the one read of nutrition facts per range)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return day_totals_in(connection, user_id, first, last)
 
 
@@ -403,7 +404,7 @@ def update_entry(engine: Engine, user_id: int, entry_id: int, item: EntryInput, 
 
 def entry_date(engine: Engine, user_id: int, entry_id: int) -> date:
     """The local day of a live entry (the web layer re-renders its day after a refusal)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return date.fromisoformat(_stored(connection, user_id, entry_id).local_date)
 
 
@@ -460,13 +461,13 @@ def delete_quick(engine: Engine, user_id: int, entry_id: int, now: datetime) -> 
 
 def quick_date(engine: Engine, user_id: int, entry_id: int) -> date:
     """The local day of a live quick entry (the web layer re-renders its day after a refusal)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return date.fromisoformat(_quick_stored(connection, user_id, entry_id).local_date)
 
 
 def quick_entry(engine: Engine, user_id: int, entry_id: int) -> QuickEntryView:
     """A live quick entry as stored (prefills the edit form)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return _quick_view(_quick_stored(connection, user_id, entry_id))
 
 
@@ -510,7 +511,7 @@ def _loggable(connection: sa.Connection, user_id: int, summaries: Sequence[sa.Ro
 
 def recent_foods(engine: Engine, user_id: int, meal: str, limit: int = RECENT_LIMIT) -> list[LoggableFood]:
     """The foods most recently logged: that meal's own first, then the others (archived left out)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         ids = queries.recent_food_ids(connection, user_id, meal, limit)
         return _loggable(connection, user_id, food_queries.summaries(connection, user_id, ids))
 
@@ -520,10 +521,10 @@ def search_foods(engine: Engine, user_id: int, query: str, meal: str) -> list[Lo
     the recent foods. Archived foods are never offered."""
     if not normalise(query):
         return recent_foods(engine, user_id, meal)
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         recent = queries.recent_food_ids(connection, user_id, meal, queries.RECENT_SCAN)
     found = food_service.search(engine, user_id, query, recent=recent)
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         ids = [item.id for item in found]
         return _loggable(connection, user_id, food_queries.summaries(connection, user_id, ids))
 
@@ -553,7 +554,7 @@ def entry_form(
     """The quantity form after a re-render (no write): a picked portion puts its grams in the
     field, `step` (`grams:up`) moves a stepper (`domain/food_log.step_texts`), nothing typed starts
     at 100 g or 1 serving (an edit at the stored quantity)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         row = food_queries.get(connection, user_id, food_id)
         if row is None:
             raise NotFoundError(f"no food {food_id}")

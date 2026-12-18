@@ -1,6 +1,7 @@
 # services/ — rules
 
 - Business operations: each public function is one use case (one transaction when it touches the database), callable from the CLI, the web routes and later a JSON API.
+- A call that only reads opens `db.read_transaction` (deferred, no write lock); a call that writes, or may write, opens `engine.begin()` (D-250). Never write through a read transaction.
 - Imports allowed: the standard library, third-party libraries, `domain` and `storage` (`tests/unit/test_layering.py`). Never `web`, `cli` or `config`: values (paths, `now`, settings fields) are passed in.
 - No clock or environment read implicitly: `now` comes from the caller.
 - Business rules stay in `domain/`; disk and SQL stay in `storage/`. A service orchestrates them.

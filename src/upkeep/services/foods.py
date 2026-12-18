@@ -23,7 +23,7 @@ from upkeep.domain.foods import MANUAL, Amounts, Nutrients
 from upkeep.domain.provenance import Provenance
 from upkeep.domain.text import normalise
 from upkeep.domain.timestamps import to_text
-from upkeep.storage import app_settings, provenance
+from upkeep.storage import app_settings, db, provenance
 from upkeep.storage import foods as queries
 from upkeep.storage import recipes as recipe_queries
 from upkeep.storage.errors import NameTakenError
@@ -165,7 +165,7 @@ def _copy_source(connection: sa.Connection, user_id: int, food_id: int) -> sa.Ro
 
 def copy_form(engine: Engine, user_id: int, food_id: int) -> FoodDetail:
     """The data of the copy page of a CIQUAL food (D-134); `NotFoundError` for any other food."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         _copy_source(connection, user_id, food_id)
     return get_detail(engine, user_id, food_id)
 
@@ -205,7 +205,7 @@ def set_archived(engine: Engine, user_id: int, food_id: int, now: datetime | Non
 
 def get_detail(engine: Engine, user_id: int, food_id: int) -> FoodDetail:
     """The food page's data; an archived food is found."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         row = _plain_row(connection, user_id, food_id)
         view = _view(row)
         if row.copied_from_id is not None:
@@ -227,14 +227,14 @@ def list_foods(
 ) -> list[FoodSummary]:
     """The user's personal foods (never CIQUAL ones), by normalised name: the live ones, only the
     archived ones (`archived`), or both in one order (`include_archived`)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.list_personal(connection, user_id, archived=archived, both=include_archived)
     return [_summary(row) for row in rows]
 
 
 def summary(engine: Engine, user_id: int, food_id: int) -> FoodSummary:
     """One food or recipe as a result row (archived included); `NotFoundError` when unknown."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.summaries(connection, user_id, [food_id])
     if not rows:
         raise NotFoundError(f"no food {food_id}")
@@ -256,7 +256,7 @@ def search(
     foods instead)."""
     if not normalise(query):
         return []
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         candidates = queries.search_candidates(
             connection, user_id, include_archived=include_archived, include_recipes=include_recipes
         )

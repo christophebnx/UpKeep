@@ -195,7 +195,7 @@ def live_goals_in(connection: sa.Connection, user_id: int) -> list[GoalView]:
 
 def goals_page(engine: Engine, user_id: int) -> list[GoalGroup[GoalView]]:
     """The user's live goals, one group per family (`domain.goals.grouped`)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return goals.grouped(live_goals_in(connection, user_id))
 
 
@@ -218,7 +218,7 @@ def new_form(engine: Engine, user_id: int, metric_key: str) -> GoalFormView:
     which lives in the nutrition plan: `CatalogError`)."""
     metric = _metric(metric_key)
     goals.check_creatable(metric)
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return _form_view(connection, user_id, metric)
 
 
@@ -230,7 +230,7 @@ def detail_in(connection: sa.Connection, user_id: int, goal_id: int) -> GoalDeta
 
 def get_detail(engine: Engine, user_id: int, goal_id: int) -> GoalDetail:
     """A goal and its form's choices; the current exercise stays offered even when archived."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return detail_in(connection, user_id, goal_id)
 
 

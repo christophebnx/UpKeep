@@ -20,6 +20,7 @@ from upkeep.domain.indicators import (
 )
 from upkeep.domain.progress import MonthGroup, continues_month, group_by_month
 from upkeep.services.sessions import logged_set
+from upkeep.storage import db
 from upkeep.storage import sessions as queries
 
 PAGE_SIZE = 20
@@ -98,7 +99,7 @@ def _item(row: sa.Row, sets: Sequence[sa.Row]) -> HistoryItem:
 
 def history_page(engine: Engine, user_id: int, before_id: int | None = None) -> HistoryPage:
     """The non-deleted sessions newest first, `PAGE_SIZE` per page after `before_id` (D-067)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.history_page(connection, user_id, before_id, PAGE_SIZE + 1)
         shown = rows[:PAGE_SIZE]
         by_session: dict[int, list[sa.Row]] = {row.id: [] for row in shown}
@@ -115,7 +116,7 @@ def consistency(engine: Engine, user_id: int, today: str) -> Consistency:
     """Sessions per week over the last 12 ISO weeks ending with the week of `today` (D-070):
     non-deleted sessions holding a live set, by local date."""
     since = (date.fromisoformat(today) - timedelta(weeks=CONSISTENCY_WEEKS)).isoformat()
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         dates = queries.session_dates(connection, user_id, since)
     weeks = sessions_per_week(dates, today)
     return Consistency(weeks, average_tenths(weeks))

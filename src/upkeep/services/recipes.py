@@ -21,6 +21,7 @@ from upkeep.domain.foods import Amounts
 from upkeep.domain.timestamps import to_text
 from upkeep.services import foods as food_service
 from upkeep.services.foods import AliasView, FoodSummary
+from upkeep.storage import db
 from upkeep.storage import foods as food_queries
 from upkeep.storage import recipes as queries
 
@@ -122,7 +123,7 @@ def set_archived(engine: Engine, user_id: int, food_id: int, now: datetime | Non
 
 def get(engine: Engine, user_id: int, food_id: int) -> RecipeView:
     """The recipe page's data; an archived recipe is found."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         row = _recipe(connection, user_id, food_id)
         composition = queries.compositions(connection, [food_id])[food_id]
         items = tuple(
@@ -156,7 +157,7 @@ def get(engine: Engine, user_id: int, food_id: int) -> RecipeView:
 
 def list_recipes(engine: Engine, user_id: int, *, archived: bool = False) -> list[RecipeSummary]:
     """The user's recipes (live, or archived) by normalised name, with the energy of a serving."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.list_recipes(connection, user_id, archived=archived)
         compositions = queries.compositions(connection, [row.food_id for row in rows])
     found = [

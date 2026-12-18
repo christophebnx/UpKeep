@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy.engine import Connection, Engine
 
 from upkeep.domain.profile import SETTING_KEYS, Profile, from_settings, profile_draft, to_settings
-from upkeep.storage import app_settings
+from upkeep.storage import app_settings, db
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,7 @@ class ProfileForm:
 
 def profile(engine: Engine, user_id: int) -> Profile:
     """The stored profile; a field never given (or stored unreadable) is None."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return profile_in(connection, user_id)
 
 

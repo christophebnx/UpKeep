@@ -20,8 +20,8 @@ from upkeep.domain.errors import NotFoundError
 from upkeep.domain.templates import EXERCISE, MENU, Target, TemplateDraft
 from upkeep.domain.text import normalise
 from upkeep.domain.timestamps import to_text
+from upkeep.storage import db, positions
 from upkeep.storage import exercises as exercise_queries
-from upkeep.storage import positions
 from upkeep.storage import templates as queries
 from upkeep.storage.errors import NameTakenError
 from upkeep.storage.schema import template, template_slot, template_slot_option
@@ -295,14 +295,14 @@ def move(engine: Engine, user_id: int, template_id: int, direction: str) -> int:
 
 def list_templates(engine: Engine, user_id: int, *, include_archived: bool = False) -> list[TemplateSummary]:
     """The user's templates in their order (archived ones on demand, in the same list)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.list_all(connection, user_id, include_archived=include_archived)
     return [TemplateSummary(row.id, _draft(row), row.slot_count, row.archived_at is not None) for row in rows]
 
 
 def get_detail(engine: Engine, user_id: int, template_id: int) -> TemplateDetail:
     """The template page's data: attributes, live slots, addable exercises, label suggestions."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         row = _row(connection, user_id, template_id)
         exercises = exercise_queries.list_all(connection, user_id, include_archived=False)
         return TemplateDetail(

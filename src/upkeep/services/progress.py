@@ -37,7 +37,7 @@ from upkeep.services.sessions import (
     session_info,
     set_views,
 )
-from upkeep.storage import app_settings, rm
+from upkeep.storage import app_settings, db, rm
 from upkeep.storage import exercises as exercise_queries
 from upkeep.storage import sessions as queries
 
@@ -135,7 +135,7 @@ def formula_in(connection: sa.Connection, user_id: int) -> str:
 
 def formula(engine: Engine, user_id: int) -> str:
     """The 1RM formula in use (absent or unknown stored value → Epley, D-069)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return formula_in(connection, user_id)
 
 
@@ -228,7 +228,7 @@ def _last(connection: sa.Connection, user_id: int, exercise: ExerciseInfo) -> La
 
 def progress_index(engine: Engine, user_id: int) -> tuple[ProgressItem, ...]:
     """Exercises with a live set in a non-deleted session, most recent first (D-068)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.exercises_with_history(connection, user_id)
     return tuple(
         ProgressItem(
@@ -242,7 +242,7 @@ def progress_index(engine: Engine, user_id: int) -> tuple[ProgressItem, ...]:
 
 def exercise_progress(engine: Engine, user_id: int, exercise_id: int) -> ProgressView:
     """The progress page of any exercise of the user, archived included (D-068)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         facts = _facts(connection, user_id, exercise_id)
         last = _last(connection, user_id, facts.exercise)
     category = facts.exercise.category
@@ -260,7 +260,7 @@ def exercise_progress(engine: Engine, user_id: int, exercise_id: int) -> Progres
 
 def chart_data(engine: Engine, user_id: int, exercise_id: int) -> ChartData:
     """The series of the exercise's chart (the JSON route, D-068)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         facts = _facts(connection, user_id, exercise_id)
     return ChartData(facts.exercise.category, facts.formula, _series(facts))
 
@@ -270,7 +270,7 @@ def chart_data(engine: Engine, user_id: int, exercise_id: int) -> ChartData:
 
 def rm_view(engine: Engine, user_id: int, exercise_id: int) -> RmView:
     """The RM section of the exercise as stored."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return _facts(connection, user_id, exercise_id).rm
 
 

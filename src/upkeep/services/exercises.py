@@ -25,6 +25,7 @@ from upkeep.domain.ordering import DOWN as DOWN  # re-exported for the routes
 from upkeep.domain.ordering import UP as UP
 from upkeep.domain.timestamps import to_text
 from upkeep.domain.vocabulary import CORE_QUANTITIES
+from upkeep.storage import db
 from upkeep.storage import exercises as queries
 from upkeep.storage import variables as variable_queries
 from upkeep.storage.errors import NameTakenError
@@ -226,7 +227,7 @@ def field_views(connection: sa.Connection, exercise_id: int) -> list[FieldView]:
 
 def get_detail(engine: Engine, user_id: int, exercise_id: int) -> ExerciseDetail:
     """The exercise page's data: attributes, fields, aliases, history flag, addable sources."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         row = _row(connection, user_id, exercise_id)
         fields = field_views(connection, exercise_id)
         linked = {field.variable.id for field in fields if field.variable is not None}
@@ -251,7 +252,7 @@ def get_detail(engine: Engine, user_id: int, exercise_id: int) -> ExerciseDetail
 
 def list_exercises(engine: Engine, user_id: int, *, include_archived: bool = False) -> list[ExerciseSummary]:
     """The user's exercises (archived ones on demand), by normalised name."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.list_all(connection, user_id, include_archived=include_archived)
     return sorted((_summary(row) for row in rows), key=lambda s: (catalog.sort_key(s.draft.name), s.id))
 
@@ -260,7 +261,7 @@ def search_exercises(
     engine: Engine, user_id: int, query: str, *, include_archived: bool = False
 ) -> list[ExerciseSummary]:
     """Exercises matching `query` by name or alias, best first (D-056)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         candidates = queries.search_candidates(connection, user_id, include_archived=include_archived)
         ids = search.rank(query, candidates)
         rows = {
@@ -271,7 +272,7 @@ def search_exercises(
 
 def suggestions(engine: Engine, user_id: int) -> Suggestions:
     """The user's movement patterns and equipments, first-seen spelling."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return Suggestions(
             tuple(queries.movement_patterns(connection, user_id)),
             tuple(queries.equipments(connection, user_id)),

@@ -786,3 +786,8 @@ Extends D-146. The energy field takes the focus (typing is expected), and there 
 
 **D-234 — The export keeps `format_version` 2. The `quick_entry` table is announced by `schema_revision` `0009`, and versions 1 and 2 stay readable. The version is bumped only when a released table or column is removed or renamed, or when a value changes meaning; an added table or nullable column is not a bump.**
 Refines D-190 and D-072. `tests/support/populated.py` holds a full, an energy-only and a soft-deleted quick entry (D-191), so the JSON / CSV round trips and the restore test cover the table. Rejected: a version 3 for an additive table (refused by readers of 2 for no reason).
+
+## After release 2.1.0
+
+**D-250 — A service call that only reads opens `storage/db.read_transaction` (deferred, one WAL snapshot), not `engine.begin()` (`BEGIN IMMEDIATE`, the write lock). A call that writes, or may write, keeps `engine.begin()`.**
+Audit 2026-12-17 (section 2, carried from 2.0.0): page reads took the write lock, so a page load could wait for, or delay, a set being logged (D-066). Extends D-046 (immediate transactions, so no read-to-write upgrade fails with `SQLITE_BUSY`) and its L6 refinement for the export: a read transaction never writes, so it never upgrades. 45 read-only calls of `services/` were converted (pages, forms, searches, lists, `devices.list_devices`); each was checked to reach no storage write, and the whole suite was run once with `PRAGMA query_only` set inside `read_transaction` (no write attempted). Rejected: keeping `engine.begin()` everywhere (readers serialised behind writers for nothing); `PRAGMA query_only` in production (two more statements per read for a rule the review and this check already hold).
