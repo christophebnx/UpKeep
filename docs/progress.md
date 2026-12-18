@@ -4,7 +4,7 @@ Maintained by the `/build-roadmap` skill. Branch: the session's designated branc
 
 ## Release 2.1.0 (in progress, user request 2026-12-17)
 
-Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-229, N5 D-230–D-239, R3 D-240–D-249. Alembic: next free revision `0011`.
+Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-229, N5 D-230–D-239, R3 D-240–D-249, audit fixes D-250–D-259. Alembic: next free revision `0011`.
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
@@ -12,6 +12,7 @@ Built like 2.0.0: one sub-session per milestone, coordinated by the main session
 | N5 Quick macro entry | done | 11b6480 | User request, 2026-12-17. Built in sub-session (branch `claude/upkeep-n5`): `quick_entry` table, always `estimated`, no catalogue food (D-230); counted as one more part of the day and meal totals, so plan, energy and goals needed no change (D-231); plausible ranges (D-232); « Saisie rapide » form and routes under « /nutrition » (D-233); export stays `format_version` 2 with the new table (D-234); revision 0009 (down 0008).<br>Tests: 4739 passed, 336 skipped (WebKit); ruff clean; duplicate-code 10/10. |
 | V1 Voice input by dictation (session reports, meals) | done | 79edb58 | iOS keyboard dictation, user choice 2026-12-17; former V2 merged into V1. Built in sub-session (branch `claude/upkeep-v1`): no audio, HTTP kept (D-210); shared AI core for meals and session reports (D-211); `session-v1` prompt and schema (D-212); quantities mapped to exercise fields (D-213); resolution and aliases (D-214); raw input subject `session` (D-215); commit through `services/sessions.record_set_in` (D-216); « /seance-texte » (D-217); dictation-friendly text areas (D-218); revision 0010 (down 0009).<br>Tests: 4916 passed, 345 skipped (WebKit); ruff clean; duplicate-code 10/10.<br>Open: WebKit, contrast and VoiceOver not checked visually. |
 | R3 Release 2.1.0 | done | 7072f6c | Built in sub-session (branch `claude/upkeep-r3`): `/audit` (`docs/architecture/2026-12-17-audit.md`: 0 blocking, 7 to fix, all fixed, 16 suggestions); meals and session reports share one capture text rule, body limit and commit check; dictated reps grouped (D-200); 2.0.0 audit points closed (named unit tests for public domain functions, A1 estimate paths, nested commit bodies); upgrade test 0008 → 0010; restore round trip with quick entries and session reports; CLAUDE.md and deployment guides for 2.1; version 2.1.0, CHANGELOG. No revision (head 0010). No new decision.<br>Tests: 5019 passed, 345 skipped (WebKit, timing tests in workers); ruff clean; duplicate-code 10/10.<br>Planned stop. Local tag `v2.1.0` not pushed: tag `main` after the merge.<br>Open (audit suggestions, post-release `/fix`): `_engine` defined 15 times and read transactions; small display duplications; unclosed test connections. |
+| Fix audit 2.1.0 | done | 57b5fb3 | Built in sub-session (branch `claude/upkeep-fix-audit`, base `main` a53526d): `web/requests.py` replaces the per-router request helpers; D-250, 45 read-only service calls through `read_transaction`; small duplications (QUANTITIES, `sessions.is_set_field`, `units.fraction_text`, `half_up` in forecast); `SetBody.texts` bounded (422); leaked test connections closed, misplaced tests moved, reprocess-refusal route tests. No revision.<br>Tests: 5049 passed, 345 skipped; ruff clean; duplicate-code 10/10.<br>Open: the reprocess refusal of a committed text is never shown (UI change, `/feature`); `food_log.search_foods` reads in two snapshots (pre-existing). |
 
 ## Coordination of the 2.0.0 build (user request, 2026-12-16)
 
@@ -103,7 +104,7 @@ Release 2.0.0:
 - N5: on the iPhone, reach the quick entry in two taps from the day view and log a real one.
 - V1 (D-210–D-218, defaults to confirm): limits 2 000 characters, 20 exercises, 20 sets per line, 100 per report; measures the report does not give stay empty; « Retenir » pre-checked and low-confidence rows committable; the committed page shows no set count; a new session for today stays open, one for a past day (or a second one) is created closed at 12:00 local, location from the last session; text areas with autocorrect and spellcheck off.
 - V1: dictate a real session report and a real meal on the iPhone; run the live test (`tests/live/test_aiport_live.py`, session case) against your aiport.
-- R3: tag `main` with `v2.1.0` after the merge (and `v2.0.0` on the 2.0.0 merge commit fb8dcd9 if not done); run the live test against your aiport (meal and session report); WebKit run.
+- R3: run the live test against your aiport (meal and session report); WebKit run.
 
 Release 1.0.0: its validations are replaced by the 2.0.0 ones above (1.0.0 was never installed; the seed templates are gone since D-083; the commands are now `upkeep …`).
 
