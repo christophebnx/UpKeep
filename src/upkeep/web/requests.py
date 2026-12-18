@@ -4,7 +4,7 @@ never re-derives them."""
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
 
 from fastapi import Request
 from sqlalchemy.engine import Engine
@@ -15,12 +15,14 @@ from upkeep.services.llm import LlmPort
 
 def engine(request: Request) -> Engine:
     """The database engine given to `app.create_app`."""
-    return request.app.state.engine  # type: ignore[no-any-return]
+    found: Engine = request.app.state.engine
+    return found
 
 
 def llm(request: Request) -> LlmPort | None:
     """The AI adapter given to `app.create_app`; `None` when no AI is configured."""
-    return request.app.state.llm  # type: ignore[no-any-return]
+    found: LlmPort | None = request.app.state.llm
+    return found
 
 
 def text(request: Request, key: str, **params: object) -> str:
@@ -30,17 +32,24 @@ def text(request: Request, key: str, **params: object) -> str:
 
 def now(request: Request) -> datetime:
     """The current instant of the injected clock (UTC-aware)."""
-    return request.app.state.clock()  # type: ignore[no-any-return]
+    instant: datetime = request.app.state.clock()
+    return instant
+
+
+def tz(request: Request) -> tzinfo:
+    """The configured zone of local dates and times (`calendar.time_zone`, D-065)."""
+    zone: tzinfo = request.app.state.settings.calendar.tz
+    return zone
 
 
 def local_now(request: Request) -> datetime:
     """The current instant of the injected clock in the configured zone."""
-    return now(request).astimezone(request.app.state.settings.calendar.tz)
+    return now(request).astimezone(tz(request))
 
 
 def local_today(request: Request) -> str:
     """Today's local date (`YYYY-MM-DD`) from the injected clock in the configured zone."""
-    return local_start(now(request), request.app.state.settings.calendar.tz)[0]
+    return local_start(now(request), tz(request))[0]
 
 
 def today(request: Request) -> date:

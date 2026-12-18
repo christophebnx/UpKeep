@@ -156,16 +156,9 @@ def capture_page(request: Request, date: str | None = None, repas: str | None = 
 def submit(request: Request, body: CaptureBody) -> Response:
     """Store and parse the text → its draft page whatever the outcome; a refusal re-renders the form."""
     form = CaptureForm(body.text, body.local_date, body.meal)
-    today = requests.today(request)
+    engine, llm, today = requests.engine(request), requests.llm(request), requests.today(request)
     try:
-        raw_id = service.submit(
-            requests.engine(request),
-            requests.llm(request),
-            device_user(request),
-            form,
-            requests.now(request),
-            today,
-        )
+        raw_id = service.submit(engine, llm, device_user(request), form, requests.now(request), today)
     except CatalogError as error:
         ids = {"text": "texte-saisie", "local_date": "texte-date", "meal": "texte-repas"}
         errors = form_errors(request.app.state.catalog, error, ids, "texte-saisie")

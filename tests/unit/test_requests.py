@@ -48,3 +48,7 @@ def test_engine_llm_and_text_come_from_the_app_state() -> None:
 
 def test_llm_is_none_without_an_adapter() -> None:
     assert requests.llm(request_at(datetime(2026, 6, 1, tzinfo=UTC), llm=None)) is None
+
+
+def test_tz_is_the_configured_zone() -> None:
+    assert requests.tz(request_at(datetime(2026, 6, 1, tzinfo=UTC))) is BRUSSELS

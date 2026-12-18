@@ -106,7 +106,7 @@ def _form_context(
         "saved": saved,
         "for_exercise": for_exercise,
         "types": VARIABLE_TYPES,
-        "announce": errors.first_message or (request.app.state.catalog.text(SAVED_KEY) if saved else None),
+        "announce": errors.first_message or (requests.text(request, SAVED_KEY) if saved else None),
     }
 
 

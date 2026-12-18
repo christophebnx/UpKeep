@@ -171,7 +171,7 @@ def update_plan(request: Request, plan_id: RowId, body: PlanBody) -> HTMLRespons
             request, current, body.texts(), None, errors=errors, announce=errors.first_message
         )
         return render(request, "plan_form.html", context)
-    message = request.app.state.catalog.text("status.saved")
+    message = requests.text(request, "status.saved")
     context = _form_context(
         request, plan, _texts_of(request, plan, None), None, saved=message, announce=message
     )

@@ -230,7 +230,7 @@ def save_goal(request: Request, goal_id: RowId, body: GoalBody) -> HTMLResponse:
         )
         return render(request, "goal_form.html", context)
     detail, found, reliability = _page(request, goal_id)
-    message = request.app.state.catalog.text("status.saved")
+    message = requests.text(request, "status.saved")
     context = _form_context(
         request,
         detail.form,
@@ -272,7 +272,7 @@ def set_goal_status(request: Request, goal_id: RowId, body: StatusBody) -> HTMLR
         context = _status_context(detail.goal, status_announce=message)
         return render(request, "goal_status.html", context)
     show = Display(request.app.state.catalog)
-    message = request.app.state.catalog.text("goal.status_saved", status=show.goal_status(goal.status))
+    message = requests.text(request, "goal.status_saved", status=show.goal_status(goal.status))
     _, found, reliability = _page(request, goal_id)
     context = _status_context(
         goal,

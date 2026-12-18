@@ -114,12 +114,11 @@ def _notice(request: Request, page: service.BodyPage) -> str | None:
     if page.saved is None:
         return None
     show = _show(request)
-    return str(
-        request.app.state.catalog.text(
-            "body.saved_notice",
-            metric=show.metric_label(page.saved.metric_key),
-            value=show.metric_value(page.saved.metric_key, page.saved.value),
-        )
+    return requests.text(
+        request,
+        "body.saved_notice",
+        metric=show.metric_label(page.saved.metric_key),
+        value=show.metric_value(page.saved.metric_key, page.saved.value),
     )
 
 
@@ -335,7 +334,7 @@ def save_measurement(request: Request, measurement_id: RowId, body_: Measurement
             announce=errors.first_message,
         )
         return render(request, "body_measurement_form.html", context)
-    message = request.app.state.catalog.text("status.saved")
+    message = requests.text(request, "status.saved")
     context = _form_context(
         request, view.metric, view, _texts(view, today), MEASUREMENTS, saved=message, announce=message
     )
@@ -366,7 +365,7 @@ def delete_measurement(request: Request, measurement_id: RowId) -> Response:
 
 
 def _series_label(request: Request, item: Series) -> str:
-    return str(request.app.state.catalog.text(SERIES_LABEL_KEYS[item.key.rsplit(".", 1)[1]]))
+    return requests.text(request, SERIES_LABEL_KEYS[item.key.rsplit(".", 1)[1]])
 
 
 @router.get("/api/corps/graphique")

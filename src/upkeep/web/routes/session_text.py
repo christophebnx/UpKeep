@@ -342,7 +342,7 @@ def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
             body.commit(),
             requests.now(request),
             requests.today(request),
-            request.app.state.settings.calendar.tz,
+            requests.tz(request),
         )
     except service.SetRefusedError as error:
         row_errors[error.key] = first_message(request, error)

@@ -297,8 +297,9 @@ def decimal_text(value: int, decimals: int, *, keep_zeros: bool = False) -> str:
 
 def fraction_text(value: Fraction) -> str:
     """An exact decimal fraction (e.g. `ai_answer.exact_decimal` of a model's float) written in
-    full, decimal comma and grouped thousands (D-200): never an exponent, never rounded. A fraction
-    without a finite decimal expansion (1/3) is a `ValueError`."""
+    full through `decimal_text`, decimal comma and grouped thousands (D-200): never an exponent, and
+    exact up to 28 significant digits (a float's repr has at most 17). A fraction without a finite
+    decimal expansion (1/3) is a `ValueError`."""
     rest, twos, fives = value.denominator, 0, 0
     while rest % 2 == 0:
         rest, twos = rest // 2, twos + 1

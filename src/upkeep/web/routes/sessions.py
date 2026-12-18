@@ -232,7 +232,7 @@ def start_session(request: Request, body: StartBody) -> Response:
             select_id(body.template_id),
             body.location,
             requests.now(request),
-            request.app.state.settings.calendar.tz,
+            requests.tz(request),
         )
     except CatalogError as error:
         page = sessions.start_page(requests.engine(request), user)
