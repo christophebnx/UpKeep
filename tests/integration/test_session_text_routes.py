@@ -18,9 +18,11 @@ from upkeep.config import Settings
 from upkeep.services import devices, session_text
 from upkeep.services.llm import LlmError
 from upkeep.storage import schema
+from upkeep.web.ai import FIELD_MAX
 from upkeep.web.app import CATALOG, create_app
 from upkeep.web.auth import COOKIE_NAME
 from upkeep.web.locale import load_catalog
+from upkeep.web.routes.session_text import SET_TEXTS_MAX
 
 TEXT = load_catalog(CATALOG).text
 PAGE = {"accept": "text/html"}
@@ -137,3 +139,40 @@ def test_a_nested_exercises_commit_body_is_accepted(client: TestClient, migrated
     with migrated_engine.connect() as connection:
         reps = connection.execute(sa.select(schema.set_entry.c.reps)).scalars().all()
     assert reps == [10]
+
+
+def _nested_body(texts: dict[str, str]) -> dict[str, object]:
+    return {
+        "target": "new",
+        "location": "gym",
+        "local_date": "2026-11-03",
+        "exercises": [
+            {"key": "0", "exercise_id": 1, "sets": [{"key": "0.0", "type": "work", "texts": texts}]}
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        {"reps": "1" * (FIELD_MAX + 1)},
+        {"x" * (FIELD_MAX + 1): "10"},
+        {f"var_{i}": "1" for i in range(SET_TEXTS_MAX + 1)},
+    ],
+    ids=["long value", "long key", "too many keys"],
+)
+def test_the_nested_commit_body_is_bounded_like_the_flat_one(
+    client: TestClient, migrated_engine: Engine, texts: dict[str, str]
+) -> None:
+    raw_id = capture(client, "tractions 1 fois 10")
+    reply = client.post(f"/seance-texte/{raw_id}/validation", json=_nested_body(texts), headers=HTMX)
+    assert reply.status_code == 422
+    with migrated_engine.connect() as connection:
+        assert connection.execute(sa.select(sa.func.count()).select_from(schema.session)).scalar() == 0
+
+
+def test_the_nested_commit_body_takes_texts_at_the_bounds(client: TestClient) -> None:
+    raw_id = capture(client, "tractions 1 fois 10")
+    texts = {f"var_{i}": "" for i in range(SET_TEXTS_MAX - 1)} | {"reps": "1" * FIELD_MAX}
+    reply = client.post(f"/seance-texte/{raw_id}/validation", json=_nested_body(texts), headers=HTMX)
+    assert reply.status_code in {200, 204}

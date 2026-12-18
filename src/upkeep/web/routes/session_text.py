@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from functools import partial
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
@@ -43,6 +43,11 @@ BASE = "/seance-texte"
 SECTION = "history"
 _NAMED_KEY = re.compile(r"^(?P<name>[a-z][a-z_0-9]*?)_(?P<key>\d{1,2}(?:\.\d{1,2})?)$")
 
+SET_TEXTS_MAX = 64
+"""The most field texts a set of the nested commit body carries (four core quantities and the
+variables of an exercise): above it, 422, as the flat form's texts are clipped to `FIELD_MAX`."""
+BoundedText = Annotated[str, Field(max_length=FIELD_MAX)]
+
 router = APIRouter(dependencies=[Depends(require_llm)])
 
 
@@ -58,7 +63,7 @@ class SetBody(BaseModel):
 
     key: str = Field(max_length=FIELD_MAX)
     type: str | None = Field(default=None, max_length=FIELD_MAX)
-    texts: dict[str, str | None] = Field(default_factory=dict)
+    texts: dict[BoundedText, BoundedText | None] = Field(default_factory=dict, max_length=SET_TEXTS_MAX)
 
 
 class ExerciseBody(BaseModel):
