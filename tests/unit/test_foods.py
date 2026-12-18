@@ -273,3 +273,10 @@ def test_check_not_archived() -> None:
     with pytest.raises(CatalogError) as error:
         foods.check_not_archived(True)
     assert error.value.problems == (Problem("name", "food_archived"),)
+
+
+def test_check_copyable() -> None:
+    foods.check_copyable(foods.CIQUAL, False)
+    for source, archived in ((foods.MANUAL, False), (None, False), (foods.CIQUAL, True)):
+        with pytest.raises(CatalogError):
+            foods.check_copyable(source, archived)

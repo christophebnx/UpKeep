@@ -74,6 +74,7 @@ def test_serve_runs_uvicorn_with_the_settings(
     assert main(["serve", "--config", str(settings_file)]) == 0
     [(app, kwargs)] = calls
     assert isinstance(app, FastAPI)
+    app.state.engine.dispose()  # uvicorn is not run, so the lifespan that disposes it is not either
     assert kwargs == {
         "host": "127.0.0.1",
         "port": 8765,

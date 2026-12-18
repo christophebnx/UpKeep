@@ -105,12 +105,3 @@ def test_plan() -> None:
     assert [f.code for f in result.create] == ["4"]
     assert [(i, f.code) for i, f in result.update] == [(11, "2"), (12, "3")]
     assert (result.unchanged, result.absent) == (1, 1)
-
-
-def test_check_copyable() -> None:
-    from upkeep.domain.catalog import CatalogError
-
-    foods.check_copyable(foods.CIQUAL, False)
-    for source, archived in ((foods.MANUAL, False), (None, False), (foods.CIQUAL, True)):
-        with pytest.raises(CatalogError):
-            foods.check_copyable(source, archived)

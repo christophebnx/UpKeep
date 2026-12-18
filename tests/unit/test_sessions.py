@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -23,6 +23,7 @@ from upkeep.domain.sessions import (
     is_set_field,
     local_start,
     matches_location,
+    noon_on,
     prefill,
     raw_texts,
     set_draft,
@@ -452,3 +453,12 @@ def test_is_set_field_takes_a_core_quantity_or_a_variable_field(name: str, expec
     assert is_set_field(name) is expected
     if expected and name.startswith("var_"):
         assert name == variable_field(int(name.removeprefix("var_")))
+
+
+def test_noon_on_is_local_noon_in_utc() -> None:
+    brussels = ZoneInfo("Europe/Brussels")
+    assert noon_on(date(2026, 11, 1), brussels) == datetime(2026, 11, 1, 11, tzinfo=UTC)
+    assert noon_on(date(2026, 7, 1), brussels) == datetime(2026, 7, 1, 10, tzinfo=UTC)
+    assert noon_on(date(2026, 3, 29), brussels) == datetime(2026, 3, 29, 10, tzinfo=UTC)  # DST change day
+    assert noon_on(date(2026, 11, 1), UTC).tzinfo is UTC
+    assert noon_on(date(2026, 11, 1), ZoneInfo("America/New_York")) == datetime(2026, 11, 1, 17, tzinfo=UTC)

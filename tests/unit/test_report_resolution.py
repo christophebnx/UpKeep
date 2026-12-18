@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
-from zoneinfo import ZoneInfo
-
 import pytest
 
 from upkeep.domain import report_resolution as res
 from upkeep.domain.catalog import CatalogError, FieldKind, FieldParams
 from upkeep.domain.search import Candidate
 from upkeep.domain.session_report import ReportedExercise, ReportedSets, SessionReport
-from upkeep.domain.sessions import SessionField, noon_on
+from upkeep.domain.sessions import SessionField
 
 REPS = SessionField("reps", FieldKind("int"), FieldParams(required=True, increment=1), core_quantity="reps")
 WEIGHT = SessionField("weight", FieldKind("weight"), FieldParams(increment=2500), core_quantity="weight")
@@ -178,12 +175,3 @@ def test_a_new_session_needs_a_day_not_in_the_future_and_a_place() -> None:
         body(pick("0", 1, "0.0"), day="2026-11-03", place="moon", **new)
     )
     assert refused(body(pick("0", 1, "0.0"), day="2026-11-03", place=None, **new))
-
-
-def test_noon_on_is_local_noon_in_utc() -> None:
-    brussels = ZoneInfo("Europe/Brussels")
-    assert noon_on(date(2026, 11, 1), brussels) == datetime(2026, 11, 1, 11, tzinfo=UTC)
-    assert noon_on(date(2026, 7, 1), brussels) == datetime(2026, 7, 1, 10, tzinfo=UTC)
-    assert noon_on(date(2026, 3, 29), brussels) == datetime(2026, 3, 29, 10, tzinfo=UTC)  # DST change day
-    assert noon_on(date(2026, 11, 1), UTC).tzinfo is UTC
-    assert noon_on(date(2026, 11, 1), ZoneInfo("America/New_York")) == datetime(2026, 11, 1, 17, tzinfo=UTC)
