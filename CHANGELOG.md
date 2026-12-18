@@ -4,6 +4,8 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+- Open suggestions of the 2.1.0 audit (`docs/architecture/2026-12-17-audit.md`, « Fixed after release »): pages, forms, searches and lists read in a deferred read transaction and no longer wait for, or delay, a set being logged (D-250); a dictated meal quantity is shown as written, never as « 1e-05 » or rounded to 6 digits; the nested session-report commit body refuses texts above 200 characters and sets with more than 64 texts (422). Code only, no visible change otherwise: one `web/requests` module for what routes read from the application state, one set-field-name check (`sessions.is_set_field`), the report-field mapping and the forecast rounding taken from the domain. Tests: unclosed SQLite connections closed, `noon_on` and `check_copyable` tested in their own module's file, the reprocess refusal tested at the route for both AI subjects.
+
 ## [2.1.0] - 2026-12-17
 
 - Release checks (R3, `docs/architecture/2026-12-17-audit.md`): the meal and session-report capture forms share one text rule (`ai_answer.captured_text`, 2 000 characters) and one commit precondition (`ai_inputs.check_committable`); dictated reps of 1 000 or more are grouped like every number (« 1 000 »). New tests: the upgrade of a 2.0.0 database (head 0008) to 2.1.0 (head 0010) by `upkeep migrate` and `upkeep restore`, the export and restore round trip with quick entries and session reports, the A1 estimate retry and failures, both nested commit bodies, and a direct unit test for every public domain function. The deployment guides are written for 2.1.0 and say what an update from 2.0.0 applies.
