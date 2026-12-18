@@ -30,6 +30,7 @@ from upkeep.services.food_log import (
     QuickEntryView,
     QuickInput,
 )
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import (
@@ -42,7 +43,6 @@ from upkeep.web.forms import (
     select_id,
 )
 from upkeep.web.rendering import render
-from upkeep.web.routes.history import local_today
 
 router = APIRouter()
 
@@ -84,7 +84,7 @@ class DayPanel:
 def day_panels(request: Request, view: DayView) -> list[DayPanel]:
     """The panels beside the meals. N3: the day totals; E1: the day's energy; N4: the day judged
     against its plan; G1 (goal summary) appends its own here, without touching the day template."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     energy = energy_service.day_energy(engine, user, view.date)
     plan = nutrition_plans.day_plan(engine, user, view.date, view.totals, energy=energy.target)
     return [
@@ -133,20 +133,8 @@ class QuickBase(BaseModel):
 QuickBody = nutrient_body("QuickBody", QuickBase, TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
 def _show(request: Request) -> Display:
     return Display(request.app.state.catalog)
-
-
-def _today(request: Request) -> date:
-    return date.fromisoformat(local_today(request))
 
 
 def _day(text: str) -> date:
@@ -185,7 +173,7 @@ def _context(request: Request, view: DayView, **overrides: Any) -> dict[str, Any
 
 
 def _view(request: Request, local_date: date) -> DayView:
-    return food_log.day(_engine(request), device_user(request), local_date, _today(request))
+    return food_log.day(requests.engine(request), device_user(request), local_date, requests.today(request))
 
 
 # --- pages
@@ -196,7 +184,7 @@ def today_page(request: Request, repas: str | None = None, date: str | None = No
     """Today's day view (the URL stays short); `?date=` (the date picker) goes to that day."""
     if date is not None:
         return RedirectResponse(f"{BASE}/{_day(date).isoformat()}", status_code=303)
-    return _day_response(request, _today(request), repas)
+    return _day_response(request, requests.today(request), repas)
 
 
 @router.get(BASE + "/{day_text}", response_class=HTMLResponse)
@@ -220,7 +208,7 @@ def _day_response(request: Request, local_date: date, meal: str | None) -> HTMLR
 
 
 def _panel_ctx(request: Request, meal: str, query: str, slot: str | None = None) -> dict[str, Any]:
-    found = food_log.search_foods(_engine(request), device_user(request), query, meal)
+    found = food_log.search_foods(requests.engine(request), device_user(request), query, meal)
     return {"kind": "panel", "meal": meal, "foods": found, "q": query, "slot": slot}
 
 
@@ -297,7 +285,7 @@ def entry_form(
         "meal": meal,
     }
     form = food_log.entry_form(
-        _engine(request),
+        requests.engine(request),
         device_user(request),
         row_id(chosen),
         None if entree is None else row_id(entree),
@@ -354,8 +342,8 @@ def quick_form(
         return RedirectResponse(target, status_code=303)
     ctx = _quick_ctx(meal, None, {}, None)
     if entree is not None:
-        entry = food_log.quick_entry(_engine(request), device_user(request), row_id(entree))
-        if food_log.quick_date(_engine(request), device_user(request), entry.id) != local_date:
+        entry = food_log.quick_entry(requests.engine(request), device_user(request), row_id(entree))
+        if food_log.quick_date(requests.engine(request), device_user(request), entry.id) != local_date:
             raise HTTPException(status_code=404)
         ctx = _quick_ctx(meal, entry.id, _quick_texts(_show(request), entry), entry.label, entry.meal)
     context = _context(request, _view(request, local_date), qctx=ctx)
@@ -390,7 +378,7 @@ def _refusal(
         ctx = _panel_ctx(request, meal, "", slot=errors.first_message)
     else:
         form = food_log.entry_form(
-            _engine(request),
+            requests.engine(request),
             device_user(request),
             food_id,
             None,
@@ -413,17 +401,17 @@ def add_entry(request: Request, day_text: str, body: EntryBody) -> HTMLResponse:
     if body.food_id is None:
         raise HTTPException(status_code=404)
     food_id = row_id(body.food_id)
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     try:
         ids = food_log.add_entries(
-            engine, user, local_date, [body.entry(food_id)], request.app.state.clock(), _today(request)
+            engine, user, local_date, [body.entry(food_id)], requests.now(request), requests.today(request)
         )
     except CatalogError as error:
         return _refusal(request, local_date, meal, error, body, food_id)
     view = _view(request, local_date)
     entry = next(e for m in view.meals for e in m.entries if e.id == ids[0])
     show = _show(request)
-    announce = _text(
+    announce = requests.text(
         request,
         "food_log.added",
         food=entry.name,
@@ -439,14 +427,14 @@ def add_entry(request: Request, day_text: str, body: EntryBody) -> HTMLResponse:
 def update_entry(request: Request, entry_id: RowId, body: EntryBody) -> HTMLResponse:
     """Change an entry: its section (and the old meal's when the meal changed), the panels and the
     announcement come back; a refusal re-renders the open edit form."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     local_date = food_log.entry_date(engine, user, entry_id)
     try:
-        change = food_log.update_entry(engine, user, entry_id, body.entry(0), _today(request))
+        change = food_log.update_entry(engine, user, entry_id, body.entry(0), requests.today(request))
     except CatalogError as error:
         return _edit_refusal(request, local_date, entry_id, error, body)
     meals = list(dict.fromkeys([change.previous_meal, change.meal]))  # the form's target first
-    announce = _text(request, "food_log.saved", food=change.name)
+    announce = requests.text(request, "food_log.saved", food=change.name)
     return _write_response(request, change.date, meals, announce, focus=f"entree-{entry_id}")
 
 
@@ -459,7 +447,7 @@ def _edit_refusal(
         raise HTTPException(status_code=404)
     section, entry = found
     form = food_log.entry_form(
-        _engine(request),
+        requests.engine(request),
         device_user(request),
         entry.food_id,
         entry_id,
@@ -488,9 +476,9 @@ def _edit_refusal(
 @router.delete(BASE + "/entrees/{entry_id}", response_class=HTMLResponse)
 def delete_entry(request: Request, entry_id: RowId) -> HTMLResponse:
     """Remove (soft delete) an entry; the section and the panels come back."""
-    engine, user = _engine(request), device_user(request)
-    change: EntryChange = food_log.delete_entry(engine, user, entry_id, request.app.state.clock())
-    announce = _text(request, "food_log.removed", food=change.name)
+    engine, user = requests.engine(request), device_user(request)
+    change: EntryChange = food_log.delete_entry(engine, user, entry_id, requests.now(request))
+    announce = requests.text(request, "food_log.removed", food=change.name)
     return _write_response(request, change.date, [change.meal], announce, focus=f"ajout-{change.meal}")
 
 
@@ -507,10 +495,10 @@ def add_quick(request: Request, day_text: str, body: QuickBody) -> HTMLResponse:
     """Log a quick entry: the meal section, the day panels and the announcement come back; a
     refusal re-renders the open form with its messages (typed values kept)."""
     local_date, meal = _day(day_text), _meal(body.meal)
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     try:
         new_id = food_log.add_quick(
-            engine, user, local_date, body.item(), request.app.state.clock(), _today(request)
+            engine, user, local_date, body.item(), requests.now(request), requests.today(request)
         )
     except CatalogError as error:
         errors = _quick_errors(request, error, f"rapide-{meal}")
@@ -519,7 +507,7 @@ def add_quick(request: Request, day_text: str, body: QuickBody) -> HTMLResponse:
     view = _view(request, local_date)
     entry = next(q for m in view.meals for q in m.quick_entries if q.id == new_id)
     show = _show(request)
-    announce = _text(
+    announce = requests.text(
         request,
         "food_log.quick_added",
         label=show.quick_label(entry.label),
@@ -533,14 +521,16 @@ def add_quick(request: Request, day_text: str, body: QuickBody) -> HTMLResponse:
 def update_quick(request: Request, entry_id: RowId, body: QuickBody) -> HTMLResponse:
     """Change a quick entry: its section (and the old meal's when the meal changed), the panels
     and the announcement come back; a refusal re-renders the open edit form."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     local_date = food_log.quick_date(engine, user, entry_id)
     try:
-        change = food_log.update_quick(engine, user, entry_id, body.item(), _today(request))
+        change = food_log.update_quick(engine, user, entry_id, body.item(), requests.today(request))
     except CatalogError as error:
         return _quick_edit_refusal(request, local_date, entry_id, error, body)
     meals = list(dict.fromkeys([change.previous_meal, change.meal]))
-    announce = _text(request, "food_log.quick_saved", label=_show(request).quick_label(change.name or None))
+    announce = requests.text(
+        request, "food_log.quick_saved", label=_show(request).quick_label(change.name or None)
+    )
     return _write_response(request, change.date, meals, announce, focus=f"rapide-{entry_id}")
 
 
@@ -561,10 +551,10 @@ def _quick_edit_refusal(
 @router.delete(BASE + "/rapides/{entry_id}", response_class=HTMLResponse)
 def delete_quick(request: Request, entry_id: RowId) -> HTMLResponse:
     """Remove (soft delete) a quick entry; the section and the panels come back."""
-    engine, user = _engine(request), device_user(request)
-    change = food_log.delete_quick(engine, user, entry_id, request.app.state.clock())
+    engine, user = requests.engine(request), device_user(request)
+    change = food_log.delete_quick(engine, user, entry_id, requests.now(request))
     label = _show(request).quick_label(change.name or None)
-    announce = _text(request, "food_log.quick_removed", label=label)
+    announce = requests.text(request, "food_log.quick_removed", label=label)
     return _write_response(request, change.date, [change.meal], announce, focus=f"ajout-{change.meal}")
 
 
@@ -581,7 +571,9 @@ def _complete_response(
         slot = form_errors(request.app.state.catalog, error, {}, "jour-complet").first_message
         announce = slot
     else:
-        announce = _text(request, "food_log.complete_announce" if complete else "food_log.reopen_announce")
+        announce = requests.text(
+            request, "food_log.complete_announce" if complete else "food_log.reopen_announce"
+        )
     context = _context(request, view, complete_slot=slot, complete_focus=error is None, announce=announce)
     return render(request, "food_log_complete.html", context)
 
@@ -590,12 +582,12 @@ def _set_complete(request: Request, day_text: str, complete: bool) -> HTMLRespon
     local_date = _day(day_text)
     try:
         food_log.set_complete(
-            _engine(request),
+            requests.engine(request),
             device_user(request),
             local_date,
             complete,
-            request.app.state.clock(),
-            _today(request),
+            requests.now(request),
+            requests.today(request),
         )
     except CatalogError as error:
         return _complete_response(request, local_date, complete=not complete, error=error)

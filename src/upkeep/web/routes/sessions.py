@@ -30,6 +30,7 @@ from upkeep.services.sessions import (
     SummaryRow,
     SummaryView,
 )
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, in_id_range, select_id
@@ -103,18 +104,6 @@ def _texts(raw: Mapping[str, Any]) -> dict[str, str | None]:
 # --- helpers
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _now(request: Request) -> Any:
-    return request.app.state.clock()
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
 def _errors(request: Request, error: CatalogError, ids: Mapping[str, str], fallback: str) -> FormErrors:
     return form_errors(request.app.state.catalog, error, ids, fallback)
 
@@ -133,7 +122,7 @@ def _query_id(raw: str | None) -> int | None:
 
 
 def _title(request: Request, title: str | None) -> str:
-    return title or _text(request, "session.free_title")
+    return title or requests.text(request, "session.free_title")
 
 
 def _context(view: SessionView, **extra: Any) -> dict[str, Any]:
@@ -177,7 +166,7 @@ def _energy_context(
 ) -> dict[str, Any]:
     """The context of the energy section of a closed session (`session_energy.html`); `block` is
     the already computed energy, read when not given."""
-    block = block or energy_service.session_block(_engine(request), device_user(request), session_id)
+    block = block or energy_service.session_block(requests.engine(request), device_user(request), session_id)
     se = block.session
     measured = se.origin == energy.MEASURED
     values = {
@@ -238,15 +227,15 @@ def start_session(request: Request, body: StartBody) -> Response:
     user = device_user(request)
     try:
         session_id = sessions.start(
-            _engine(request),
+            requests.engine(request),
             user,
             select_id(body.template_id),
             body.location,
-            _now(request),
+            requests.now(request),
             request.app.state.settings.calendar.tz,
         )
     except CatalogError as error:
-        page = sessions.start_page(_engine(request), user)
+        page = sessions.start_page(requests.engine(request), user)
         location = body.location if body.location in ("gym", "home") else page.location
         errors = _errors(request, error, {}, START_ERROR_ID)
         return render(request, "home_start_form.html", {"page": page, "location": location, "errors": errors})
@@ -267,7 +256,7 @@ def show_session(
     """The open session with its current item, or the summary of a closed one."""
     row, slot = _query_id(exercice), _query_id(menu)
     requested = Item(row_id=row) if row is not None else Item(menu_slot_id=slot) if slot is not None else None
-    found = sessions.show(_engine(request), device_user(request), session_id, requested)
+    found = sessions.show(requests.engine(request), device_user(request), session_id, requested)
     if isinstance(found, SummaryView):
         context = detail_context(
             found,
@@ -277,7 +266,7 @@ def show_session(
         )
         context.update(_energy_context(request, session_id))
         return render(request, "session_summary.html", context)
-    results = sessions.search_exercises(_engine(request), device_user(request), session_id, "")
+    results = sessions.search_exercises(requests.engine(request), device_user(request), session_id, "")
     context = _context(found, page_title=_title(request, found.session.title), results=results)
     return render(request, "session.html", context)
 
@@ -288,7 +277,7 @@ def save_energy(request: Request, session_id: RowId, body: EnergyBody) -> Respon
     value re-renders it `200` with the message under the field (D-050)."""
     try:
         block = energy_service.save_measured_energy(
-            _engine(request), device_user(request), session_id, body.measured_kcal, body.source
+            requests.engine(request), device_user(request), session_id, body.measured_kcal, body.source
         )
     except CatalogError as error:
         typed = {"measured_kcal": body.measured_kcal or "", "source": body.source or "device"}
@@ -304,11 +293,11 @@ def save_energy(request: Request, session_id: RowId, body: EnergyBody) -> Respon
     se = block.session
     cleared = se.origin != energy.MEASURED
     show = Display(request.app.state.catalog)
-    source = show.energy_source(se.source) if se.source else _text(request, "energy.unknown_source")
+    source = show.energy_source(se.source) if se.source else requests.text(request, "energy.unknown_source")
     announce = (
-        _text(request, "energy.cleared_announce")
+        requests.text(request, "energy.cleared_announce")
         if cleared
-        else _text(request, "energy.saved_announce", kcal=show.kcal(se.gross), source=source)
+        else requests.text(request, "energy.saved_announce", kcal=show.kcal(se.gross), source=source)
     )
     context = _energy_context(
         request, session_id, block, e_status="cleared" if cleared else "saved", announce=announce
@@ -322,12 +311,12 @@ def add_session_exercise(request: Request, session_id: RowId, body: PickBody) ->
     user = device_user(request)
     slot_id, exercise_id = select_id(body.slot_id), select_id(body.exercise_id)
     try:
-        view = sessions.pick(_engine(request), user, session_id, slot_id, exercise_id)
+        view = sessions.pick(requests.engine(request), user, session_id, slot_id, exercise_id)
     except SessionError:
         return _closed(session_id)
     except CatalogError as error:
         requested = Item(menu_slot_id=slot_id) if slot_id is not None else None
-        current = sessions.show(_engine(request), user, session_id, requested)
+        current = sessions.show(requests.engine(request), user, session_id, requested)
         assert isinstance(current, SessionView)
         errors = _errors(request, error, {}, f"menu-{slot_id}")
         context = _context(current, menu_errors=errors, announce=errors.first_message)
@@ -337,9 +326,9 @@ def add_session_exercise(request: Request, session_id: RowId, body: PickBody) ->
     context = _context(
         view,
         focus=f"exercice-{view.block.id}-valider",
-        announce=_text(request, key, name=view.block.exercise.name),
+        announce=requests.text(request, key, name=view.block.exercise.name),
         plan_oob=slot_id is None,
-        results=sessions.search_exercises(_engine(request), user, session_id, ""),
+        results=sessions.search_exercises(requests.engine(request), user, session_id, ""),
     )
     return render(request, "session_plan.html", context)
 
@@ -350,12 +339,12 @@ def change_session_exercise(request: Request, session_id: RowId, row_id: RowId, 
     user = device_user(request)
     try:
         view = sessions.change_exercise(
-            _engine(request), user, session_id, row_id, select_id(body.exercise_id)
+            requests.engine(request), user, session_id, row_id, select_id(body.exercise_id)
         )
     except SessionError:
         return _closed(session_id)
     except CatalogError as error:
-        current = sessions.show(_engine(request), user, session_id, Item(row_id=row_id))
+        current = sessions.show(requests.engine(request), user, session_id, Item(row_id=row_id))
         assert isinstance(current, SessionView)
         errors = _errors(request, error, {}, f"exercice-{row_id}-changer")
         context = _context(current, change_errors=errors, announce=errors.first_message)
@@ -364,7 +353,7 @@ def change_session_exercise(request: Request, session_id: RowId, row_id: RowId, 
     context = _context(
         view,
         focus=f"exercice-{row_id}-valider",
-        announce=_text(request, "session.announce_picked", name=view.block.exercise.name),
+        announce=requests.text(request, "session.announce_picked", name=view.block.exercise.name),
     )
     return render(request, "session_plan.html", context)
 
@@ -377,7 +366,9 @@ def search_session_exercises(
     navigation is sent to the session page."""
     if request.headers.get("HX-Request") != "true":
         return RedirectResponse(f"{SESSIONS}/{session_id}", status_code=303)
-    results = sessions.search_exercises(_engine(request), device_user(request), session_id, q[:TEXT_MAX])
+    results = sessions.search_exercises(
+        requests.engine(request), device_user(request), session_id, q[:TEXT_MAX]
+    )
     context = {"results": results, "session_id": session_id, "change_row": _query_id(ligne)}
     return render(request, "session_search_results.html", context)
 
@@ -391,7 +382,7 @@ def set_form(request: Request, session_id: RowId, row_id: RowId) -> Response:
     query = request.query_params
     try:
         view = sessions.set_form(
-            _engine(request),
+            requests.engine(request),
             device_user(request),
             session_id,
             row_id,
@@ -414,13 +405,13 @@ def confirm_set(request: Request, session_id: RowId, body: ValuesBody) -> Respon
     values = body.values()
     try:
         confirmed = sessions.confirm_set(
-            _engine(request), user, session_id, row_id, body.type, values, _now(request)
+            requests.engine(request), user, session_id, row_id, body.type, values, requests.now(request)
         )
     except SessionError:
         return _closed(session_id)
     except CatalogError as error:
         try:
-            view = sessions.set_form(_engine(request), user, session_id, row_id, body.type, values)
+            view = sessions.set_form(requests.engine(request), user, session_id, row_id, body.type, values)
         except SessionError:
             return _closed(session_id)
         errors = _errors(
@@ -434,7 +425,9 @@ def confirm_set(request: Request, session_id: RowId, body: ValuesBody) -> Respon
     text = Display(request.app.state.catalog).set_text(done.facts, view.block.fields)
     key = "session.announce_set_record" if done.record else "session.announce_set_saved"
     context = _context(
-        view, focus=f"exercice-{row_id}-valider", announce=_text(request, key, n=done.number, text=text)
+        view,
+        focus=f"exercice-{row_id}-valider",
+        announce=requests.text(request, key, n=done.number, text=text),
     )
     return render(request, "session_exercise.html", context)
 
@@ -443,9 +436,11 @@ def _update_closed_set(request: Request, where: SetRef, set_id: int, body: Value
     """Correct a set of a closed session (D-067) → its exercise section of the detail."""
     user, values = device_user(request), body.values()
     try:
-        answer = sessions.update_set(_engine(request), user, set_id, body.type, values, require_open=False)
+        answer = sessions.update_set(
+            requests.engine(request), user, set_id, body.type, values, require_open=False
+        )
     except CatalogError as error:
-        summary = sessions.detail(_engine(request), user, where.session_id, where.row_id)
+        summary = sessions.detail(requests.engine(request), user, where.session_id, where.row_id)
         prefix = f"serie-{set_id}"
         fields = _detail_row(summary, where.row_id).fields
         errors = _errors(request, error, _field_ids(fields, prefix), f"{prefix}-serie")
@@ -454,7 +449,7 @@ def _update_closed_set(request: Request, where: SetRef, set_id: int, body: Value
     assert isinstance(answer, SummaryView)
     updated = _detail_row(answer, where.row_id).set(set_id)
     number = updated.number if updated is not None else 0
-    announce = _text(request, "session.announce_set_updated", n=number)
+    announce = requests.text(request, "session.announce_set_updated", n=number)
     return _render_detail(request, answer, where.row_id, focus=f"serie-{set_id}-modifier", announce=announce)
 
 
@@ -462,16 +457,16 @@ def _update_closed_set(request: Request, where: SetRef, set_id: int, body: Value
 def update_set(request: Request, set_id: RowId, body: ValuesBody) -> Response:
     """Correct a set → its row's block (open session) or its exercise section (closed, D-067)."""
     user = device_user(request)
-    where = sessions.locate_set(_engine(request), user, set_id)
+    where = sessions.locate_set(requests.engine(request), user, set_id)
     if where.closed:
         return _update_closed_set(request, where, set_id, body)
     values = body.values()
     try:
-        view = sessions.update_set(_engine(request), user, set_id, body.type, values)
+        view = sessions.update_set(requests.engine(request), user, set_id, body.type, values)
     except SessionError:
         return _closed(where.session_id)
     except CatalogError as error:
-        view = sessions.block(_engine(request), user, where.session_id, where.row_id)
+        view = sessions.block(requests.engine(request), user, where.session_id, where.row_id)
         prefix = f"serie-{set_id}"
         errors = _errors(request, error, _field_ids(_block_fields(view), prefix), f"{prefix}-serie")
         edit = {"set_id": set_id, "texts": values, "type": body.type, "errors": errors}
@@ -484,7 +479,7 @@ def update_set(request: Request, set_id: RowId, body: ValuesBody) -> Response:
     context = _context(
         view,
         focus=f"serie-{set_id}-modifier",
-        announce=_text(request, "session.announce_set_updated", n=number),
+        announce=requests.text(request, "session.announce_set_updated", n=number),
     )
     return render(request, "session_exercise.html", context)
 
@@ -494,9 +489,11 @@ def _delete_closed_set(request: Request, where: SetRef, set_id: int) -> Response
     row's « Modifier », else the previous one, else « Voir la progression »."""
     user = device_user(request)
     before = _detail_row(
-        sessions.detail(_engine(request), user, where.session_id, where.row_id), where.row_id
+        sessions.detail(requests.engine(request), user, where.session_id, where.row_id), where.row_id
     )
-    answer = sessions.delete_set(_engine(request), user, set_id, _now(request), require_open=False)
+    answer = sessions.delete_set(
+        requests.engine(request), user, set_id, requests.now(request), require_open=False
+    )
     assert isinstance(answer, SummaryView)
     deleted = before.set(set_id)
     number = deleted.number if deleted is not None else 0
@@ -507,7 +504,7 @@ def _delete_closed_set(request: Request, where: SetRef, set_id: int) -> Response
         focus = f"serie-{remaining[-1].id}-modifier"
     else:
         focus = f"exercice-{where.row_id}-progression"
-    announce = _text(request, "session.announce_set_deleted", n=number)
+    announce = requests.text(request, "session.announce_set_deleted", n=number)
     return _render_detail(request, answer, where.row_id, focus=focus, announce=announce)
 
 
@@ -516,12 +513,12 @@ def delete_set(request: Request, set_id: RowId) -> Response:
     """Soft delete a set → its row's block, rows renumbered (open session), or its exercise
     section (closed, D-067)."""
     user = device_user(request)
-    where = sessions.locate_set(_engine(request), user, set_id)
+    where = sessions.locate_set(requests.engine(request), user, set_id)
     if where.closed:
         return _delete_closed_set(request, where, set_id)
     try:
-        before = sessions.block(_engine(request), user, where.session_id, where.row_id)
-        view = sessions.delete_set(_engine(request), user, set_id, _now(request))
+        before = sessions.block(requests.engine(request), user, where.session_id, where.row_id)
+        view = sessions.delete_set(requests.engine(request), user, set_id, requests.now(request))
     except SessionError:
         return _closed(where.session_id)
     assert before.block is not None and isinstance(view, SessionView) and view.block is not None
@@ -534,7 +531,7 @@ def delete_set(request: Request, set_id: RowId) -> Response:
         focus = f"serie-{remaining[-1].id}-modifier"
     else:
         focus = f"exercice-{where.row_id}-valider"
-    announce = _text(request, "session.announce_set_deleted", n=number)
+    announce = requests.text(request, "session.announce_set_deleted", n=number)
     return render(request, "session_exercise.html", _context(view, focus=focus, announce=announce))
 
 
@@ -545,10 +542,10 @@ def _save_closed_settings(
     user = device_user(request)
     try:
         answer = sessions.save_settings(
-            _engine(request), user, session_id, row_id, values, require_open=False
+            requests.engine(request), user, session_id, row_id, values, require_open=False
         )
     except CatalogError as error:
-        summary = sessions.detail(_engine(request), user, session_id, row_id)
+        summary = sessions.detail(requests.engine(request), user, session_id, row_id)
         row = _detail_row(summary, row_id)
         prefix = f"exercice-{row_id}-reglages"
         errors = _errors(request, error, _input_ids(row.setting_fields, prefix), prefix)
@@ -561,7 +558,7 @@ def _save_closed_settings(
         )
         return render(request, "session_settings.html", {**context, "settings_oob": True})
     assert isinstance(answer, SummaryView)
-    saved = _text(request, "session.settings_saved")
+    saved = requests.text(request, "session.settings_saved")
     context = detail_context(
         answer,
         settings_row=_detail_row(answer, row_id),
@@ -579,20 +576,20 @@ def save_settings(request: Request, session_id: RowId, row_id: RowId, body: Valu
     user = device_user(request)
     values = body.values()
     try:
-        view = sessions.save_settings(_engine(request), user, session_id, row_id, values)
+        view = sessions.save_settings(requests.engine(request), user, session_id, row_id, values)
     except SessionError as error:
         if error.code != SESSION_CLOSED:
             raise
         return _save_closed_settings(request, session_id, row_id, values)
     except CatalogError as error:
-        view = sessions.block(_engine(request), user, session_id, row_id)
+        view = sessions.block(requests.engine(request), user, session_id, row_id)
         prefix = f"exercice-{row_id}-reglages"
         assert view.block is not None
         errors = _errors(request, error, _input_ids(view.block.setting_fields, prefix), prefix)
         context = _context(view, settings_errors=errors, settings_texts=values, announce=errors.first_message)
         return render(request, "session_settings.html", {**context, "settings_oob": True})
     assert isinstance(view, SessionView)
-    saved = _text(request, "session.settings_saved")
+    saved = requests.text(request, "session.settings_saved")
     context = _context(view, settings_saved=True, settings_oob=True, announce=saved)
     return render(request, "session_settings.html", context)
 
@@ -604,7 +601,7 @@ def save_settings(request: Request, session_id: RowId, row_id: RowId, body: Valu
 def close_confirm(request: Request, session_id: RowId, annuler: str | None = None) -> Response:
     """The in-place close confirmation (`?annuler=1` puts « Terminer la séance » back)."""
     try:
-        unlogged = sessions.unlogged_count(_engine(request), device_user(request), session_id)
+        unlogged = sessions.unlogged_count(requests.engine(request), device_user(request), session_id)
     except SessionError:
         return _closed(session_id)
     if annuler == "1":
@@ -615,5 +612,5 @@ def close_confirm(request: Request, session_id: RowId, annuler: str | None = Non
 @router.post(SESSIONS + "/{session_id}/cloture", response_class=HTMLResponse)
 def close_session(request: Request, session_id: RowId) -> Response:
     """Close the session → its summary (a closed session stays as it is)."""
-    sessions.close(_engine(request), device_user(request), session_id, _now(request))
+    sessions.close(requests.engine(request), device_user(request), session_id, requests.now(request))
     return Response(status_code=204, headers={"HX-Redirect": f"{SESSIONS}/{session_id}"})

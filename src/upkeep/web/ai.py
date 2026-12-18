@@ -13,6 +13,7 @@ from fastapi.responses import Response
 from upkeep.domain.ai_answer import TEXT_MAX
 from upkeep.domain.catalog import CatalogError
 from upkeep.services.ai_inputs import AiInputError
+from upkeep.web import requests
 from upkeep.web.forms import NO_ERRORS, FormErrors, form_errors
 
 DEFAULT_TIMEOUT_S = 60
@@ -26,7 +27,7 @@ long gets the readable `text_too_long` rather than a 422."""
 
 def require_llm(request: Request) -> None:
     """404 on every route of a router when no AI adapter is configured."""
-    if request.app.state.llm is None:
+    if requests.llm(request) is None:
         raise HTTPException(status_code=404)
 
 
@@ -63,7 +64,7 @@ def reprocess_response(
     try:
         run()
     except AiInputError as error:
-        return again(str(request.app.state.catalog.text(f"catalog.error.{error.code}")))
+        return again(requests.text(request, f"catalog.error.{error.code}"))
     return redirect(f"{base}/{raw_id}")
 
 

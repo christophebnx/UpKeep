@@ -17,11 +17,11 @@ from upkeep.domain.profile import FACTOR_SCALE, SEXES, Profile
 from upkeep.services import profile as profile_service
 from upkeep.services import progress
 from upkeep.services.profile import ProfileForm
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, form_errors
 from upkeep.web.rendering import render
-from upkeep.web.routes.history import local_today
 
 router = APIRouter()
 
@@ -51,16 +51,8 @@ class ProfileBody(BaseModel):
     sedentary_factor: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
 def _show(request: Request) -> Display:
     return Display(request.app.state.catalog)
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
 
 
 def _formula_context(chosen: str, **extra: Any) -> dict[str, Any]:
@@ -94,7 +86,7 @@ def _profile_context(request: Request, texts: dict[str, str], **extra: Any) -> d
     context: dict[str, Any] = {
         "profile_texts": texts,
         "sexes": SEXES,
-        "today": local_today(request),
+        "today": requests.local_today(request),
         "profile_errors": NO_ERRORS,
         "profile_saved": None,
         "profile_announce": None,
@@ -107,8 +99,8 @@ def _profile_context(request: Request, texts: dict[str, str], **extra: Any) -> d
 def settings_page(request: Request) -> HTMLResponse:
     """The settings page: the profile, the 1RM formula, the export links."""
     user = device_user(request)
-    chosen = progress.formula(_engine(request), user)
-    texts = _profile_texts(profile_service.profile(_engine(request), user))
+    chosen = progress.formula(requests.engine(request), user)
+    texts = _profile_texts(profile_service.profile(requests.engine(request), user))
     context = {**_formula_context(chosen), **_profile_context(request, texts), "title_key": "settings.title"}
     return render(request, "settings.html", context)
 
@@ -118,13 +110,13 @@ def save_formula(request: Request, body: FormulaBody) -> HTMLResponse:
     """Save the formula (sent on change) → the formula form with its saved state."""
     user = device_user(request)
     try:
-        chosen = progress.set_formula(_engine(request), user, body.rm_formula)
+        chosen = progress.set_formula(requests.engine(request), user, body.rm_formula)
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, {}, FORMULA_ID)
-        current = progress.formula(_engine(request), user)
+        current = progress.formula(requests.engine(request), user)
         context = _formula_context(current, formula_errors=errors, announce=errors.first_message)
         return render(request, "settings_formula.html", context)
-    saved = _text(request, "settings.formula_saved", formula=_show(request).formula(chosen))
+    saved = requests.text(request, "settings.formula_saved", formula=_show(request).formula(chosen))
     context = _formula_context(chosen, saved=saved, announce=saved, focus=f"formule-{chosen}")
     return render(request, "settings_formula.html", context)
 
@@ -136,7 +128,7 @@ def save_profile(request: Request, body: ProfileBody) -> HTMLResponse:
     form = ProfileForm(body.height, body.birth_date, body.sex, body.sedentary_factor)
     try:
         saved = profile_service.save_profile(
-            _engine(request), device_user(request), form, local_today(request)
+            requests.engine(request), device_user(request), form, requests.local_today(request)
         )
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, PROFILE_FORM_IDS, PROFILE_ID)
@@ -145,7 +137,7 @@ def save_profile(request: Request, body: ProfileBody) -> HTMLResponse:
             request, texts, profile_errors=errors, profile_announce=errors.first_message
         )
         return render(request, "settings_profile.html", context)
-    message = _text(request, "profile.saved")
+    message = requests.text(request, "profile.saved")
     context = _profile_context(
         request, _profile_texts(saved), profile_saved=message, profile_announce=message
     )

@@ -18,6 +18,7 @@ from upkeep.domain.text import is_digits
 from upkeep.domain.vocabulary import EXERCISE_CATEGORIES, LOCATIONS
 from upkeep.services import exercises
 from upkeep.services.exercises import ExerciseDetail, ExerciseForm, FieldForm, FieldView
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import (
@@ -105,14 +106,6 @@ class AliasBody(BaseModel):
     alias: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
 def field_name(request: Request, field: FieldView) -> str:
     """The displayed name of a field: the core quantity's word or the variable's label."""
     if field.variable is not None:
@@ -124,7 +117,7 @@ def field_name(request: Request, field: FieldView) -> str:
 
 
 def _results_context(request: Request, q: str, show_archived: bool) -> dict[str, Any]:
-    user, engine = device_user(request), _engine(request)
+    user, engine = device_user(request), requests.engine(request)
     if q.strip():
         found = exercises.search_exercises(engine, user, q, include_archived=show_archived)
         groups: list[tuple[str | None, list[exercises.ExerciseSummary]]] = [(None, found)]
@@ -191,8 +184,8 @@ def _exercise_form_context(
     errors: FormErrors = NO_ERRORS,
     saved: bool = False,
 ) -> dict[str, Any]:
-    suggestions = exercises.suggestions(_engine(request), device_user(request))
-    announce = errors.first_message or (_text(request, SAVED_KEY) if saved else None)
+    suggestions = exercises.suggestions(requests.engine(request), device_user(request))
+    announce = errors.first_message or (requests.text(request, SAVED_KEY) if saved else None)
     return {
         "detail": detail,
         "form": values,
@@ -217,7 +210,7 @@ def new_exercise(request: Request) -> HTMLResponse:
 def create_exercise(request: Request, body: ExerciseBody) -> Response:
     """Create the exercise with its default fields → its page."""
     try:
-        exercise_id = exercises.create(_engine(request), device_user(request), body.form())
+        exercise_id = exercises.create(requests.engine(request), device_user(request), body.form())
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, EXERCISE_IDS, "nom")
         context = _exercise_form_context(request, detail=None, values=_form_values(body=body), errors=errors)
@@ -226,7 +219,7 @@ def create_exercise(request: Request, body: ExerciseBody) -> Response:
 
 
 def _detail(request: Request, exercise_id: int) -> ExerciseDetail:
-    return exercises.get_detail(_engine(request), device_user(request), exercise_id)
+    return exercises.get_detail(requests.engine(request), device_user(request), exercise_id)
 
 
 @router.get(LIST_PATH + "/{exercise_id}", response_class=HTMLResponse)
@@ -248,7 +241,7 @@ def update_exercise(request: Request, exercise_id: RowId, body: ExerciseBody) ->
     """Save the exercise's attributes; the form comes back saved or with its refusals."""
     detail = _detail(request, exercise_id)
     try:
-        exercises.update(_engine(request), device_user(request), exercise_id, body.form())
+        exercises.update(requests.engine(request), device_user(request), exercise_id, body.form())
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, EXERCISE_IDS, "nom")
         context = _exercise_form_context(
@@ -262,20 +255,20 @@ def update_exercise(request: Request, exercise_id: RowId, body: ExerciseBody) ->
 
 def _archive_response(request: Request, exercise_id: int, focus: str, key: str) -> HTMLResponse:
     context = {"detail": _detail(request, exercise_id), "archive_focus": focus, "oob_state": True}
-    return render(request, "exercise_archive.html", {**context, "announce": _text(request, key)})
+    return render(request, "exercise_archive.html", {**context, "announce": requests.text(request, key)})
 
 
 @router.post(LIST_PATH + "/{exercise_id}/archive", response_class=HTMLResponse)
 def archive_exercise(request: Request, exercise_id: RowId) -> HTMLResponse:
     """Archive the exercise (history untouched)."""
-    exercises.set_archived(_engine(request), device_user(request), exercise_id, request.app.state.clock())
+    exercises.set_archived(requests.engine(request), device_user(request), exercise_id, requests.now(request))
     return _archive_response(request, exercise_id, "restore", "exercise.announce_archived")
 
 
 @router.delete(LIST_PATH + "/{exercise_id}/archive", response_class=HTMLResponse)
 def restore_exercise(request: Request, exercise_id: RowId) -> HTMLResponse:
     """Restore the exercise."""
-    exercises.set_archived(_engine(request), device_user(request), exercise_id, None)
+    exercises.set_archived(requests.engine(request), device_user(request), exercise_id, None)
     return _archive_response(request, exercise_id, "archive", "exercise.announce_restored")
 
 
@@ -331,7 +324,7 @@ def add_field(request: Request, exercise_id: RowId, body: AddFieldBody) -> HTMLR
     _detail(request, exercise_id)
     try:
         field_id = exercises.add_field(
-            _engine(request), device_user(request), exercise_id, **_source(body.source)
+            requests.engine(request), device_user(request), exercise_id, **_source(body.source)
         )
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, {}, ADD_ID)
@@ -340,7 +333,7 @@ def add_field(request: Request, exercise_id: RowId, body: AddFieldBody) -> HTMLR
         )
     detail = _detail(request, exercise_id)
     added = next(field for field in detail.fields if field.id == field_id)
-    announce = _text(request, "exercise.announce_field_added", field=field_name(request, added))
+    announce = requests.text(request, "exercise.announce_field_added", field=field_name(request, added))
     context = _fields_context(
         request, detail, open_id=field_id, focus=f"champ-{field_id}-obligatoire", announce=announce
     )
@@ -367,7 +360,7 @@ def update_field(request: Request, exercise_id: RowId, field_id: RowId, body: Fi
         default=body.default,
     )
     try:
-        exercises.update_field(_engine(request), device_user(request), exercise_id, field_id, form)
+        exercises.update_field(requests.engine(request), device_user(request), exercise_id, field_id, form)
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, _field_ids(field_id), f"champ-{field_id}-pas")
         typed = {**body.model_dump(), "required": checked(body.required)}
@@ -375,19 +368,19 @@ def update_field(request: Request, exercise_id: RowId, field_id: RowId, body: Fi
             request, exercise_id, open_id=field_id, errors=errors, typed=typed, announce=errors.first_message
         )
     focus = f"champ-{field_id}-modifier"
-    return _fields_response(request, exercise_id, focus=focus, announce=_text(request, SAVED_KEY))
+    return _fields_response(request, exercise_id, focus=focus, announce=requests.text(request, SAVED_KEY))
 
 
 @router.post(LIST_PATH + "/{exercise_id}/champs/{field_id}/deplacement", response_class=HTMLResponse)
 def move_field(request: Request, exercise_id: RowId, field_id: RowId, body: MoveBody) -> HTMLResponse:
     """Move a field up or down; focus stays on the same button (or the other one at an end)."""
     index = exercises.move_field(
-        _engine(request), device_user(request), exercise_id, field_id, body.direction
+        requests.engine(request), device_user(request), exercise_id, field_id, body.direction
     )
     detail = _detail(request, exercise_id)
     total = len(detail.fields)
     moved = detail.fields[index]
-    announce = _text(
+    announce = requests.text(
         request,
         "exercise.announce_field_moved",
         field=field_name(request, moved),
@@ -405,7 +398,7 @@ def remove_field(request: Request, exercise_id: RowId, field_id: RowId) -> HTMLR
     before = _detail(request, exercise_id)
     index = next((i for i, field in enumerate(before.fields) if field.id == field_id), None)
     try:
-        exercises.remove_field(_engine(request), device_user(request), exercise_id, field_id)
+        exercises.remove_field(requests.engine(request), device_user(request), exercise_id, field_id)
     except CatalogError as error:
         errors = form_errors(
             request.app.state.catalog, error, _field_ids(field_id), f"champ-{field_id}-retirer"
@@ -417,7 +410,7 @@ def remove_field(request: Request, exercise_id: RowId, field_id: RowId) -> HTMLR
     removed = field_name(request, before.fields[index])
     detail = _detail(request, exercise_id)
     focus = f"champ-{detail.fields[index].id}-modifier" if index < len(detail.fields) else ADD_ID
-    announce = _text(request, "exercise.announce_field_removed", field=removed)
+    announce = requests.text(request, "exercise.announce_field_removed", field=removed)
     return render(
         request, "exercise_fields.html", _fields_context(request, detail, focus=focus, announce=announce)
     )
@@ -448,21 +441,21 @@ def _aliases_response(
 def add_alias(request: Request, exercise_id: RowId, body: AliasBody) -> HTMLResponse:
     """Add an alias; the input comes back empty and focused (aliases often come in twos)."""
     try:
-        alias = exercises.add_alias(_engine(request), device_user(request), exercise_id, body.alias)
+        alias = exercises.add_alias(requests.engine(request), device_user(request), exercise_id, body.alias)
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, {}, ALIAS_ID)
         return _aliases_response(
             request, exercise_id, errors=errors, value=body.alias or "", announce=errors.first_message
         )
     return _aliases_response(
-        request, exercise_id, announce=_text(request, "exercise.announce_alias_added", alias=alias)
+        request, exercise_id, announce=requests.text(request, "exercise.announce_alias_added", alias=alias)
     )
 
 
 @router.delete(LIST_PATH + "/{exercise_id}/alias/{alias_id}", response_class=HTMLResponse)
 def remove_alias(request: Request, exercise_id: RowId, alias_id: RowId) -> HTMLResponse:
     """Remove an alias."""
-    alias = exercises.remove_alias(_engine(request), device_user(request), exercise_id, alias_id)
+    alias = exercises.remove_alias(requests.engine(request), device_user(request), exercise_id, alias_id)
     return _aliases_response(
-        request, exercise_id, announce=_text(request, "exercise.announce_alias_removed", alias=alias)
+        request, exercise_id, announce=requests.text(request, "exercise.announce_alias_removed", alias=alias)
     )

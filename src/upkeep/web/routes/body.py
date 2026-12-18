@@ -16,12 +16,12 @@ from upkeep.domain.catalog import CatalogError
 from upkeep.domain.indicators import Series
 from upkeep.services import body as service
 from upkeep.services.body import MeasurementForm, MeasurementView
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.charts import chart_json
 from upkeep.web.display import COLUMN_UNIT_KEYS, Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, select_id
 from upkeep.web.rendering import render
-from upkeep.web.routes.history import local_today
 
 router = APIRouter()
 
@@ -72,10 +72,6 @@ class MeasurementBody(BaseModel):
         }
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
 def _show(request: Request) -> Display:
     return Display(request.app.state.catalog)
 
@@ -100,11 +96,11 @@ def _metric_or_none(key: str | None) -> metrics.MetricDefinition | None:
 
 
 def _quick_context(request: Request, text: str | None = None, **extra: Any) -> dict[str, Any]:
-    quick = service.quick_form(_engine(request), device_user(request), local_today(request))
+    quick = service.quick_form(requests.engine(request), device_user(request), requests.local_today(request))
     context: dict[str, Any] = {
         "quick": quick,
         "text": quick.text if text is None else text,
-        "today": local_today(request),
+        "today": requests.local_today(request),
         "errors": NO_ERRORS,
         "announce": None,
         "focus": None,
@@ -130,8 +126,8 @@ def _notice(request: Request, page: service.BodyPage) -> str | None:
 @router.get(BODY, response_class=HTMLResponse)
 def body_page(request: Request, metrique: str | None = None, enregistree: str | None = None) -> HTMLResponse:
     """The Corps page (`?metrique=` the chart's metric, `?enregistree=` the saved notice)."""
-    today = local_today(request)
-    page = service.body_page(_engine(request), device_user(request), today, metrique, enregistree)
+    today = requests.local_today(request)
+    page = service.body_page(requests.engine(request), device_user(request), today, metrique, enregistree)
     context = {
         "page": page,
         "notice": _notice(request, page),
@@ -180,7 +176,7 @@ def _form_context(
         "measurement": measurement,
         "texts": texts,
         "retour": retour,
-        "today": local_today(request),
+        "today": requests.local_today(request),
         "errors": NO_ERRORS,
         "saved": None,
         "announce": None,
@@ -234,7 +230,12 @@ def create_measurement(request: Request, body_: MeasurementBody) -> Response:
     user, key = device_user(request), body_.metric_key or ""
     try:
         service.create(
-            _engine(request), user, key, body_.form(), local_today(request), request.app.state.clock()
+            requests.engine(request),
+            user,
+            key,
+            body_.form(),
+            requests.local_today(request),
+            requests.now(request),
         )
     except CatalogError as error:
         if "metric" in {problem.field for problem in error.problems}:
@@ -271,7 +272,10 @@ def measurements(
     metric = _metric_or_none(metrique)
     before = select_id(avant)
     page = service.measurements_page(
-        _engine(request), device_user(request), metric_key=metric.key if metric else None, before_id=before
+        requests.engine(request),
+        device_user(request),
+        metric_key=metric.key if metric else None,
+        before_id=before,
     )
     base = {"page": page, "filter_key": metric.key if metric else ""}
     if before is not None and request.headers.get("HX-Request") == "true":
@@ -296,7 +300,7 @@ def new_measurement(request: Request, metrique: str | None = None, retour: str |
     metric = _metric_or_none(metrique)
     if metric is None:
         return _chooser(request, back)
-    context = _form_context(request, metric, None, _texts(None, local_today(request)), back)
+    context = _form_context(request, metric, None, _texts(None, requests.local_today(request)), back)
     context.update({"title_key": "measurement.new_title", "section": SECTION})
     return render(request, "body_measurement_new.html", context)
 
@@ -304,8 +308,10 @@ def new_measurement(request: Request, metrique: str | None = None, retour: str |
 @router.get(MEASUREMENTS + "/{measurement_id}", response_class=HTMLResponse)
 def measurement_page(request: Request, measurement_id: RowId) -> HTMLResponse:
     """The edit page of a measurement: the form and the delete."""
-    view = service.get_detail(_engine(request), device_user(request), measurement_id)
-    context = _form_context(request, view.metric, view, _texts(view, local_today(request)), MEASUREMENTS)
+    view = service.get_detail(requests.engine(request), device_user(request), measurement_id)
+    context = _form_context(
+        request, view.metric, view, _texts(view, requests.local_today(request)), MEASUREMENTS
+    )
     context.update({"title_key": "measurement.edit_title", "section": SECTION})
     return render(request, "body_measurement.html", context)
 
@@ -313,11 +319,11 @@ def measurement_page(request: Request, measurement_id: RowId) -> HTMLResponse:
 @router.patch(MEASUREMENTS + "/{measurement_id}", response_class=HTMLResponse)
 def save_measurement(request: Request, measurement_id: RowId, body_: MeasurementBody) -> HTMLResponse:
     """Save a measurement → the form with its saved state, or refused with messages (`200`)."""
-    user, today = device_user(request), local_today(request)
+    user, today = device_user(request), requests.local_today(request)
     try:
-        view = service.update(_engine(request), user, measurement_id, body_.form(), today)
+        view = service.update(requests.engine(request), user, measurement_id, body_.form(), today)
     except CatalogError as error:
-        view = service.get_detail(_engine(request), user, measurement_id)
+        view = service.get_detail(requests.engine(request), user, measurement_id)
         errors = _errors(request, error, MEASUREMENT_FORM_IDS, FORM_ID)
         context = _form_context(
             request,
@@ -342,7 +348,7 @@ def save_measurement(request: Request, measurement_id: RowId, body_: Measurement
 @router.get(MEASUREMENTS + "/{measurement_id}/suppression", response_class=HTMLResponse)
 def delete_confirm(request: Request, measurement_id: RowId, annuler: str | None = None) -> HTMLResponse:
     """The in-place confirmation of a delete (`?annuler=1` puts the button back)."""
-    service.get_detail(_engine(request), device_user(request), measurement_id)
+    service.get_detail(requests.engine(request), device_user(request), measurement_id)
     if annuler == "1":
         context = {"measurement_id": measurement_id, "focus": "mesure-supprimer"}
         return render(request, "body_measurement_delete.html", context)
@@ -352,7 +358,7 @@ def delete_confirm(request: Request, measurement_id: RowId, annuler: str | None 
 @router.delete(MEASUREMENTS + "/{measurement_id}", response_class=HTMLResponse)
 def delete_measurement(request: Request, measurement_id: RowId) -> Response:
     """Soft delete a measurement → the list with its notice."""
-    service.delete(_engine(request), device_user(request), measurement_id, request.app.state.clock())
+    service.delete(requests.engine(request), device_user(request), measurement_id, requests.now(request))
     return Response(status_code=204, headers={"HX-Redirect": f"{MEASUREMENTS}?supprimee=1"})
 
 
@@ -369,7 +375,7 @@ def chart(request: Request, metrique: str | None = None) -> JSONResponse:
     other metric is a 404."""
     if metrique not in body.TREND_METRICS:
         raise HTTPException(status_code=404)
-    series = service.chart_data(_engine(request), device_user(request), metrique)
+    series = service.chart_data(requests.engine(request), device_user(request), metrique)
     kind = metrics.get(metrique).kind
     data = chart_json(
         _show(request),

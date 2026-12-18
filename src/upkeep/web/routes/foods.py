@@ -20,6 +20,7 @@ from upkeep.domain.foods import PART_OF, nutrient_kind
 from upkeep.domain.vocabulary import FOOD_STATES, PROVENANCE_CONFIDENCES
 from upkeep.services import foods, recipes
 from upkeep.services.foods import FoodDetail, FoodForm
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, nutrient_body
@@ -74,14 +75,6 @@ class AliasBody(BaseModel):
     alias: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
 def _show(request: Request) -> Display:
     return Display(request.app.state.catalog)
 
@@ -90,7 +83,7 @@ def _show(request: Request) -> Display:
 
 
 def _results_context(request: Request, q: str, show_archived: bool) -> dict[str, Any]:
-    user, engine = device_user(request), _engine(request)
+    user, engine = device_user(request), requests.engine(request)
     if q.strip():
         found = foods.search(engine, user, q, include_archived=show_archived)
     else:
@@ -122,7 +115,7 @@ def search_foods(request: Request, q: str = "", archives: str | None = None) -> 
 
 
 def _detail(request: Request, food_id: int) -> FoodDetail:
-    return foods.get_detail(_engine(request), device_user(request), food_id)
+    return foods.get_detail(requests.engine(request), device_user(request), food_id)
 
 
 def _form_values(request: Request, detail: FoodDetail | None, body: Any = None) -> dict[str, Any]:
@@ -200,7 +193,9 @@ def new_food(request: Request) -> HTMLResponse:
 def create_food(request: Request, body: FoodBody) -> Response:
     """Create the food → its page (the next step is a portion)."""
     try:
-        food_id = foods.create(_engine(request), device_user(request), body.form(), request.app.state.clock())
+        food_id = foods.create(
+            requests.engine(request), device_user(request), body.form(), requests.now(request)
+        )
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, FOOD_IDS, "aliment-nom")
         values = _form_values(request, None, body)
@@ -216,8 +211,8 @@ def _copy_context(request: Request, detail: FoodDetail, **overrides: Any) -> dic
 @router.get(LIST_PATH + "/{food_id}/copie", response_class=HTMLResponse)
 def copy_food_page(request: Request, food_id: RowId) -> HTMLResponse:
     """The create form prefilled with a CIQUAL food's values (nothing is written until saved)."""
-    detail = foods.copy_form(_engine(request), device_user(request), food_id)
-    title = _text(request, "food.copy_title", name=detail.food.name)
+    detail = foods.copy_form(requests.engine(request), device_user(request), food_id)
+    title = requests.text(request, "food.copy_title", name=detail.food.name)
     return render(
         request, "food_copy.html", _copy_context(request, detail, page_title=title, section="foods")
     )
@@ -226,9 +221,9 @@ def copy_food_page(request: Request, food_id: RowId) -> HTMLResponse:
 @router.post(LIST_PATH + "/{food_id}/copie", response_class=HTMLResponse)
 def copy_food(request: Request, food_id: RowId, body: FoodBody) -> Response:
     """Create the personal copy → its page; a refusal re-renders the form."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     try:
-        copy_id = foods.create_copy(engine, user, food_id, body.form(), request.app.state.clock())
+        copy_id = foods.create_copy(engine, user, food_id, body.form(), requests.now(request))
     except CatalogError as error:
         detail = foods.copy_form(engine, user, food_id)
         errors = form_errors(request.app.state.catalog, error, FOOD_IDS, "aliment-nom")
@@ -245,7 +240,7 @@ def food_page(request: Request, food_id: RowId) -> Response:
     try:
         detail = _detail(request, food_id)
     except NotFoundError:
-        recipes.get(_engine(request), device_user(request), food_id)  # not a recipe either: 404
+        recipes.get(requests.engine(request), device_user(request), food_id)  # not a recipe either: 404
         return RedirectResponse(f"/recettes/{food_id}", status_code=303)
     context = _context(request, detail, page_title=detail.food.name, section="foods")
     return render(request, "food.html", context)
@@ -256,14 +251,14 @@ def update_food(request: Request, food_id: RowId, body: FoodBody) -> HTMLRespons
     """Save the food; the form comes back saved or with its refusals."""
     detail = _detail(request, food_id)
     try:
-        foods.update(_engine(request), device_user(request), food_id, body.form())
+        foods.update(requests.engine(request), device_user(request), food_id, body.form())
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, FOOD_IDS, "aliment-nom")
         values = _form_values(request, detail, body)
         context = _context(request, detail, form=values, errors=errors, announce=errors.first_message)
         return render(request, "food_form.html", context)
     saved = _detail(request, food_id)
-    context = _context(request, saved, saved=True, refresh=True, announce=_text(request, SAVED_KEY))
+    context = _context(request, saved, saved=True, refresh=True, announce=requests.text(request, SAVED_KEY))
     return render(request, "food_form.html", context)
 
 
@@ -272,7 +267,11 @@ def update_food(request: Request, food_id: RowId, body: FoodBody) -> HTMLRespons
 
 def _archive_response(request: Request, food_id: int, focus: str, key: str) -> HTMLResponse:
     context = _context(
-        request, _detail(request, food_id), archive_focus=focus, oob=True, announce=_text(request, key)
+        request,
+        _detail(request, food_id),
+        archive_focus=focus,
+        oob=True,
+        announce=requests.text(request, key),
     )
     return render(request, "food_archive.html", context)
 
@@ -280,14 +279,14 @@ def _archive_response(request: Request, food_id: int, focus: str, key: str) -> H
 @router.post(LIST_PATH + "/{food_id}/archive", response_class=HTMLResponse)
 def archive_food(request: Request, food_id: RowId) -> HTMLResponse:
     """Archive the food (hidden from search, past entries stay readable)."""
-    foods.set_archived(_engine(request), device_user(request), food_id, request.app.state.clock())
+    foods.set_archived(requests.engine(request), device_user(request), food_id, requests.now(request))
     return _archive_response(request, food_id, "restore", "food.archived_announce")
 
 
 @router.delete(LIST_PATH + "/{food_id}/archive", response_class=HTMLResponse)
 def restore_food(request: Request, food_id: RowId) -> HTMLResponse:
     """Restore the food."""
-    foods.set_archived(_engine(request), device_user(request), food_id, None)
+    foods.set_archived(requests.engine(request), device_user(request), food_id, None)
     return _archive_response(request, food_id, "archive", "food.restored_announce")
 
 
@@ -300,7 +299,7 @@ def _alias_owner(request: Request, food_id: int) -> Any:
     try:
         return _detail(request, food_id)
     except NotFoundError:
-        view = recipes.get(_engine(request), device_user(request), food_id)
+        view = recipes.get(requests.engine(request), device_user(request), food_id)
         return SimpleNamespace(food=SimpleNamespace(id=view.id, archived=view.archived), aliases=view.aliases)
 
 
@@ -328,24 +327,28 @@ def _aliases_response(
 def add_alias(request: Request, food_id: RowId, body: AliasBody) -> HTMLResponse:
     """Add an alias; the input comes back empty and focused (aliases often come in twos)."""
     try:
-        alias = foods.add_alias(_engine(request), device_user(request), food_id, body.alias)
+        alias = foods.add_alias(requests.engine(request), device_user(request), food_id, body.alias)
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, {}, ALIAS_ID)
         return _aliases_response(
             request, food_id, errors=errors, value=body.alias or "", announce=errors.first_message
         )
-    return _aliases_response(request, food_id, announce=_text(request, "food.alias_added", alias=alias))
+    return _aliases_response(
+        request, food_id, announce=requests.text(request, "food.alias_added", alias=alias)
+    )
 
 
 @router.delete(LIST_PATH + "/{food_id}/alias/{alias_id}", response_class=HTMLResponse)
 def remove_alias(request: Request, food_id: RowId, alias_id: RowId) -> HTMLResponse:
     """Remove an alias."""
     try:
-        alias = foods.remove_alias(_engine(request), device_user(request), food_id, alias_id)
+        alias = foods.remove_alias(requests.engine(request), device_user(request), food_id, alias_id)
     except CatalogError as error:
         message = form_errors(request.app.state.catalog, error, {}, ALIAS_ID).first_message
         return _aliases_response(request, food_id, announce=message)
-    return _aliases_response(request, food_id, announce=_text(request, "food.alias_removed", alias=alias))
+    return _aliases_response(
+        request, food_id, announce=requests.text(request, "food.alias_removed", alias=alias)
+    )
 
 
 # --- portions
@@ -359,7 +362,7 @@ def _portions_response(request: Request, food_id: int, **overrides: Any) -> HTML
 @router.post(LIST_PATH + "/{food_id}/portions", response_class=HTMLResponse)
 def add_portion(request: Request, food_id: RowId, body: PortionBody) -> HTMLResponse:
     """Add a portion; the add form comes back empty and focused (portions come in twos)."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     try:
         portion_id = foods.add_portion(engine, user, food_id, body.label, body.grams)
     except CatalogError as error:
@@ -376,7 +379,7 @@ def add_portion(request: Request, food_id: RowId, body: PortionBody) -> HTMLResp
 def _added(request: Request, food_id: int, portion_id: int) -> str:
     """The announcement of a portion just added: its label and its grams as stored."""
     portion = next(p for p in _detail(request, food_id).portions if p.id == portion_id)
-    return _text(
+    return requests.text(
         request,
         "food.portion_added",
         label=portion.label,
@@ -390,7 +393,7 @@ def update_portion(request: Request, food_id: RowId, portion_id: RowId, body: Po
     focus = f"portion-{portion_id}-modifier"
     try:
         foods.update_portion(
-            _engine(request), device_user(request), food_id, portion_id, body.label, body.grams
+            requests.engine(request), device_user(request), food_id, portion_id, body.label, body.grams
         )
     except CatalogError as error:
         ids = {"label": f"portion-{portion_id}-libelle", "grams": f"portion-{portion_id}-grammes"}
@@ -404,7 +407,7 @@ def update_portion(request: Request, food_id: RowId, portion_id: RowId, body: Po
             edit_id=portion_id,
             announce=errors.first_message,
         )
-    announce = _text(request, "food.portion_saved", label=(body.label or "").strip())
+    announce = requests.text(request, "food.portion_saved", label=(body.label or "").strip())
     return _portions_response(request, food_id, portion_focus=focus, announce=announce)
 
 
@@ -414,10 +417,10 @@ def remove_portion(request: Request, food_id: RowId, portion_id: RowId) -> HTMLR
     label = next((p.label for p in _detail(request, food_id).portions if p.id == portion_id), "")
     try:
         foods.remove_portion(
-            _engine(request), device_user(request), food_id, portion_id, request.app.state.clock()
+            requests.engine(request), device_user(request), food_id, portion_id, requests.now(request)
         )
     except CatalogError as error:
         message = form_errors(request.app.state.catalog, error, {}, PORTION_NEW).first_message
         return _portions_response(request, food_id, announce=message)
-    announce = _text(request, "food.portion_removed", label=label)
+    announce = requests.text(request, "food.portion_removed", label=label)
     return _portions_response(request, food_id, portion_focus=PORTION_NEW, announce=announce)

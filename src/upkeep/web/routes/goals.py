@@ -5,7 +5,6 @@ the form `200` (D-050); unknown, deleted or foreign goals are 404."""
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -18,11 +17,11 @@ from upkeep.domain.forecast import Reliability
 from upkeep.domain.goal_progress import GoalProgress
 from upkeep.services import goal_progress, goals
 from upkeep.services.goals import GoalDetail, GoalForm, GoalFormView, GoalView
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, select_id
 from upkeep.web.rendering import render
-from upkeep.web.routes.history import local_today
 
 router = APIRouter()
 
@@ -81,10 +80,6 @@ class StatusBody(BaseModel):
     status: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
 def _texts(goal: GoalView | None, view: GoalFormView) -> dict[str, str]:
     """The form's initial texts: the metric's default comparator, or the stored goal in input units."""
     if goal is None:
@@ -111,7 +106,7 @@ def _texts(goal: GoalView | None, view: GoalFormView) -> dict[str, str]:
 def _form_context(
     request: Request, view: GoalFormView, goal: GoalView | None, texts: dict[str, str], **extra: Any
 ) -> dict[str, Any]:
-    today = local_today(request)
+    today = requests.local_today(request)
     context: dict[str, Any] = {
         "form": view,
         "goal": goal,
@@ -146,8 +141,8 @@ def _chooser(request: Request) -> HTMLResponse:
 @router.get(GOALS, response_class=HTMLResponse)
 def goals_page(request: Request, supprime: str | None = None) -> HTMLResponse:
     """The Objectifs list (`?supprime=1`: the delete notice)."""
-    today = date.fromisoformat(local_today(request))
-    overview = goal_progress.goals_overview(_engine(request), device_user(request), today)
+    today = requests.today(request)
+    overview = goal_progress.goals_overview(requests.engine(request), device_user(request), today)
     active = [goal for group in overview.groups for goal in group.active]
     context = {
         "groups": overview.groups,
@@ -174,7 +169,7 @@ def new_goal(request: Request, metrique: str | None = None) -> HTMLResponse:
         or metrics.get(metrique).family == metrics.NUTRITION
     ):
         return _chooser(request)
-    view = goals.new_form(_engine(request), device_user(request), metrique)
+    view = goals.new_form(requests.engine(request), device_user(request), metrique)
     context = _form_context(request, view, None, _texts(None, view))
     context.update({"title_key": "goal.new_title", "section": SECTION})
     return render(request, "goal_new.html", context)
@@ -186,13 +181,18 @@ def create_goal(request: Request, body: GoalBody) -> Response:
     user, key = device_user(request), body.metric_key or ""
     try:
         goals.create(
-            _engine(request), user, key, body.form(), local_today(request), request.app.state.clock()
+            requests.engine(request),
+            user,
+            key,
+            body.form(),
+            requests.local_today(request),
+            requests.now(request),
         )
     except CatalogError as error:
         errors = _errors(request, error)
         if "metric_key" in {problem.field for problem in error.problems}:
             return Response(status_code=422)
-        view = goals.new_form(_engine(request), user, key)
+        view = goals.new_form(requests.engine(request), user, key)
         context = _form_context(
             request, view, None, body.texts(), errors=errors, announce=errors.first_message
         )
@@ -202,8 +202,8 @@ def create_goal(request: Request, body: GoalBody) -> Response:
 
 def _page(request: Request, goal_id: int) -> tuple[GoalDetail, GoalProgress, Reliability]:
     """The goal, its form's choices and its progress, read in one snapshot."""
-    today = date.fromisoformat(local_today(request))
-    return goal_progress.goal_page(_engine(request), device_user(request), goal_id, today)
+    today = requests.today(request)
+    return goal_progress.goal_page(requests.engine(request), device_user(request), goal_id, today)
 
 
 @router.get(GOALS + "/{goal_id}", response_class=HTMLResponse)
@@ -221,9 +221,9 @@ def save_goal(request: Request, goal_id: RowId, body: GoalBody) -> HTMLResponse:
     """Save a goal → the form with its saved state, or refused with messages (`200`)."""
     user = device_user(request)
     try:
-        goals.update(_engine(request), user, goal_id, body.form(), local_today(request))
+        goals.update(requests.engine(request), user, goal_id, body.form(), requests.local_today(request))
     except CatalogError as error:
-        detail = goals.get_detail(_engine(request), user, goal_id)
+        detail = goals.get_detail(requests.engine(request), user, goal_id)
         errors = _errors(request, error)
         context = _form_context(
             request, detail.form, detail.goal, body.texts(), errors=errors, announce=errors.first_message
@@ -263,9 +263,9 @@ def _status_context(goal: GoalView, **extra: Any) -> dict[str, Any]:
 def set_goal_status(request: Request, goal_id: RowId, body: StatusBody) -> HTMLResponse:
     """Change the status → the status section, with its saved text announced (reversible: no
     confirmation); an unknown status is refused `200` with the section unchanged."""
-    user, engine = device_user(request), _engine(request)
+    user, engine = device_user(request), requests.engine(request)
     try:
-        goal = goals.set_status(engine, user, goal_id, body.status, request.app.state.clock())
+        goal = goals.set_status(engine, user, goal_id, body.status, requests.now(request))
     except CatalogError as error:
         detail = goals.get_detail(engine, user, goal_id)
         message = _errors(request, error).first_message
@@ -291,7 +291,7 @@ def set_goal_status(request: Request, goal_id: RowId, body: StatusBody) -> HTMLR
 @router.get(GOALS + "/{goal_id}/suppression", response_class=HTMLResponse)
 def delete_goal_confirm(request: Request, goal_id: RowId, annuler: str | None = None) -> HTMLResponse:
     """The in-place confirmation of a goal delete (`?annuler=1` puts the button back)."""
-    goals.get_detail(_engine(request), device_user(request), goal_id)
+    goals.get_detail(requests.engine(request), device_user(request), goal_id)
     if annuler == "1":
         return render(request, "goal_delete.html", {"goal_id": goal_id, "focus": "objectif-supprimer"})
     return render(request, "goal_delete_confirm.html", {"goal_id": goal_id})
@@ -300,5 +300,5 @@ def delete_goal_confirm(request: Request, goal_id: RowId, annuler: str | None = 
 @router.delete(GOALS + "/{goal_id}", response_class=HTMLResponse)
 def delete_goal(request: Request, goal_id: RowId) -> Response:
     """Soft delete a goal → the list with its notice."""
-    goals.delete(_engine(request), device_user(request), goal_id, request.app.state.clock())
+    goals.delete(requests.engine(request), device_user(request), goal_id, requests.now(request))
     return Response(status_code=204, headers={"HX-Redirect": f"{GOALS}?supprime=1"})
