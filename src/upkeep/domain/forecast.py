@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from fractions import Fraction
 
 from upkeep.domain.goal_progress import gap
-from upkeep.domain.indicators import half_up, rounded_ratio
+from upkeep.domain.indicators import half_up
 from upkeep.domain.metrics import AT_MOST
 
 KCAL_PER_KG = 7700
@@ -69,7 +69,7 @@ class Rate:
     @property
     def rounded_kcal_per_day(self) -> int:
         """The daily balance rounded half up to whole kcal (output only)."""
-        return rounded_ratio(self.kcal_per_day.numerator, self.kcal_per_day.denominator)
+        return half_up(self.kcal_per_day)
 
 
 def rate(recent: Sequence[int], planned: int | None, reliability_: Reliability) -> Rate | None:

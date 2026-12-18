@@ -29,7 +29,8 @@ from upkeep.domain.catalog import (
 )
 from upkeep.domain.errors import DomainError
 from upkeep.domain.templates import Target
-from upkeep.domain.vocabulary import SESSION_LOCATIONS, SET_TYPES
+from upkeep.domain.text import is_digits
+from upkeep.domain.vocabulary import CORE_QUANTITIES, SESSION_LOCATIONS, SET_TYPES
 
 DEFAULT_LOCATION = "gym"
 BOTH = "both"
@@ -196,6 +197,13 @@ def following(sequence: Sequence[Item], item: Item) -> Item | None:
 def variable_field(variable_id: int) -> str:
     """Form name of a variable's field."""
     return f"{VARIABLE_PREFIX}{variable_id}"
+
+
+def is_set_field(name: str) -> bool:
+    """True for the form name of a set field: a core quantity or a variable's `var_<id>`."""
+    return name in CORE_QUANTITIES or (
+        name.startswith(VARIABLE_PREFIX) and is_digits(name.removeprefix(VARIABLE_PREFIX))
+    )
 
 
 @dataclass(frozen=True)

@@ -20,6 +20,7 @@ from upkeep.domain.sessions import (
     default_location,
     display_sequence,
     following,
+    is_set_field,
     local_start,
     matches_location,
     prefill,
@@ -430,3 +431,24 @@ def test_prefill_of_a_last_performance_missing_a_field_takes_no_default() -> Non
     )
     found = prefill(0, [], [SetFacts("work", {"reps": 8})], None, (REPS, weighted))
     assert found.values == {"reps": 8}
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("reps", True),
+        ("weight", True),
+        ("duration", True),
+        ("distance", True),
+        ("var_12", True),
+        ("var_", False),
+        ("var_²", False),
+        ("var_1a", False),
+        ("rpe", False),
+        ("type", False),
+    ],
+)
+def test_is_set_field_takes_a_core_quantity_or_a_variable_field(name: str, expected: bool) -> None:
+    assert is_set_field(name) is expected
+    if expected and name.startswith("var_"):
+        assert name == variable_field(int(name.removeprefix("var_")))

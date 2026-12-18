@@ -19,6 +19,7 @@ from upkeep.domain import report_resolution as resolution
 from upkeep.domain.ai_answer import KEY_PATTERN
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.report_resolution import CommitBody, ExercisePick, SetPick
+from upkeep.domain.sessions import is_set_field
 from upkeep.domain.vocabulary import SESSION_LOCATIONS
 from upkeep.services import session_text as service
 from upkeep.services.ai_inputs import AiInputError
@@ -40,7 +41,6 @@ from upkeep.web.rendering import render
 
 BASE = "/seance-texte"
 SECTION = "history"
-SET_FIELDS = frozenset({"reps", "weight", "duration", "distance"})
 _NAMED_KEY = re.compile(r"^(?P<name>[a-z][a-z_0-9]*?)_(?P<key>\d{1,2}(?:\.\d{1,2})?)$")
 
 router = APIRouter(dependencies=[Depends(require_llm)])
@@ -125,13 +125,9 @@ def _set_texts(params: Mapping[str, Any], key: str) -> dict[str, str | None]:
     texts: dict[str, str | None] = {}
     for name, value in params.items():
         found = _NAMED_KEY.match(name)
-        if found and found["key"] == key and _is_field(found["name"]):
+        if found and found["key"] == key and is_set_field(found["name"]):
             texts[found["name"]] = text(value)
     return texts
-
-
-def _is_field(name: str) -> bool:
-    return name in SET_FIELDS or (name.startswith("var_") and name[4:].isdigit())
 
 
 def _context(request: Request, **overrides: Any) -> dict[str, Any]:
@@ -157,7 +153,7 @@ def _choices(params: Mapping[str, Any], includes: list[str]) -> dict[str, Report
             found[key] = ReportChoice(exercise_id=_id(value))
         elif field_name == "type" and "." in key:
             sets.setdefault(key, {"texts": {}})["type"] = text(value) or None
-        elif _is_field(field_name) and "." in key:
+        elif is_set_field(field_name) and "." in key:
             sets.setdefault(key, {"texts": {}})["texts"][field_name] = text(value)
     for key, item in sets.items():
         found[key] = ReportChoice(type=item.get("type"), texts=item["texts"], included=key in includes)
