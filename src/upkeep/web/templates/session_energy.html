@@ -26,7 +26,7 @@
     <form id="energie-formulaire" class="form" hx-patch="/seances/{{ se.session_id }}/energie" hx-target="#seance-energie" hx-swap="outerHTML" hx-disabled-elt="#energie-formulaire button">
       <div class="field">
         <label class="field__label" for="energie-kcal">{{ t("energy.measured_label") }}</label>
-        <input class="input" id="energie-kcal" name="measured_kcal" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" required autocomplete="off"{% if e_errors.first_id == "energie-kcal" %} autofocus{% endif %} value="{{ e_values.measured_kcal }}"{{ described("energie-kcal", e_errors) }}>
+        <input class="input" id="energie-kcal" name="measured_kcal" type="text" inputmode="numeric" maxlength="5" required autocomplete="off"{% if e_errors.first_id == "energie-kcal" %} autofocus{% endif %} value="{{ e_values.measured_kcal }}"{{ described("energie-kcal", e_errors) }}>
         {{ field_error("energie-kcal", e_errors) }}
         {{ field_hint("energie-kcal", t("energy.measured_hint")) }}
       </div>

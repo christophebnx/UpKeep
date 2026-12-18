@@ -63,7 +63,7 @@ def test_local_time_date_and_elapsed() -> None:
 @pytest.mark.parametrize(
     ("volume", "text"),
     [
-        (Volume("strength", load_g=1920000, reps=32, sets=4), f"Volume{NBSP}: 1920{NBSP}kg"),
+        (Volume("strength", load_g=1920000, reps=32, sets=4), f"Volume{NBSP}: 1\u202f920{NBSP}kg"),
         (Volume("bodyweight", reps=36, sets=3), f"Répétitions{NBSP}: 36"),
         (
             Volume("bodyweight", load_g=360000, reps=36, sets=3),

@@ -362,6 +362,8 @@ Values are typed and shown in display units; `domain/units` converts. A number a
 
 Discrete values are shown once with the unit at the end: « 16 · 20 · 24 kg ». Input fields carry `autocomplete="off"`, `spellcheck="false"`, `enterkeyhint="done"`. A unit-parse refusal (`not_a_number`, `too_many_decimals`, `negative`, `too_large`, `bad_duration`) is a field error under that input, never a 422.
 
+**Numbers (U1, D-200, D-201).** Every number with 4 or more integer digits is shown with U+202F between groups of three (« 2 200 kcal », « 1 234,5 kg »); the decimal mark stays the comma; durations and paces, dates, years and ids are never grouped. The number and its unit stay joined by a no-break space. Inputs accept digits with or without a space, U+00A0 or U+202F; server-written values (steppers, edit forms, chips) are grouped; a bad grouping is a field error. In the discrete-values list a regular space separates values. Chart ticks, tooltips and the data table follow the same rule. Examples elsewhere in this file written « 2200 » are to be read grouped.
+
 ### L2 — Exercise list and search (`GET /exercices`, `templates/exercises.html`, `templates/exercise_results.html`)
 
 Task: find an exercise to edit it, or check it exists before creating it. Decision: which row to open, or « Nouvel exercice ». Information: name, movement, equipment, location; archived ones only on demand. Mostly desktop; at the gym the user may search on the phone.
@@ -446,7 +448,7 @@ Task: add an exercise the catalog lacks. Decision: name, category (it sets the s
 - `<form class="form" id="exercice-formulaire" hx-post="/exercices" hx-disabled-elt="#exercice-formulaire button" hx-target="this" hx-swap="outerHTML">`; status slot first.
 - Nom: `.input`, `maxlength="80"`, `required`, `autocomplete="off"`, `autocapitalize="sentences"`, `autofocus` (the user came here to type it).
 - Catégorie: `fieldset.choices` of five radios, `required`, **no preselection** (it decides the starting fields, so it must be a choice, not a default). From 40rem the choices flow in a wrapping row. Hint « Elle fixe les champs de départ, modifiables ensuite. »
-- Lieu: three radios, « Salle et maison » preselected (most exercises of the seed fit it; fewer taps).
+- Lieu: three radios, « Salle et maison » preselected (most exercises of the test catalog, `tests/support/catalog.py`, fit it; fewer taps).
 - Mouvement and Équipement: `.input` with `list="mouvements"` / `list="equipements"` (`<datalist>` of the user's existing values from `services.exercises.suggestions`), `maxlength="40"`, optional mark, hints. Typing « tirage horizontal » is stored as the existing « Tirage horizontal » (D-054); no message.
 - Actions (`.actions`, below 40rem full width stacked): primary « Créer l’exercice », link-button « Annuler » → `/exercices`.
 
@@ -1040,7 +1042,7 @@ No new token, no new breakpoint.
   - `.add-slot`: like `.form` (column, gap `--space-4`, max `--text-max`), margin-top `--space-6`; `.only-menu { display: none }`, `.add-slot:has(input[name="kind"][value="menu"]:checked) .only-menu { display: flex }`; below 40rem its button full width.
   - From 64rem `.template-detail` grid `minmax(0, 3fr) minmax(0, 2fr)`, areas `"slots info" "slots archive"`, gap 0 `--space-8`, `align-items: start`.
 - From 40rem a `.template-row` has `padding-block: --space-2` so the 48 px buttons of two rows do not touch; the detail grid has `grid-template-rows: auto 1fr` so Archivage follows Informations instead of stretching to the slots' height (developer, L3).
-- 360 px check: a menu with 12 options, the longest seed template name (« Salle B — Charnière & poussée verticale ») and a slot whose « Modifier » is open fit without horizontal scroll; selects carry `min-width: 0`.
+- 360 px check: a menu with 12 options, the longest template name of the test catalog (« Salle B — Charnière & poussée verticale ») and a slot whose « Modifier » is open fit without horizontal scroll; selects carry `min-width: 0`.
 
 ### L3 — Strings (`web/locales/fr.json`)
 
@@ -1405,7 +1407,7 @@ The test also checks at 360 × 640: after each ✓ the next ✓ is inside the vi
 - `pages/home.css` (replaces the L1a rules): `.start` (column, gap `--space-4`, max `--text-max`), `.start__template` (full width, `justify-content: flex-start`, text left, `min-height: 4rem`, padding `--space-3` `--space-4`, wraps), the place switch, `.main--nav` (below 40rem `min-height: calc(100dvh - 2 * var(--target-min) - 1px)`, flex column) for the resume state with `.actions--thumb`.
 - `pages/session.css`: `.session-plan` (list, divider between items), `.session-card` (L2 `.row`), `.session-block` (column, gap `--space-4`, padding-block `--space-4`), `.set-list`, `.set-row` (grid `2ch minmax(0, 1fr) auto`, gap `--space-2`, `align-items: center`; `.set-row__edit` in column 3, `[open]` on `1 / -1` with its summary `margin-inline-start: auto`, the edit form full width below), `.session-settings__summary` (flex, 48 px; the native marker is hidden and a muted `::before` chevron « ▸ » / « ▾ » when open, alt text empty), `.set-form` (column, gap `--space-4`; fields in a 2-column grid from 40rem), `.stepper`, `.stepper__row`, `.stepper__button`, `.stepper__input`, `.button--confirm`, `.session-block__actions` (column, gap `--target-gap`, full width), `.tag--record`, `.session-add` and `.session-result` (button reset to the `.row` look, full width, left aligned), `.summary-totals` (grid 2 columns, 4 from 40rem, gap `--space-2`).
 - Page width: home and session pages one column, `max-width: var(--text-max)`. Long names wrap (`overflow-wrap: anywhere`); never an ellipsis.
-- 360 px check: the longest seed names (« Tirage horizontal poulie », « Relevé de jambes suspendu », « Salle B — Charnière & poussée verticale »), three set-type chips, a 10-value « Siège » chip group (two rows) and an open set edit fit without horizontal scroll.
+- 360 px check: the longest names of the test catalog (« Tirage horizontal poulie », « Relevé de jambes suspendu », « Salle B — Charnière & poussée verticale »), three set-type chips, a 10-value « Siège » chip group (two rows) and an open set edit fit without horizontal scroll.
 
 ### L4 — Strings (`web/locales/fr.json`)
 
@@ -1847,7 +1849,7 @@ The page head gains a secondary link-button « Voir la progression » → `/prog
 - `pages/history.css`: `.week-chart` (grid `repeat(12, minmax(0, 1fr))`, gap `--space-1`, `align-items: end`, height of the bar zone 56 px), `.week-chart__count`, `.week-chart__bar` (`--color-accent`, `--radius-sm` top corners), `--0` … `--7` (2, 8, 16, 24, 32, 40, 48, 56 px; `--0` in `--color-divider`), `.week-chart__item--current .week-chart__bar` (1 px accent border, `--color-surface` fill), `.week-chart__week` (visually hidden below 40rem, muted `--text-sm` centred from 40rem), `.history-list`, `.history-item` (grid from 40rem), month heading `h2::first-letter { text-transform: uppercase }`.
 - `pages/progress.css`: `.progress` (grid from 64rem), `.progress__side`, `.progress__main`, `.chart` (height 15rem / 20rem from 64rem, `position: relative`), `.chart-legend` and `--1` … `--6` glyphs, `.chart__error`, `.chart-data`, `.records`, `.rm-rows`, `.rm-flag`, `.rm-add`, settings `.choice` second line.
 - Progress and settings pages link `pages/catalog.css` (`.empty`) and `pages/session.css` (set rows); `progress.html` alone loads `chart.umd.min.js` and `progress-chart.js` (`defer`) through `{% block scripts %}`.
-- 360 px check: the longest seed names, the history item, the 12-column week chart, the RM rows with flag, two rows of six chips, every data table (strength with « 1RM mesuré », cardio) and the records tables fit without horizontal scroll (page and `.data-table__scroll`); every target ≥ 48 × 48 px except text inside the week chart (no control).
+- 360 px check: the longest names of the test catalog, the history item, the 12-column week chart, the RM rows with flag, two rows of six chips, every data table (strength with « 1RM mesuré », cardio) and the records tables fit without horizontal scroll (page and `.data-table__scroll`); every target ≥ 48 × 48 px except text inside the week chart (no control).
 
 ### L5 — Strings (`web/locales/fr.json`)
 
@@ -2214,7 +2216,7 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 | `catalog.error.age_range` | L’âge doit être compris entre 10 et 120 ans. |
 | `catalog.error.sedentary_range` | Le facteur doit être compris entre 1,00 et 1,50. |
 
-A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` under the target. A per-field text `catalog.error.<code>.<field>` overrides `catalog.error.<code>` when it exists (`catalog.error.not_a_number.height`: « Nombre attendu en cm, par ex. 175,5. »).
+A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` under the target. A per-field text `catalog.error.<code>.<field>` overrides `catalog.error.<code>` when it exists (`catalog.error.not_a_number.height`: « Nombre attendu en cm, par ex. 175,5. »; `catalog.error.not_a_number.measured_kcal`, U1: « Nombre entier de kcal attendu, par ex. 2 200. », with U+202F).
 
 `{needs}` = the quantity words (`quantity.*`) joined by « , » (« poids, répétitions »), given as the `Problem` parameter by the service. Dropped from the design note's list: `goals.intro`, `goals.add_family`, `goals.progress_later`, `goal.save`, `goal.saved`, `goal.delete_cancel`.
 
@@ -2270,7 +2272,7 @@ Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`,
 | `food_log.totals_heading` | Total du jour |
 | `food_log.more_nutrients` | Autres nutriments |
 | `food_log.partial` | partiel |
-| `food_log.partial_hint` | Partiel : au moins un aliment saisi n’a pas cette valeur. |
+| `food_log.partial_hint` | Partiel : au moins une entrée n’a pas cette valeur. (N5; was « au moins un aliment saisi ») |
 | `food_log.empty_meal` | Rien de saisi. |
 | `food_log.add` | Ajouter un aliment |
 | `food_log.add_label` | Ajouter un aliment : {meal} |
@@ -2672,7 +2674,7 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 
 ### A1 — Failed, pending, empty, committed
 
-- `failed`: h1 « L’analyse a échoué », alert with the sentence for the stored code (`meal_text.error.*`), the kept text, primary « Réessayer », « Écrire un autre texte », « Supprimer ce texte ».
+- `failed`: h1 « L’analyse a échoué », alert with the sentence for the stored code (`ai_input.error.*`), the kept text, primary « Réessayer », « Écrire un autre texte », « Supprimer ce texte ».
 - `pending`: h1 « Analyse non terminée », « Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. », same actions. No polling.
 - Parsed with no item: « Aucun aliment repéré dans ce texte. », « Réessayer », « Écrire un autre texte ».
 - `committed`: h1 « Repas ajouté », summary line (the entries written, on the committed day and meal, D-169), the text, link « Voir la journée » to that day; read-only.
@@ -2695,7 +2697,7 @@ Reused: `action.retry`, `action.cancel`, `error.not_saved`, `food_log.date_label
 | `meal_text.text_label` | Ce que vous avez mangé |
 | `meal_text.text_hint` | Par ex. « une assiette de pâtes bolognaise et un yaourt ». Jusqu’à 2 000 caractères. |
 | `meal_text.submit` | Analyser le texte |
-| `meal_text.loading` | Analyse en cours. Cela peut prendre jusqu’à une minute. |
+| `ai_input.loading` | Analyse en cours. Cela peut prendre jusqu’à une minute. |
 | `meal_text.recent_heading` | Textes récents |
 | `meal_text.recent_empty` | Aucun texte pour l’instant. |
 | `meal_text.recent_line` | {date} · {meal} |
@@ -2741,21 +2743,21 @@ Reused: `action.retry`, `action.cancel`, `error.not_saved`, `food_log.date_label
 | `meal_text.discard_yes` | Supprimer le texte |
 | `meal_text.another` | Écrire un autre texte |
 | `meal_text.empty_result` | Aucun aliment repéré dans ce texte. |
-| `meal_text.failed_title` | L’analyse a échoué |
-| `meal_text.pending_title` | Analyse non terminée |
-| `meal_text.pending_text` | Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. |
+| `ai_input.failed_title` | L’analyse a échoué |
+| `ai_input.pending_title` | Analyse non terminée |
+| `ai_input.pending_text` | Le résultat n’est pas encore arrivé. Rechargez la page dans un instant ou réessayez. |
 | `meal_text.committed_title` | Repas ajouté |
 | `meal_text.committed_text` | {count} éléments ajoutés le {date}, {meal}. |
 | `meal_text.view_day` | Voir la journée |
-| `meal_text.error.ai_unreachable` | Le serveur d’IA est injoignable. Vérifiez qu’il est démarré. |
-| `meal_text.error.ai_timeout` | Le serveur d’IA a mis trop de temps à répondre. |
-| `meal_text.error.ai_auth` | La clé du serveur d’IA est refusée. Vérifiez le réglage. |
-| `meal_text.error.ai_config` | Le modèle d’IA configuré n’est pas disponible. Vérifiez le réglage. |
-| `meal_text.error.ai_busy` | Le serveur d’IA est surchargé. Réessayez dans un instant. |
-| `meal_text.error.ai_unavailable` | Le fournisseur d’IA est indisponible. Réessayez plus tard. |
-| `meal_text.error.ai_refused` | Le serveur d’IA a refusé ce texte. |
-| `meal_text.error.ai_failed` | Le serveur d’IA a répondu de façon inattendue. |
-| `meal_text.error.invalid_answer` | La réponse de l’IA était illisible. Réessayez. |
+| `ai_input.error.ai_unreachable` | Le serveur d’IA est injoignable. Vérifiez qu’il est démarré. |
+| `ai_input.error.ai_timeout` | Le serveur d’IA a mis trop de temps à répondre. |
+| `ai_input.error.ai_auth` | La clé du serveur d’IA est refusée. Vérifiez le réglage. |
+| `ai_input.error.ai_config` | Le modèle d’IA configuré n’est pas disponible. Vérifiez le réglage. |
+| `ai_input.error.ai_busy` | Le serveur d’IA est surchargé. Réessayez dans un instant. |
+| `ai_input.error.ai_unavailable` | Le fournisseur d’IA est indisponible. Réessayez plus tard. |
+| `ai_input.error.ai_refused` | Le serveur d’IA a refusé ce texte. |
+| `ai_input.error.ai_failed` | Le serveur d’IA a répondu de façon inattendue. |
+| `ai_input.error.invalid_answer` | La réponse de l’IA était illisible. Réessayez. |
 | `catalog.error.text_required` | Écrivez ce que vous avez mangé. |
 | `catalog.error.text_too_long` | Le texte ne dépasse pas 2 000 caractères. |
 | `catalog.error.raw_input_committed` | Ce texte est déjà ajouté au journal. |
@@ -2928,3 +2930,37 @@ Design reasons, wireframes at 360 and 1280 px, states and the full string table:
 ### G1 — Strings
 
 Additive keys `goal.progress.*`, `goal.basis.*`, `goal.how`, `forecast.*`, `reliability.*`, `adherence.*`, `home.summary.*`; the table is in the design note, « UI design » §7.
+
+## V1 — Voice dictation: session reports (`/seance-texte`) and dictation-friendly meal field
+
+Design reasons, wireframes at 360 and 1280 px, states, focus and every string: design note `docs/architecture/2026-12-17-v1-voice-dictation.md`, « UI design » (the strings table there is the V1 addition to `fr.json`). No approval needed: no new dependency, script, colour, token or breakpoint; reuses the A1 draft classes and the L4 steppers; new file `pages/session_text.css`. Every route is 404 without aiport settings and the entry links are not rendered. Voice is the keyboard's microphone typing into a text field: no audio, no microphone permission, no script of ours.
+
+- **Entry points**: home with no open session, secondary link « Dicter une séance » after « Séance libre »; open session page, secondary link « Dicter des séries » after « Ajouter un exercice ». No navigation item; the food log day view is untouched.
+- **Capture**: h1 « Dicter une séance »; dictation textarea « Ce que vous avez fait » (`rows` 6, about 9 lines tall at 360 px, 16 px font, `autocapitalize="sentences"`, `autocorrect="off"`, `spellcheck="false"`, `autocomplete="off"`, `enterkeyhint="enter"`, `maxlength` 2000, autofocus); hints « Touchez le micro du clavier pour dicter. Relisez avant d'analyser. » and an example; « Date » (not in the future); primary « Analyser le texte » with the long-wait loading text, text kept on failure; recent reports with status tags. The same textarea macro and hint serve the A1 meal field.
+- **Draft**: target block (« Séance en cours » or « Nouvelle séance » on the chosen day; a past day or a second open session creates a closed session, today with none open leaves it open; day and place under « Changer le jour ou le lieu »); one fieldset per exercise: what was said, state tag (« Reconnu », « À vérifier », « À compléter »), resolved exercise, one-tap alternatives, search by name or alias, link « Créer un exercice » (no silent creation); one block per set: include checkbox, type chips, the exercise's measure steppers (nothing prefilled from history), dropped quantity noted « 80 kg dit, mais Tractions n'enregistre pas de charge. »; « Retenir pour la prochaine fois » for an alias; sticky commit bar « Ajouter N séries » with a live count. Commit redirects to the session; a refusal re-renders the draft `200` with the message on the set.
+- **Failed, pending, committed**: shared `_ai_failed.html` with the stored error sentence (`ai_input.error.*`, including the unreadable answer after one retry), « Votre texte est conservé. », « Réessayer »; committed: « Séance mise à jour », « Voir la séance ».
+- Targets at least 48 px, no horizontal scroll at 360 px, light and dark, focus order and announcements as in the design note.
+
+## N5 — Quick macro entry
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-17-n5-quick-macro-entry.md`, « UI design ». Covered by roadmap N5 and D-230 to D-234; the defaults marked there stay « default, to confirm ». No new dependency, script, colour, token, breakpoint or CSS file (rules go in `pages/food_log.css`).
+
+### N5 — Entry point (`food_log_add.html`)
+
+- « Saisie rapide » (secondary `.button`, 48 px) is the first control of a meal's add panel, above the search: « Ajouter un aliment » then « Saisie rapide » = two taps. `GET /nutrition/{date}/rapide?repas=` replaces the panel with the form (navigation: 303 to the day); no write.
+
+### N5 — Form (`food_log_quick_form.html`, `POST /nutrition/{date}/rapides`, `PATCH` / `DELETE /nutrition/rapides/{id}`)
+
+- Order: status slot, heading « Saisie rapide : Déjeuner », one-line intro, « Énergie (kcal) » (required, focused, numeric keyboard), « Protéines (g) », « Glucides (g) », « Lipides (g) » (decimal keyboard; three columns from 40rem), `<details>` « Autres nutriments » (dont sucres, dont acides gras saturés, Fibres, Sel; open when filled or in error), « Libellé » (optional, 60 characters), then « Ajouter » (`button--confirm`) and « Retour à la recherche ». Edit mode adds « Repas » and ends with « Enregistrer » and « Retirer » (`button--danger`, no confirmation, soft delete).
+- Text inputs, no stepper; the thousands separator is accepted (« 1 200 », D-200); empty means unknown, never zero.
+- Refusal: `200`, form re-rendered, typed values kept, one message per invalid field, first invalid field focused. Ranges per entry: energy 1 to 5 000 kcal, other nutrients 0 to 500 g; « Au plus 5 000 kcal pour une saisie rapide. », « Au plus 500 g pour une saisie rapide. ».
+- Success: meal section, day panels and `#annonce` refresh out of band; focus on « Ajouter un aliment » (edit: the row).
+
+### N5 — Meal row (`food_log_meal.html`)
+
+- After the food entries of the meal, same `details.entry` markup: label or « Saisie rapide », tag « Rapide », energy right; muted line « Estimé · P 40 g · G 90 g · L 30 g » with known macros only (unknown left out, never « 0 g »). Edit form loads on `toggle once`. The meal's « Rien de saisi. » and total follow `entries or quick_entries`.
+- Totals panel: an energy-only entry makes the macros « partiel »; `food_log.partial_hint` becomes « Partiel : au moins une entrée n’a pas cette valeur. ».
+
+### N5 — Strings (`web/locales/fr.json`)
+
+Additive except `food_log.partial_hint`: `food_log.quick_*` and `catalog.error.quick_energy_too_high` / `quick_nutrient_too_large`; the table with French texts is in the design note, « UI design », « Strings ».

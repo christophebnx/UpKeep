@@ -366,17 +366,22 @@ def move_field(engine: Engine, user_id: int, exercise_id: int, field_id: int, di
 # --- aliases
 
 
+def add_alias_in(connection: sa.Connection, user_id: int, exercise_id: int, raw: str | None) -> str:
+    """Add an alias to the exercise on the caller's connection; returns it as stored."""
+    row = _row(connection, user_id, exercise_id)
+    existing = [alias.alias for alias in queries.aliases_of(connection, exercise_id)]
+    draft = catalog.alias_draft(raw, row.name, existing)
+    try:
+        queries.insert_alias(connection, exercise_id, draft)
+    except NameTakenError as error:
+        raise CatalogError([Problem("alias", "alias_taken")]) from error
+    return draft.alias
+
+
 def add_alias(engine: Engine, user_id: int, exercise_id: int, raw: str | None) -> str:
     """Add an alias to the exercise; returns it as stored."""
     with engine.begin() as connection:
-        row = _row(connection, user_id, exercise_id)
-        existing = [alias.alias for alias in queries.aliases_of(connection, exercise_id)]
-        draft = catalog.alias_draft(raw, row.name, existing)
-        try:
-            queries.insert_alias(connection, exercise_id, draft)
-        except NameTakenError as error:
-            raise CatalogError([Problem("alias", "alias_taken")]) from error
-    return draft.alias
+        return add_alias_in(connection, user_id, exercise_id, raw)
 
 
 def remove_alias(engine: Engine, user_id: int, exercise_id: int, alias_id: int) -> str:

@@ -11,7 +11,7 @@ Upkeep is a personal tracker for a single user: training (strength, kettlebell, 
 3. Log a session fast: prefilled sets and settings, steppers, one tap per unchanged set.
 4. Track progress: history, records, RM measured or estimated, charts.
 
-Release 2.0.0 (in progress) extends the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
+Release 2.1.0 (current) adds the thousands separator (U1), quick macro entry (N5) and voice input by iOS keyboard dictation for session reports and meals (V1), taken from the 2.x list of the 2.0.0 brief; its milestones and criteria are in `docs/roadmap.md` (section « Release 2.1.0 »). Release 2.0.0 (done) extended the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
 
 ## Commands
 
@@ -31,6 +31,7 @@ uv run pytest -q tests/integration/test_meal_text_performance.py   # time the 10
 UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=… uv run pytest -q -m live tests/live/test_aiport_live.py   # real aiport, your shell's env only (skipped when absent)
 uv run pytest -q tests/integration/test_energy_performance.py   # time days_energy over a year and the day view alone
 uv run pytest -q tests/integration/test_goals_performance.py   # time the goals pages and home alone (median < 1 s)
+uv run pytest -q tests/integration/test_body_performance.py   # time the « Corps » page and its chart JSON on three years alone (median < 1 s, D-071)
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
 uv run upkeep --version                                  # the CLI
@@ -100,12 +101,12 @@ Always pass `--config config.example.yaml` in development: the default `config.y
 
 ## Out of scope (do not build unless asked)
 
-Release 2.0.0 excludes (brief `docs/release-2.0.0-brief.md` section 3.2):
+Release 2.1.0 keeps the exclusions of release 2.0.0 (brief `docs/release-2.0.0-brief.md` section 3.2; the thousands separator and voice input by keyboard dictation came out of that list in 2.1.0):
 
 - Offline mode, PWA, service worker, separate mobile app (D-015).
 - HTTPS and reverse proxy (D-013).
 - Rest timer, work / rest ratio of intervals, unit switch (D-028, D-041, D-029).
 - Every external integration: Garmin (scale, watch, Connect), Apple Health, Strava, OpenFoodFacts (D-084). Body and energy data are typed by hand.
-- Voice and photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text meal parsing through aiport is the only AI feature (D-086).
+- Audio recording, speech-to-text endpoints, photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text parsing through aiport (meals, and session reports dictated with the keyboard microphone) is the only AI feature (D-086, D-210).
 - AI providers in Upkeep: every AI call goes through aiport; no provider setting, SDK, key or model name here (D-086).
 - Excel import, %1RM targets, exercise variants (2.x); actual multi-user; social; auto-progression programs.

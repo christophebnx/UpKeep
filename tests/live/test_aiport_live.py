@@ -9,6 +9,8 @@ import os
 import pytest
 
 from upkeep.domain import meal_text as rules
+from upkeep.domain import session_report
+from upkeep.services import ai_inputs
 from upkeep.services.aiport import AiportClient
 from upkeep.services.llm import LlmMessage
 
@@ -22,10 +24,14 @@ def _env(name: str) -> str:
     return value
 
 
-def test_a_real_aiport_extracts_a_french_meal() -> None:
-    client = AiportClient(
+def _client() -> AiportClient:
+    return AiportClient(
         _env("UPKEEP_LIVE_AIPORT_URL"), _env("UPKEEP_LIVE_AIPORT_MODEL"), 60, _env("UPKEEP_LIVE_AIPORT_KEY")
     )
+
+
+def test_a_real_aiport_extracts_a_french_meal() -> None:
+    client = _client()
     text = "une assiette de pâtes bolognaise et un yaourt"
     messages = [LlmMessage(role, content) for role, content in rules.extraction_messages(text)]
     answer = client.run(messages)
@@ -35,3 +41,10 @@ def test_a_real_aiport_extracts_a_french_meal() -> None:
         retry = [LlmMessage(r, c) for r, c in rules.retry_messages(text, answer.output, error.problem)]
         extraction = rules.read_extraction(client.run(retry).output)
     assert extraction.items
+
+
+def test_a_real_aiport_reads_a_dictated_session_report() -> None:
+    text = "développé couché 3 séries de 8 à 80 kg, puis tractions 3 fois 10"
+    parsed = ai_inputs.ask(_client(), session_report.report_messages(text), session_report.read_report)
+    assert len(parsed.value.exercises) == 2
+    assert [exercise.set_count for exercise in parsed.value.exercises] == [3, 3]

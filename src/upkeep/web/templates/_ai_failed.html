@@ -1,0 +1,26 @@
+{# The failed and pending states of a raw input, shared by the meal and session report pages
+   (docs/ui-spec.md "A1 — Failed, pending", "V1 — Failed, pending"): the kept text, « Réessayer »
+   and the link to write another. `base` is the page's path (`/repas-texte`), `another` the link of
+   « Écrire un autre … », `another_label` its text. #}
+{% from "_form_status.html" import form_status %}
+{% macro ai_failed(view, base, another, another_label, slot="") %}
+<section data-request-scope>
+  {{ form_status(slot, "error" if slot else "") }}
+  {% if view.status == "pending" %}
+  <h1>{{ t("ai_input.pending_title") }}</h1>
+  <p>{{ t("ai_input.pending_text") }}</p>
+  {% elif view.status == "failed" %}
+  <h1>{{ t("ai_input.failed_title") }}</h1>
+  <div class="notice" role="alert"><p>{{ show.ai_error(view.error_code) }}</p></div>
+  {% endif %}
+  <p class="muted">{{ t("ai_input.kept") }}</p>
+  <h2>{{ t("meal_text.your_text") }}</h2>
+  <blockquote class="raw-text">{{ view.text }}</blockquote>
+  <p id="chargement-analyse" class="loading htmx-indicator" role="status">{{ t("ai_input.loading") }}</p>
+  <div class="actions">
+    <button class="button button--primary" type="button" hx-post="{{ base }}/{{ view.id }}/analyse" hx-swap="none" hx-request='{"timeout": {{ timeout_ms }}}' hx-indicator="#chargement-analyse" hx-disabled-elt="this">{{ t("action.retry") }}</button>
+    <a class="button" href="{{ another }}">{{ another_label }}</a>
+  </div>
+  {{ caller() }}
+</section>
+{% endmacro %}

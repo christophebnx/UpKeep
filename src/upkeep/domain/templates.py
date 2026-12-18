@@ -117,7 +117,7 @@ def _reps(problems: list[Problem], raw: str | None) -> tuple[int | None, int | N
     text = (raw or "").strip()
     if not text:
         return None, None
-    match = _REPS.fullmatch(text)
+    match = _REPS.fullmatch(units.ungrouped(text))
     if match is None:
         problems.append(Problem("reps", "target_reps_format"))
         return None, None
@@ -172,7 +172,8 @@ def reps_text(low: int | None, high: int | None) -> str:
     """The reps input text `target` reads back: « 10 », « 8-10 », empty when unset."""
     if low is None or high is None:
         return ""
-    return str(low) if low == high else f"{low}-{high}"
+    first = units.input_text(units.INT, low)
+    return first if low == high else f"{first}-{units.input_text(units.INT, high)}"
 
 
 def check_slot_added(live_slots: int) -> None:

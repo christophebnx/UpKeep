@@ -13,10 +13,11 @@ from support.fake_llm import FakeLlm
 
 from upkeep.domain.meal_resolution import CommitBody, CommitItem
 from upkeep.services import food_log, foods, meal_text, recipes
+from upkeep.services.ai_inputs import AiInputError
 from upkeep.services.food_log import EntryInput
 from upkeep.services.foods import FoodForm
 from upkeep.services.llm import LlmError
-from upkeep.services.meal_text import CaptureForm, MealTextError
+from upkeep.services.meal_text import CaptureForm
 from upkeep.services.recipes import RecipeForm
 from upkeep.storage import schema
 
@@ -77,7 +78,7 @@ def test_a_committed_text_is_final(migrated_engine: Engine) -> None:
         lambda: meal_text.reprocess(migrated_engine, llm, USER, raw_id, NOW),
         lambda: meal_text.commit(migrated_engine, USER, raw_id, body, NOW, TODAY),
     ):
-        with pytest.raises(MealTextError) as caught:
+        with pytest.raises(AiInputError) as caught:
             attempt()
         assert caught.value.code == "raw_input_committed"
 

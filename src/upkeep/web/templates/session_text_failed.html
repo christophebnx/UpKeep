@@ -1,0 +1,10 @@
+{# The failed and pending states of a session report: the shared block of `_ai_failed.html`. #}
+{% extends "base.html" %}
+{% from "_ai_failed.html" import ai_failed with context %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/session_text.css">{% endblock %}
+{% block content %}
+{% call ai_failed(view, "/seance-texte", "/seance-texte?date=" ~ view.local_date, t("session_text.another"), slot) %}
+{% include "session_text_discard.html" %}
+{% endcall %}
+{% endblock %}

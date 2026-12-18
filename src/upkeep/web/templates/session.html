@@ -9,6 +9,7 @@
   <p class="muted">{{ t("session.meta", location=t(LOCATION_KEYS[info.location]), time=show.local_time(info.started_at, info.time_zone)) }}</p>
   {% include "session_plan.html" %}
   {% include "session_search.html" %}
+  {% if ai_enabled %}<p class="session-dictate"><a class="button" href="/seance-texte">{{ t("session_text.entry_session") }}</a></p>{% endif %}
   {% include "session_close.html" %}
   {% include "session_delete.html" %}
 </div>

@@ -51,7 +51,7 @@ def test_plan_pages_are_secure_html(client: TestClient) -> None:
     listing = client.get("/plans", headers=PAGE)
     assert "Maintien" in listing.text
     edit = client.get(f"/plans/{plan_id}", headers=PAGE).text
-    assert 'value="50"' in edit and 'value="30"' in edit and 'value="2200"' in edit
+    assert 'value="50"' in edit and 'value="30"' in edit and 'value="2\u202f200"' in edit
     assert_secure_page(client.get("/exclusions", headers=PAGE), 200)
 
 
@@ -124,11 +124,13 @@ def test_overlap_is_refused_on_create_and_update_and_the_typed_values_are_kept(
 def test_patch_saves_and_refuses_in_the_form(client: TestClient) -> None:
     plan_id = make_plan(client)
     saved = client.patch(f"/plans/{plan_id}", json={"start": DAY, "energy": "2400"}, headers=HTMX)
-    assert saved.status_code == 200 and TEXT("status.saved") in saved.text and 'value="2400"' in saved.text
+    assert (
+        saved.status_code == 200 and TEXT("status.saved") in saved.text and 'value="2\u202f400"' in saved.text
+    )
     refused = client.patch(f"/plans/{plan_id}", json={"start": DAY, "energy": ""}, headers=HTMX)
     assert refused.status_code == 200 and TEXT("catalog.error.required") in refused.text
     assert 'value=""' in refused.text  # the typed (empty) energy is shown again
-    assert 'value="2400"' in client.get(f"/plans/{plan_id}", headers=PAGE).text
+    assert 'value="2\u202f400"' in client.get(f"/plans/{plan_id}", headers=PAGE).text
 
 
 def test_delete_is_soft_and_redirects_to_the_list(client: TestClient, migrated_engine: Engine) -> None:

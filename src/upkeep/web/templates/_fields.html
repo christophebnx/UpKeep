@@ -20,3 +20,13 @@
 {% macro oob_announce(text) -%}
 {% if text %}<div id="annonce" hx-swap-oob="innerHTML">{{ text }}</div>{% endif %}
 {%- endmacro %}
+
+{# The dictation-friendly textarea (V1, D-218): the keyboard's microphone types the text. `hint` is
+   the example under the field; the shared dictation hint comes first. Callers keep their own ids. #}
+{% macro dictation_textarea(id, name, value, label, hint, errors) -%}
+<label class="field__label" for="{{ id }}">{{ label }}</label>
+<textarea class="input input--dictation" id="{{ id }}" name="{{ name }}" rows="6" maxlength="2000" required autocapitalize="sentences" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="enter" inputmode="text" aria-describedby="{% if errors.get(id) %}{{ id }}-erreur {% endif %}{{ id }}-micro {{ id }}-aide"{% if errors.get(id) %} aria-invalid="true"{% endif %}{% if not errors %} autofocus{% endif %}>{{ value }}</textarea>
+{{ field_error(id, errors) }}
+<p id="{{ id }}-micro" class="field__hint">{{ t("ai_input.dictation_hint") }}</p>
+{{ field_hint(id, hint) }}
+{%- endmacro %}

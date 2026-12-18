@@ -178,7 +178,7 @@ def test_an_unavailable_ai_leaves_a_failed_text_that_can_be_retried(
     llm.script(LlmError("ai_unreachable"), json.dumps(EXTRACTION))  # the first call fails
     url = capture(ai_client)
     failed = ai_client.get(url, headers=PAGE)
-    assert TEXT("meal_text.error.ai_unreachable") in failed.text and TEXT("action.retry") in failed.text
+    assert TEXT("ai_input.error.ai_unreachable") in failed.text and TEXT("action.retry") in failed.text
     assert triggers_without_slot(failed.text) == []
     assert ai_client.post(f"{url}/analyse", json={}, headers=HTMX).status_code == 204
     assert TEXT("meal_text.state.unresolved") in ai_client.get(url, headers=PAGE).text
@@ -264,7 +264,7 @@ def test_the_committed_page_shows_where_and_how_many_entries_were_written(
     expected = TEXT(
         "meal_text.committed_text",
         count=4,
-        date=TEXT("date.numeric", day="02", month="11", year=2026),
+        date=TEXT("date.numeric", day="02", month="11", year="2026"),
         meal=TEXT("meal.dinner"),
     )
     assert "/nutrition/2026-11-02#repas-dinner" in page and expected in page
@@ -304,3 +304,72 @@ def test_an_auto_matched_row_without_quantity_can_be_included_and_retyped(
     with migrated_engine.connect() as connection:
         grams = connection.execute(sa.select(schema.food_entry.c.grams)).scalars().all()
     assert grams == [150]
+
+
+# --- the on-demand estimate: retry, failures and a refused save (2.0.0 audit, closed in R3)
+
+
+def _food_count(engine: Engine) -> int:
+    with engine.connect() as connection:
+        return connection.execute(sa.select(sa.func.count()).select_from(schema.food)).scalar_one()
+
+
+def test_an_unreadable_estimate_is_retried_once_then_shown_as_an_error(
+    ai_client: TestClient, migrated_engine: Engine, llm: FakeLlm
+) -> None:
+    url = capture(ai_client)
+    llm.script("not json")  # both the estimate call and its retry
+    failed = ai_client.post(f"{url}/elements/1/estimation", json={}, headers=HTMX)
+    assert failed.status_code == 200
+    assert 'id="estimation-1"' in failed.text
+    assert TEXT("ai_input.error.invalid_answer") in failed.text
+    assert len(llm.calls) == 3  # the extraction, the estimate, its one retry
+    assert any("not json" in message.content for message in llm.calls[2])  # the retry quotes it
+    assert _food_count(migrated_engine) == 0
+
+
+def test_an_estimate_read_on_its_retry_prefills_the_form(ai_client: TestClient, llm: FakeLlm) -> None:
+    url = capture(ai_client)
+    llm.script("not json", json.dumps(ESTIMATE))
+    estimate = ai_client.post(f"{url}/elements/1/estimation", json={}, headers=HTMX)
+    assert estimate.status_code == 200 and TEXT("meal_text.estimate_warning") in estimate.text
+    assert len(llm.calls) == 3
+
+
+def test_an_unavailable_ai_during_the_estimate_is_shown_as_an_error(
+    ai_client: TestClient, migrated_engine: Engine, llm: FakeLlm
+) -> None:
+    url = capture(ai_client)
+    llm.script(LlmError("ai_timeout", "provider_timeout"))
+    failed = ai_client.post(f"{url}/elements/1/estimation", json={}, headers=HTMX)
+    assert failed.status_code == 200 and TEXT("ai_input.error.ai_timeout") in failed.text
+    assert len(llm.calls) == 2  # no retry after a transport error
+    assert _food_count(migrated_engine) == 0
+
+
+def test_a_refused_estimated_food_re_renders_the_form_with_its_error(
+    ai_client: TestClient, migrated_engine: Engine
+) -> None:
+    url = capture(ai_client)
+    form = {"name": " ", "state": "as_sold", "confidence": "low", "energy": "90"}
+    refused = ai_client.post(f"{url}/elements/1/aliment", json=form, headers=HTMX)
+    assert refused.status_code == 200
+    assert TEXT("catalog.error.required") in refused.text
+    assert "HX-Retarget" not in refused.headers  # the form stays where it is
+    assert f"{url}/elements/1/aliment" in refused.text
+    assert _food_count(migrated_engine) == 0
+
+
+def test_a_nested_items_commit_body_is_accepted(ai_client: TestClient, migrated_engine: Engine) -> None:
+    yogurt_id = yogurt(migrated_engine)
+    url = capture(ai_client)
+    body = {
+        "local_date": "2026-11-03",
+        "meal": "lunch",
+        "items": [{"key": "0", "food_id": yogurt_id, "grams": "125", "remember": False}],
+    }
+    done = ai_client.post(f"{url}/validation", json=body, headers=HTMX)
+    assert done.status_code == 204 and done.headers["HX-Redirect"] == "/nutrition/2026-11-03#repas-lunch"
+    with migrated_engine.connect() as connection:
+        rows = connection.execute(sa.select(schema.food_entry.c.food_id, schema.food_entry.c.grams)).all()
+    assert [tuple(row) for row in rows] == [(yogurt_id, 125)]

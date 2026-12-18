@@ -323,7 +323,7 @@ def test_correcting_a_closed_set_changes_the_record(flow_phone: Watched) -> None
     expect(page.locator("#annonce")).to_have_text(TEXT("session.announce_set_updated", n=1))
     expect(page.locator(".set-row").first).to_contain_text(f"140{NBSP}kg")
     expect(page.locator(".set-row").first.locator("summary")).to_be_focused()
-    expect(page.locator("#seance-totaux")).to_contain_text(f"1225{NBSP}kg")
+    expect(page.locator("#seance-totaux")).to_contain_text(f"1\u202f225{NBSP}kg")
     flow_phone.goto(f"/progression/{FLOW['squat']}")
     records = page.locator("#records-reps").locator("xpath=..")
     expect(records).to_contain_text(f"140{NBSP}kg")

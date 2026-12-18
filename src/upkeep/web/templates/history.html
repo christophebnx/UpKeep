@@ -17,7 +17,7 @@
     {% set week_date = show.short_date(week.start) %}
     <li class="week-chart__item{% if loop.last %} week-chart__item--current{% endif %}">
       <span class="visually-hidden">{{ t("history.week_item_current" if loop.last else "history.week_item", date=week_date, count=week.count) }}</span>
-      <span class="week-chart__count" aria-hidden="true">{{ week.count }}</span>
+      <span class="week-chart__count" aria-hidden="true">{{ show.number(week.count) }}</span>
       <span class="week-chart__bar week-chart__bar--{{ [week.count, 7] | min }}" aria-hidden="true"></span>
       <span class="week-chart__week" aria-hidden="true">{{ week_date }}</span>
     </li>

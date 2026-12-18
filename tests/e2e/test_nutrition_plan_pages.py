@@ -140,7 +140,7 @@ def test_plan_form_then_remaining_then_over_cap_then_a_refused_food_warns_withou
     # the day view shows « restant »
     phone.goto(flow_app.url + "/nutrition")
     phone.wait_for_load_state("load")
-    expect(phone.locator("#jour-plan")).to_contain_text("2200")
+    expect(phone.locator("#jour-plan")).to_contain_text("2\u202f200")
     search(phone, "lunch", "sirop", "Sirop d'érable")
     phone.get_by_role("button", name="Ajouter Sirop d'érable, une dose, déjeuner").click()
     expect(phone.locator("#repas-lunch")).to_contain_text("Sirop d'érable")
@@ -172,7 +172,7 @@ def test_plan_form_then_remaining_then_over_cap_then_a_refused_food_warns_withou
     expect(phone.locator("#repas-dinner")).to_contain_text("Lardons fumés")
     expect(phone.locator("#repas-dinner")).to_contain_text(TEXT("exclusion_kind.refused"))
     expect(phone.locator("#annonce")).to_contain_text(TEXT("food_log.added_excluded.refused"))
-    expect(row(phone, "energy")).to_contain_text("1350")  # the refused food is counted: 1 200 + 150
+    expect(row(phone, "energy")).to_contain_text("1\u202f350")  # the refused food is counted: 1 200 + 150
 
 
 def test_a_past_day_without_a_plan_says_so(phone: Page, flow_app: LiveApp) -> None:

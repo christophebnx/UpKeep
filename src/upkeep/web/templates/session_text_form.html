@@ -1,0 +1,18 @@
+{# The capture form (docs/ui-spec.md "V1 — Capture"): the dictated text and the day. The AI call lasts
+   seconds, so the request carries a long timeout and the form shows its loading text meanwhile. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, dictation_textarea, field_error, oob_announce %}
+<form id="texte-formulaire" class="form" hx-post="/seance-texte" hx-target="this" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-disabled-elt="#texte-formulaire button">
+  {{ form_status() }}
+  <div class="field">
+    {{ dictation_textarea("texte-saisie", "text", values.text, t("session_text.text_label"), t("session_text.text_hint"), errors) }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="texte-date">{{ t("food_log.date_label") }}</label>
+    <input class="input" id="texte-date" name="local_date" type="date" value="{{ values.local_date }}" max="{{ today }}" required{{ described("texte-date", errors, hint=false) }}>
+    {{ field_error("texte-date", errors) }}
+  </div>
+  <p class="loading" role="status">{{ t("ai_input.loading") }}</p>
+  <button class="button button--primary" type="submit">{{ t("session_text.submit") }}</button>
+</form>
+{{ oob_announce(announce) }}

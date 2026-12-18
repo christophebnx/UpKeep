@@ -112,6 +112,7 @@ def restore(config: Path, snapshot: Path | str) -> int:
 
 FACT_TABLES = (
     "food_entry",
+    "quick_entry",
     "food_day",
     "body_measurement",
     "recipe_item",
@@ -135,6 +136,14 @@ def test_restore_on_a_blank_instance_yields_identical_data(
     try:  # the 2.0 fact tables are populated, so the comparison above is not vacuous
         for table in FACT_TABLES:
             assert connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0] > 0, table
+        # the 2.1 rows (R3): live quick entries and a committed session report with its session
+        assert (
+            connection.execute("SELECT count(*) FROM quick_entry WHERE deleted_at IS NULL").fetchone()[0] > 0
+        )
+        assert connection.execute(
+            "SELECT count(*) FROM raw_input WHERE subject = 'session' AND status = 'committed' "
+            "AND session_id IN (SELECT id FROM session)"
+        ).fetchone() == (1,)
     finally:
         connection.close()
     connection = sqlite3.connect(restored)
@@ -231,7 +240,7 @@ def test_an_older_snapshot_is_migrated_and_keeps_its_data(
     assert restore(target, snapshot) == 0
     restored = load_settings(target).database_path
     assert capsys.readouterr().out == (
-        f"restored {snapshot} as {restored} at revision 0008\n"
+        f"restored {snapshot} as {restored} at revision 0010\n"
         f"database {restored} at revision {migrate.head_revision()}\n"
     )
     engine = db.create_engine(restored)
@@ -281,7 +290,13 @@ def test_a_0004_snapshot_is_migrated_to_the_food_log_and_keeps_its_foods(
     try:
         assert migrate.is_up_to_date(engine)
         with engine.connect() as connection:
-            for table in (schema.recipe, schema.recipe_item, schema.food_entry, schema.food_day):
+            for table in (
+                schema.recipe,
+                schema.recipe_item,
+                schema.food_entry,
+                schema.quick_entry,
+                schema.food_day,
+            ):
                 assert connection.execute(sa.select(sa.func.count()).select_from(table)).scalar_one() == 0
             assert connection.execute(sa.select(schema.food.c.name)).scalar_one() == "Lentilles"
     finally:
@@ -344,8 +359,8 @@ def _unknown_message(revision: str) -> str:
             _unknown_message("9999"),
         ),
         (
-            lambda snapshot, folder: _unknown_revision(snapshot, folder, "0009"),  # a newer snapshot
-            _unknown_message("0009"),
+            lambda snapshot, folder: _unknown_revision(snapshot, folder, "0011"),  # a newer snapshot
+            _unknown_message("0011"),
         ),
     ],
 )
@@ -470,11 +485,37 @@ def test_revision_of_file(snapshot: Path, tmp_path: Path) -> None:
 
 
 def test_revision_order() -> None:
-    assert migrate.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]
+    assert migrate.known_revisions() == [
+        "0001",
+        "0002",
+        "0003",
+        "0004",
+        "0005",
+        "0006",
+        "0007",
+        "0008",
+        "0009",
+        "0010",
+    ]
     assert [
         migrate.revision_order(name)
-        for name in ("0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "x")
+        for name in (
+            "0001",
+            "0002",
+            "0003",
+            "0004",
+            "0005",
+            "0006",
+            "0007",
+            "0008",
+            "0009",
+            "0010",
+            "0011",
+            "x",
+        )
     ] == [
+        "older",
+        "older",
         "older",
         "older",
         "older",
@@ -508,6 +549,6 @@ def test_a_failed_migration_leaves_the_restored_revision(
     assert restore(target, snapshot) == 1
     assert capsys.readouterr().err == (
         "upkeep: error: migration failed: disk full; "
-        "the restored database is at revision 0008; run upkeep migrate\n"
+        "the restored database is at revision 0010; run upkeep migrate\n"
     )
-    assert migrate.revision_of_file(load_settings(target).database_path) == "0008"
+    assert migrate.revision_of_file(load_settings(target).database_path) == "0010"

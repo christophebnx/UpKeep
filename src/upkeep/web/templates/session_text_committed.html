@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/session_text.css">{% endblock %}
+{% block content %}
+<h1>{{ t("session_text.committed_title") }}</h1>
+<p>{{ t("session_text.committed_text", date=show.local_date(view.session_date)) }}</p>
+<blockquote class="raw-text">{{ view.text }}</blockquote>
+{% if view.session_live %}
+<div class="actions">
+  <a class="button button--primary" href="/seances/{{ view.session_id }}">{{ t("session_text.view_session") }}</a>
+</div>
+{% else %}
+<p class="muted">{{ t("session_text.session_gone") }}</p>
+{% endif %}
+{% include "session_text_discard.html" %}
+{% endblock %}

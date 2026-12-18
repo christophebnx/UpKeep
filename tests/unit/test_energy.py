@@ -187,6 +187,13 @@ def test_balance() -> None:
     assert energy.balance(1850, None) is None
 
 
+def test_measured_range_error_bounds_are_grouped() -> None:
+    with pytest.raises(CatalogError) as error:
+        energy.measured_draft("6000", "manual")
+    params = error.value.problems[0].params
+    assert params["max"] == "5\u202f000" and params["min"] == "1"
+
+
 def test_measured_draft() -> None:
     assert energy.measured_draft("", "device").kcal is None
     draft = energy.measured_draft("650", "device")
@@ -199,3 +206,87 @@ def test_measured_draft() -> None:
     with pytest.raises(CatalogError) as error:
         energy.measured_draft("650", "ciqual")
     assert error.value.problems[0].field == "source"
+
+
+# --- reference values of the formulas and small helpers --------------------------------------------
+
+
+def test_katch_mcardle_reference_values() -> None:
+    assert energy.katch_mcardle(60_000) == Fraction(1666)
+    assert energy.katch_mcardle(0) == Fraction(370)
+    assert energy.katch_mcardle(60_500) == Fraction(370) + Fraction(216, 10) * Fraction(121, 2)
+
+
+def test_mifflin_st_jeor_reference_values() -> None:
+    assert energy.mifflin_st_jeor(80_000, 1800, 40, "male") == Fraction(1730)
+    assert energy.mifflin_st_jeor(80_000, 1800, 40, "female") == Fraction(1564)
+    assert energy.mifflin_st_jeor(80_500, 1805, 40, "male") == Fraction(13905, 8)
+
+
+def test_resting_per_s_is_basal_times_factor_per_second() -> None:
+    basal = energy.Basal(energy.KATCH_MCARDLE, Fraction(1728), None, {})
+    assert energy.resting_per_s(basal, 120) == Fraction(3, 125)
+    assert energy.resting_per_s(basal, 100) * energy.SECONDS_PER_DAY == 1728
+    assert energy.resting_per_s(basal, 0) == 0
+
+
+def test_wall_seconds_closed_open_and_missing_end() -> None:
+    assert energy.wall_seconds(_session(_strength(1, 3))) == 3600
+    open_session = _session(_strength(1, 3), ended_at=None, last_set_at="2026-12-16T10:30:00Z")
+    assert energy.wall_seconds(open_session) == 1800
+    assert energy.wall_seconds(_session(_strength(1, 3), ended_at=None)) == 0
+
+
+def test_wall_seconds_prefers_the_end_and_is_capped_and_never_negative() -> None:
+    both = _session(_strength(1, 3), last_set_at="2026-12-16T10:10:00Z")
+    assert energy.wall_seconds(both) == 3600
+    long = _session(_strength(1, 3), ended_at="2026-12-16T15:00:00Z")
+    assert energy.wall_seconds(long) == energy.MAX_SESSION_S == 10_800
+    exact = _session(_strength(1, 3), ended_at="2026-12-16T13:00:00Z")
+    assert energy.wall_seconds(exact) == energy.MAX_SESSION_S
+    before = _session(_strength(1, 3), ended_at="2026-12-16T09:00:00Z")
+    assert energy.wall_seconds(before) == 0
+
+
+def test_exercise_gross_per_km_is_kg_times_km() -> None:
+    result = energy.exercise_gross(RUN, 3600, 80_000)
+    assert (result.method, result.met_tenths, result.gross_exact, result.missing) == (
+        "per_km",
+        None,
+        640,
+        None,
+    )
+    assert (result.duration_s, result.distance_m, result.weight_g) == (3600, 8000, 80_000)
+
+
+def test_exercise_gross_met_is_met_times_kg_times_hours() -> None:
+    facts = ExerciseFacts(2, "Rameur", "cardio", EnergySetting("met", 80), 1, 1800, 0)
+    result = energy.exercise_gross(facts, 1800, 70_000)
+    assert (result.method, result.met_tenths, result.gross_exact) == ("met", 80, 280)
+    default = energy.exercise_gross(_strength(3, 3), 3600, 70_000)
+    assert default.met_tenths == 35 and default.gross_exact == Fraction(35, 10) * 70
+
+
+def test_exercise_gross_none_is_zero_even_without_weight() -> None:
+    facts = ExerciseFacts(4, "Marche", "cardio", EnergySetting("none"), 1, 600, 0)
+    for weight in (None, 70_000):
+        result = energy.exercise_gross(facts, 600, weight)
+        assert (result.gross_exact, result.missing) == (0, None)
+
+
+def test_exercise_gross_unknown_without_weight_or_distance() -> None:
+    no_weight = energy.exercise_gross(RUN, 3600, None)
+    assert (no_weight.gross_exact, no_weight.missing) == (None, "weight")
+    no_weight_met = energy.exercise_gross(_strength(5, 2), 600, None)
+    assert (no_weight_met.gross_exact, no_weight_met.missing) == (None, "weight")
+    no_distance = ExerciseFacts(1, "Course", "cardio", EnergySetting("per_km"), 1, 3600, 0)
+    result = energy.exercise_gross(no_distance, 3600, 80_000)
+    assert (result.gross_exact, result.missing) == (None, "distance")
+
+
+@pytest.mark.parametrize(
+    ("tenths", "text"),
+    [(80, "8,0"), (35, "3,5"), (10, "1,0"), (200, "20,0"), (5, "0,5"), (75, "7,5")],
+)
+def test_met_text_keeps_one_decimal(tenths: int, text: str) -> None:
+    assert energy.met_text(tenths) == text

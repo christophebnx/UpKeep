@@ -12,21 +12,23 @@ from upkeep.storage.schema import raw_input
 _OPEN = (raw_input.c.status != "committed", raw_input.c.deleted_at.is_(None))
 
 
-def insert_meal(
+def insert(
     connection: sa.Connection,
     user_id: int,
+    *,
+    subject: str,
     text: str,
     local_date: str,
-    meal: str,
+    meal: str | None,
     prompt_version: str,
     created_at: str,
 ) -> int:
-    """Store a typed meal as `pending` and return its id."""
+    """Store a typed text of a subject as `pending` and return its id."""
     result = connection.execute(
         sa.insert(raw_input).values(
             user_id=user_id,
             kind="text",
-            subject="meal",
+            subject=subject,
             text=text,
             local_date=local_date,
             meal=meal,
@@ -38,19 +40,24 @@ def insert_meal(
     return int(result.inserted_primary_key[0])
 
 
-def get(connection: sa.Connection, user_id: int, raw_id: int) -> sa.Row | None:
-    """The live raw input `raw_id` of the user, or None."""
+def get(connection: sa.Connection, user_id: int, raw_id: int, subject: str) -> sa.Row | None:
+    """The live raw input `raw_id` of the user and subject, or None."""
     query = sa.select(raw_input).where(
-        raw_input.c.id == raw_id, raw_input.c.user_id == user_id, raw_input.c.deleted_at.is_(None)
+        raw_input.c.id == raw_id,
+        raw_input.c.user_id == user_id,
+        raw_input.c.subject == subject,
+        raw_input.c.deleted_at.is_(None),
     )
     return connection.execute(query).first()
 
 
-def recent(connection: sa.Connection, user_id: int, limit: int) -> list[sa.Row]:
-    """The latest live raw inputs, newest first."""
+def recent(connection: sa.Connection, user_id: int, limit: int, subject: str) -> list[sa.Row]:
+    """The latest live raw inputs of a subject, newest first."""
     query = (
         sa.select(raw_input)
-        .where(raw_input.c.user_id == user_id, raw_input.c.deleted_at.is_(None))
+        .where(
+            raw_input.c.user_id == user_id, raw_input.c.subject == subject, raw_input.c.deleted_at.is_(None)
+        )
         .order_by(raw_input.c.id.desc())
         .limit(limit)
     )
@@ -98,13 +105,24 @@ def write_outcome(
 
 
 def mark_committed(
-    connection: sa.Connection, raw_id: int, local_date: str, meal: str, committed_at: str
+    connection: sa.Connection,
+    raw_id: int,
+    local_date: str,
+    meal: str | None,
+    committed_at: str,
+    session_id: int | None = None,
 ) -> None:
-    """Mark the raw input committed on the day and meal its entries were written to (D-169)."""
+    """Mark the raw input committed on the day (and meal, or session) its facts were written to (D-169)."""
     connection.execute(
         sa.update(raw_input)
         .where(raw_input.c.id == raw_id)
-        .values(status="committed", local_date=local_date, meal=meal, committed_at=committed_at)
+        .values(
+            status="committed",
+            local_date=local_date,
+            meal=meal,
+            committed_at=committed_at,
+            session_id=session_id,
+        )
     )
 
 

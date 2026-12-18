@@ -94,7 +94,7 @@
           <thead><tr><th scope="col">{{ t("progress.col.load") }}</th><th scope="col" class="num">{{ t("progress.col.reps") }}</th><th scope="col">{{ t("progress.col.date") }}</th></tr></thead>
           <tbody>
             {% for load, best in bests.by_load %}
-            <tr><th scope="row">{{ show.value("weight", load) }}</th><td class="num">{{ best.value }}</td><td>{{ session_link(best) }}</td></tr>
+            <tr><th scope="row">{{ show.value("weight", load) }}</th><td class="num">{{ show.number(best.value) }}</td><td>{{ session_link(best) }}</td></tr>
             {% endfor %}
           </tbody>
         </table>

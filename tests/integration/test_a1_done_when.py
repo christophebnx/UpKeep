@@ -208,7 +208,7 @@ def test_invalid_json_is_retried_once_then_a_readable_error(
     url, _ = capture(ai_client, "un yaourt")
     assert len(llm.calls) == 2
     page = ai_client.get(url, headers=PAGE).text
-    assert TEXT("meal_text.error.invalid_answer") in page and TEXT("action.retry") in page
+    assert TEXT("ai_input.error.invalid_answer") in page and TEXT("action.retry") in page
     assert "Traceback" not in page and "ValidationError" not in page
 
 
@@ -223,7 +223,7 @@ def test_an_aiport_error_or_timeout_keeps_the_raw_input_for_a_reprocess(
             columns = (schema.raw_input.c.text, schema.raw_input.c.status, schema.raw_input.c.error_code)
             stored = connection.execute(sa.select(*columns).where(schema.raw_input.c.id == raw)).one()
         assert tuple(stored) == (f"un yaourt ({code})", "failed", code)
-        assert TEXT(f"meal_text.error.{code}") in ai_client.get(url, headers=PAGE).text
+        assert TEXT(f"ai_input.error.{code}") in ai_client.get(url, headers=PAGE).text
     llm.script(json.dumps({"items": [{"name": "yaourt", "quantity": 1, "unit": None}]}))
     assert ai_client.post(f"{url}/analyse", json={}, headers=HTMX).status_code == 204
     assert meal_text.draft(migrated_engine, USER, raw).status == "parsed"

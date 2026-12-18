@@ -1,5 +1,52 @@
 # Roadmap
 
+# Release 2.1.0 (in progress)
+
+Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → N5 ∥ V1 → R3** (N5 added by the user on 2026-12-17; voice is iOS keyboard dictation, user choice 2026-12-17, so the former V2 is merged into V1) .
+
+## U1 — Thousands separator
+
+Every number shown to the user with four digits or more gets a thousands separator, a narrow no-break space (U+202F), as in French typography: « 2 200 kcal », « 12 345 kg », « 1 000 m ». One formatting function used everywhere (`units.format` and the display helpers it feeds); inputs keep accepting digits without a separator, and also accept one typed or pasted. Exports and the CLI are unchanged (machine-readable). Decision D-200 (user request, 2026-12-17).
+
+Done when:
+- « 2200 kcal », « 7700 », « 12345 kg » and every chart label, stepper value and summary render with the separator; numbers below 1 000 and decimals (« 1 234,5 ») are right.
+- A form accepts « 2 200 », « 2 200 » and « 2200 » and stores the same integer.
+- JSON and CSV exports and CLI output contain no separator.
+- Browser checks at 360 px show no wrap inside a number.
+
+## V1 — Voice input by dictation: session reports and meals
+
+Voice input is the iOS keyboard dictation typed into a text field (user choice, 2026-12-17): no audio is recorded or sent, Upkeep stays on HTTP (D-013 unchanged) and no speech-to-text endpoint of aiport is used in 2.1. What V1 adds is the parsing of a dictated **session report** into sets, through aiport, reusing the A1 pipeline (raw input stored, one LLM call with a strict schema validated by Upkeep with one retry, entity resolution, draft, commit; D-086, D-160 to D-169): « développé couché 3 séries de 8 à 80 kg, puis tractions 3 fois 10 » becomes a draft of sets resolved against the exercises and their aliases, with the settings each exercise uses, then is committed into the open session (or a new one). The meal text field of A1 and the new report field are made dictation-friendly (large field, hint that the keyboard microphone works, no autocorrect fight). Decisions D-210 onwards.
+
+Done when:
+- With the fake adapter, the example above becomes a draft of 6 sets on two resolved exercises with weights in grams and reps; an unknown exercise is highlighted and can be resolved by search (no exercise is created silently).
+- Committing writes the sets to the open session exactly as if logged by hand (same storage, records and e1RM computed as usual); without an open session, a new session is started on the chosen day.
+- An invalid JSON answer triggers one retry then a readable error; an aiport error or timeout leaves the raw input stored and reprocessable; without `aiport` settings the entry point is hidden.
+- A correction (an alias for an exercise named differently) is reused by the next parse.
+- A `live` test against a real aiport exists and is excluded by default. *(user validation)* Dictate a real session report and a meal on the iPhone.
+
+## N5 — Quick macro entry
+
+In the day log, add an entry by its nutrients instead of a food, for when the user knows the meal's totals but has no time to log each food (user request, 2026-12-17): a meal, energy in kcal and optionally protein, carbohydrate, fat (and the other nutrients a plan can judge: sugar, saturated fat, salt, fibre), and an optional short label (« Resto midi »). The numbers typed are the stored facts (canonical integer units, invariant 7); no food is created in the catalogue and nothing is searchable afterwards. The entry counts everywhere a food entry counts: day and meal totals, plan judgement (N4), energy balance (E1), goal adherence and forecast (G1), export and restore. It can be edited and soft-deleted like a food entry; its precision is `estimated`.
+
+Done when:
+- From « Nutrition », a quick entry of 850 kcal, 40 g protein, 90 g carbohydrate, 30 g fat at lunch appears in the lunch list with its label and adds exactly those numbers to the day and meal totals, the plan panel, the energy balance and the goals page.
+- A quick entry with only kcal is accepted; unknown nutrients stay unknown (not zero) and the day shows that its nutrient totals are incomplete for the nutrients missing, the same way an incomplete food would.
+- Plausible ranges refuse absurd values (e.g. 50 000 kcal) with a readable message; numbers accept the thousands separator (D-200).
+- Editing and deleting work like a food entry; export `format_version` stays readable and the round-trip and restore tests include a quick entry.
+- Two taps to reach the form from the day view on a phone.
+
+## R3 — Release 2.1.0
+
+`/audit` on the whole tree and fixes inside scope; the 2.0.0 open audit points (public domain functions without a named unit test, A1 estimate error paths and nested `items` commit body untested) closed or kept as open points with a reason; export and restore round-trip with the 2.1 tables (quick entries, session reports); deployment guides and CLAUDE.md true for 2.1 (the CLAUDE.md overview still says « Release 2.0.0 (in progress) »); version 2.1.0, `CHANGELOG.md` 2.1.0 entry, local annotated tag `v2.1.0` in the build container only (the user tags `main` after the merge).
+
+Done when:
+- `/audit` reports no blocking finding and no docs drift left open.
+- Tests green (`not live`), ruff clean, duplicate-code 10/10, `upkeep --version` prints 2.1.0.
+- An upgrade from a 2.0.0 database (head 0008) to 2.1.0 (head 0010) is tested.
+
+# Release 2.0.0 (done)
+
 Release 2.0.0 as approved in `docs/release-2.0.0-brief.md`, which holds the content of each module; this file holds the order and the acceptance criteria. Run each milestone through `/feature`, or all of them with `/build-roadmap`, on the session's designated branch (it plays the role of `dev`). A milestone is done when its acceptance criteria pass, the definition of done in CLAUDE.md is met (checked locally: CI is paused, D-079) and its commits follow the git workflow. The branch is pushed at the end of each milestone; the user reviews and merges into `main` through a pull request.
 
 Milestone ids go in the `Milestone:` footer of every commit. Order: **F0 → C1 → B1 → N1 → N2 → N3 → N4 → E1 → G1 → A1 → R2.** N2 (CIQUAL import) may be skipped and come back later if BLOCKED (brief §10); nothing else depends on it. Criteria marked *(user validation)* can only be checked by the user; the run notes them in `docs/progress.md` and continues. Every milestone with UI passes the browser checks: 360 and 1280 px, light and dark, Chromium and WebKit (WebKit skipped where not installed), no external resource, no inline script or style.

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
+from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError
 from upkeep.services import foods, recipes
 from upkeep.services.recipes import RecipeForm, RecipeView
@@ -75,7 +76,7 @@ def _form_values(view: RecipeView | None, body: RecipeBody | None = None) -> dic
         }
     if view is None:
         return {"name": "", "servings": DEFAULT_SERVINGS, "cooked_grams": ""}
-    cooked = "" if view.cooked_grams is None else str(view.cooked_grams)
+    cooked = "" if view.cooked_grams is None else units.input_text(units.GRAMS, view.cooked_grams)
     return {"name": view.name, "servings": str(view.servings), "cooked_grams": cooked}
 
 

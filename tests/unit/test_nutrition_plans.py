@@ -14,6 +14,7 @@ from upkeep.domain.nutrition_plans import (
     ROLES,
     Period,
     check_no_overlap,
+    day_before,
     judge,
     overlapping,
     plan_draft,
@@ -131,3 +132,16 @@ def test_judge_minimum_met_and_energy_override() -> None:
     result = {j.key: j for j in judge(_targets(energy=2200, fibre=30_000), eaten, energy=2750)}
     assert result["fibre"].state == "minimum_met"
     assert (result["energy"].target, result["energy"].state) == (2750, "remaining")
+
+
+@pytest.mark.parametrize(
+    ("day", "expected"),
+    [
+        (date(2027, 3, 10), date(2027, 3, 9)),
+        (date(2027, 1, 1), date(2026, 12, 31)),
+        (date(2028, 3, 1), date(2028, 2, 29)),
+        (date(2027, 3, 1), date(2027, 2, 28)),
+    ],
+)
+def test_day_before(day: date, expected: date) -> None:
+    assert day_before(day) == expected

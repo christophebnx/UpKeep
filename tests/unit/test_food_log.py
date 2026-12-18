@@ -230,3 +230,93 @@ def test_no_step_leaves_the_texts_untouched() -> None:
 
 def test_a_garbage_step_is_ignored() -> None:
     assert food_log.step_texts("120", None, "banana") == {"grams": "120", "servings": None}
+
+
+# --- quick entries (N5, D-230 to D-232)
+
+
+def quick(
+    nutrients: dict[str, str | None], meal: str | None = "lunch", label: str | None = None, **kw: date
+) -> food_log.QuickDraft:
+    return food_log.quick_draft(meal, label, nutrients, local_date=kw.get("local_date", TODAY), today=TODAY)
+
+
+def quick_codes(nutrients: dict[str, str | None], **kw: str | None) -> set[tuple[str, str]]:
+    with pytest.raises(CatalogError) as refused:
+        food_log.quick_draft(
+            kw.get("meal", "lunch"), kw.get("label"), nutrients, local_date=TODAY, today=TODAY
+        )
+    return {(p.field, p.code) for p in refused.value.problems}
+
+
+def test_a_full_quick_draft_and_an_energy_only_one() -> None:
+    full = quick({"energy": "850", "protein": "40", "salt": "0,5"}, label="  Resto midi ")
+    assert (full.meal, full.label) == ("lunch", "Resto midi")
+    assert (full.nutrients.of("energy"), full.nutrients.of("protein"), full.nutrients.of("salt")) == (
+        850,
+        40_000,
+        500,
+    )
+    only = quick({"energy": "600"}, label="")
+    assert only.label is None and only.nutrients.of("protein") is None
+
+
+def test_quick_ranges_and_codes() -> None:
+    assert quick({"energy": "5 000"}).nutrients.of("energy") == 5000
+    assert quick_codes({"energy": "5001"}) == {("energy", "quick_energy_too_high")}
+    assert quick_codes({}) == {("energy", "required")}
+    assert quick_codes({"energy": "0"}) == {("energy", "must_be_positive")}
+    assert quick({"energy": "1", "protein": "500"}).nutrients.of("protein") == 500_000
+    assert quick_codes({"energy": "1", "protein": "500,001"}) == {("protein", "quick_nutrient_too_large")}
+    assert quick_codes({"energy": "1", "carbohydrate": "1", "sugars": "2"}) == {
+        ("sugars", "part_exceeds_total")
+    }
+    assert quick_codes({"energy": "1"}, label="x" * 61) == {("label", "too_long")}
+    assert quick_codes({"energy": "1"}, meal="brunch") == {("meal", "invalid_choice")}
+
+
+def test_quick_draft_refuses_the_future_and_reports_everything_at_once() -> None:
+    with pytest.raises(CatalogError) as refused:
+        food_log.quick_draft(None, "x" * 61, {"energy": "0"}, local_date=date(2027, 1, 1), today=TODAY)
+    assert {p.code for p in refused.value.problems} == {
+        "required",
+        "too_long",
+        "must_be_positive",
+        "date_in_future",
+    }
+    edited = food_log.quick_edit_draft("dinner", None, {"energy": "5"}, today=TODAY)
+    assert edited.meal == "dinner"
+
+
+def test_quick_parts_give_the_typed_totals_and_keep_incomplete() -> None:
+    entry = quick({"energy": "850", "protein": "40"})
+    total = food_log.total([food_log.quick_parts(entry.nutrients)])
+    assert (total.values["energy"], total.values["protein"]) == (850, 40_000)
+    assert "fat" in total.incomplete and "energy" not in total.incomplete
+    mixed = food_log.total([food_log.quick_parts(entry.nutrients), [(FOOD, 100)]])
+    assert mixed.values["energy"] == 966
+
+
+@pytest.mark.parametrize(
+    ("raw_grams", "raw_servings", "expected"),
+    [
+        ("150", None, (150, None)),
+        (None, "1,5", (None, 150)),
+        ("150", "2", (150, 200)),
+        (None, None, (None, None)),
+        ("", " ", (None, None)),
+        ("0", None, (None, None)),
+        ("5001", None, (None, None)),
+        ("5000", None, (5000, None)),
+        ("abc", None, (None, None)),
+        (None, "0", (None, None)),
+        (None, "21", (None, None)),
+        (None, "20", (None, 2000)),
+        ("0", "2", (None, 200)),
+        ("150", "x", (150, None)),
+    ],
+)
+def test_readable_quantity_hides_what_an_entry_refuses(
+    raw_grams: str | None, raw_servings: str | None, expected: tuple[int | None, int | None]
+) -> None:
+    assert food_log.readable_quantity(raw_grams, raw_servings) == expected

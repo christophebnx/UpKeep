@@ -304,3 +304,7 @@ details[open] > .session-settings__summary::before {
 .session-detail > .inline-link {
   margin-top: var(--space-1);
 }
+
+.session-dictate {
+  margin: var(--space-3) 0;
+}

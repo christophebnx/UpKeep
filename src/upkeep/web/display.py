@@ -19,16 +19,21 @@ from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, Nutriti
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
+from upkeep.domain.report_resolution import grams_of
+from upkeep.domain.session_report import ReportedSets
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
+from upkeep.services.food_log import QuickEntryView
 from upkeep.services.goals import GoalView
 from upkeep.services.nutrition_plans import PlanView
+from upkeep.services.session_text import Reason
 from upkeep.services.sessions import FieldInfo
 from upkeep.web.locale import Catalog
 
 VALUE_SEPARATOR = " · "
 SERVINGS_SCALE = food_log.SERVINGS_SCALE
+QUICK_MACROS = ("protein", "carbohydrate", "fat")  # shown on a quick entry's row
 SERVINGS_PLURAL_FROM = 200  # hundredths: « 1,5 portion », « 2 portions »
 TARGET_PART_SEPARATOR = " / "
 # core quantity -> its word (the one map, read only by `Display.quantity`)
@@ -157,6 +162,10 @@ class Display:
         compact = units.compact_duration(seconds)
         return self._catalog.text(compact.key, **compact.params) if compact.key else compact.params["text"]
 
+    def number(self, value: int) -> str:
+        """A whole number as shown (thousands grouped, D-200): for an int a template prints."""
+        return units.format(units.INT, value).number_text
+
     def target(self, target: Target) -> str:
         """The one text of an indicative target (D-059; examples in docs/ui-spec.md "L3 — Target
         text"): sets, then the parts in the order duration, distance, reps joined by « / », then the
@@ -169,7 +178,9 @@ class Display:
         if target.reps_min is not None and target.reps_max is not None:
             low, high = target.reps_min, target.reps_max
             parts.append(
-                str(low) if low == high else self._catalog.text("target.reps_range", min=low, max=high)
+                self.number(low)
+                if low == high
+                else self._catalog.text("target.reps_range", min=low, max=high)
             )
         text = TARGET_PART_SEPARATOR.join(parts)
         if target.sets is not None:
@@ -229,7 +240,7 @@ class Display:
         """A session's local date `YYYY-MM-DD` as « 03/11/2026 »."""
         day = date.fromisoformat(local_date_text)
         return self._catalog.text(
-            "date.numeric", day=f"{day.day:02d}", month=f"{day.month:02d}", year=day.year
+            "date.numeric", day=f"{day.day:02d}", month=f"{day.month:02d}", year=str(day.year)
         )
 
     def short_date(self, local_date_text: str) -> str:
@@ -378,7 +389,7 @@ class Display:
             weekday=self._catalog.text(f"date.weekday_long.{day.isoweekday()}"),
             day=day.day,
             month=self._catalog.text(MONTH_KEYS[day.month - 1]),
-            year=day.year,
+            year=str(day.year),
         )
 
     def amount(self, key: str, amounts: Amounts) -> str:
@@ -391,6 +402,35 @@ class Display:
         if "energy" in amounts.incomplete and amounts.values["energy"] == 0:
             return self._catalog.text("nutrient.unknown")
         return self.amount("energy", amounts)
+
+    def quick_label(self, label: str | None) -> str:
+        """The name of a quick entry: its label, else « Saisie rapide »."""
+        return label or self._catalog.text("food_log.quick_default_label")
+
+    def _quick_macros(self, entry: QuickEntryView, prefix: str) -> str:
+        """The known macros of a quick entry (`prefix` picks the string family), none for an unknown one."""
+        return "".join(
+            self._catalog.text(f"{prefix}.{key}", value=self.nutrient(key, value))
+            for key in QUICK_MACROS
+            if (value := entry.nutrients.of(key)) is not None
+        )
+
+    def quick_line(self, entry: QuickEntryView) -> str:
+        """The muted line of a quick entry: « Estimé · P 40 g · G 90 g · L 30 g » (known macros only)."""
+        return self._catalog.text(
+            "food_log.quick_line",
+            precision=self.precision(food_log.QUICK_PRECISION),
+            macros=self._quick_macros(entry, "food_log.quick_macro"),
+        )
+
+    def quick_aria(self, entry: QuickEntryView) -> str:
+        """The accessible name of a quick entry's summary."""
+        return self._catalog.text(
+            "food_log.quick_aria",
+            label=self.quick_label(entry.label),
+            energy=self.energy_of(entry.amounts),
+            macros=self._quick_macros(entry, "food_log.quick_aria_macro"),
+        )
 
     # --- text meal parsing (A1, docs/ui-spec.md "A1 — Strings")
 
@@ -408,7 +448,7 @@ class Display:
 
     def ai_error(self, code: str | None) -> str:
         """The sentence of a stored AI error code."""
-        return self._catalog.text(f"meal_text.error.{code or 'ai_failed'}")
+        return self._catalog.text(f"ai_input.error.{code or 'ai_failed'}")
 
     def items_count(self, count: int) -> str:
         """« 1 élément », « 2 éléments »."""
@@ -416,9 +456,92 @@ class Display:
 
     def said(self, name: str, quantity: float | None, unit: str | None) -> str:
         """What the user wrote, rebuilt from the parse: « Vous avez écrit : « pâtes, 1 assiette » »."""
-        number = None if quantity is None else f"{quantity:g}".replace(".", ",")
+        number = None if quantity is None else units.grouped(f"{quantity:g}".replace(".", ","))
         text = ", ".join(part for part in (name, " ".join(p for p in (number, unit) if p)) if part)
         return self._catalog.text("meal_text.said", text=text)
+
+    # --- session reports (V1, docs/ui-spec.md "V1 — Strings")
+
+    def report_status(self, status: str) -> str:
+        """« En cours », « À valider », « Échec », « Ajouté »."""
+        return self._catalog.text(f"session_text.status.{status}")
+
+    def report_state(self, state: str) -> str:
+        """« Reconnu », « À vérifier », « À compléter »."""
+        return self._catalog.text(f"session_text.state.{state}")
+
+    def report_summary(self, exercises: int, sets: int) -> str:
+        """« 2 exercices · 6 séries »."""
+        text = self._catalog.text
+        return self._join_parts(
+            text("session_text.exercises_count." + ("one" if exercises < 2 else "other"), count=exercises),
+            text("session_text.sets_count." + ("one" if sets < 2 else "other"), count=sets),
+        )
+
+    def report_commit(self, count: int) -> str:
+        """« Ajouter 1 série » / « Ajouter 6 séries »."""
+        return self._catalog.text("session_text.commit." + ("one" if count < 2 else "other"), count=count)
+
+    def report_count(self, sets: int, exercises: int) -> str:
+        """« 6 séries sur 2 exercices »."""
+        text = self._catalog.text
+        return text(
+            "session_text.count",
+            sets=text("session_text.sets_count." + ("one" if sets < 2 else "other"), count=sets),
+            exercises=text(
+                "session_text.exercises_count." + ("one" if exercises < 2 else "other"), count=exercises
+            ),
+        )
+
+    def _join_parts(self, *parts: str) -> str:
+        return VALUE_SEPARATOR.join(parts)
+
+    def report_line(self, line: ReportedSets) -> str:
+        """What was said of a line of sets: « 3 x 8 à 80 kg », « 1:30 · 5 km »."""
+        if line.reps is not None:
+            head = (
+                self._catalog.text("session_text.said_times", count=line.count, reps=line.reps)
+                if line.count > 1
+                else self.number(line.reps)
+            )
+        else:
+            head = self._catalog.text("session_text.said_count", count=line.count) if line.count > 1 else ""
+        if line.weight_kg is not None:
+            load = self.value("weight", grams_of(line.weight_kg))
+            head = self._catalog.text("session_text.said_load", head=head, load=load) if head else load
+        parts = [head] if head else []
+        if line.duration_s is not None:
+            parts.append(self.value("duration", line.duration_s))
+        if line.distance_m is not None:
+            parts.append(self.value("distance", line.distance_m))
+        return VALUE_SEPARATOR.join(parts)
+
+    def report_reason(self, reason: Reason) -> str:
+        """The sentence of a reason of a row or a set."""
+        params = dict(reason.params)
+        if reason.code == "not_recorded":
+            quantity = str(params["quantity"])
+            value = params["value"]
+            assert isinstance(value, int | float)
+            field_key = {
+                "reps": "reps",
+                "weight_kg": "weight",
+                "duration_s": "duration",
+                "distance_m": "distance",
+            }[quantity]
+            shown = {
+                "reps": lambda: f"{self.number(int(value))} {self.quantity('reps').lower()}",
+                "weight_kg": lambda: self.value("weight", grams_of(float(value))),
+                "duration_s": lambda: self.value("duration", int(value)),
+                "distance_m": lambda: self.value("distance", int(value)),
+            }[quantity]()
+            return self._catalog.text(
+                "session_text.reason.not_recorded",
+                quantity=shown,
+                exercise=params["exercise"],
+                field=self._catalog.text(f"session_text.not_recorded_field.{field_key}"),
+            )
+        return self._catalog.text(f"session_text.reason.{reason.code}")
 
     # --- goals (C1, docs/ui-spec.md "C1 — Objectifs list")
 
@@ -486,7 +609,7 @@ class Display:
         if kind in (units.PACE, units.SPEED, units.DENSITY):
             return self.rate(kind, value)
         if kind == units.INT:
-            return str(value)
+            return self.number(value)
         return self.value(kind, value)
 
     def column_unit(self, kind: str) -> str | None:

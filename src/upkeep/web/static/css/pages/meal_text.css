@@ -14,28 +14,6 @@
   background: var(--color-surface);
 }
 
-.loading {
-  display: none;
-  margin: 0;
-  color: var(--color-muted);
-  animation: loading-pulse 1s ease-in-out infinite alternate;
-}
-
-.htmx-request .loading,
-.loading.htmx-request,
-.htmx-request.loading {
-  display: block;
-}
-
-@keyframes loading-pulse {
-  from { opacity: 1; }
-  to { opacity: 0.5; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading { animation: none; }
-}
-
 .row--raw {
   display: grid;
   grid-template-columns: 1fr auto;

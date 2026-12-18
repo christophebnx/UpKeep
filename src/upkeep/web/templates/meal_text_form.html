@@ -1,14 +1,11 @@
 {# The capture form (docs/ui-spec.md "A1 — Capture"): text, day, meal. The AI call lasts seconds, so
    the request carries a long timeout and the form shows its loading text while it runs. #}
 {% from "_form_status.html" import form_status %}
-{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+{% from "_fields.html" import described, dictation_textarea, field_error, oob_announce %}
 <form id="texte-formulaire" class="form" hx-post="/repas-texte" hx-target="this" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-disabled-elt="#texte-formulaire button">
   {{ form_status() }}
   <div class="field">
-    <label class="field__label" for="texte-saisie">{{ t("meal_text.text_label") }}</label>
-    <textarea class="input" id="texte-saisie" name="text" rows="5" maxlength="2000" required autocapitalize="sentences"{{ described("texte-saisie", errors) }}{% if not errors %} autofocus{% endif %}>{{ values.text }}</textarea>
-    {{ field_error("texte-saisie", errors) }}
-    {{ field_hint("texte-saisie", t("meal_text.text_hint")) }}
+    {{ dictation_textarea("texte-saisie", "text", values.text, t("meal_text.text_label"), t("meal_text.text_hint"), errors) }}
   </div>
   <div class="field">
     <label class="field__label" for="texte-date">{{ t("food_log.date_label") }}</label>
@@ -22,7 +19,7 @@
     {% endfor %}
     {{ field_error("texte-repas", errors) }}
   </fieldset>
-  <p class="loading" role="status">{{ t("meal_text.loading") }}</p>
+  <p class="loading" role="status">{{ t("ai_input.loading") }}</p>
   <button class="button button--primary" type="submit">{{ t("meal_text.submit") }}</button>
 </form>
 {{ oob_announce(announce) }}

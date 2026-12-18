@@ -4,7 +4,7 @@
  * Chart.js. Values, labels, tooltip titles and values, axis title, scale, tick step and tooltip
  * text come from the server, already in display units and in French; colours and fonts come
  * from the CSS tokens. Only the ticks of a duration axis are written here, m:ss / h:mm:ss
- * (D-029, formatting only); counts get whole ticks. On success the canvas gets data-chart-state="ready" and data-chart-ms
+ * (D-029, formatting only); counts get whole ticks; decimal and count ticks go through number() with the separators of the chart JSON (D-200, formatting only). On success the canvas gets data-chart-state="ready" and data-chart-ms
  * (time since navigation start); on failure the box is hidden again, the server-rendered
  * [data-chart-error] text is shown and the canvas gets data-chart-state="error". No user-facing
  * text, no business rule, no unit conversion here.
@@ -38,11 +38,24 @@
     return Math.floor(rest / 60) + ":" + tail;
   }
 
+  // axis tick: a number as the server writes one (D-200): integer digits grouped by three with
+  // data.group from 4 digits, decimals (at most 3) after data.decimal, leading "-" kept
+  function number(value, data) {
+    var text = (Math.round(Math.abs(value) * 1000) / 1000).toFixed(3).replace(/\.?0+$/, "");
+    var parts = text.split(".");
+    var whole = parts[0].length < 4 ? parts[0] : parts[0].replace(/\B(?=(\d{3})+$)/g, data.group);
+    var sign = value < 0 && Number(text) !== 0 ? "-" : "";
+    return sign + whole + (parts[1] ? data.decimal + parts[1] : "");
+  }
+
   function valueTicks(data) {
     if (data.scale === "duration") {
       return { stepSize: data.step || undefined, callback: clock };
     }
-    return data.scale === "count" ? { precision: 0 } : {};
+    var callback = function (value) {
+      return number(value, data);
+    };
+    return data.scale === "count" ? { precision: 0, callback: callback } : { callback: callback };
   }
 
   function fail(canvas) {

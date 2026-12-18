@@ -1,0 +1,10 @@
+{# The draft of a parsed report (docs/ui-spec.md "V1 — Draft"). #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/session.css"><link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/session_text.css">{% endblock %}
+{% block content %}
+<h1>{{ t("session_text.draft_title") }}</h1>
+{% include "session_text_commit_form.html" %}
+{% set confirming = false %}
+{% include "session_text_discard.html" %}
+{% endblock %}

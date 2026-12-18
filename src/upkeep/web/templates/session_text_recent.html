@@ -1,0 +1,19 @@
+<section aria-labelledby="textes-recents-titre">
+  <h2 id="textes-recents-titre">{{ t("session_text.recent_heading") }}</h2>
+  {% if recent %}
+  <ul class="rows">
+    {% for item in recent %}
+    <li>
+      <a class="row row--raw" href="/seance-texte/{{ item.id }}">
+        <span class="row__title">{{ show.short_date(item.local_date) }}</span>
+        <span class="tag">{{ show.report_status(item.status) }}</span>
+        <span class="row__meta">« {{ item.snippet }} »</span>
+        {% if item.exercise_count is not none %}<span class="row__meta">{{ show.report_summary(item.exercise_count, item.set_count) }}</span>{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{{ t("session_text.recent_empty") }}</p>
+  {% endif %}
+</section>

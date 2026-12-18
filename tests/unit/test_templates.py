@@ -187,6 +187,12 @@ def test_reps_text() -> None:
     assert templates.reps_text(None, None) == ""
     assert templates.reps_text(10, 10) == "10"
     assert templates.reps_text(8, 10) == "8-10"
+    grouped = templates.reps_text(1000, 1200)
+    assert grouped == "1\u202f000-1\u202f200"
+    # the grouped text is read as numbers (the refusal is the range, not a format error)
+    with pytest.raises(CatalogError) as error:
+        templates.target(reps=grouped)
+    assert error.value.problems[0].code == "target_reps_range"
 
 
 # --- slots and options
@@ -215,3 +221,20 @@ def test_last_option_stays() -> None:
         with pytest.raises(CatalogError) as refused:
             templates.check_option_removed(count)
         assert codes(refused) == [("option", "last_option")]
+
+
+@pytest.mark.parametrize("separator", [" ", "\u00a0", "\u202f"])
+def test_reps_accept_a_grouped_number(separator: str) -> None:
+    refused = pytest.raises(CatalogError)
+    with refused as caught:  # 1 000 is grouped correctly, then refused as out of range
+        templates.target(reps=f"1{separator}000")
+    assert codes(caught) == [("reps", "target_reps_range")]
+    with pytest.raises(CatalogError) as unordered:
+        templates.target(reps=f"1{separator}000\u20131{separator}200")
+    assert codes(unordered) == [("reps", "target_reps_range")]
+
+
+def test_reps_refuse_a_bad_grouping() -> None:
+    with pytest.raises(CatalogError) as caught:
+        templates.target(reps="12 34")
+    assert codes(caught) == [("reps", "target_reps_format")]

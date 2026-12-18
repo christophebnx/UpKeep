@@ -43,7 +43,7 @@ ENUM = "enum"
 BOOL = "bool"
 TEXT = "text"
 BOOL_VALUES: dict[str, int] = {"1": 1, "0": 0}
-_VALUE_SEPARATORS = re.compile(r"[;\s]+")
+_VALUE_SEPARATORS = re.compile(r"[;\s]+", re.ASCII)
 _UNIT_TOKENS = frozenset({"m", "km"})
 
 

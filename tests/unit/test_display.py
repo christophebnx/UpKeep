@@ -79,3 +79,59 @@ def test_amount_and_energy_of_partial_totals() -> None:
     assert show.energy_of(known) == f"232{NBSP}kcal"
     nothing = amounts([(UNKNOWN, 0)])
     assert show.energy_of(nothing) == "inconnu"
+
+
+# --- thousands separator (D-200)
+
+NNBSP = "\u202f"
+
+
+def _show() -> Display:
+    return Display(load_catalog(CATALOG))
+
+
+def test_years_are_not_grouped() -> None:
+    from datetime import date
+
+    show = _show()
+    assert show.local_date("2026-11-03") == "03/11/2026"
+    assert show.day_title(date(2026, 11, 3)) == "Mardi 3 novembre 2026"
+    assert NNBSP not in show.day_title(date(2026, 11, 3))
+
+
+def test_number_cell_and_target_group() -> None:
+    show = _show()
+    assert show.number(12345) == f"12{NNBSP}345"
+    assert show.number(999) == "999"
+    assert show.cell("int", 1000) == f"1{NNBSP}000"
+    assert show.target(Target(reps_min=1000, reps_max=1000)).startswith(f"1{NNBSP}000")
+
+
+def test_kcal_and_rates_group() -> None:
+    show = _show()
+    assert show.kcal(2200) == f"2{NNBSP}200\u00a0kcal"
+    assert show.kcal(999) == "999\u00a0kcal"
+    assert show.balance_rate(-1234) == show.balance_rate(-1234).replace("1234", f"1{NNBSP}234")
+    assert f"1{NNBSP}234" in show.balance_rate(-1234) and "1234" not in show.balance_rate(-1234)
+
+
+def test_said_groups_a_big_quantity() -> None:
+    show = _show()
+    assert f"1{NNBSP}250" in show.said("riz", 1250.0, "g")
+    assert "1,5" in show.said("riz", 1.5, "kg")
+
+
+def test_servings_text_groups() -> None:
+    assert f"1{NNBSP}000" in _show().servings(100_000)
+
+
+def test_report_reps_are_grouped_like_every_number() -> None:
+    """D-200: a dictated « 1 000 » reps reads with the narrow no-break space."""
+    from upkeep.domain.session_report import ReportedSets
+    from upkeep.services.session_text import Reason
+
+    show = Display(load_catalog(CATALOG))
+    assert show.report_line(ReportedSets(reps=1000)) == "1\u202f000"
+    assert "1\u202f000" in show.report_line(ReportedSets(count=2, reps=1000))
+    reason = Reason("not_recorded", {"quantity": "reps", "value": 1000, "exercise": "Gainage"})
+    assert "1\u202f000 " in show.report_reason(reason)

@@ -145,3 +145,12 @@ def test_the_prompts_are_pinned_to_their_version() -> None:
     assert digest == PINNED["meal-v1"], "prompt changed: bump PROMPT_VERSION and re-pin"
     digest = hashlib.sha256(rules.estimate_system_prompt().encode()).hexdigest()
     assert digest == PINNED["estimate-v1"], "estimate prompt changed: bump ESTIMATE_PROMPT_VERSION"
+
+
+def test_estimate_messages_are_a_system_prompt_and_the_food() -> None:
+    messages = rules.estimate_messages("Lentilles corail")
+    assert [role for role, _ in messages] == ["system", "user"]
+    assert messages[0][1] == rules.estimate_system_prompt()
+    assert "Lentilles corail" in messages[1][1]
+    assert "Lentilles corail" not in messages[0][1]
+    assert messages != rules.estimate_messages("Riz")

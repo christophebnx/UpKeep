@@ -86,11 +86,15 @@ def chart_json(
             "titles": [],
             "labels": [],
             "series": [],
+            "group": units.THOUSANDS_SEPARATOR,
+            "decimal": units.DECIMAL_MARK,
         }
     unit = catalog.text(unit_key) if unit_key else ""
     tooltip = catalog.text("progress.chart_tooltip", label="{label}", value="{value}", unit=unit).rstrip()
     dates, values = aligned(series)
     return {
+        "group": units.THOUSANDS_SEPARATOR,
+        "decimal": units.DECIMAL_MARK,
         "unit": unit,
         "axis": catalog.text(axis_key),
         "tooltip": tooltip,

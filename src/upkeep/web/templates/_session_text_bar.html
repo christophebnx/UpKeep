@@ -1,0 +1,5 @@
+{# The commit bar content: the count (live region) and the button. Out of band after a row change. #}
+<div id="barre-validation" class="commit-bar"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
+  <p id="brouillon-total" class="commit-bar__total" aria-live="polite">{% if view.included %}{{ show.report_count(view.included, view.exercises_included) }}{% else %}{{ t("session_text.nothing_selected") }}{% endif %}</p>
+  <button class="button button--primary button--confirm" type="submit" id="valider-rapport"{% if not view.included %} disabled aria-describedby="brouillon-total"{% endif %}>{{ show.report_commit(view.included) }}</button>
+</div>

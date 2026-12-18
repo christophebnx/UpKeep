@@ -123,3 +123,60 @@ def test_the_commit_plan_refuses_what_it_must() -> None:
 
 def part_item(name: str) -> ExtractedItem:
     return ExtractedItem(name=name, quantity=1, unit=None)
+
+
+def _dish_extraction() -> MealExtraction:
+    dish = ExtractedItem(
+        name="Quiche", quantity=1, unit=None, parts=[part("pâte", 100, "g"), part("oeuf", 2, None)]
+    )
+    return MealExtraction(items=[part_item("Pain"), dish])
+
+
+def test_part_at_reads_an_item_or_a_part_by_key() -> None:
+    extraction = _dish_extraction()
+    assert res.part_at(extraction, "0") == extraction.items[0]
+    assert res.part_at(extraction, "1") == extraction.items[1]
+    assert res.part_at(extraction, "1.0") == extraction.items[1].parts[0]  # type: ignore[index]
+    assert res.part_at(extraction, "1.1") == extraction.items[1].parts[1]  # type: ignore[index]
+
+
+@pytest.mark.parametrize("key", ["2", "1.2", "0.0", "", "a", "1.", ".1", "1.2.3", "-1", "100", "1.x"])
+def test_part_at_unknown_keys_are_none(key: str) -> None:
+    assert res.part_at(_dish_extraction(), key) is None
+
+
+def test_resolve_part_matches_the_food_then_its_quantity() -> None:
+    row = res.resolve_part("0", part("lentilles", 200, "g"), [Candidate(1, "Lentilles")], {1: LENTILS}, [])
+    assert row.key == "0" and row.food is not None and row.food.food_id == 1
+    assert row.quantity is not None and row.quantity.grams == 200 and row.quantity.confidence == "high"
+    assert row.state == "ok" and row.parts == ()
+
+
+def test_resolve_part_without_a_match_has_no_quantity() -> None:
+    row = res.resolve_part("2.1", part("zzz", 1, "g"), [Candidate(1, "Lentilles")], {1: LENTILS}, [])
+    assert (row.food, row.quantity, row.state) == (None, None, "unresolved")
+
+
+def test_resolve_part_estimated_caps_the_quantity_at_low() -> None:
+    row = res.resolve_part(
+        "0.1", part("lentilles", 200, "g"), [Candidate(1, "Lentilles")], {1: LENTILS}, [], estimated=True
+    )
+    assert row.quantity is not None and row.quantity.confidence == "low" and row.state == "check"
+
+
+def test_keys_of_lists_each_item_then_its_parts() -> None:
+    assert res.keys_of(_dish_extraction()) == ["0", "1", "1.0", "1.1"]
+    assert res.keys_of(MealExtraction(items=[])) == []
+
+
+def test_matched_ids_cover_items_parts_and_alternatives_once() -> None:
+    candidates = [
+        Candidate(1, "Pain"),
+        Candidate(2, "Pâte brisée", ("pâte",)),
+        Candidate(3, "Oeuf"),
+        Candidate(4, "Oeuf dur"),
+    ]
+    ids = res.matched_ids(_dish_extraction(), candidates, [])
+    assert {1, 2, 3} <= set(ids)  # the item, then each part of the unknown dish
+    assert len(ids) == len(set(ids))  # each id once
+    assert res.matched_ids(_dish_extraction(), [Candidate(9, "Riz")], []) == []

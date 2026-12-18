@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, tzinfo
+from datetime import UTC, date, datetime, time, tzinfo
 
 from upkeep.domain import units
 from upkeep.domain.catalog import (
@@ -60,6 +60,12 @@ def local_start(now: datetime, tz: tzinfo) -> tuple[str, str]:
     """The local date (`YYYY-MM-DD`) of `now` in `tz` and the zone's IANA name (D-065)."""
     local = now.astimezone(tz)
     return local.date().isoformat(), str(getattr(tz, "key", None) or tz)
+
+
+def noon_on(day: date, tz: tzinfo) -> datetime:
+    """12:00 local time of `day` in `tz` as an aware UTC datetime: where a session reported for a
+    past day starts (D-216)."""
+    return datetime.combine(day, time(12), tzinfo=tz).astimezone(UTC)
 
 
 def default_location(last_location: str | None) -> str:

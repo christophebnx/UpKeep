@@ -487,6 +487,22 @@ food_day = sa.Table(
     sa.UniqueConstraint("user_id", "local_date"),
 )
 
+quick_entry = sa.Table(
+    "quick_entry",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("local_date"),
+    _text("meal"),
+    _text("label", nullable=True),
+    *nutrient_columns(),
+    _text("created_at"),
+    _text("deleted_at", nullable=True),
+    _one_of("meal", vocabulary.MEALS),
+    sa.CheckConstraint("energy IS NOT NULL AND energy > 0", name="energy_required"),
+    sa.Index(None, "user_id", "local_date"),
+)
+
 raw_input = sa.Table(
     "raw_input",
     metadata,
@@ -508,12 +524,19 @@ raw_input = sa.Table(
     _text("processed_at", nullable=True),
     _text("committed_at", nullable=True),
     _text("deleted_at", nullable=True),
+    sa.Column("session_id", sa.Integer, sa.ForeignKey("session.id"), nullable=True),
     _one_of("kind", vocabulary.RAW_INPUT_KINDS),
     _one_of("subject", vocabulary.RAW_INPUT_SUBJECTS),
     _one_of("meal", vocabulary.MEALS),
     _one_of("status", vocabulary.RAW_INPUT_STATUSES),
     sa.CheckConstraint(
         "subject <> 'meal' OR (local_date IS NOT NULL AND meal IS NOT NULL)", name="meal_fields"
+    ),
+    sa.CheckConstraint(
+        "subject <> 'session' OR (local_date IS NOT NULL AND meal IS NULL)", name="session_fields"
+    ),
+    sa.CheckConstraint(
+        "session_id IS NULL OR (subject = 'session' AND status = 'committed')", name="session_link"
     ),
     sa.CheckConstraint("status NOT IN ('parsed', 'committed') OR parse_json IS NOT NULL", name="parsed"),
     sa.CheckConstraint("status <> 'failed' OR error_code IS NOT NULL", name="failed"),

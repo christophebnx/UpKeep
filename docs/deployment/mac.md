@@ -53,7 +53,7 @@ Without `--config`, every `upkeep` command reads `config.yaml` in the current fo
 ## 4. Create the database and start
 
 ```bash
-uv run upkeep migrate        # creates the empty database (prints "database … at revision 0001")
+uv run upkeep migrate        # creates the empty database (prints "database … at revision 0010")
 uv run upkeep serve          # http://localhost:8765 — Ctrl-C to stop
 ```
 
@@ -122,11 +122,13 @@ uv run upkeep update         # with upkeep supervise running: pull main, sync, m
 
 Without the supervisor: `git pull --ff-only && uv sync --frozen && uv run upkeep migrate`, then restart `upkeep serve`. Each migration takes a snapshot first. Never edit files in this clone: `upkeep update` refuses a clone with local changes.
 
+From 2.0.0 to 2.1.0 the update applies two revisions, `0009` (quick entries) and `0010` (session reports), after the backup; every 2.0.0 row is kept and nothing needs re-entering (tested by `tests/integration/test_upgrade_2_0_to_2_1.py`).
+
 ## 9. Backups, export, restore
 
 - A snapshot is taken every day the server runs, in `<data_dir>/backups/` (30 days kept). Also `uv run upkeep backup`.
 - Copy `<data_dir>/backups/` to another disk now and then (Time Machine covers it if `data_dir` is in your home folder).
-- Export (`format_version` 2, every table of release 2.0.0): « Réglages » → « Données », or `uv run upkeep export ~/Desktop/upkeep.json`.
+- Export (`format_version` 2, every table of release 2.1.0): « Réglages » → « Données », or `uv run upkeep export ~/Desktop/upkeep.json`.
 - Restore: stop the server (section 7), then `uv run upkeep restore <snapshot name>`; the current database is kept aside. Details in [`nas.md`](nas.md) section 13; the steps are the same on the Mac.
 
 ## 10. Browser tests on WebKit (pending V1 check)

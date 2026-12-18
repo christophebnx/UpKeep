@@ -5,7 +5,14 @@ from __future__ import annotations
 import pytest
 
 from upkeep.domain.catalog import CatalogError
-from upkeep.domain.exclusions import Exclusion, Labelled, exclusion_draft, match, term_matches
+from upkeep.domain.exclusions import (
+    Exclusion,
+    Labelled,
+    exclusion_draft,
+    exclusion_kind,
+    match,
+    term_matches,
+)
 
 
 @pytest.mark.parametrize(
@@ -63,3 +70,24 @@ def test_match_priorities() -> None:
         [Exclusion(1, None, "porc", "limited"), Exclusion(3, None, "quiche", "limited")], recipe, [food]
     )
     assert only is not None and only.exclusion_id == 3 and only.via is None
+
+
+@pytest.mark.parametrize("kind", ["refused", "limited"])
+def test_exclusion_kind_accepts_the_valid_kinds(kind: str) -> None:
+    assert exclusion_kind(kind) == kind
+
+
+@pytest.mark.parametrize(
+    ("raw", "code"),
+    [
+        (None, "required"),
+        ("", "required"),
+        ("banned", "invalid_choice"),
+        ("Refused", "invalid_choice"),
+        (" refused", "invalid_choice"),
+    ],
+)
+def test_exclusion_kind_refusals(raw: str | None, code: str) -> None:
+    with pytest.raises(CatalogError) as caught:
+        exclusion_kind(raw)
+    assert [(p.field, p.code) for p in caught.value.problems] == [("kind", code)]

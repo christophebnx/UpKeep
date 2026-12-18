@@ -1,0 +1,62 @@
+{# The quick entry form (docs/ui-spec.md "N5 — Quick entry"): add mode replaces the add panel, edit
+   mode sits in the row's <details>. Reads `qctx` (`meal` = the section's meal, `entry_id` or none,
+   `texts` by nutrient key, `label`, `form_meal`, `errors`, `prefix`, `ids`, `others`, `more_open`), `local_date`. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, optional %}
+{% set errors = qctx.errors %}
+{% set prefix = qctx.prefix %}
+{% set fid = prefix ~ "-formulaire" %}
+{% set editing = qctx.entry_id is not none %}
+{% set texts = qctx.texts %}
+{% macro nutrient_field(key, extra="") -%}
+{% set input_id = prefix ~ "-" ~ qctx.ids[key] %}
+<div class="field">
+  <label class="field__label" for="{{ input_id }}">{{ t("food.label_kcal" if key == "energy" else "food.label_g", nutrient=show.nutrient_label(key)) }}</label>
+  <input class="input" id="{{ input_id }}" name="{{ key }}" type="text" value="{{ texts.get(key) or '' }}" maxlength="12" inputmode="{{ 'numeric' if key == 'energy' else 'decimal' }}" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="next"{% if key == "energy" %} required{% if not editing and not errors.first_id %} autofocus{% endif %}{% endif %}{{ described(input_id, errors, hint=false) }}>
+  {{ field_error(input_id, errors) }}
+</div>
+{%- endmacro %}
+<form id="{{ fid }}" class="form quick-form" {% if editing %}hx-patch="/nutrition/rapides/{{ qctx.entry_id }}"{% else %}hx-post="/nutrition/{{ local_date }}/rapides"{% endif %} hx-target="#repas-{{ qctx.meal }}" hx-swap="outerHTML" hx-disabled-elt="#{{ fid }} button">
+  {{ form_status() }}
+  {% if not editing %}<input type="hidden" name="meal" value="{{ qctx.meal }}">{% endif %}
+  <h3 id="{{ fid }}-titre">{{ t("food_log.quick_heading", meal=show.meal(qctx.meal)) }}</h3>
+  <p class="muted">{{ t("food_log.quick_intro") }}</p>
+  {{ field_error(prefix ~ "-general", errors) }}
+  {{ nutrient_field("energy") }}
+  <div class="quick-form__macros">
+    {{ nutrient_field("protein") }}
+    {{ nutrient_field("carbohydrate") }}
+    {{ nutrient_field("fat") }}
+  </div>
+  <details class="quick-form__more"{% if qctx.more_open %} open{% endif %}>
+    <summary class="button">{{ t("food_log.quick_more") }}</summary>
+    <div class="quick-form__others">
+      {% for key in qctx.others %}{{ nutrient_field(key) }}{% endfor %}
+    </div>
+  </details>
+  <div class="field">
+    <label class="field__label" for="{{ prefix }}-libelle">{{ t("food_log.quick_label") }}{{ optional() }}</label>
+    <input class="input" id="{{ prefix }}-libelle" name="label" type="text" value="{{ qctx.label or '' }}" maxlength="60" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"{{ described(prefix ~ "-libelle", errors) }}>
+    {{ field_error(prefix ~ "-libelle", errors) }}
+    {{ field_hint(prefix ~ "-libelle", t("food_log.quick_label_hint")) }}
+  </div>
+  {% if editing %}
+  <div class="field">
+    <label class="field__label" for="{{ prefix }}-repas">{{ t("food_log.meal_label") }}</label>
+    <select class="input" id="{{ prefix }}-repas" name="meal"{{ described(prefix ~ "-repas", errors, hint=false) }}>
+      {% for key in view.meals | map(attribute="key") %}
+      <option value="{{ key }}"{% if (qctx.form_meal or qctx.meal) == key %} selected{% endif %}>{{ show.meal(key) }}</option>
+      {% endfor %}
+    </select>
+    {{ field_error(prefix ~ "-repas", errors) }}
+  </div>
+  {% endif %}
+  <div class="actions entry-form__actions{% if editing %} entry-form__actions--edit{% endif %}">
+    <button class="button button--primary{% if not editing %} button--confirm{% endif %}" type="submit" id="{{ prefix }}-confirmer">{{ t("action.save") if editing else t("action.add") }}</button>
+    {% if editing %}
+    <button class="button button--danger entry-form__remove" type="button" hx-delete="/nutrition/rapides/{{ qctx.entry_id }}" hx-target="#repas-{{ qctx.meal }}" hx-swap="outerHTML" aria-label="{{ t('food_log.quick_remove_aria', label=show.quick_label(qctx.label)) }}">{{ t("action.remove") }}</button>
+    {% else %}
+    <button class="button" type="button" hx-get="/nutrition/{{ local_date }}/ajout?repas={{ qctx.meal }}" hx-target="#ajout-{{ qctx.meal }}" hx-swap="innerHTML">{{ t("food_log.back") }}</button>
+    {% endif %}
+  </div>
+</form>

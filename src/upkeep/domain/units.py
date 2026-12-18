@@ -56,6 +56,18 @@ UNIT_CM = "unit.cm"
 UNIT_KCAL = "unit.kcal"
 UNIT_G = "unit.g"
 
+THOUSANDS_SEPARATOR = "\u202f"
+DECIMAL_MARK = ","
+GROUP_INPUT_SEPARATORS: tuple[str, ...] = (" ", "\u00a0", "\u202f")
+"""Narrow no-break space written between thousands (D-200), the decimal comma, and the
+separators a typed or pasted number may carry (U+0020, U+00A0, U+202F)."""
+
+_SEPARATOR_CLASS = "[" + "".join(re.escape(sep) for sep in GROUP_INPUT_SEPARATORS) + "]"
+_PLAIN_NUMBER = re.compile(r"([-+\u2212]?)(\d+)(,\d+)?", re.ASCII)
+_GROUPED_RUN = re.compile(
+    r"(?<![\d,.])\d{1,3}(?:" + _SEPARATOR_CLASS + r"\d{3})+(?!\d)",
+    re.ASCII,
+)
 _NUMBER = re.compile(r"(\d*)(?:[.,](\d*))?", re.ASCII)
 _DISTANCE = re.compile(r"(.*?)\s*(km|m)?", re.IGNORECASE | re.DOTALL)
 _DIGITS = re.compile(r"\d+", re.ASCII)
@@ -100,7 +112,7 @@ def input_unit_key(kind: str) -> str | None:
 
 def parse(kind: str, raw: str, *, scale: int | None = None) -> int:
     """The canonical integer of `raw` typed in display units for `kind` (see D-055)."""
-    text = raw.strip()
+    text = ungrouped(raw.strip())
     if text.startswith("-"):
         raise UnitError("negative")
     if kind == PACE and ":" not in text:
@@ -165,27 +177,35 @@ def _parse_duration(text: str) -> int:
 
 
 def format(kind: str, value: int, *, scale: int | None = None) -> Display:
-    """`value` (canonical integer) as shown for `kind`: decimal comma, unit key apart."""
+    """`value` (canonical integer) as shown for `kind`: decimal comma, thousands grouped (D-200),
+    unit key apart."""
+    shown = _format(kind, value, scale)
+    if kind in (DURATION, PACE):
+        return shown
+    return Display(grouped(shown.number_text), shown.unit_key)
+
+
+def _format(kind: str, value: int, scale: int | None) -> Display:
     if kind == WEIGHT:
-        return Display(decimal_text(value, WEIGHT_DECIMALS), UNIT_KG)
+        return Display(_plain_decimal(value, WEIGHT_DECIMALS), UNIT_KG)
     if kind == DISTANCE:
         if value < KILO:
             return Display(str(value), UNIT_M)
-        return Display(decimal_text(value, DISTANCE_DECIMALS), UNIT_KM)
+        return Display(_plain_decimal(value, DISTANCE_DECIMALS), UNIT_KM)
     if kind == DURATION:
         return Display(_duration_text(value), None)
     if kind == DECIMAL:
-        return Display(decimal_text(value, scale or 0, keep_zeros=True), None)
+        return Display(_plain_decimal(value, scale or 0, keep_zeros=True), None)
     if kind == PACE:
         return Display(_duration_text(value), UNIT_PACE)
     if kind == PERCENT:
-        return Display(decimal_text(value, PERCENT_DECIMALS), UNIT_PERCENT)
+        return Display(_plain_decimal(value, PERCENT_DECIMALS), UNIT_PERCENT)
     if kind == LENGTH:
-        return Display(decimal_text(value, LENGTH_DECIMALS), UNIT_CM)
+        return Display(_plain_decimal(value, LENGTH_DECIMALS), UNIT_CM)
     if kind == ENERGY:
         return Display(str(value), UNIT_KCAL)
     if kind == NUTRIENT:
-        return Display(decimal_text(value, NUTRIENT_DECIMALS), UNIT_G)
+        return Display(_plain_decimal(value, NUTRIENT_DECIMALS), UNIT_G)
     if kind == GRAMS:
         return Display(str(value), UNIT_G)
     if kind == SPEED:
@@ -198,7 +218,7 @@ def format(kind: str, value: int, *, scale: int | None = None) -> Display:
 def _one_decimal(value: int, divisor: int) -> str:
     """`value / divisor` with one decimal, rounded half up: metres per hour → « 11,3 » km/h."""
     tenths = (value * 20 + divisor) // (divisor * 2)
-    return decimal_text(tenths, 1, keep_zeros=True)
+    return _plain_decimal(tenths, 1, keep_zeros=True)
 
 
 def column_number(kind: str, value: int) -> str:
@@ -269,8 +289,32 @@ def input_text(kind: str, value: int, *, scale: int | None = None) -> str:
 
 
 def decimal_text(value: int, decimals: int, *, keep_zeros: bool = False) -> str:
-    """`value` scaled by `decimals` with a decimal comma; trailing zeros are trimmed unless
-    `keep_zeros`: the one text of a decimal number."""
+    """`value` scaled by `decimals` with a decimal comma and grouped thousands (D-200); trailing
+    zeros are trimmed unless `keep_zeros`: the one text of a decimal number."""
+    return grouped(_plain_decimal(value, decimals, keep_zeros=keep_zeros))
+
+
+def grouped(number_text: str) -> str:
+    """Insert U+202F every three integer digits of a plain number text (sign, digits, optional
+    comma and decimals) with 4 or more integer digits; anything else comes back unchanged. The one
+    implementation of the thousands separator (D-200); idempotent."""
+    match = _PLAIN_NUMBER.fullmatch(number_text)
+    if match is None or len(match.group(2)) < 4:
+        return number_text
+    sign, digits, decimals = match.group(1), match.group(2), match.group(3) or ""
+    head = len(digits) % 3 or 3
+    groups = [digits[:head], *(digits[i : i + 3] for i in range(head, len(digits), 3))]
+    return sign + THOUSANDS_SEPARATOR.join(groups) + decimals
+
+
+def ungrouped(text: str) -> str:
+    """Remove the separators of every valid thousands grouping in `text` (single U+0020, U+00A0 or
+    U+202F between groups of three digits); anything else is left for the parser to refuse."""
+    return _GROUPED_RUN.sub(lambda m: re.sub(_SEPARATOR_CLASS, "", m.group()), text)
+
+
+def _plain_decimal(value: int, decimals: int, *, keep_zeros: bool = False) -> str:
+    """`decimal_text` without grouping."""
     number = Decimal(value).scaleb(-decimals)
     text = f"{number:.{decimals}f}"
     if not keep_zeros and "." in text:
