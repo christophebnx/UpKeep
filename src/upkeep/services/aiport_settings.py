@@ -19,7 +19,7 @@ from upkeep.domain import aiport_settings as rules
 from upkeep.domain.aiport_settings import AiportConfig, AiportStored
 from upkeep.domain.timestamps import to_text
 from upkeep.services.llm import LlmError, LlmPort
-from upkeep.services.stt import AiportPort, SttPort
+from upkeep.services.stt import AiportPort, SttPort, SttProfiles
 from upkeep.storage import aiport_settings as storage
 from upkeep.storage import db
 
@@ -93,6 +93,7 @@ class AiportRuntime:
         self._configs: dict[int, AiportConfig] = {}
         self._generations: dict[int, int] = {}
         self._clients: dict[int, tuple[AiportConfig, AiportPort]] = {}
+        self._limits: dict[int, tuple[AiportConfig, SttProfiles]] = {}
 
     @classmethod
     def fixed(cls, llm: LlmPort | None) -> AiportRuntime:
@@ -167,6 +168,27 @@ class AiportRuntime:
             return None
         return SttSettings(client, config.stt_profile, config.stt_language, config.timeout_seconds)
 
+    def stt_limits(self, user_id: int) -> SttProfiles:
+        """The profiles and limits of the user's effective STT config (S1, D-293): fetched once and
+        cached with the config it came from; an `LlmError` propagates and is not cached."""
+        config = self.config(user_id)
+        with self._lock:
+            cached = self._limits.get(user_id)
+        if cached is not None and cached[0] == config:
+            return cached[1]
+        settings = self.stt(user_id)
+        if settings is None:
+            raise LlmError("ai_config")
+        found = settings.client.stt_profiles()
+        with self._lock:
+            self._limits[user_id] = (config, found)
+        return found
+
+    def forget_stt_limits(self, user_id: int) -> None:
+        """Drop the cached limits of that user (a failure that may mean they changed)."""
+        with self._lock:
+            self._limits.pop(user_id, None)
+
     def page(self, user_id: int) -> AiportPage:
         """The form's view of the stored settings and the file defaults."""
         stored, config = self._load(user_id) if self._engine else (AiportStored(), AiportConfig())
@@ -197,6 +219,7 @@ class AiportRuntime:
         with self._lock:
             self._configs.pop(user_id, None)
             self._generations[user_id] = self._generations.get(user_id, 0) + 1
+            self._limits.pop(user_id, None)
         return self.page(user_id)
 
     def check(self, user_id: int) -> ConnectionReport:
