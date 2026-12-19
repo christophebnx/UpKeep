@@ -139,8 +139,9 @@ def test_server_error_clears_the_old_refusal_and_retry_clears_the_message(
 
 def test_nav_marks_the_section_on_detail_pages(page: Page, live_server: str) -> None:
     create_exercise(page, live_server, unique("Squat"), "strength")
-    exercises_link = page.get_by_role("link", name=TEXT("nav.exercises"), exact=True)
-    variables_link = page.get_by_role("link", name=TEXT("nav.variables"), exact=True)
+    # U2: the links sit in closed menus, so they are located by href (the section is marked by path)
+    exercises_link = page.locator('.site-nav__link[href="/exercices"]')
+    variables_link = page.locator('.site-nav__link[href="/variables"]')
     expect(exercises_link).to_have_attribute("aria-current", "page")
     expect(variables_link).not_to_have_attribute("aria-current", "page")
     page.goto(live_server + "/variables/nouvelle")

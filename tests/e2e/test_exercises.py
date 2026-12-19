@@ -72,9 +72,7 @@ def test_exercise_pages_render_clean(watched: Watched, live_server: str) -> None
     name = f"Kettlebell swing {next(_COUNTER)}"
     create_exercise(page, live_server, name, "kettlebell")
     assert_clean(watched)
-    expect(page.get_by_role("link", name=TEXT("nav.exercises"), exact=True)).to_have_attribute(
-        "aria-current", "page"
-    )
+    expect(page.locator('.site-nav__link[href="/exercices"]')).to_have_attribute("aria-current", "page")
     page.goto(live_server + "/exercices")
     expect(row_link(page, name)).to_be_visible()
     assert_clean(watched)

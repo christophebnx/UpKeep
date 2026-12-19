@@ -792,6 +792,8 @@ Refines D-190 and D-072. `tests/support/populated.py` holds a full, an energy-on
 **D-250 — A service call that only reads opens `storage/db.read_transaction` (deferred, one WAL snapshot), not `engine.begin()` (`BEGIN IMMEDIATE`, the write lock). A call that writes, or may write, keeps `engine.begin()`.**
 Audit 2026-12-17 (section 2, carried from 2.0.0): page reads took the write lock, so a page load could wait for, or delay, a set being logged (D-066). Extends D-046 (immediate transactions, so no read-to-write upgrade fails with `SQLITE_BUSY`) and its L6 refinement for the export: a read transaction never writes, so it never upgrades. 45 read-only calls of `services/` were converted (pages, forms, searches, lists, `devices.list_devices`); each was checked to reach no storage write, and the whole suite was run once with `PRAGMA query_only` set inside `read_transaction` (no write attempted). Rejected: keeping `engine.begin()` everywhere (readers serialised behind writers for nothing); `PRAGMA query_only` in production (two more statements per read for a rule the review and this check already hold).
 
+## Release 2.2.0
+
 ### Past session (L7, release 2.2.0, design note `docs/architecture/2026-12-19-l7-past-session.md`)
 
 Architect decisions, 2026-12-19 (roadmap L7, user request). They refine D-061, D-065, D-067, D-172 and D-216. D-282 narrows D-061 (« any action on a closed session redirects ») and D-067 (« no set is added to a closed session ») to requests outside past mode, as L7 requires. No migration. Items marked « default, to confirm » are reversible.
@@ -822,7 +824,7 @@ The path follows D-217: it stays outside `/seances/` to avoid colliding with `/s
 **D-286 — Indicators need no change: history, progress, records, e1RM, volume, energy, goals and consistency already read `local_date`, `started_at` and `completed_at`. Prefill and last settings keep D-062: the latest other session by `started_at`, even when it is later than the past date. The export is unchanged (`format_version` 2). `tests/support/populated.py` gains a past session, so the round trips and the restore cover it.**
 Default, to confirm: the prefill from a later session. Rejected: prefill bounded to sessions before the past date (a second « last performance » definition).
 
-## Release 2.2.0 — A2 aiport settings
+### aiport settings (A2)
 
 Design note `docs/architecture/2026-12-19-a2-aiport-settings.md`.
 
@@ -843,3 +845,21 @@ Architect decision, 2026-12-19. Refines D-162 (same status mapping, same log lin
 
 **D-275 — The page lives at `/reglages/aiport` (`GET`, `PATCH`, and `POST …/verification`) in `web/routes/aiport_settings.py`, reachable whatever the AI state, linked from a section « aiport » of « Réglages »; the header link is U2's.**
 Architect decision, 2026-12-19. Every write is JSON with `200` refusals (D-034, D-050); the check carries the long htmx timeout (D-162).
+
+
+### Grouped navigation menus (U2, design note `docs/architecture/2026-12-19-u2-grouped-navigation.md`)
+
+**D-260 — The header menus and the current link come from one module, `web/navigation` (`MENUS`, `current(path)`). The current link is found from the request path, by the longest matching path prefix on a segment boundary, not from a `section` key set by each route.**
+Architect decision, 2026-12-19, for roadmap U2. `rendering.create_environment` exposes `nav_menus` and `nav_current`, and `_nav.html` loops over them. A new page gets the right mark with no route change, for example `/reglages/aiport` (A2) or L7's pages. The routes' `section` keys become unused. U2 leaves them in place so that the route modules A2 and L7 edit in parallel are not touched. R4's `/audit` removes them, along with `ai.base_context`'s `section` parameter. Rejected: splitting `section` into finer keys (15 route modules to edit, and a key every future page must remember); a prefix table in Jinja (cannot be unit-tested).
+
+**D-261 — The header is four native `<details class="site-nav__menu">` menus: Sport, Nutrition, Progression, Config. On the phone the brand row is followed by one row of the four summaries. Below that row, an open menu's panel overlays the page at full width. From 40rem the summaries sit on the brand row, and each panel opens under its summary (the last one aligned to the right). No menu is open on load. The summary of the menu that holds the current page is styled as current, and the link carries `aria-current="page"`.**
+Architect decision, 2026-12-19. Supersedes the L5 / N3 header layout: two link lists, the « Catalogue » `<details>` below 40rem, and four phone rows (193 px). The phone header drops to two rows, about 105 px. `flex-wrap` stays as the fallback for a wide system font. There is no script, so the CSP is unchanged (D-034). One token is added: `--z-nav-panel`. Rejected: in-flow panels (they break the four-across row, or move the page under the finger); opening the current menu on load (the overlay would cover the page heading); keeping the plain lists from 40rem (two markups for one header).
+
+**D-262 — Menus are exclusive through the native `name="site-nav"` attribute of `<details>` where the engine supports it (Safari 17.2+, Chromium 120+). Elsewhere several menus may be open at once. Esc and a tap outside do not close a menu; tapping its summary again does.**
+Architect decision, 2026-12-19. The roadmap does not require at most one open menu and excludes a script. Rejected: a first-party script for outside-tap and Esc closing (new script, against the roadmap).
+
+**D-263 — The menu contents, in order. Sport: Historique (also current for `/seances/…` and `/seance-texte…`), Séances types, Exercices, Variables. Nutrition: Journal (`/nutrition`, also `/repas-texte…`), Aliments, Recettes, Plans, Exclusions. Progression: Progression (also `/rm/…`), Objectifs, Corps. Config: Réglages (`/reglages`), aiport (`/reglages/aiport`). Home is marked by the brand only.**
+User decision, 2026-12-19 (roadmap U2), with the architect's prefix assignment. New strings: `nav.menu.sport`, `nav.menu.nutrition`, `nav.menu.progress`, `nav.menu.config`, `nav.journal`, `nav.plans`, `nav.exclusions`, `nav.settings`, `nav.aiport`. `nav.nutrition` and `nav.catalog` are removed. The open session page counts as Sport / Historique, since it is a training page.
+
+**D-264 — Plans (`/plans`) and Exclusions (`/exclusions`) get links in the Nutrition menu.**
+User decision, 2026-12-19 (roadmap U2). Supersedes D-154 item « No new top-level navigation link (default, to confirm) ». The links from the day panel, « Objectifs » and the warnings stay.

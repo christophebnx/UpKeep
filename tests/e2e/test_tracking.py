@@ -249,9 +249,7 @@ def test_l5_pages_fit_and_load_clean(
                 assert_targets(watched.page)
         if viewport is PHONE:
             header = watched.page.locator(".site-header").bounding_box()
-            assert (
-                header is not None and header["height"] <= 4 * TARGET_MIN + 24
-            )  # N1: « Aliments » wraps the catalog row
+            assert header is not None and header["height"] <= 193  # U2: menus closed, roadmap budget
 
 
 def assert_targets(page: Page) -> None:

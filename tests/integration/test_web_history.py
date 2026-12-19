@@ -143,14 +143,17 @@ def test_history_after_delete_shows_the_notice(client: TestClient) -> None:
     assert TEXT("history.deleted_notice") in html and 'data-kind="ok" role="status"' in html
 
 
-def test_nav_has_tracking_links_and_the_catalog_twice(client: TestClient) -> None:
+def test_nav_has_four_menus_with_each_link_once(client: TestClient) -> None:
     html = client.get("/exercices", headers=PAGE).text
     nav = html[html.index('<nav class="site-nav"') : html.index("</nav>")]
-    assert nav.count("<ul") == 3 and "site-nav__list--tracking" in nav and "site-nav__more" in nav
+    assert nav.count("<details") == 4 and nav.count("<ul") == 4
     links = re.findall(r'href="([^"]+)"', nav)
-    catalog = ["/exercices", "/variables", "/seances-types", "/aliments", "/recettes"]
-    # N3: the catalog list is rendered twice (plain list from 40rem, « Catalogue » below)
-    assert links == ["/historique", "/progression", "/nutrition", "/objectifs", "/corps", *catalog, *catalog]
+    assert links == [
+        "/historique", "/seances-types", "/exercices", "/variables",
+        "/nutrition", "/aliments", "/recettes", "/plans", "/exclusions",
+        "/progression", "/objectifs", "/corps",
+        "/reglages", "/reglages/aiport",
+    ]  # fmt: skip
 
 
 # --- closed session detail
@@ -298,7 +301,7 @@ def test_open_session_has_the_delete_block_and_can_be_deleted(
     sid = logged(migrated_engine, NOW, {squat: [lift(5, "100")]}, close=False)
     html = client.get(f"/seances/{sid}", headers=PAGE).text
     assert html.index('id="fin-de-seance"') < html.index('id="seance-suppression"')
-    assert '<a class="site-nav__link" href="/historique" aria-current="page">' not in html
+    assert '<a class="site-nav__link" href="/historique" aria-current="page">' in html  # U2: by path
     assert client.request("DELETE", f"/seances/{sid}", json={}, headers=HTMX).status_code == 204
     assert sessions.start_page(migrated_engine, USER).open is None
 
