@@ -2,7 +2,19 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
-## Release 2.1.0 (in progress, user request 2026-12-17)
+## Release 2.2.0 (in progress, user request 2026-12-19)
+
+Built like 2.1.0: one sub-session per milestone, coordinated by the main session. Order U2 ∥ A2 ∥ L7 → S1 → R4; decision ranges and Alembic revisions in `docs/roadmap.md` (section « Release 2.2.0 »). Base: `claude/peaceful-shannon-xu71b3` a0327a9 (2.1.0 plus the audit fixes of PR #12).
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| U2 Grouped navigation menus | in progress | | Sub-session, branch `claude/upkeep-u2` |
+| A2 aiport settings screen | in progress | | Sub-session, branch `claude/upkeep-a2` |
+| L7 Log a session after the fact | in progress | | Sub-session, branch `claude/upkeep-l7` |
+| S1 Speech-to-text from an audio file | todo | | After A2 |
+| R4 Release 2.2.0 | todo | | |
+
+## Release 2.1.0 (done, user request 2026-12-17)
 
 Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-229, N5 D-230–D-239, R3 D-240–D-249, audit fixes D-250–D-259. Alembic: next free revision `0011`.
 
