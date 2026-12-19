@@ -10,6 +10,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from upkeep.web import navigation
 from upkeep.web.display import Display
 from upkeep.web.locale import Catalog
 
@@ -28,6 +29,8 @@ def create_environment(catalog: Catalog) -> Environment:
     )
     environment.globals["t"] = catalog.text
     environment.globals["show"] = Display(catalog)
+    environment.globals["nav_menus"] = navigation.MENUS
+    environment.globals["nav_current"] = navigation.current
     return environment
 
 

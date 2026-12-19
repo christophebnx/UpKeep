@@ -283,6 +283,8 @@ Strings (`web/locales/fr.json`; typographic apostrophes; a no-break space U+00A0
 
 ### L2 — Header and navigation (`templates/base.html`)
 
+Navigation lists: superseded by « U2 — Header menus ».
+
 Task: reach the two catalog sections from any page, and know where one is. Decision: which section. Information: the section names and the current one.
 
 ```
@@ -802,6 +804,8 @@ Typographic apostrophes (’); a no-break space (U+00A0) before « : », « ? »
 Problem codes are the domain's (`domain/catalog`, `domain/units`): the developer uses exactly these codes; a code without a key renders the key (D-036), and the "every `t()` key exists" test covers templates. Tab titles: `exercises.title`, `exercise.new_title`, `variables.title`, `variable.new_title`; detail pages use the exercise name / variable label as `{page}` (base template accepts a ready text as well as a key).
 
 ### L3 — Header and navigation (`templates/_nav.html`, `base.css`, `components.css`)
+
+Superseded by « U2 — Header menus ».
 
 Task: reach the three management sections from any page. (Phone layout replaced from L5 by three rows: L5 — Tokens, components and header.) A third link « Séances types » → `/seances-types` (`section = "templates"`, `aria-current` on the list, new, and detail pages) does not fit beside the brand at 360 px: brand ≈ 150 + « Exercices » ≈ 80 + « Variables » ≈ 75 + « Séances types » ≈ 115 + 3 × 8 = 444 px for 328 px.
 
@@ -1503,6 +1507,8 @@ Removed: `home.empty_title`, `home.empty_text` (L1a placeholder). Implementation
 
 ### L5 — Tokens, components and header (`tokens.css`, `components.css`, `_nav.html`)
 
+The header part is superseded by « U2 — Header menus »; token added by U2: `--z-nav-panel: 10` (nav panel stacking).
+
 Design reasons: design note `docs/architecture/2026-11-03-l5-tracking.md`, "UI design". No new breakpoint.
 
 New tokens (chart series; each ≥ 4.5:1 on bg and surface, so text-grade and above the 3:1 non-text rule):
@@ -2103,6 +2109,8 @@ Design reasons, wireframes at 360 and 1280 px, states and focus: design note `do
 
 ### C1 — Header (`templates/_nav.html`)
 
+Superseded by « U2 — Header menus ».
+
 Tracking list gains « Objectifs » → `/objectifs` (`section = "goals"`, `aria-current="page"` on every `/objectifs…` page), after « Progression ». Phone row 2 is about 279 px of 328: one line. Tab order: skip link, brand, Historique, Progression, Objectifs, Exercices, Variables, Séances types, main.
 
 ### C1 — Settings: Profil (`GET /reglages`, `PATCH /reglages/profil`, `templates/settings.html`, `templates/settings_profile.html`)
@@ -2224,10 +2232,16 @@ A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` 
 
 Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`, « UI design ». In roadmap N3 and brief §4.4 / §4.6 / §8: no approval needed. No new dependency, script, colour, token or breakpoint; new files `pages/food_log.css`, `pages/recipes.css`. (This section sits before N1 only to keep parallel edits apart.)
 
-### N3 — Header (`templates/_nav.html`; supersedes the N1 phone header layout)
+### U2 — Header menus (`templates/_nav.html`, `web/navigation.py`; supersedes the N3, N1, B1, L5, L3 and L2 header layouts)
 
-- Tracking list: « Historique », « Progression », « Nutrition » (`/nutrition…`, `section = "nutrition"`), « Objectifs », « Corps » (B1). Merged design, superseding the B1 header where it differs (B1's one-line tracking list at 360 px no longer holds with five links, about 380 px of text for 328): below 40rem the tracking list is **two lines on purpose**, three links then two (`gap: 0 var(--space-2)`, `flex-wrap`, 277 px on line 1), never a horizontal scroll; from 40rem one line with the catalog list. The tab order is unchanged.
-- Catalog list: « Exercices », « Variables », « Séances types », « Aliments », « Recettes » (`/recettes…`, `section = "recipes"`). Below 40rem it is a native `<details class="site-nav__more">` whose `<summary class="site-nav__link">` reads « Catalogue » (one 48 px row); from 40rem the plain list. The `ul` is rendered twice and each copy hidden with `display: none` where it does not apply. Phone header: four 48 px rows (brand, two tracking lines, « Catalogue »), 193 px, not sticky; an open `<details>` adds its five rows below; one row at 1280 px.
+Design reasons and rejected options: `docs/architecture/2026-12-19-u2-grouped-navigation.md`; decisions D-260 to D-264.
+
+- Four native `<details class="site-nav__menu" name="site-nav">` menus, no script, none open on load: « Sport » (Historique, Séances types, Exercices, Variables), « Nutrition » (Journal, Aliments, Recettes, Plans, Exclusions), « Progression » (Progression, Objectifs, Corps), « Config » (Réglages, aiport). The one definition is `navigation.MENUS`; every listed page is two taps away (open a menu, tap a link).
+- Current marking from the path (`navigation.current`, longest prefix), not from a `section` key: the link has `aria-current="page"` (markup `<a class="site-nav__link" href="…" aria-current="page">`), its menu summary gets `site-nav__summary--current` (accent colour and an inset 3 px bottom bar, shown with the menu closed). `/` and unknown paths mark nothing. The open session page counts as Sport / Historique.
+- Phone (below 40rem): the summaries share one row under the brand (`justify-content: space-between`), at `--text-sm` semibold (`--text-base` did not fit 328 px), 48 px high, with a CSS chevron `::after` that turns when open. The nav row has the full gap `--space-2`. Header: two 48 px rows, 97 px at 360 px, not sticky.
+- Panel (`ul.site-nav__panel`): overlays the page, so the page does not move. Phone: `position: absolute` under the nav row, full width, `--color-bg`, 1 px `--color-divider` border, `z-index: var(--z-nav-panel)` (new token, 10). Links are 48 px rows (`padding-inline: var(--space-4)`); the current link has an inset 3 px bar on the inline start.
+- From 40rem: the summaries sit on the brand row after the brand (`--text-md`); each menu is `position: relative` and its panel opens under its summary (`min-width: 12rem`); the last menu's panel is right-aligned so it never overflows.
+- Keyboard and screen reader: Tab reaches the four summaries, then the links of an open menu; Enter / Space toggle. Esc and an outside tap do not close a menu (no script); the summary toggles it. `name="site-nav"` makes menus exclusive in Safari 17.2+ and Chromium 120+; older engines may leave several open (D-262). `layout.nav_label` stays the `nav` label.
 
 ### N3 — Day view (`GET /nutrition[/{date}]`, `GET /nutrition?date=`, `food_log_day.html`, `food_log_meal.html`, `food_log_totals.html`, `food_log_complete.html`)
 
@@ -2256,9 +2270,10 @@ Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`,
 
 | Key | Text |
 |---|---|
-| `nav.nutrition` | Nutrition |
 | `nav.recipes` | Recettes |
-| `nav.catalog` | Catalogue |
+| `nav.menu.sport` / `nav.menu.nutrition` / `nav.menu.progress` / `nav.menu.config` | Sport / Nutrition / Progression / Config (U2) |
+| `nav.journal` / `nav.plans` / `nav.exclusions` | Journal / Plans / Exclusions (U2) |
+| `nav.settings` / `nav.aiport` | Réglages / aiport (U2) |
 | `meal.breakfast` / `.lunch` / `.snack` / `.dinner` | Petit-déjeuner / Déjeuner / Collation / Dîner |
 | `precision.weighed` / `precision.estimated` | Pesé / Estimé |
 | `food_log.title` | Nutrition |
@@ -2364,6 +2379,8 @@ Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`,
 Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-b1-body.md`, « UI design ». Everything here is in roadmap B1 and brief §4.2 / §5: no approval needed. No new dependency, script, colour or breakpoint.
 
 ### B1 — Header (`templates/_nav.html`, `base.css`)
+
+Superseded by « U2 — Header menus ».
 
 Tracking list gains « Corps » → `/corps` (`section = "body"`, `aria-current="page"` on every `/corps…` page), after « Objectifs ». At 360 px the four links total about 299 px of text; below 40rem the tracking list alone uses a column gap of `--space-2` (8 px): 323 px of 328, one line; `flex-wrap: wrap` with no row gap stays as the designed fallback, so a further link (N1) goes to a second 48 px row, never a horizontal scroll. `.main--nav` uses `min-height`. Tab order: skip link, brand, Historique, Progression, Objectifs, Corps, Exercices, Variables, Séances types, main.
 
@@ -2489,6 +2506,8 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-n1-food-reference.md`, « UI design ». Everything here is in roadmap N1 and brief §4.4 / §5: no approval needed. No new dependency, script, colour, token or breakpoint. Foods pages link `catalog.css` then `pages/foods.css` (the new file); only `foods.css` is new.
 
 ### N1 — Header (`templates/_nav.html`)
+
+Superseded by « U2 — Header menus ».
 
 The catalog list gains « Aliments » → `/aliments` (`section = "foods"`, `aria-current="page"` on every `/aliments…` page), after « Séances types ». At 360 px the catalog row (302 px of 328) cannot take a fourth link: it wraps to a fourth 48 px row (header 193 px, not sticky; L5 `flex-wrap` rule, deterministic). From 40rem about 806 px: one row at 1280 px; below about 850 px the L2 fallback wraps the nav under the brand. Tab order: skip link, brand, Historique, Progression, Objectifs, Exercices, Variables, Séances types, Aliments, main.
 

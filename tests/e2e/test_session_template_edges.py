@@ -54,35 +54,58 @@ def fresh_template(live_app: LiveApp) -> tuple[int, int, int]:
     return created, fixed, menu
 
 
-def test_header_takes_four_rows_on_the_phone_without_overflow(watched: Watched, live_app: LiveApp) -> None:
-    """N3 header (docs/ui-spec.md "N3 — Header", superseding L5 / B1 / N1): phone = brand, tracking
-    links on two lines (3 + 2), then the « Catalogue » summary; one row wide with the catalog list."""
+def test_header_menus_fit_on_one_row(watched: Watched, live_app: LiveApp) -> None:
+    """U2 header (docs/ui-spec.md "U2 — Header menus"): at 360 px the four summaries share one row
+    under the brand and the closed header stays within 193 px; from 40rem they sit on the brand row."""
     page = watched.page
     created, _, _ = fresh_template(live_app)
+    width = page.viewport_size["width"] if page.viewport_size else 0
     for path in ("/seances-types", "/seances-types/nouvelle", f"/seances-types/{created}", "/exercices"):
         page.goto(live_app.url + path)
         brand = page.locator(".brand").bounding_box()
-        nav = page.locator(".site-nav").bounding_box()
-        assert brand is not None and nav is not None
-        width = page.viewport_size["width"] if page.viewport_size else 0
-        links = page.locator(".site-nav__list--tracking a")
-        tops = {round(links.nth(i).bounding_box()["y"]) for i in range(links.count())}  # type: ignore[index]
-        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), path
+        header = page.locator(".site-header").bounding_box()
+        summaries = page.locator(".site-nav__summary")
+        assert brand is not None and header is not None and summaries.count() == 4, path
+        boxes = [summaries.nth(i).bounding_box() for i in range(4)]
+        assert all(b is not None for b in boxes), path
+        tops = {round(b["y"]) for b in boxes if b}
+        measured = (path, width, header["height"], [(round(b["x"]), round(b["width"])) for b in boxes if b])
+        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), measured
+        assert all(b["height"] >= 48 for b in boxes if b), measured
+        assert all(b["x"] >= 0 and b["x"] + b["width"] <= width for b in boxes if b), measured
+        assert len(tops) == 1, measured  # one row at both widths
+        gaps = [nxt["x"] - (cur["x"] + cur["width"]) for cur, nxt in itertools.pairwise(boxes) if cur and nxt]
+        assert all(gap >= 8 for gap in gaps), (gaps, measured)  # visible gap between adjacent summaries
         if width < 640:
-            assert nav["y"] >= brand["y"] + brand["height"] - 1, path
-            assert nav["x"] + nav["width"] <= width, path
-            assert len(tops) == 2, path
-            summary = page.locator(".site-nav__more > summary")
-            assert summary.is_visible() and not page.locator(".site-nav__list--catalog").is_visible(), path
-            box = summary.bounding_box()
-            assert box is not None and box["height"] >= 48 and box["y"] > max(tops), path
+            assert min(tops) >= brand["y"] + brand["height"] - 1, measured
+            assert header["height"] <= 193, measured
         else:
-            assert abs(nav["y"] - brand["y"]) < brand["height"], path  # one row
-            catalog = page.locator(".site-nav__list--catalog a")
-            assert not page.locator(".site-nav__more").is_visible(), path
-            catalog_tops = {round(catalog.nth(i).bounding_box()["y"]) for i in range(catalog.count())}  # type: ignore[index]
-            assert len(tops) == 1 and catalog_tops == tops, path
+            assert abs(min(tops) - brand["y"]) < brand["height"], measured
+        assert page.locator(".site-nav__menu[open]").count() == 0, path
         assert_clean(watched)
+
+
+def test_open_panel_overlays_the_page_with_large_links_inside_the_viewport(
+    watched: Watched, live_app: LiveApp
+) -> None:
+    page = watched.page
+    page.goto(live_app.url + "/exercices")
+    width = page.viewport_size["width"] if page.viewport_size else 0
+    before = page.locator("h1").bounding_box()
+    for index in (0, 3):  # first and last menu: the last panel is aligned to the right edge
+        summary = page.locator(".site-nav__summary").nth(index)
+        summary.click()
+        links = page.locator(".site-nav__menu[open] .site-nav__link")
+        assert links.count() > 0
+        for i in range(links.count()):
+            box = links.nth(i).bounding_box()
+            assert box is not None and box["height"] >= 48, (index, i, box)
+            assert box["x"] >= 0 and box["x"] + box["width"] <= width, (index, i, box, width)
+        assert page.locator("h1").bounding_box() == before  # overlay: the page does not move
+        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+        summary.click()
+        expect(page.locator(".site-nav__menu[open]")).to_have_count(0)
+    assert_clean(watched)
 
 
 def test_refused_create_marks_the_name_and_focuses_it(watched: Watched, live_app: LiveApp) -> None:

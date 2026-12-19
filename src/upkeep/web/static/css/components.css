@@ -122,14 +122,6 @@
 
 /* ---- L2 components (docs/ui-spec.md, L2 — Header and navigation, L2 — Components) ---- */
 
-.site-nav__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--target-gap);
-  padding: 0;
-  list-style: none;
-}
-
 .site-nav__link {
   display: inline-flex;
   align-items: center;
@@ -148,38 +140,102 @@
 
 .site-nav__link[aria-current="page"] {
   color: var(--color-accent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+/* U2 (D-261): four native <details> menus. Phone: one row under the brand, the open panel is an
+   absolute full-width column overlaying the page (the page does not move). From 40rem the menus
+   sit on the brand row and each panel opens under its own summary. */
+.site-nav {
+  position: relative;
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+
+.site-nav__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+
+.site-nav__summary::-webkit-details-marker {
+  display: none;
+}
+
+.site-nav__summary::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.site-nav__menu[open] > .site-nav__summary::after {
+  transform: rotate(-135deg);
+}
+
+.site-nav__summary:hover {
+  text-decoration: underline;
+}
+
+.site-nav__summary--current {
+  color: var(--color-accent);
   box-shadow: inset 0 -3px 0 var(--color-accent);
 }
 
-@media (min-width: 40rem) {
-  .site-nav__link {
-    padding-inline: var(--space-2);
-  }
+.site-nav__panel {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: var(--z-nav-panel);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-bg);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
 }
 
-/* L5 / N3: two link groups (tracking, then catalog). Below 40rem the nav takes its own row under
-   the brand and is a column: the tracking list on two 48 px lines, then the « Catalogue »
-   summary (four header rows in all); each list wraps as the fallback for a wide system font. From 40rem both lists sit
-   on one row, --space-6 apart. */
-.site-nav {
+.site-nav__panel .site-nav__link {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-6);
+  justify-content: flex-start;
+  padding-inline: var(--space-4);
 }
 
-@media (max-width: 39.999rem) {
+@media (min-width: 40rem) {
   .site-nav {
-    flex-basis: 100%;
-    flex-direction: column;
+    flex: 0 1 auto;
+    justify-content: flex-start;
   }
 
-  .site-nav__list {
-    gap: var(--space-4);
+  .site-nav__menu {
+    position: relative;
   }
 
-  /* N3: five tracking links wrap as three then two, --space-2 between them, no row gap. */
-  .site-nav__list--tracking {
-    gap: 0 var(--space-2);
+  .site-nav__summary {
+    padding-inline: var(--space-2);
+    font-size: var(--text-md);
+  }
+
+  .site-nav__panel {
+    inset-inline: 0 auto;
+    min-width: 12rem;
+    width: max-content;
+  }
+
+  .site-nav__menu:last-child > .site-nav__panel {
+    inset-inline: auto 0;
   }
 }
 
@@ -574,29 +630,6 @@ textarea.input {
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
   text-align: center;
-}
-
-/* N3: the catalog list is a native <details> « Catalogue » below 40rem and the plain list from
-   40rem; each copy is display: none where it does not apply (never twice in the tab order). */
-.site-nav__more > summary {
-  cursor: pointer;
-}
-
-.site-nav__more > .site-nav__list {
-  flex-direction: column;
-  gap: 0;
-}
-
-@media (max-width: 39.999rem) {
-  .site-nav__list--catalog {
-    display: none;
-  }
-}
-
-@media (min-width: 40rem) {
-  .site-nav__more {
-    display: none;
-  }
 }
 
 /* E1: the day energy panel and the session energy section (docs/ui-spec.md "E1 — "). */

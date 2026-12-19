@@ -79,15 +79,14 @@ def test_variable_pages_render_clean(watched: Watched, live_server: str) -> None
     assert_clean(watched)
     expect(page.locator(".enum-value")).to_have_count(10)
     page.goto(live_server + "/variables")
-    expect(page.get_by_role("link", name=TEXT("nav.variables"), exact=True)).to_have_attribute(
-        "aria-current", "page"
-    )
+    expect(page.locator('.site-nav__link[href="/variables"]')).to_have_attribute("aria-current", "page")
     # exact title: « Siège 1 » must not match « Siège 11 » created by another test
     expect(page.get_by_role("link", name=re.compile(rf"^{re.escape(label)} "))).to_be_visible()
     assert_clean(watched)
     brand = page.locator(".brand").bounding_box()
     title = page.locator("h1").bounding_box()
     assert brand is not None and title is not None and brand["x"] == pytest.approx(title["x"], abs=1)
+    page.locator(".site-nav__summary", has_text=TEXT("nav.menu.sport")).click()  # U2: links are in menus
     for link in ("nav.exercises", "nav.variables"):
         box = page.get_by_role("link", name=TEXT(link), exact=True).bounding_box()
         assert box is not None and box["height"] >= 48

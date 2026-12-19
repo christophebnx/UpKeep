@@ -241,6 +241,8 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | User id of the paired device in a route | `web/auth.device_user` |
 | User-facing strings | `web/locale.Catalog` (`web/locales/fr.json`) |
 | Render a page or fragment | `web/rendering.render` |
+| Header menus (the one ordered list of menus and links) and the current menu and link of a path (U2, D-260) | `web/navigation` (`MENUS`, `current`), rendered by `web/templates/_nav.html` |
+| Fixed test clock and pairing a test device (`FIXED_NOW`, `pair_device`) | `tests/support/devices.py` (used by `tests/conftest.py`) |
 | Values in display units in pages (number + unit text) | `web/display.Display` (`show` in templates) |
 | Text of an indicative target (« 4 × 6–8 ») | `web/display.Display.target` |
 | An int a template prints directly, grouped (D-200); `int` placeholders of a catalog string are grouped by `web/locale.Catalog.text` | `web/display.Display.number`, `web/locale.Catalog.text` |
