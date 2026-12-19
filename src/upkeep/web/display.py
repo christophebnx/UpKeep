@@ -167,6 +167,10 @@ class Display:
         """A whole number as shown (thousands grouped, D-200): for an int a template prints."""
         return units.format(units.INT, value).number_text
 
+    def file_size(self, size: int) -> str:
+        """A file size in whole mebibytes (floor, at least 1), « 25 Mo » (S1)."""
+        return self._catalog.text("voice_memo.size", mebibytes=max(1, size // (1024 * 1024)))
+
     def target(self, target: Target) -> str:
         """The one text of an indicative target (D-059; examples in docs/ui-spec.md "L3 — Target
         text"): sets, then the parts in the order duration, distance, reps joined by « / », then the

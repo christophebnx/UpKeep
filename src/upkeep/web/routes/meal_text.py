@@ -34,6 +34,7 @@ from upkeep.web.ai import (
     require_llm,
     text,
     timeout_ms,
+    voice_memo,
 )
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
@@ -148,6 +149,7 @@ def capture_page(request: Request, date: str | None = None, repas: str | None = 
         values=_capture_values(request, date, repas),
         meals=MEALS,
         recent=service.recent(requests.engine(request), device_user(request)),
+        voice_memo=voice_memo(request, "meal"),
     )
     return render(request, "meal_text.html", context)
 

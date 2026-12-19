@@ -1,0 +1,6 @@
+{# The text field wrapper of the capture forms (S1): one template renders it, in the form and, after a
+   transcription, out of band (`oob`). `subject` picks the label and hint (`meal` / `session`). #}
+{% from "_fields.html" import dictation_textarea %}
+<div class="field" id="texte-champ"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
+  {{ dictation_textarea("texte-saisie", "text", values.text, t(subject ~ "_text.text_label"), t(subject ~ "_text.text_hint"), errors) }}
+</div>
