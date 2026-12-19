@@ -9,7 +9,7 @@ Order N6 ∥ N7 ∥ N8 → R5; decision ranges and revision in `docs/roadmap.md`
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | N6 Quantities by portion count | in progress | | Sub-session, branch `claude/upkeep-n6` |
-| N7 Macro charts: eaten against available | in progress | | Sub-session, branch `claude/upkeep-n7` |
+| N7 Macro charts: eaten against available | done | c50664a | Built in sub-session (branch `claude/upkeep-n7`): « Macros » page (`/macros`, `/macros/{date}`, `/macros/semaine[/{date}]`, JSON under `/api/macros/`) in the Progression menu and linked from the plan panel; day chart in % of target with absolute texts, week chart per macro with daily targets and week totals; one composition `services/nutrition_days.nutrition_days_in` shared with G1; `web/charts.category_json`. D-330–D-335.<br>Tests after merge: 5521 passed, 377 skipped; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: plan panel wording « Restant : 700 kcal » / « Dépassé de 200 kcal »; week total counts only days with entries and a target; bars in % of target; incomplete days hollow. For R5: fold `day_panels` onto `nutrition_days_in`. |
 | N8 Logged energy balance on the goal page | in progress | | Sub-session, branch `claude/upkeep-n8`; 7 700 kcal/kg and goal page placement chosen by the user |
 | R5 Release 2.3.0 | todo | | |
 
