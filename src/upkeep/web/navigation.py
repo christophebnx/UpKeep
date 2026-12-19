@@ -65,6 +65,7 @@ MENUS: tuple[Menu, ...] = (
             _link("progress", "/progression", "nav.progress", "/rm"),
             _link("goals", "/objectifs", "nav.goals"),
             _link("body", "/corps", "nav.body"),
+            _link("macros", "/macros", "nav.macros"),
         ),
     ),
     Menu(

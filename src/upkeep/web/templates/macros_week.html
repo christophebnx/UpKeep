@@ -1,0 +1,85 @@
+{# « Macros », one week (docs/ui-spec.md "N7 — Macros"): per macro, the week total, what it counts,
+   a chart and its data table. Context: week (services.macros.MacrosWeek), sections, last_day,
+   is_this_week, any_chart, any_data. #}
+{% extends "base.html" %}
+{% from "_macro_cells.html" import eaten_text, target_text, gap_text %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/food_log.css"><link rel="stylesheet" href="/static/css/pages/progress.css"><link rel="stylesheet" href="/static/css/pages/macros.css">{% endblock %}
+{% block scripts %}{% if any_chart %}
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/js/progress-chart.js" defer></script>
+{% endif %}{% endblock %}
+{% block content %}
+{% set first = week.monday.isoformat() %}
+<div class="macros-page">
+<div class="macros-head">
+  <h1>{{ t("macros.title") }}</h1>
+  <p class="day-title">{{ t("macros.week_heading", first=show.short_date(first), last=show.short_date(last_day.isoformat())) }}</p>
+  <nav class="week-nav" aria-label="{{ t('macros.week_nav') }}">
+    {% if week.previous_monday %}<a class="button" href="/macros/semaine/{{ week.previous_monday.isoformat() }}"><span aria-hidden="true">‹</span> {{ t("macros.prev_week") }}</a>{% endif %}
+    {% if is_this_week %}
+    <span class="day-nav__today" aria-current="page">{{ t("macros.this_week") }}</span>
+    {% else %}
+    <a class="button" href="/macros/semaine">{{ t("macros.this_week") }}</a>
+    {% endif %}
+    {% if week.next_monday %}<a class="button" href="/macros/semaine/{{ week.next_monday.isoformat() }}">{{ t("macros.next_week") }} <span aria-hidden="true">›</span></a>{% endif %}
+  </nav>
+</div>
+{% if not any_data %}
+<p class="muted">{{ t("macros.week_nothing") }}</p>
+{% endif %}
+{% for section in sections if any_data %}
+{% set key = section.key %}
+{% set total = section.total %}
+<section class="section macro-section" aria-labelledby="macro-{{ key }}">
+  <h2 id="macro-{{ key }}">{{ show.plan_label(key) }}</h2>
+  {% if not section.data %}
+  <p class="muted">{{ t("macros.week_nothing") }}</p>
+  {% else %}
+  <p class="macro-total"><span class="macro-total__label">{{ t("macros.week_total") }}</span>
+    {% if total.judgement %}
+    <span class="macro-total__value">{{ show.plan_progress(total.judgement) }}</span>
+    <span class="macro-total__state">{{ show.judgement(total.judgement) }}{% if total.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</span>
+    {% elif total.eaten_only is not none %}
+    <span class="macro-total__value">{{ show.nutrient(key, total.eaten_only) }}{% if total.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</span>
+    <span class="macro-total__state">{{ t("macros.no_target") }}</span>
+    {% endif %}
+  </p>
+  {% if total.counted %}<p class="macro-basis muted">{{ show.macro_basis(total) }}</p>{% endif %}
+  {% if total.without_entries %}<p class="macro-basis muted">{{ t("macros.week_without_entries", days=show.macro_excluded(total.without_entries)) }}</p>{% endif %}
+  {% if total.without_target %}<p class="macro-basis muted">{{ t("macros.week_without_target", days=show.macro_excluded(total.without_target)) }}</p>{% endif %}
+  {% if section.chart %}
+  <ul class="chart-legend">
+    <li class="chart-legend__item chart-legend__item--1 chart-legend__item--bar">{{ t("macros.chart.eaten") }}</li>
+    {% if total.open_days %}<li class="chart-legend__item chart-legend__item--1 chart-legend__item--hollow">{{ t("macros.chart.eaten_open") }}</li>{% endif %}
+    <li class="chart-legend__item chart-legend__item--2 chart-legend__item--mark">{{ t("macros.chart.target") }}</li>
+  </ul>
+  <figure class="chart-figure">
+    <div class="chart chart--macro-week" hidden><canvas data-chart-src="/api/macros/semaine/{{ first }}?nutriment={{ key }}" role="img" aria-labelledby="macro-{{ key }} resume-{{ key }}"></canvas></div>
+    <p class="chart__error" data-chart-error hidden>{{ t("macros.chart.error") }}</p>
+    <figcaption id="resume-{{ key }}" class="muted">{{ t("macros.week_chart_summary") }}</figcaption>
+  </figure>
+  {% endif %}
+  <details class="chart-data">
+    <summary class="chart-data__summary">{{ t("macros.chart.table_toggle") }}</summary>
+    <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="donnees-{{ key }}">
+      <table class="data-table">
+        <caption id="donnees-{{ key }}" class="visually-hidden">{{ t("macros.chart.table_caption") }}</caption>
+        <thead><tr><th scope="col">{{ t("macros.column.day") }}</th><th scope="col" class="num">{{ t("macros.column.eaten") }}</th><th scope="col" class="num">{{ t("macros.column.target") }}</th><th scope="col" class="num">{{ t("macros.column.gap") }}</th><th scope="col">{{ t("macros.column.state") }}</th></tr></thead>
+        <tbody>
+          {% for day in week.days %}
+          <tr>
+            <th scope="row"><a class="inline-link" href="/macros/{{ day.local_date.isoformat() }}">{{ show.macro_day_label(day.local_date.isoformat()) }}</a></th>
+            <td class="num">{{ eaten_text(key, day) }}</td><td class="num">{{ target_text(key, day) }}</td><td class="num">{{ gap_text(key, day) }}</td>
+            <td>{% if day.eaten is none %}{{ t("macros.state.empty") }}{% elif day.complete %}{{ t("macros.state.complete") }}{% else %}{{ t("macros.state.open") }}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
+</section>
+{% endfor %}
+</div>
+{% endblock %}

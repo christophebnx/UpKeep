@@ -87,7 +87,7 @@ def test_progress_menu_holds_body_and_targets_are_large(watched: Watched, seeded
         "() => [...document.querySelectorAll('.site-nav__menu[open] .site-nav__link')]"
         ".map((a) => a.getBoundingClientRect().height)"
     )
-    assert len(heights) == 3 and min(heights) >= 48, heights
+    assert len(heights) == 4 and min(heights) >= 48, heights
     expect(page.locator('.site-nav__link[href="/corps"]')).to_have_attribute("aria-current", "page")
     for selector in ("#corps-poids-moins", "#corps-poids-plus", "#corps-enregistrer"):
         box = page.locator(selector).bounding_box()

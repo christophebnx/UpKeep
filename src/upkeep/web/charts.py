@@ -5,6 +5,7 @@ decide the axis, the unit and the series labels; `static/js/progress-chart.js` d
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from upkeep.domain import units
@@ -18,6 +19,7 @@ SCALES = {
     units.DURATION: "duration",
     units.PERCENT: "decimal",
     units.LENGTH: "decimal",
+    units.NUTRIENT: "decimal",
 }
 """Value kind of the main series → how the chart writes the axis ticks: decimals with the `fr`
 locale, whole counts (`count`), or durations m:ss / h:mm:ss (`duration`)."""
@@ -62,6 +64,24 @@ def _titles(show: Display, dates: list[str]) -> list[str]:
     return [show.local_date(day) for day in dates]
 
 
+def _frame(
+    catalog: Any, *, axis_key: str, unit_key: str | None, kind: str, step: int | None
+) -> dict[str, Any]:
+    """The chart JSON's frame shared by every chart: the separators, the unit and axis texts, the
+    tooltip pattern, the axis scale of the main series' value `kind` and the duration tick `step`."""
+    unit = catalog.text(unit_key) if unit_key else ""
+    tooltip = catalog.text("progress.chart_tooltip", label="{label}", value="{value}", unit=unit).rstrip()
+    return {
+        "group": units.THOUSANDS_SEPARATOR,
+        "decimal": units.DECIMAL_MARK,
+        "unit": unit,
+        "axis": catalog.text(axis_key),
+        "tooltip": tooltip,
+        "scale": SCALES.get(kind, "count"),
+        "step": step,
+    }
+
+
 def chart_json(
     show: Display,
     catalog: Any,
@@ -89,21 +109,74 @@ def chart_json(
             "group": units.THOUSANDS_SEPARATOR,
             "decimal": units.DECIMAL_MARK,
         }
-    unit = catalog.text(unit_key) if unit_key else ""
-    tooltip = catalog.text("progress.chart_tooltip", label="{label}", value="{value}", unit=unit).rstrip()
     dates, values = aligned(series)
     return {
-        "group": units.THOUSANDS_SEPARATOR,
-        "decimal": units.DECIMAL_MARK,
-        "unit": unit,
-        "axis": catalog.text(axis_key),
-        "tooltip": tooltip,
-        "scale": SCALES.get(series[0].unit_kind, "count"),
-        "step": _duration_step(series),
+        **_frame(
+            catalog,
+            axis_key=axis_key,
+            unit_key=unit_key,
+            kind=series[0].unit_kind,
+            step=_duration_step(series),
+        ),
         "titles": _titles(show, dates),
         "labels": [show.short_date(day) for day in dates],
         "series": [
             _series_json(label_of(item), item, item_values, step_of(item))
             for item, item_values in zip(series, values, strict=True)
         ],
+    }
+
+
+@dataclass(frozen=True)
+class CategorySeries:
+    """One series of a category chart (N7, D-334): `kind` is `bars` or `target` (also `line` or
+    `points`); `values` are canonical, one per label, None for nothing drawn (never 0); `texts`
+    override the default tooltip texts; `open[i]` draws bar i hollow (a day not marked complete)."""
+
+    label: str
+    kind: str
+    unit_kind: str
+    values: Sequence[int | None]
+    texts: Sequence[str | None] | None = None
+    open: Sequence[bool] | None = None
+
+
+def _category_series_json(item: CategorySeries) -> dict[str, Any]:
+    texts = item.texts or [
+        None if value is None else units.column_number(item.unit_kind, value) for value in item.values
+    ]
+    found: dict[str, Any] = {
+        "label": item.label,
+        "kind": item.kind,
+        "values": [
+            None if value is None else units.chart_number(item.unit_kind, value) for value in item.values
+        ],
+        "texts": list(texts),
+    }
+    if item.open is not None:
+        found["open"] = list(item.open)
+    return found
+
+
+def category_json(
+    catalog: Any,
+    *,
+    labels: Sequence[str],
+    titles: Sequence[str],
+    series: Sequence[CategorySeries],
+    axis_key: str,
+    unit_key: str | None,
+    horizontal: bool = False,
+) -> dict[str, Any]:
+    """A chart over named categories (the days of a week, the macros of a day) with bars and target
+    markers (N7): the same frame as `chart_json`, the `labels` as given, `titles` for the tooltips,
+    `index_axis` `y` when `horizontal`, and `zero` (the value axis starts at 0)."""
+    kind = series[0].unit_kind if series else ""
+    return {
+        **_frame(catalog, axis_key=axis_key, unit_key=unit_key, kind=kind, step=None),
+        "index_axis": "y" if horizontal else "x",
+        "zero": True,
+        "titles": list(titles),
+        "labels": list(labels),
+        "series": [_category_series_json(item) for item in series],
     }

@@ -1,0 +1,112 @@
+/* N7 — Macros (docs/ui-spec.md "N7 — Macros"): head, week navigation, week totals, chart sizes and
+   the legend swatches of the bar kinds. Tokens only; rows, day navigation, charts and data tables
+   come from food_log.css, progress.css and components.css. */
+.macros-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.macros-head h1,
+.macros-head p {
+  margin: 0;
+}
+
+.week-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--target-gap);
+  align-items: center;
+}
+
+.week-nav .button {
+  min-height: var(--target-min);
+  justify-content: center;
+}
+
+.macros-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.macro-section {
+  margin-top: var(--space-5);
+}
+
+.macro-total {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+
+.macro-total__label {
+  grid-column: 1 / -1;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.macro-total__value {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.macro-total__state {
+  align-self: center;
+  text-align: right;
+}
+
+.macro-basis {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+
+.chart--macro-day {
+  height: 13.75rem;
+}
+
+.chart--macro-week {
+  height: 15rem;
+}
+
+@media (min-width: 64rem) {
+  .chart--macro-day,
+  .chart--macro-week {
+    height: 16.25rem;
+  }
+}
+
+/* Legend swatches: a bar, a hollow bar (a day not marked complete) and a target marker. */
+.chart-legend__item--bar::before {
+  content: "■" / "";
+}
+
+.chart-legend__item--mark::before {
+  content: "▬" / "";
+}
+
+.chart-legend__item--hollow::before {
+  content: "□" / "";
+}
+
+/* The week table has five columns: tighter cells and wrapping texts so it fits 328 px at 360. */
+.macros-page .data-table th,
+.macros-page .data-table td {
+  padding: var(--space-2) var(--space-1);
+}
+
+.macros-page .data-table .num {
+  white-space: normal;
+}
+
+.macros-page .data-table td:last-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.macro-day-open {
+  margin-top: var(--space-4);
+}
