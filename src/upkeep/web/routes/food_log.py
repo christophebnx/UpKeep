@@ -167,7 +167,6 @@ def _context(request: Request, view: DayView, **overrides: Any) -> dict[str, Any
         "complete_focus": None,
         "announce": None,
         "oob": False,
-        "section": "nutrition",
     }
     return {**context, **overrides}
 

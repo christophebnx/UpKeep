@@ -95,7 +95,7 @@ def _results_context(request: Request, q: str, show_archived: bool) -> dict[str,
 def foods_page(request: Request, q: str = "", archives: str | None = None) -> HTMLResponse:
     """The food list with its search box (the personal foods when the search is empty)."""
     context = _results_context(request, q[:TEXT_MAX], archives == "1")
-    return render(request, "foods.html", {**context, "title_key": "foods.title", "section": "foods"})
+    return render(request, "foods.html", {**context, "title_key": "foods.title"})
 
 
 @router.get(SEARCH_PATH, response_class=HTMLResponse)
@@ -185,7 +185,7 @@ def food_form_context(request: Request, **overrides: Any) -> dict[str, Any]:
 @router.get(LIST_PATH + "/nouveau", response_class=HTMLResponse)
 def new_food(request: Request) -> HTMLResponse:
     """The create form."""
-    context = _context(request, None, title_key="food.new_title", section="foods")
+    context = _context(request, None, title_key="food.new_title")
     return render(request, "food_new.html", context)
 
 
@@ -213,9 +213,7 @@ def copy_food_page(request: Request, food_id: RowId) -> HTMLResponse:
     """The create form prefilled with a CIQUAL food's values (nothing is written until saved)."""
     detail = foods.copy_form(requests.engine(request), device_user(request), food_id)
     title = requests.text(request, "food.copy_title", name=detail.food.name)
-    return render(
-        request, "food_copy.html", _copy_context(request, detail, page_title=title, section="foods")
-    )
+    return render(request, "food_copy.html", _copy_context(request, detail, page_title=title))
 
 
 @router.post(LIST_PATH + "/{food_id}/copie", response_class=HTMLResponse)
@@ -242,7 +240,7 @@ def food_page(request: Request, food_id: RowId) -> Response:
     except NotFoundError:
         recipes.get(requests.engine(request), device_user(request), food_id)  # not a recipe either: 404
         return RedirectResponse(f"/recettes/{food_id}", status_code=303)
-    context = _context(request, detail, page_title=detail.food.name, section="foods")
+    context = _context(request, detail, page_title=detail.food.name)
     return render(request, "food.html", context)
 
 

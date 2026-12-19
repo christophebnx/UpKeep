@@ -97,7 +97,6 @@ def _context(request: Request, view: RecipeView | None, **overrides: Any) -> dic
         "alias_value": "",
         "alias_errors": NO_ERRORS,
         "creating": False,
-        "section": "recipes",
     }
     if view is not None:
         context["detail"] = SimpleNamespace(
@@ -114,7 +113,7 @@ def recipes_page(request: Request, archives: str | None = None) -> HTMLResponse:
     """The recipe list (live ones, or the archived ones with `?archives=1`)."""
     archived = archives == "1"
     found = recipes.list_recipes(requests.engine(request), device_user(request), archived=archived)
-    context = {"recipes": found, "archived": archived, "title_key": "recipes.title", "section": "recipes"}
+    context = {"recipes": found, "archived": archived, "title_key": "recipes.title"}
     return render(request, "recipes.html", context)
 
 

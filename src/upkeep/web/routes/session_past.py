@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from upkeep.domain.catalog import CatalogError
+from upkeep.domain.vocabulary import SESSION_LOCATIONS
 from upkeep.services import sessions
 from upkeep.web import requests
 from upkeep.web.auth import device_user
@@ -42,7 +43,7 @@ class PastBody(BaseModel):
 
 def _context(request: Request, location: str | None, values: dict[str, str], **extra: Any) -> dict[str, Any]:
     page = sessions.past_page(requests.engine(request), device_user(request))
-    chosen = location if location in ("gym", "home") else page.location
+    chosen = location if location in SESSION_LOCATIONS else page.location
     context: dict[str, Any] = {
         "page": page,
         "location": chosen,

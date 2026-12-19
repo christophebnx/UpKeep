@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse
 
 from upkeep.domain import stt as rules
 from upkeep.domain.ai_answer import TEXT_MAX
+from upkeep.domain.vocabulary import RAW_INPUT_SUBJECTS
 from upkeep.services import voice_memo as service
 from upkeep.services.stt import Transcript
 from upkeep.services.voice_memo import TranscriptionError, VoiceMemo
@@ -23,9 +24,8 @@ from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS
 from upkeep.web.rendering import render
+from upkeep.web.security import UPLOAD_PATH
 from upkeep.web.uploads import read_voice_memo
-
-SUBJECTS = frozenset({"meal", "session"})
 
 router = APIRouter(dependencies=[Depends(require_stt)])
 
@@ -37,12 +37,12 @@ def _answer(
     return render(request, "voice_memo_answer.html", values)
 
 
-@router.post("/memo-vocal", response_class=HTMLResponse)
+@router.post(UPLOAD_PATH, response_class=HTMLResponse)
 async def transcribe_memo(request: Request) -> HTMLResponse:
     """Transcribe the uploaded memo → the memo form (and the merged text field on success)."""
     memo, fields = await read_voice_memo(request)
     subject = fields.get("cible")
-    if subject not in SUBJECTS:
+    if subject not in RAW_INPUT_SUBJECTS:
         raise HTTPException(status_code=422)
     existing = fields.get("text", "")[:CAPTURE_BODY_MAX]
     context = {"voice_memo": await run_in_threadpool(voice_memo, request, subject)}

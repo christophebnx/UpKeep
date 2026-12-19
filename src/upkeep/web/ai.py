@@ -71,10 +71,9 @@ def redirect(url: str) -> Response:
     return Response(status_code=204, headers={"HX-Redirect": url})
 
 
-def base_context(request: Request, section: str, **overrides: Any) -> dict[str, Any]:
-    """The context every AI page starts from: section, long timeout, no errors, no announcement."""
+def base_context(request: Request, **overrides: Any) -> dict[str, Any]:
+    """The context every AI page starts from: long timeout, no errors, no announcement."""
     context: dict[str, Any] = {
-        "section": section,
         "timeout_ms": timeout_ms(request),
         "errors": NO_ERRORS,
         "row_errors": {},

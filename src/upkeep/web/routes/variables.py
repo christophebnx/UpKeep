@@ -99,7 +99,6 @@ def _form_context(
     for_exercise: tuple[int, str] | None = None,
 ) -> dict[str, Any]:
     return {
-        "section": "variables",
         "detail": detail,
         "form": values,
         "errors": errors,
@@ -151,7 +150,6 @@ def list_variables(request: Request, archivees: str | None = None) -> HTMLRespon
     )
     context = {
         "title_key": "variables.title",
-        "section": "variables",
         "groups": [(scope, [v for v in found if v.draft.scope == scope]) for scope in ("set", "setting")],
         "show_archived": show_archived,
         "empty": not found,

@@ -83,7 +83,7 @@ def aiport_page(request: Request) -> HTMLResponse:
     page = requests.aiport(request).page(device_user(request))
     context = {
         **_form_context(page, _stored_texts(page)),
-        **ai.base_context(request, "settings"),
+        **ai.base_context(request),
         "title_key": "aiport_settings.title",
     }
     return render(request, "settings_aiport.html", context)

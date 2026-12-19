@@ -885,3 +885,12 @@ Architect decision, 2026-12-19. Refines D-166, D-217 and D-218 (the text field k
 
 **D-295 — Tests never call aiport: `tests/support/fake_stt.py` scripts `transcribe` and `stt_profiles`, `tests/fixtures/audio/memo.m4a` is a few bytes, `httpx.MockTransport` pins the multipart request and every status mapping; the security tests prove, over every non-GET route of the app, that a multipart body is refused except on `POST /memo-vocal` and that 64 KiB holds everywhere else; a parser test proves no temporary file is created. The live test `test_a_real_aiport_transcribes_a_memo` is `live`, skipped without `UPKEEP_LIVE_AIPORT_STT_PROFILE`, and sends `UPKEEP_LIVE_AIPORT_STT_AUDIO` when set, else a one-second silent WAV generated in the test.**
 Architect decision, 2026-12-19. Extends D-167 (env-only live settings, excluded by default) and invariant 5.
+
+**D-300 — `/seance-passee` (L7) marks Sport / Historique in the header, like `/seances/…` and `/seance-texte…`: `web/navigation` gives the history link the prefixes `/historique`, `/seances`, `/seance-texte`, `/seance-passee`.**
+Release decision (R4 audit), 2026-12-19. Amends D-263: U2 and L7 were built in parallel, so the page that logs a session after the fact marked no menu. It is a training page reached from home and the history, as the session report page is.
+
+**D-301 — « Tester la connexion » checks a voice-only setup (URL, key and STT profile, no model alias): the text line reports `incomplete` without a call and the dictation line checks the profile against `GET /api/stt/profiles` as usual. Only a setup that is neither text-ready nor voice-ready makes no call (`incomplete` / `not_run`).**
+Release decision (R4 audit), 2026-12-19. Amends D-274: since S1 a voice-only setup is valid (`AiportConfig.stt_ready` does not need the alias), but the check stopped at the missing alias and never tested the profile.
+
+**D-302 — Routes no longer pass a `section` key to the templates: the current menu and link come from the request path only (D-260). The `section` parameter of `web/ai.base_context` is removed.**
+Release decision (R4 audit), 2026-12-19. Completes D-260; no visible change. The brand's `aria-current` on home still comes from the `current` key of the home route (kept: one page, one key).

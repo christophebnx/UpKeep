@@ -25,7 +25,6 @@ from upkeep.web.rendering import render
 
 router = APIRouter()
 
-SECTION = "nutrition"
 EXCLUSIONS = "/exclusions"
 TEXT_MAX = 200
 TERM_FORM_ID = "exclusion-terme-formulaire"
@@ -58,7 +57,6 @@ def _list_context(request: Request, **overrides: Any) -> dict[str, Any]:
         "term_text": "",
         "term_kind": EXCLUSION_KINDS[0],
         "oob": False,
-        "section": SECTION,
     }
     return {**context, **overrides}
 
