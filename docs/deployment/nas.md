@@ -87,7 +87,7 @@ calendar:
 
 `public_host` must be exactly the host name typed in the browser: other `Host` headers are refused, and the device cookie is bound to that name. `time_zone` gives each session its local date and the times shown on its pages; it does not depend on the NAS's own zone (D-065). Write booleans as `true` / `false`. Duplicate keys, unknown keys and wrong types stop the command with an error.
 
-Optional: to describe meals as text or dictate a session report (the keyboard microphone types the text; no audio is sent), add an `aiport:` section (`base_url`, `model`, optional `timeout_seconds`, `api_key_secret`) and put the key in the `.env` beside `config.yaml` (`AIPORT_API_KEY=…`). Without it the feature is absent. See `config.example.yaml`.
+Optional: to describe meals as text or dictate a session report (the keyboard microphone types the text; no audio is sent), connect aiport on the page « Réglages » → « aiport » (`/reglages/aiport`): address, model alias, API key, timeout, then « Tester la connexion ». Changes apply at once, without a restart. The page values win, field by field, over the optional defaults in the `aiport:` section of `config.yaml` (`base_url`, `model`, `timeout_seconds`, `api_key_secret`) and the `.env` key (`AIPORT_API_KEY=…`), which stay supported. The key entered on the page is stored in the database: it is in the daily snapshot backups, not in the exports. Without usable settings (address, model, key) the feature is absent. See `config.example.yaml`.
 
 **Check**: `grep -E '^ +(host|public_host|data_dir):' config.yaml` → the three values above.
 
