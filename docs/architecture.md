@@ -205,6 +205,11 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Derived values (lean mass, trend) at their display step; coherence reason text; lean-mass formula text | `web/display.Display.mass`, `derived_metric_value`, `derived_cell`, `coherence_text`, `lean_formula` |
 | Goal current value, gap, nutrition adherence (`on_target`, `adherence`), body / 1RM / pace / distance progress (G1, D-180, D-183) | `domain/goal_progress` |
 | 7 700 kcal/kg rule, reliability (complete days of the last 14), rate (`Rate.rounded_kcal_per_day`), ETA range (`Eta.weeks_min` / `weeks_max`) (G1, D-181, D-182) | `domain/forecast` |
+| Counted day (complete, intake and expenditure known), its reason, day balance, cumulative logged balance, kcal → estimated fat at 7 700 kcal/kg (N8, D-342, D-343) | `domain/forecast.day_reason`, `day_balance` (also G1's recent rate), `cumulative_balance`, `estimated_fat_g` |
+| Measured weight and fat-mass change since a date, its chart series (N8, D-344) | `domain/body.weight_changes`, `fat_mass_changes`, `Change` (`Change.series`) |
+| Goal energy balance since the goal started: range, rows, estimate and measured changes (N8, D-340, D-341) | `services/goal_progress.goal_balance` |
+| Goal balance section and chart JSON (`GET /api/objectifs/{id}/bilan`) | `web/routes/goals` (`goal_balance.html`) |
+| Signed mass and kcal texts, balance summary, uncounted note (N8) | `web/display.Display.signed_mass`, `signed_kcal`, `balance_summary`, `balance_uncounted` |
 | Best qualifying pace set (distance at least the minimum), longest set | `domain/indicators.best_pace_set`, `longest_set` |
 | Goal progress, goals overview, goal page data, home summary (one read snapshot, batched window reads; D-184) | `services/goal_progress` |
 | Each day of a range with totals, energy, plan and judgement, in one read on a caller's connection (N7, G1; D-331) | `services/nutrition_days.nutrition_days_in` |
@@ -279,7 +284,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Refused catalog input → messages per input | `web/forms.form_errors` |
 | Show a failed htmx request (« Non enregistré, réessayer », focus back) | `web/static/js/request-errors.js` + `web/templates/_form_status.html` |
 | Draw a progress chart from its JSON (no text, no rule, no conversion; line, points, bars and target kinds); value-axis ticks through `number` with the separators of the chart JSON (D-200) | `web/static/js/progress-chart.js` (Chart.js vendored) |
-| Chart JSON shape (labels, display numbers, French labels), shared by progress and body | `web/charts.chart_json` |
+| Chart JSON shape (labels, display numbers, French labels), shared by progress and body | `web/charts.chart_json` (`dates=` fixes the x axis, `gaps=` breaks a series' line, N8) |
 | Category chart JSON: bars and target markers per label, hollow open bars, horizontal option (macros; D-334) | `web/charts.category_json`, `web/charts.CategorySeries` |
 | Computed values, table cells, formula names, series labels, RM origin text (L5) | `web/display.Display.rate`, `cell`, `formula`, `series_label`, `rm_origin` |
 | Today's local date in a route; the engine, AI runtime and adapter, catalog text and clock of a request | `web/requests` (`today`, `local_today` through `domain/sessions.local_start`, `local_now`, `now`, `tz`, `engine`, `aiport`, `llm`, `stt`, `ai_enabled`, `text`) |

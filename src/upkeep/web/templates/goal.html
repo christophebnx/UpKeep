@@ -1,10 +1,15 @@
 {# Edit page of a goal (docs/ui-spec.md "C1 — Goal form"): the form, the status, the delete. #}
 {% extends "base.html" %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
-{% block styles %}<link rel="stylesheet" href="/static/css/pages/goals.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/progress.css"><link rel="stylesheet" href="/static/css/pages/goals.css">{% endblock %}
+{% block scripts %}{% if balance_chart %}
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/js/progress-chart.js" defer></script>
+{% endif %}{% endblock %}
 {% block content %}
 <h1>{{ t("goal.edit_title") }}</h1>
 {% include "goal_progress.html" %}
+{% if balance %}{% include "goal_balance.html" %}{% endif %}
 {% include "goal_form.html" %}
 <section class="section" aria-labelledby="objectif-statut-titre">
   <h2 id="objectif-statut-titre">{{ t("goal.status_heading") }}</h2>

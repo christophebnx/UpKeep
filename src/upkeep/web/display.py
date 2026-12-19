@@ -15,7 +15,7 @@ from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.energy import Basal, ExerciseEnergy, SessionEnergy
 from upkeep.domain.exclusions import Match
 from upkeep.domain.foods import Amounts
-from upkeep.domain.forecast import Eta, Rate, Reliability
+from upkeep.domain.forecast import CumulativeBalance, Eta, Rate, Reliability
 from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, NutritionDays
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
 from upkeep.domain.macros import WeekTotal
@@ -27,6 +27,7 @@ from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
 from upkeep.services.food_log import QuickEntryView
+from upkeep.services.goal_progress import GoalBalance
 from upkeep.services.goals import GoalView
 from upkeep.services.nutrition_plans import PlanView
 from upkeep.services.session_text import Reason
@@ -671,8 +672,7 @@ class Display:
 
     def mass(self, grams: float) -> str:
         """A derived mass (lean, fat, a change or a rate) without sign, to the display step: « 69,0 kg »."""
-        step = body.STEP_BY_KIND[units.WEIGHT]
-        return self.value(units.WEIGHT, body.rounded_to_step(abs(grams), step))
+        return self.value(units.WEIGHT, self._mass_step(grams))
 
     def derived_metric_value(self, key: str, value: int) -> str:
         """A derived value (a trend) of the body metric `key`, to the display step of its kind."""
@@ -702,13 +702,25 @@ class Display:
             )
         return self._catalog.text(
             "body.coherence.change_other",
-            weight=self._signed_mass(verdict.weight_change_g),
-            fat=self._signed_mass(verdict.fat_change_g),
-            lean=self._signed_mass(verdict.lean_change_g),
+            weight=self.signed_mass(verdict.weight_change_g),
+            fat=self.signed_mass(verdict.fat_change_g),
+            lean=self.signed_mass(verdict.lean_change_g),
         )
 
-    def _signed_mass(self, grams: int) -> str:
-        return ("+" if grams > 0 else "\u2212" if grams < 0 else "") + self.mass(grams)
+    def signed_mass(self, grams: int, *, unit: bool = True) -> str:
+        """A derived mass change with its sign (« + » / U+2212) to the display step
+        (« 1,8 kg » signed; `unit=False`: the number only, for a table column)."""
+        text = self.mass(grams) if unit else units.format(units.WEIGHT, self._mass_step(grams)).number_text
+        return self._signed(grams, text)
+
+    @staticmethod
+    def _signed(value: float, text: str) -> str:
+        """`text` prefixed with « + » or U+2212 by the sign of `value` (none for zero)."""
+        return ("+" if value > 0 else "\u2212" if value < 0 else "") + text
+
+    @staticmethod
+    def _mass_step(grams: float) -> int:
+        return body.rounded_to_step(abs(grams), body.STEP_BY_KIND[units.WEIGHT])
 
     def coherence_text(self, verdict: body.Coherence) -> str:
         """The reason of a verdict with its numbers (D-112), from the state's catalog text."""
@@ -1106,6 +1118,69 @@ class Display:
         number = units.format(units.ENERGY, abs(kcal)).number_text
         return self._catalog.text(
             "forecast.rate_negative" if kcal < 0 else "forecast.rate_positive", kcal=number
+        )
+
+    # --- logged energy balance of a goal (N8, D-343)
+
+    def signed_kcal(self, kcal: int) -> str:
+        """Whole kcal with sign and grouping, no unit: « 14 000 » signed, « 0 »."""
+        number = units.format(units.ENERGY, abs(kcal)).number_text
+        return self._signed(kcal, number)
+
+    def balance_summary(self, found: CumulativeBalance) -> str:
+        """The verdict line: deficit, surplus or an even balance, with the estimated fat change."""
+        if found.total_kcal == 0:
+            return self._catalog.text("goal.balance.even")
+        key = "deficit" if found.total_kcal < 0 else "surplus"
+        return self._catalog.text(
+            f"goal.balance.{key}",
+            kcal=self.signed_kcal(found.total_kcal),
+            mass=self.signed_mass(found.estimated_g),
+        )
+
+    def balance_counted(self, page: GoalBalance) -> str:
+        """« sur 20 jours comptés du 21/11 au 19/12 » (the goal's range)."""
+        count = page.balance.counted
+        return self._catalog.text(
+            "goal.balance.counted_range." + ("one" if count < 2 else "other"),
+            count=count,
+            first=self.short_date(page.first.isoformat()),
+            last=self.short_date((page.last or page.first).isoformat()),
+        )
+
+    def balance_uncounted(self, found: CumulativeBalance) -> str:
+        """« 8 jours non comptés : 6 non marqués complets, … » (zero reasons left out); empty when
+        every day counts."""
+        total = found.uncounted_total
+        if total == 0:
+            return ""
+        reasons = ", ".join(
+            self._catalog.text(
+                f"goal.balance.reason.{reason}." + ("one" if found.uncounted[reason] < 2 else "other"),
+                count=found.uncounted[reason],
+            )
+            for reason in (forecast.INCOMPLETE, forecast.NO_INTAKE, forecast.NO_EXPENDITURE)
+            if found.uncounted.get(reason)
+        )
+        return self._catalog.text(
+            "goal.balance.uncounted." + ("one" if total < 2 else "other"), count=total, reasons=reasons
+        )
+
+    def balance_reason(self, reason: str) -> str:
+        """The table text of an uncounted day: « Non marqué complet », « Énergie partielle »…"""
+        return self._catalog.text(f"goal.balance.row.{reason}")
+
+    def measured_change(self, change: body.Change) -> str:
+        """The latest signed change of a measured series: signed, « 1,2 kg » with its sign."""
+        return self.signed_mass(change.points[-1].value if change.points else 0)
+
+    def measured_span(self, change: body.Change) -> str:
+        """« entre le 21/11 et le 18/12 »: from the baseline to the last reading day."""
+        last = change.points[-1].local_date if change.points else change.baseline.local_date
+        return self._catalog.text(
+            "goal.balance.measured_span",
+            first=self.short_date(change.baseline.local_date),
+            last=self.short_date(last),
         )
 
     def rate_text(self, rate: Rate) -> str:

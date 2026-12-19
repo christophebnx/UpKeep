@@ -98,3 +98,18 @@
 .goal-how__list li + li {
   margin-top: var(--space-2);
 }
+
+/* N8 (docs/ui-spec.md "N8 — "): the logged energy balance section. */
+.goal-balance__headline {
+  max-width: var(--text-max);
+  overflow-wrap: anywhere;
+}
+
+.goal-balance__note {
+  max-width: var(--text-max);
+  margin-block: var(--space-2);
+}
+
+.goal-balance__reason {
+  color: var(--color-muted);
+}

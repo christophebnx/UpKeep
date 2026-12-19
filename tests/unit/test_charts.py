@@ -111,3 +111,21 @@ def test_category_json_horizontal_percent_and_empty() -> None:
         catalog, labels=[], titles=[], series=(), axis_key="progress.axis.weight", unit_key=None
     )
     assert none["series"] == [] and none["scale"] == "count"
+
+
+def test_dates_and_gaps_are_additive() -> None:
+    show, catalog = _show()
+    series = (Series("a", "weight", (Point("2026-12-01", -100), Point("2026-12-03", -200))),)
+
+    def build(**extra: object) -> dict:
+        return charts.chart_json(
+            show, catalog, series, axis_key="progress.axis.weight", unit_key="unit.kg",
+            label_of=lambda s: s.key, **extra,
+        )  # fmt: skip
+
+    plain = build()
+    assert plain["labels"] == ["01/12", "03/12"] and "gaps" not in plain["series"][0]
+    wide = build(dates=["2026-12-01", "2026-12-02", "2026-12-03"], gaps={"a"})
+    assert wide["labels"] == ["01/12", "02/12", "03/12"]
+    assert wide["series"][0]["values"][1] is None and wide["series"][0]["gaps"] is True
+    assert "gaps" not in build(dates=["2026-12-01"], gaps={"other"})["series"][0]

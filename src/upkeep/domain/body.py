@@ -8,7 +8,7 @@ coherence are computed from stored readings, never stored (invariant 9).
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -297,3 +297,70 @@ def coherence(
         PLAUSIBLE_LEAN_GAIN_G_PER_MONTH,
         months,
     )
+
+
+# --- measured change since a date (N8, D-344)
+
+
+@dataclass(frozen=True)
+class Change:
+    """A measured change: the baseline value and, on each later reading day, the signed difference
+    to it (grams, as `Point` values)."""
+
+    baseline: Point
+    points: tuple[Point, ...]
+
+    @property
+    def series(self) -> tuple[Point, ...]:
+        """The baseline as a zero change (on its own date), then the points: what a chart draws."""
+        return (Point(self.baseline.local_date, 0), *self.points)
+
+
+def _changes(
+    dates: Sequence[str], value_at: Callable[[str], Point | None], first: str, last: str
+) -> Change | None:
+    """The change over `[first, last]` of a value known by `value_at(day)`: the baseline is the value
+    as of `first`, else the first known value inside the range; points on every later date of
+    `dates` (ascending) with a known value."""
+    baseline = value_at(first)
+    if baseline is None:
+        inside = (value_at(day) for day in dates if first <= day <= last)
+        baseline = next((found for found in inside if found is not None), None)
+    if baseline is None:
+        return None
+    found: list[Point] = []
+    for day in dates:
+        if baseline.local_date < day <= last:
+            current = value_at(day)
+            if current is not None:
+                found.append(Point(day, current.value - baseline.value))
+    return Change(baseline, tuple(found))
+
+
+def weight_changes(days: Sequence[Point], trend_: Sequence[Point], first: str, last: str) -> Change | None:
+    """The weight change since `first` (B1's « now » rule through `value_on`), None without a reading."""
+    return _changes(
+        [point.local_date for point in days], lambda day: value_on(days, trend_, day), first, last
+    )
+
+
+def fat_mass_changes(
+    weight_days: Sequence[Point],
+    weight_trend: Sequence[Point],
+    fat_days: Sequence[Point],
+    fat_trend: Sequence[Point],
+    first: str,
+    last: str,
+) -> Change | None:
+    """The fat-mass change since `first`: `composition(weight, body fat).fat_g` as of each day with a
+    reading, skipped while either is unknown."""
+
+    def fat_at(day: str) -> Point | None:
+        weight = value_on(weight_days, weight_trend, day)
+        fat = value_on(fat_days, fat_trend, day)
+        if weight is None or fat is None:
+            return None
+        return Point(max(weight.local_date, fat.local_date), composition(weight.value, fat.value).fat_g)
+
+    dates = sorted({point.local_date for point in (*weight_days, *fat_days)})
+    return _changes(dates, fat_at, first, last)

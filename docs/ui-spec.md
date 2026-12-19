@@ -2950,6 +2950,25 @@ Design reasons, wireframes at 360 and 1280 px, states and the full string table:
 
 Additive keys `goal.progress.*`, `goal.basis.*`, `goal.how`, `forecast.*`, `reliability.*`, `adherence.*`, `home.summary.*`; the table is in the design note, « UI design » §7.
 
+## N8 — Logged energy balance on the goal page
+
+Design reasons, wireframes at 360 and 1280 px, states and the full string table: design note `docs/architecture/2026-12-19-n8-logged-energy-balance.md`, « UI design ». Covered by roadmap N8 and D-340 to D-346; the defaults marked there stay « default, to confirm ». No new dependency, script, colour, token, breakpoint or stylesheet (rules in `pages/goals.css`; `goal.html` also loads `progress.css` for the chart box, legend and data table, as `body.html` does). Read-only: no form, no non-GET request.
+
+### N8 — Section « Bilan énergétique » (`goal_balance.html`, after « Progression » in `goal.html`; `body.weight` and `body.body_fat` goals only)
+
+- `h2` « Bilan énergétique », then the verdict line (large): « Déficit cumulé : −14 000 kcal ≈ −1,8 kg de gras estimé » (surplus « Excédent cumulé : +… », zero « Bilan cumulé : 0 kcal »), muted « sur 20 jours comptés du 21/11 au 19/12 ».
+- `dl.goal-facts`: « Estimé (bilan du journal) », « Mesuré, poids (tendance) », « Mesuré, masse grasse » (only when known), then the measured span. No weight change: « Pas assez de pesées sur la période » and « Ajouter une pesée » (`/corps`).
+- Note « 8 jours non comptés : 6 non marqués complets, 1 énergie partielle, 1 sans dépense (poids ou profil manquant). » (zero reasons omitted), link « Ouvrir le journal », and E1's profile and weight links when days lack an expenditure.
+- Chart (drawn from two days and one counted day): legend (colour and marker shape), estimated cumulative change (broken on uncounted days), measured weight and fat mass (span gaps), axis « Variation (kg) »; error text keeps the table as the fallback. `<details>` « Voir les valeurs en tableau »: every day of the range, newest first, kcal and kg columns, a reason in place of numbers on an uncounted day. `<details>` « Comment c’est calculé » (reuses `goal.how`).
+- Empty state (no counted day): « Aucun jour complet depuis le début de l’objectif. » and « Compléter le journal » (`/nutrition`); no chart, no table; the measured rows and the uncounted note remain when they exist.
+- Closed goal: the range ends at the status date. A status change swaps the section out of band, without the legend and chart (the chart script runs on page load only); the table stays and the chart is back on the next load.
+- Accepted deviations: plural keys are `.one` / `.other`; direct links `/corps` and `/reglages` (E1 texts) instead of the `_energy_notes` macro; the fat-mass column and row exist only when a fat-mass change is known.
+- Checked at 360 and 1280 px, light and dark: no horizontal page scroll (the table scrolls in its wrapper), targets at least 48 px, focus ring visible, no series told by colour alone.
+
+### N8 — Strings
+
+Additive keys `goal.balance.*`; the table is in the design note, « UI design ».
+
 ## V1 — Voice dictation: session reports (`/seance-texte`) and dictation-friendly meal field
 
 Design reasons, wireframes at 360 and 1280 px, states, focus and every string: design note `docs/architecture/2026-12-17-v1-voice-dictation.md`, « UI design » (the strings table there is the V1 addition to `fr.json`). No approval needed: no new dependency, script, colour, token or breakpoint; reuses the A1 draft classes and the L4 steppers; new file `pages/session_text.css`. Every route is 404 without aiport settings and the entry links are not rendered. Voice is the keyboard's microphone typing into a text field: no audio, no microphone permission, no script of ours.

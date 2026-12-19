@@ -90,7 +90,7 @@
         texts: item.texts,
         open: item.open,
         showLine: !points && !target,
-        spanGaps: true,
+        spanGaps: item.gaps !== true,
         colourIndex: (index % SHAPES.length) + 1
       };
     });
