@@ -1,0 +1,46 @@
+/* A2 aiport settings (docs/ui-spec.md "A2 — aiport settings"): tokens only. */
+.aiport-settings .input {
+  max-width: var(--text-max);
+}
+
+.aiport-settings .form,
+.aiport-settings .section {
+  max-width: var(--text-max);
+}
+
+/* The new key input shows only with « Remplacer » when radios exist (no script). */
+.aiport-key--choice:not(:has(#aiport-cle-remplacer:checked)) .aiport-key__input {
+  display: none;
+}
+
+.aiport-check {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aiport-check li {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.aiport-check__label {
+  font-weight: 600;
+}
+
+.aiport-check__running {
+  display: none;
+}
+
+.htmx-request .aiport-check__running {
+  display: block;
+}
+
+@media (min-width: 40rem) {
+  .aiport-check li {
+    grid-template-columns: 12rem 1fr;
+    gap: var(--space-3);
+  }
+}

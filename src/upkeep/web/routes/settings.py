@@ -101,7 +101,12 @@ def settings_page(request: Request) -> HTMLResponse:
     user = device_user(request)
     chosen = progress.formula(requests.engine(request), user)
     texts = _profile_texts(profile_service.profile(requests.engine(request), user))
-    context = {**_formula_context(chosen), **_profile_context(request, texts), "title_key": "settings.title"}
+    context = {
+        **_formula_context(chosen),
+        **_profile_context(request, texts),
+        "aiport_page": requests.aiport(request).page(user),
+        "title_key": "settings.title",
+    }
     return render(request, "settings.html", context)
 
 

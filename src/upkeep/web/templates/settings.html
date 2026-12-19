@@ -13,6 +13,12 @@
   <h2 id="formule-titre">{{ t("settings.formula_heading") }}</h2>
   {% include "settings_formula.html" %}
 </section>
+<section class="section settings" aria-labelledby="aiport-titre">
+  <h2 id="aiport-titre">{{ t("settings.aiport_heading") }}</h2>
+  <p class="muted">{{ t("aiport_settings.section_intro") }}</p>
+  <p class="muted">{% if aiport_page.llm_ready %}{{ t("aiport_settings.summary_ready", model=aiport_page.model) }}{% else %}{{ t("aiport_settings.summary_missing") }}{% endif %}</p>
+  <div class="actions"><a class="button" href="/reglages/aiport">{{ t("aiport_settings.link") }}</a></div>
+</section>
 <section class="section settings" id="donnees" aria-labelledby="donnees-titre">
   <h2 id="donnees-titre">{{ t("settings.data_heading") }}</h2>
   <p class="muted">{{ t("settings.data_intro") }}</p>

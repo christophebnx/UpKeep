@@ -14,9 +14,9 @@ from upkeep.domain.ai_answer import TEXT_MAX
 from upkeep.domain.catalog import CatalogError
 from upkeep.services.ai_inputs import AiInputError
 from upkeep.web import requests
+from upkeep.web.auth import device_user
 from upkeep.web.forms import NO_ERRORS, FormErrors, form_errors
 
-DEFAULT_TIMEOUT_S = 60
 LLM_CALLS = 2
 LLM_MARGIN_S = 10
 FIELD_MAX = 200
@@ -33,8 +33,7 @@ def require_llm(request: Request) -> None:
 
 def timeout_ms(request: Request) -> int:
     """The htmx timeout of a control that calls the AI: two calls and a margin (D-162)."""
-    aiport = request.app.state.settings.aiport
-    seconds = aiport.timeout_seconds if aiport else DEFAULT_TIMEOUT_S
+    seconds = requests.aiport(request).config(device_user(request)).timeout_seconds
     return (LLM_CALLS * seconds + LLM_MARGIN_S) * 1000
 
 

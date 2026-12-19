@@ -7,9 +7,17 @@ from types import SimpleNamespace
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from upkeep.services.aiport_settings import AiportRuntime
 from upkeep.web import requests
 
 BRUSSELS = ZoneInfo("Europe/Brussels")
+
+
+class FakeLlm:
+    model = "fast"
+
+    def run(self, messages: object) -> object:
+        raise NotImplementedError
 
 
 class FakeCatalog:
@@ -39,15 +47,24 @@ def test_now_and_local_now_read_the_injected_clock() -> None:
 
 
 def test_engine_llm_and_text_come_from_the_app_state() -> None:
-    engine, llm = object(), object()
-    request = request_at(datetime(2026, 6, 1, tzinfo=UTC), engine=engine, llm=llm)
+    engine, llm = object(), FakeLlm()
+    runtime = AiportRuntime.fixed(llm)
+    request = request_at(datetime(2026, 6, 1, tzinfo=UTC), engine=engine, aiport=runtime)
+    request.state = SimpleNamespace(device=SimpleNamespace(user_id=1))
     assert requests.engine(request) is engine
+    assert requests.aiport(request) is runtime
     assert requests.llm(request) is llm
+    assert requests.ai_enabled(request) is True
     assert requests.text(request, "a.key", n=2) == "a.key:[('n', 2)]"
 
 
-def test_llm_is_none_without_an_adapter() -> None:
-    assert requests.llm(request_at(datetime(2026, 6, 1, tzinfo=UTC), llm=None)) is None
+def test_llm_is_none_without_an_adapter_or_without_a_paired_device() -> None:
+    request = request_at(datetime(2026, 6, 1, tzinfo=UTC), aiport=AiportRuntime.fixed(None))
+    request.state = SimpleNamespace(device=SimpleNamespace(user_id=1))
+    assert requests.llm(request) is None and requests.ai_enabled(request) is False
+    unpaired = request_at(datetime(2026, 6, 1, tzinfo=UTC), aiport=AiportRuntime.fixed(FakeLlm()))
+    unpaired.state = SimpleNamespace()
+    assert requests.llm(unpaired) is None and requests.ai_enabled(unpaired) is False
 
 
 def test_tz_is_the_configured_zone() -> None:

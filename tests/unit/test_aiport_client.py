@@ -119,3 +119,128 @@ def test_any_other_http_error_is_a_generic_failure() -> None:
     with pytest.raises(LlmError) as caught:
         client(httpx.MockTransport(broken)).run(MESSAGES)
     assert caught.value.code == "ai_failed"
+
+
+# --- A2: models(), stt_profiles(), the key never leaks ---
+
+STT_BODY = {
+    "contract_version": 1,
+    "limits": {
+        "max_file_bytes": 25_000_000,
+        "max_audio_seconds": 600,
+        "timeout_seconds": 120,
+        "media_types": ["audio/mpeg", "audio/mp4"],
+        "future": 1,
+    },
+    "profiles": [
+        {"profile": "stt-fr", "kind": "transcription", "provider": "x", "model": "w", "description": "d"},
+        {"profile": "stt-en", "kind": "transcription", "provider": "x", "model": "w", "description": "d"},
+    ],
+}
+
+
+def test_models_lists_the_granted_aliases() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200, json={"models": [{"alias": "fast", "provider": "p", "default": True}, {"alias": "smart"}]}
+        )
+
+    assert client(httpx.MockTransport(handler), "http://nas.local:8080/").models() == ("fast", "smart")
+    assert seen[0].method == "GET" and str(seen[0].url) == "http://nas.local:8080/api/models"
+    assert seen[0].headers["authorization"] == f"Bearer {KEY}"
+
+
+def test_models_may_be_empty() -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"models": []}))
+    assert client(transport).models() == ()
+
+
+def test_stt_profiles_reads_the_confirmed_contract() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=STT_BODY)
+
+    found = client(httpx.MockTransport(handler)).stt_profiles()
+    assert str(seen[0].url) == "http://nas.local:8080/api/stt/profiles" and seen[0].method == "GET"
+    assert found.profiles == ("stt-fr", "stt-en")
+    assert (found.max_file_bytes, found.max_audio_seconds, found.timeout_seconds) == (25_000_000, 600, 120)
+    assert found.media_types == ("audio/mpeg", "audio/mp4")
+
+
+@pytest.mark.parametrize("call", ["models", "stt_profiles"])
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "ai_auth"),
+        (403, "ai_config"),
+        (404, "ai_config"),
+        (429, "ai_busy"),
+        (503, "ai_unavailable"),
+        (500, "ai_failed"),
+    ],
+)
+def test_the_a2_calls_map_statuses(call: str, status: int, code: str) -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(status, json={"code": "x"}))
+    with pytest.raises(LlmError) as caught:
+        getattr(client(transport), call)()
+    assert caught.value.code == code
+
+
+@pytest.mark.parametrize("call", ["models", "stt_profiles"])
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [(httpx.ConnectError("down"), "ai_unreachable"), (httpx.ReadTimeout("slow"), "ai_timeout")],
+)
+def test_the_a2_calls_map_transport_errors(call: str, error: Exception, code: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error
+
+    with pytest.raises(LlmError) as caught:
+        getattr(client(httpx.MockTransport(handler)), call)()
+    assert caught.value.code == code
+
+
+@pytest.mark.parametrize(
+    ("call", "body"),
+    [
+        ("models", {"nope": 1}),
+        ("models", {"models": [{"provider": "p"}]}),
+        ("stt_profiles", {"profiles": []}),
+        ("stt_profiles", {"limits": {"max_file_bytes": "x"}, "profiles": []}),
+    ],
+)
+def test_a_malformed_body_is_ai_failed(call: str, body: dict[str, object]) -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=body))
+    with pytest.raises(LlmError) as caught:
+        getattr(client(transport), call)()
+    assert caught.value.code == "ai_failed"
+
+
+def test_not_json_is_ai_failed() -> None:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text="<html>"))
+    with pytest.raises(LlmError):
+        client(transport).models()
+
+
+def test_the_key_is_in_no_log_and_no_repr(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    adapter = client(httpx.MockTransport(lambda request: httpx.Response(401, json={"code": "bad"})))
+    for call in (adapter.models, adapter.stt_profiles, lambda: adapter.run(MESSAGES)):
+        with pytest.raises(LlmError):
+            call()
+    assert caplog.records and KEY not in caplog.text
+    assert KEY not in repr(adapter)
+
+
+def test_from_config_builds_a_client_and_refuses_an_incomplete_one() -> None:
+    from upkeep.domain.aiport_settings import AiportConfig
+
+    built = AiportClient.from_config(AiportConfig("http://h", "fast", KEY, 20))
+    assert built.model == "fast" and KEY not in repr(built)
+    with pytest.raises(ValueError, match="URL and a key"):
+        AiportClient.from_config(AiportConfig("http://h", "fast", None))

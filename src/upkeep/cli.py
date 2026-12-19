@@ -38,6 +38,7 @@ from upkeep.ops.logs import utc_formatter
 from upkeep.services import backups, devices, export
 from upkeep.services import ciqual as ciqual_import
 from upkeep.services.aiport import AiportClient
+from upkeep.services.aiport_settings import AiportRuntime
 from upkeep.storage import db, files, migrate
 from upkeep.storage.errors import MigrationError, StorageError
 from upkeep.web.app import create_app
@@ -188,12 +189,10 @@ def _open_current_database(settings: Settings) -> Engine:
     return engine
 
 
-def _llm(settings: Settings) -> AiportClient | None:
-    """The aiport adapter when the settings hold an `aiport:` section, else None (A1 is absent)."""
-    aiport = settings.aiport
-    if aiport is None:
-        return None
-    return AiportClient(aiport.base_url, aiport.model, aiport.timeout_seconds, aiport.api_key)
+def _aiport_runtime(settings: Settings, engine: Engine) -> AiportRuntime:
+    """The aiport runtime: the file section as defaults, the database settings winning (A2)."""
+    defaults = settings.aiport.as_defaults() if settings.aiport else None
+    return AiportRuntime(engine, defaults, AiportClient.from_config)
 
 
 def run_serve(settings: Settings, args: argparse.Namespace) -> None:
@@ -201,7 +200,7 @@ def run_serve(settings: Settings, args: argparse.Namespace) -> None:
     del args
     engine = _open_current_database(settings)
     configure_logging()
-    app = create_app(settings, engine, clock=_now, llm=_llm(settings))
+    app = create_app(settings, engine, clock=_now, aiport=_aiport_runtime(settings, engine))
     uvicorn.run(
         app,
         host=settings.server.host,

@@ -46,6 +46,7 @@ from upkeep.services import (
 from upkeep.services import (
     nutrition_plans as plans,
 )
+from upkeep.services.aiport_settings import AiportForm, AiportRuntime
 from upkeep.services.body import MeasurementForm
 from upkeep.services.exclusions import ExclusionForm
 from upkeep.services.exercises import ExerciseForm
@@ -417,6 +418,15 @@ def _optional_columns(engine: Engine, press: int) -> None:
         )
 
 
+AIPORT_KEY_SENTINEL = "sk-aiport-sentinel-0123456789"
+"""The stored aiport key of the populated database: it must appear in no export."""
+
+
+def _aiport(engine: Engine) -> None:
+    form = AiportForm("http://aiport.test:8080", "fast", "90", "stt-fr", "fr", "replace", AIPORT_KEY_SENTINEL)
+    AiportRuntime(engine, None, None).save(USER, form, NOW)
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
@@ -431,4 +441,5 @@ def populate(engine: Engine) -> None:
     _session_reports(engine)
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)
+    _aiport(engine)
     _optional_columns(engine, press)

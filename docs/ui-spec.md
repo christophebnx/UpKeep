@@ -2964,3 +2964,23 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 ### N5 — Strings (`web/locales/fr.json`)
 
 Additive except `food_log.partial_hint`: `food_log.quick_*` and `catalog.error.quick_energy_too_high` / `quick_nutrient_too_large`; the table with French texts is in the design note, « UI design », « Strings ».
+
+## A2 — aiport settings
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-19-a2-aiport-settings.md`, « UI design ». In roadmap A2 and settled by the user (2026-12-19): no approval needed. No new dependency, script, colour or breakpoint (D-034: no inline script or style).
+
+### A2 — Page (`GET /reglages/aiport`, `PATCH /reglages/aiport`, `POST /reglages/aiport/verification`; `settings_aiport.html`, `settings_aiport_form.html`, `settings_aiport_check.html`, `pages/aiport.css`)
+
+- h1 « Connexion à aiport », muted intro, then `form#aiport-reglages` (`hx-patch`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-disabled-elt` on its buttons; slot first). Fields, in order, all optional (empty = the file default applies): `aiport-url` (`base_url`, `type="url"`), `aiport-modele` (`model`), key group `fieldset#aiport-cle-groupe`, `aiport-profil-stt` (`stt_profile`), `aiport-langue-stt` (`stt_language`), `aiport-delai` (`timeout_seconds`, numeric text). Each hint shows its example and, for the three fields with a file default, « Valeur du fichier : … » or « Aucune valeur dans le fichier. ».
+- Key: write-only, never rendered. Status line « Clé enregistrée. » (database), « Clé du fichier .env utilisée. » (file only) or « Aucune clé. ». With a stored key: radios `key_action` « Garder » (default), « Remplacer », « Effacer » (only then); « Remplacer » reveals `aiport-cle` (`type="password"`, `autocomplete="new-password"`) by CSS `:has()`. No stored key: the password input is shown directly; typing a key means replace. The note on backups is always shown under the group.
+- Saved: slot « Réglages aiport enregistrés. », `#annonce`, key input empty, check result cleared out of band. Refused: `200`, messages under fields, first invalid focused, typed key not re-rendered (D-050). Failure: D-053.
+- « Tester la connexion » (`section[data-request-scope]`, slot first): `POST …/verification`, result in `#aiport-verification` (`role="status"`, always in the page), two lines « Analyse de texte » and « Dictée vocale »; each failure line `role="alert"`. Outcomes: success, wrong key, unknown alias, unknown profile, unreachable host, timeout, busy, unreadable answer, incomplete settings, no profile (neutral). The check uses the saved settings and makes no paid call.
+- Tab order: back link, URL, alias, key group (radios one stop, then the new key when shown), STT profile, STT language, timeout, « Enregistrer », « Tester la connexion ».
+
+### A2 — Settings page link (`templates/settings.html`)
+
+Section « aiport » between « Estimation du 1RM » and « Données »: muted intro, summary line (« Configuré : modèle fast. » / « Non configuré : l’analyse de texte est désactivée. ») and a `.button` link « Régler aiport » → `/reglages/aiport`. `_nav.html` unchanged.
+
+### A2 — Strings (`web/locales/fr.json`)
+
+Added: `settings.aiport_heading`, every `aiport_settings.*` key (`section_intro`, `summary_ready` / `_missing`, `link`, `title`, `intro`, `saved`, `url_*`, `model_*`, `key_*`, `stt_profile_*`, `stt_language_*`, `timeout_*`, `default_value` / `_none`, `check_*`, `check.<outcome>` with outcomes `ok`, `stt_ok`, `wrong_key`, `unknown_alias`, `unknown_profile`, `unreachable`, `timeout`, `busy`, `failed`, `incomplete`, `no_profile`, `not_run`, plus the line labels `check.llm_label` / `check.stt_label`) and the refusal texts `catalog.error.bad_url`, `bad_alias`, `timeout_range`, `bad_language`, `key_required`, `bad_key`. Reused: `action.save`, `form.optional`, `catalog.error.too_long`, `invalid_choice`, `settings.title`. The French texts are the values in `fr.json`.

@@ -11,7 +11,9 @@ import sqlalchemy as sa
 
 from upkeep.storage import schema
 
-SECRET_COLUMNS = frozenset({("device", "token_hash"), ("pairing_code", "code_hash")})
+SECRET_COLUMNS = frozenset(
+    {("device", "token_hash"), ("pairing_code", "code_hash"), ("aiport_setting", "api_key")}
+)
 """Credential material (D-049): no training fact, never exported; backups keep it for restore."""
 
 
