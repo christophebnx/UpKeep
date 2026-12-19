@@ -89,7 +89,7 @@ def test_foreign_keys_are_enforced(migrated_engine: Engine) -> None:
 
 
 def test_head_revision_is_shipped() -> None:
-    assert migrate.head_revision() == "0011"
+    assert migrate.head_revision() == "0012"
     assert (migrate.MIGRATIONS / "versions" / "0001_initial_schema.py").is_file()
 
 

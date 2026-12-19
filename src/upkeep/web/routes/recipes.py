@@ -8,8 +8,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from upkeep.domain import units
@@ -19,7 +19,7 @@ from upkeep.services.recipes import RecipeForm, RecipeView
 from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
-from upkeep.web.forms import NO_ERRORS, RowId, form_errors, row_id
+from upkeep.web.forms import NO_ERRORS, RowId, form_errors, row_id, select_id, tapped_control
 from upkeep.web.rendering import render
 
 router = APIRouter()
@@ -45,10 +45,22 @@ class RecipeBody(BaseModel):
 
 
 class ItemBody(BaseModel):
-    """An ingredient as typed: the food (add) and its grams."""
+    """An ingredient as typed: the food (add), then its grams, or a portion and a count (D-315)."""
 
     food_id: int | None = None
+    portion_id: str | int | None = None
     grams: str | None = Field(default=None, max_length=TEXT_MAX)
+    count: str | None = Field(default=None, max_length=TEXT_MAX)
+
+    @property
+    def portion(self) -> int | None:
+        """The chosen portion's id (empty or absent: by weight)."""
+        return select_id(None if self.portion_id is None else str(self.portion_id))
+
+    @property
+    def texts(self) -> dict[str, str | None]:
+        """The typed quantity texts, to show again after a refusal."""
+        return {"grams": self.grams or "", "count": self.count or ""}
 
 
 def _show(request: Request) -> Display:
@@ -84,10 +96,11 @@ def _context(request: Request, view: RecipeView | None, **overrides: Any) -> dic
         "q": "",
         "result_food": None,
         "add_errors": NO_ERRORS,
-        "add_grams": "",
+        "no_errors": NO_ERRORS,
+        "choice_forms": {},
         "edit_id": None,
         "edit_errors": NO_ERRORS,
-        "edit_grams": "",
+        "edit_form": None,
         "item_focus": None,
         "announce": None,
         "oob": False,
@@ -194,8 +207,52 @@ def search_ingredients(request: Request, recipe_id: RowId, q: str = "") -> HTMLR
         if query.strip()
         else []
     )
-    context = _context(request, view, results=found, q=query, announce_count=bool(query.strip()))
+    forms = {choice.summary.id: recipes.add_form(recipe_id, choice) for choice in found}
+    context = _context(
+        request, view, results=found, choice_forms=forms, q=query, announce_count=bool(query.strip())
+    )
     return render(request, "recipe_item_results.html", context)
+
+
+@router.get(LIST_PATH + "/{recipe_id}/ingredients/saisie", response_class=HTMLResponse)
+def item_form(
+    request: Request,
+    recipe_id: RowId,
+    aliment: int,
+    ingredient: int | None = None,
+    portion_id: str | None = None,
+    grams: str | None = None,
+    count: str | None = None,
+    pas: str | None = None,
+    depuis: str | None = None,
+) -> Response:
+    """One ingredient's quantity form re-rendered for a chip or a stepper tap; nothing is written.
+    A browser navigation is sent back to the recipe."""
+    if "hx-request" not in request.headers:
+        return RedirectResponse(f"{LIST_PATH}/{recipe_id}", status_code=303)
+    form = recipes.item_form(
+        requests.engine(request),
+        device_user(request),
+        recipe_id,
+        row_id(aliment),
+        None if ingredient is None else row_id(ingredient),
+        {"grams": grams, "count": count},
+        pas,
+        select_id(portion_id),
+        select_id(depuis),
+    )
+    context = _context(
+        request,
+        _view(request, recipe_id),
+        iform=form,
+        ierrors=NO_ERRORS,
+        focus=tapped_control(pas, portion_id),
+    )
+    return render(request, "recipe_item_form.html", context)
+
+
+def _form_ids(prefix: str) -> dict[str, str]:
+    return {"grams": f"{prefix}-grammes", "count": f"{prefix}-nombre", "portion": f"{prefix}-portion"}
 
 
 @router.post(LIST_PATH + "/{recipe_id}/ingredients", response_class=HTMLResponse)
@@ -204,44 +261,55 @@ def add_item(request: Request, recipe_id: RowId, body: ItemBody) -> HTMLResponse
     engine, user = requests.engine(request), device_user(request)
     food_id = row_id(body.food_id if body.food_id is not None else 0)
     try:
-        recipes.add_item(engine, user, recipe_id, food_id, body.grams)
+        recipes.add_item(
+            engine, user, recipe_id, food_id, body.grams, portion_id=body.portion, raw_count=body.count
+        )
     except CatalogError as error:
-        ids = {"grams": f"resultat-{food_id}-grammes"}
+        ids = _form_ids(f"resultat-{food_id}")
         errors = form_errors(request.app.state.catalog, error, ids, ids["grams"])
+        form = recipes.item_form(engine, user, recipe_id, food_id, None, body.texts, None, body.portion)
+        choice = recipes.IngredientChoice(foods.summary(engine, user, food_id), form.portions)
         return _items_response(
             request,
             recipe_id,
-            result_food=foods.summary(engine, user, food_id),
+            result_food=choice,
+            choice_forms={food_id: form},
             add_errors=errors,
-            add_grams=body.grams or "",
             announce=errors.first_message,
         )
     view = _view(request, recipe_id)
     item = next(i for i in view.items if i.food_id == food_id)
-    announce = requests.text(
-        request, "recipe.item_added", food=item.name, grams=_show(request).value("grams", item.grams)
-    )
+    quantity = _show(request).entry_quantity(item.grams, None, item.portion_label, item.portion_count)
+    announce = requests.text(request, "recipe.item_added", food=item.name, grams=quantity)
     return _items_response(request, recipe_id, item_focus=SEARCH_ID, announce=announce)
 
 
 @router.patch(LIST_PATH + "/{recipe_id}/ingredients/{item_id}", response_class=HTMLResponse)
 def update_item(request: Request, recipe_id: RowId, item_id: RowId, body: ItemBody) -> HTMLResponse:
-    """Change an ingredient's grams; its « Modifier » keeps the focus."""
-    name = next((i.name for i in _view(request, recipe_id).items if i.id == item_id), "")
+    """Change an ingredient's quantity; its « Modifier » keeps the focus."""
+    engine, user = requests.engine(request), device_user(request)
+    found = next((i for i in _view(request, recipe_id).items if i.id == item_id), None)
     try:
-        recipes.update_item(requests.engine(request), device_user(request), recipe_id, item_id, body.grams)
+        recipes.update_item(
+            engine, user, recipe_id, item_id, body.grams, portion_id=body.portion, raw_count=body.count
+        )
     except CatalogError as error:
-        ids = {"grams": f"ingredient-{item_id}-grammes"}
+        if found is None:
+            raise HTTPException(status_code=404) from error
+        ids = _form_ids(f"ingredient-{item_id}")
         errors = form_errors(request.app.state.catalog, error, ids, ids["grams"])
+        form = recipes.item_form(
+            engine, user, recipe_id, found.food_id, item_id, body.texts, None, body.portion
+        )
         return _items_response(
             request,
             recipe_id,
             edit_id=item_id,
             edit_errors=errors,
-            edit_grams=body.grams or "",
+            edit_form=form,
             announce=errors.first_message,
         )
-    announce = requests.text(request, "recipe.item_saved", food=name)
+    announce = requests.text(request, "recipe.item_saved", food=found.name if found else "")
     return _items_response(request, recipe_id, item_focus=f"ingredient-{item_id}-modifier", announce=announce)
 
 

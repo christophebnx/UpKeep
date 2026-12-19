@@ -8,7 +8,7 @@ from fractions import Fraction
 
 import pytest
 
-from upkeep.domain import food_log, recipes
+from upkeep.domain import food_log, foods, recipes
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.foods import UNKNOWN, Nutrients
 from upkeep.domain.vocabulary import MEALS
@@ -320,3 +320,150 @@ def test_readable_quantity_hides_what_an_entry_refuses(
     raw_grams: str | None, raw_servings: str | None, expected: tuple[int | None, int | None]
 ) -> None:
     assert food_log.readable_quantity(raw_grams, raw_servings) == expected
+
+
+# --- portion counts (N6, D-311, D-313, D-314)
+
+BOWL = food_log.PortionRef(9, 200)
+SLICE = food_log.PortionRef(4, 30)
+
+
+def counted(
+    *,
+    grams: str | None = None,
+    servings: str | None = None,
+    is_recipe: bool = False,
+    portion: food_log.PortionRef | None = None,
+    count: str | None = None,
+    stored: food_log.Counted | None = None,
+) -> food_log.EntryDraft:
+    return food_log.entry_draft(
+        "lunch",
+        1,
+        grams,
+        servings,
+        None,
+        is_recipe=is_recipe,
+        portion=portion,
+        local_date=TODAY,
+        today=TODAY,
+        raw_count=count,
+        stored=stored,
+    )
+
+
+def quantity(result: food_log.EntryDraft) -> tuple[int | None, int | None, int | None, int | None]:
+    return result.grams, result.servings, result.portion_id, result.count
+
+
+def refusal(
+    *,
+    grams: str | None = None,
+    servings: str | None = None,
+    is_recipe: bool = False,
+    portion: food_log.PortionRef | None = None,
+    count: str | None = None,
+    stored: food_log.Counted | None = None,
+) -> dict[str, str]:
+    with pytest.raises(CatalogError) as caught:
+        counted(
+            grams=grams, servings=servings, is_recipe=is_recipe, portion=portion, count=count, stored=stored
+        )
+    return {problem.field: problem.code for problem in caught.value.problems}
+
+
+def test_a_portion_and_a_count_store_the_counted_grams() -> None:
+    assert quantity(counted(portion=SLICE, count="3")) == (90, None, 4, 300)
+    assert quantity(counted(portion=SLICE, count="1,5")) == (45, None, 4, 150)
+    assert quantity(counted(portion=food_log.PortionRef(4, 25), count="1,5")) == (38, None, 4, 150)  # half up
+
+
+def test_a_portion_alone_is_one_portion_count_one_hundredth() -> None:
+    assert quantity(counted(portion=BOWL)) == (200, None, 9, 100)
+
+
+def test_a_portion_with_equal_grams_keeps_count_one_and_other_grams_drop_it() -> None:
+    assert quantity(counted(portion=BOWL, grams="200")) == (200, None, 9, 100)
+    assert quantity(counted(portion=BOWL, grams="150")) == (150, None, None, None)
+
+
+def test_grams_without_a_portion_have_no_count() -> None:
+    assert quantity(counted(grams="120")) == (120, None, None, None)
+
+
+def test_servings_never_carry_a_count() -> None:
+    assert quantity(counted(servings="1", is_recipe=True)) == (None, 100, None, None)
+
+
+def test_grams_and_a_count_together_are_refused() -> None:
+    assert refusal(portion=BOWL, grams="100", count="2") == {"quantity": "quantity_both"}
+
+
+def test_servings_and_a_count_together_are_refused() -> None:
+    assert refusal(servings="1", count="2", is_recipe=True, portion=BOWL) == {"quantity": "quantity_both"}
+
+
+def test_a_count_without_a_portion_is_refused() -> None:
+    assert refusal(count="2") == {"count": "portion_required"}
+
+
+@pytest.mark.parametrize(
+    ("count", "code"),
+    [
+        ("0", "portion_count_range"),
+        ("50,5", "portion_count_range"),
+        ("0,125", "too_many_decimals"),
+        ("deux", "not_a_number"),
+        ("30", "entry_too_large"),  # 30 x 200 g
+    ],
+)
+def test_a_bad_count_is_refused_on_the_count_field(count: str, code: str) -> None:
+    assert refusal(portion=BOWL, count=count) == {"count": code}
+
+
+def test_a_blank_count_is_no_count() -> None:
+    assert quantity(counted(portion=BOWL, count="  ")) == (200, None, 9, 100)
+
+
+def test_a_count_of_fifty_is_accepted_when_the_grams_fit() -> None:
+    assert quantity(counted(portion=food_log.PortionRef(4, 100), count="50")) == (5000, None, 4, 5000)
+
+
+def test_the_stored_quantity_is_kept_for_the_same_portion_and_count() -> None:
+    stored = foods.Counted(100, 9, 200)  # the portion weighed 50 g then, 200 g now
+    assert quantity(counted(portion=BOWL, count="2", stored=stored)) == (100, None, 9, 200)
+    assert quantity(counted(portion=BOWL, count="3", stored=stored)) == (600, None, 9, 300)
+
+
+def test_edit_draft_passes_count_and_stored() -> None:
+    stored = foods.Counted(100, 9, 200)
+    result = food_log.edit_draft(
+        "dinner",
+        1,
+        None,
+        None,
+        None,
+        is_recipe=False,
+        portion=BOWL,
+        today=TODAY,
+        raw_count="2",
+        stored=stored,
+    )
+    assert quantity(result) == (100, None, 9, 200)
+    assert result.meal == "dinner"
+
+
+@pytest.mark.parametrize(
+    ("count", "step", "expected"),
+    [("1", "count:up", 1.5), ("0,5", "count:down", 0.0), ("", "count:up", 0.5), ("2", "count:down", 1.5)],
+)
+def test_the_count_stepper_moves_by_half_a_portion(count: str, step: str, expected: float) -> None:
+    # Known deviation: the text keeps two decimals (« 1,50 »); the value is what is tested.
+    text = food_log.step_texts(None, None, step, count)["count"]
+    assert text is not None and float(text.replace(",", ".")) == expected
+
+
+def test_the_count_stepper_leaves_other_fields_and_ignores_a_missing_count() -> None:
+    texts = food_log.step_texts("120", None, "count:up", "1")
+    assert texts["grams"] == "120" and float((texts["count"] or "").replace(",", ".")) == 1.5
+    assert "count" not in food_log.step_texts("120", None, "grams:up")

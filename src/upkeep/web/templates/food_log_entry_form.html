@@ -3,7 +3,8 @@
    `prefix`, `meal` = the section's meal), `local_date`. A stepper tap or a portion change re-renders
    it with a GET (nothing written). #}
 {% from "_form_status.html" import form_status %}
-{% from "_fields.html" import described, field_error, field_hint %}
+{% from "_fields.html" import described, field_error %}
+{% from "_quantity_fields.html" import stepper, portion_chips, count_block with context %}
 {% set f = fctx.form %}
 {% set errors = fctx.errors %}
 {% set fid = fctx.prefix ~ "-formulaire" %}
@@ -12,18 +13,6 @@
 {% set gid = fctx.prefix ~ "-grammes" %}
 {% set sid = fctx.prefix ~ "-portions" %}
 {% set step_url = "/nutrition/" ~ local_date ~ "/saisie?repas=" ~ fctx.meal ~ "&aliment=" ~ f.food_id ~ ("&entree=" ~ f.entry_id if editing else "") %}
-{% macro stepper(id, name, value, label_text, step_text, hint="") -%}
-<div class="stepper">
-  <label class="field__label" for="{{ id }}">{{ label_text }}</label>
-  <div class="stepper__row">
-    <button type="button" class="button stepper__button" id="{{ id }}-moins" name="pas" value="{{ name }}:down" hx-get="{{ step_url }}" hx-include="closest form" hx-target="#{{ fid }}" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#{{ fctx.prefix }}-confirmer" aria-label="{{ t('session.step_down', field=label_text, step=step_text) }}">−</button>
-    <input class="input stepper__input" id="{{ id }}" name="{{ name }}" type="text" inputmode="{{ 'decimal' if name == 'servings' else 'numeric' }}" value="{{ value or '' }}" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="done"{{ described(id, errors, hint=hint != "") }}>
-    <button type="button" class="button stepper__button" id="{{ id }}-plus" name="pas" value="{{ name }}:up" hx-get="{{ step_url }}" hx-include="closest form" hx-target="#{{ fid }}" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#{{ fctx.prefix }}-confirmer" aria-label="{{ t('session.step_up', field=label_text, step=step_text) }}">+</button>
-  </div>
-  {{ field_error(id, errors) }}
-  {% if hint %}{{ field_hint(id, hint) }}{% endif %}
-</div>
-{%- endmacro %}
 <form id="{{ fid }}" class="form entry-form" {% if editing %}hx-patch="/nutrition/entrees/{{ f.entry_id }}"{% else %}hx-post="/nutrition/{{ local_date }}/entrees"{% endif %} hx-target="#repas-{{ fctx.meal }}" hx-swap="outerHTML" hx-disabled-elt="#{{ fid }} button">
   {{ form_status() }}
   {% if not editing %}
@@ -35,19 +24,13 @@
   <p class="warning" role="note">{{ show.exclusion_warning(f.exclusion) }}{% if f.exclusion.via %} {{ show.exclusion_via(f.exclusion) }}.{% endif %} <a class="inline-link" href="/exclusions">{{ t("exclusion.see") }}</a></p>
   {% endif %}
   {{ field_error(fctx.prefix ~ "-general", errors) }}
-  {% if f.portions %}
-  <fieldset class="chips" id="{{ fctx.prefix }}-portion" hx-get="{{ step_url }}" hx-trigger="change" hx-include="closest form" hx-target="#{{ fid }}" hx-swap="outerHTML" hx-sync="closest form:replace">
-    <legend class="field__label">{{ t("food_log.portion_legend") }}</legend>
-    {% for p in f.portions %}
-    <label class="chip"><input class="chip__input" type="radio" name="portion_id" value="{{ p.id }}"{% if f.portion_id == p.id %} checked{% endif %}>{{ t("food_log.chip_text", portion=p.label, grams=show.value("grams", p.grams)) }}</label>
-    {% endfor %}
-    <label class="chip"><input class="chip__input" type="radio" name="portion_id" value=""{% if f.portion_id is none %} checked{% endif %}>{{ t("food_log.by_weight") }}</label>
-  </fieldset>
-  {% endif %}
+  {{ portion_chips(fctx.prefix, f.portions, f.portion_id, step_url, fid, errors) }}
   {% if servings_mode %}
-  {{ stepper(sid, "servings", f.servings, t("food_log.servings_label"), show.servings(50), t("food_log.servings_hint")) }}
+  {{ stepper(sid, "servings", f.servings, t("food_log.servings_label"), show.servings(50), step_url, fid, fctx.prefix ~ "-confirmer", errors, t("food_log.servings_hint")) }}
+  {% elif f.portion_id is not none %}
+  {{ count_block(fctx.prefix ~ "-nombre", f.count, f.count_grams, step_url, fid, fctx.prefix ~ "-confirmer", errors) }}
   {% else %}
-  {{ stepper(gid, "grams", f.grams, t("food_log.grams_label"), show.value("grams", 10)) }}
+  {{ stepper(gid, "grams", f.grams, t("food_log.grams_label"), show.value("grams", 10), step_url, fid, fctx.prefix ~ "-confirmer", errors) }}
   {% endif %}
   <fieldset class="chips chips--row" id="{{ fctx.prefix }}-precision">
     <legend class="field__label">{{ t("food_log.precision_legend") }}</legend>

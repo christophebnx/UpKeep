@@ -356,6 +356,14 @@ def portion_labels(connection: sa.Connection, portion_ids: Sequence[int]) -> dic
     return {row.id: row.label for row in connection.execute(query)}
 
 
+def portions_any(connection: sa.Connection, portion_ids: Sequence[int]) -> dict[int, sa.Row]:
+    """Portions by id in one query, soft-deleted included (what stored quantities were typed as)."""
+    if not portion_ids:
+        return {}
+    query = sa.select(food_portion).where(food_portion.c.id.in_(portion_ids))
+    return {row.id: row for row in connection.execute(query)}
+
+
 def get_portion_any(connection: sa.Connection, food_id: int, portion_id: int) -> sa.Row | None:
     """The portion of this food, soft-deleted included, or None (an entry's stored portion)."""
     query = sa.select(food_portion).where(food_portion.c.id == portion_id, food_portion.c.food_id == food_id)

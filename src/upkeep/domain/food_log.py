@@ -21,7 +21,7 @@ from upkeep.domain.catalog import (
     text_input,
     unit_input,
 )
-from upkeep.domain.foods import UNKNOWN, Amounts, NutrientLimits, Nutrients
+from upkeep.domain.foods import UNKNOWN, Amounts, Counted, NutrientLimits, Nutrients, PortionRef
 from upkeep.domain.sessions import SessionField, step_values
 from upkeep.domain.vocabulary import ENTRY_PRECISIONS, MEALS
 
@@ -47,14 +47,6 @@ type Parts = list[tuple[Nutrients, int | Fraction]]
 
 
 @dataclass(frozen=True)
-class PortionRef:
-    """A portion of the entry's food: its id and whole grams."""
-
-    id: int
-    grams: int
-
-
-@dataclass(frozen=True)
 class EntryDraft:
     """A validated entry: exactly one of `grams` and `servings` (hundredths) is set."""
 
@@ -64,6 +56,7 @@ class EntryDraft:
     servings: int | None
     portion_id: int | None
     precision: str
+    count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -118,6 +111,33 @@ def readable_quantity(raw_grams: str | None, raw_servings: str | None) -> tuple[
     return (None if grams_problems else grams), (None if servings_problems else servings)
 
 
+def _entry_quantity(
+    problems: list[Problem],
+    raw: tuple[str | None, str | None, str | None],
+    *,
+    is_recipe: bool,
+    portion: PortionRef | None,
+    stored: Counted | None,
+) -> tuple[int | None, int | None, Counted | None]:
+    """The quantity modes of an entry (D-311): `raw` is the typed grams, servings and count. Returns
+    the grams, the servings and the resolved `Counted` of a portion or a count (None otherwise)."""
+    raw_grams, raw_servings, raw_count = raw
+    grams, servings = _quantity(problems, raw_grams, raw_servings, is_recipe=is_recipe)
+    counted = foods.resolve_quantity(
+        problems,
+        raw_count,
+        typed=any((text or "").strip() for text in (raw_grams, raw_servings)),
+        grams=grams,
+        portion=portion,
+        max_grams=ENTRY_MAX_G,
+        too_large_code="entry_too_large",
+        stored=stored,
+    )
+    if counted is not None:
+        return None, None, counted
+    return grams, servings, None
+
+
 def entry_draft(
     raw_meal: str | None,
     food_id: int,
@@ -129,23 +149,28 @@ def entry_draft(
     portion: PortionRef | None,
     local_date: date,
     today: date,
+    raw_count: str | None = None,
+    stored: Counted | None = None,
 ) -> EntryDraft:
-    """Validate an entry form. A `portion` (live, of this food) alone gives its grams and is
-    kept; with typed grams it is kept only while they equal its grams (« au poids » otherwise)."""
+    """Validate an entry form. A `portion` (live, of this food) alone gives one portion; with a
+    count it gives `count` portions (D-311); with typed grams it is kept only while they equal its
+    grams (« au poids » otherwise). `stored` is the edited entry's quantity (D-313)."""
     problems: list[Problem] = []
     meal = choice_input(problems, "meal", raw_meal, MEALS)
     precision = choice_input(problems, "precision", raw_precision or DEFAULT_PRECISION, ENTRY_PRECISIONS)
-    grams, servings = _quantity(problems, raw_grams, raw_servings, is_recipe=is_recipe)
-    if grams is None and servings is None and portion is not None and not problems:
-        grams = portion.grams
+    grams, servings, counted = _entry_quantity(
+        problems, (raw_grams, raw_servings, raw_count), is_recipe=is_recipe, portion=portion, stored=stored
+    )
+    if counted is not None:
+        grams = counted.grams
     if grams is None and servings is None and not problems:
         problems.append(Problem("quantity", "quantity_required"))
     if (future := _future_problem(local_date, today)) is not None:
         problems.append(future)
     raise_if(problems)
     assert meal is not None and precision is not None
-    kept = portion.id if portion is not None and grams == portion.grams else None
-    return EntryDraft(meal, food_id, grams, servings, kept, precision)
+    kept = counted if counted is not None else Counted(grams or 0)
+    return EntryDraft(meal, food_id, grams, servings, kept.portion_id, precision, kept.count)
 
 
 def edit_draft(
@@ -158,6 +183,8 @@ def edit_draft(
     is_recipe: bool,
     portion: PortionRef | None,
     today: date,
+    raw_count: str | None = None,
+    stored: Counted | None = None,
 ) -> EntryDraft:
     """Validate the edit of a stored entry (the food is fixed). The same rules as `entry_draft`
     without a date check; `portion` is the one it was logged with (even if soft-deleted) or the
@@ -172,6 +199,8 @@ def edit_draft(
         portion=portion,
         local_date=today,
         today=today,
+        raw_count=raw_count,
+        stored=stored,
     )
 
 
@@ -235,8 +264,10 @@ def day_totals(entries: Iterable[tuple[str, Parts]]) -> tuple[dict[str, Amounts]
     return meals, total(parts for lists in by_meal.values() for parts in lists)
 
 
-def step_texts(raw_grams: str | None, raw_servings: str | None, step: str | None) -> dict[str, str | None]:
-    """The texts of the quantity fields after one stepper tap `<grams|servings>:<up|down>`,
+def step_texts(
+    raw_grams: str | None, raw_servings: str | None, step: str | None, raw_count: str | None = None
+) -> dict[str, str | None]:
+    """The texts of the quantity fields after one stepper tap `<grams|servings|count>:<up|down>`,
     through `sessions.step_values` (the one stepper rule, D-063)."""
     # INT, not units.GRAMS: GRAMS is not in units.NUMERIC_KINDS, so the stepper would not apply.
     fields = (
@@ -244,6 +275,17 @@ def step_texts(raw_grams: str | None, raw_servings: str | None, step: str | None
         SessionField(
             "servings", FieldKind(units.DECIMAL, SERVINGS_SCALE), FieldParams(increment=SERVINGS_STEP)
         ),
+        SessionField(
+            "count", FieldKind(units.DECIMAL, foods.COUNT_SCALE), FieldParams(increment=foods.COUNT_STEP)
+        ),
     )
-    texts: Mapping[str, str | None] = {"grams": raw_grams, "servings": raw_servings}
-    return step_values(fields, texts, step)
+    texts: dict[str, str | None] = {"grams": raw_grams, "servings": raw_servings}
+    if raw_count is not None:
+        texts["count"] = raw_count
+    moved = step_values(fields, texts, step)
+    if (step or "").startswith("count:") and moved.get("count") is not None:
+        # the count reads « 1,5 » / « 2 » like a row (no padded decimals); servings keep theirs
+        moved["count"] = units.decimal_text(
+            units.parse(units.DECIMAL, moved["count"] or "", scale=foods.COUNT_SCALE), foods.COUNT_SCALE
+        )
+    return moved

@@ -225,7 +225,7 @@ def test_search_finds_a_recipe_by_name_and_alias_and_ingredients_leave_it_out(
     assert foods.search(migrated_engine, USER, "bolo", include_recipes=False) == []
     assert recipes.search_ingredients(migrated_engine, USER, "bolo") == []
     plain = food(migrated_engine, "Bolets")
-    assert [f.id for f in recipes.search_ingredients(migrated_engine, USER, "bole")] == [plain]
+    assert [f.summary.id for f in recipes.search_ingredients(migrated_engine, USER, "bole")] == [plain]
     assert recipe not in [f.id for f in foods.list_foods(migrated_engine, USER)]
 
 

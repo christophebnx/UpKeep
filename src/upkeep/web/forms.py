@@ -45,6 +45,14 @@ def select_id(raw: str | None) -> int | None:
     return row_id(int(raw))
 
 
+def tapped_control(pas: str | None, portion_id: str | None) -> str | None:
+    """The control that keeps focus after a quantity form re-render (N6): the stepper tap
+    `<field>:<up|down>`, else the portion chip changed (`portion:<id>`, empty for « Au poids »)."""
+    if pas:
+        return pas
+    return None if portion_id is None else f"portion:{portion_id.strip()}"
+
+
 # A path id: an integer (else 422) that can be a row id (else 404, raised through the validator)
 RowId = Annotated[int, AfterValidator(row_id)]
 

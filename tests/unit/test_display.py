@@ -143,3 +143,30 @@ def test_report_reps_are_grouped_like_every_number() -> None:
     assert "1\u202f000" in show.report_line(ReportedSets(count=2, reps=1000))
     reason = Reason("not_recorded", {"quantity": "reps", "value": 1000, "exercise": "Gainage"})
     assert "1\u202f000 " in show.report_reason(reason)
+
+
+# --- portion counts (N6, D-314)
+
+
+@pytest.mark.parametrize(
+    ("args", "text"),
+    [
+        ((200, None, "un bol", 100), f"un bol · 200{NBSP}g"),
+        ((200, None, "un bol", None), f"un bol · 200{NBSP}g"),
+        ((400, None, "un bol", 200), f"2 \u00d7 un bol · 400{NBSP}g"),
+        ((300, None, "un bol", 150), f"1,5 \u00d7 un bol · 300{NBSP}g"),
+        ((200, None, None, None), f"200{NBSP}g"),
+        ((None, 150, None, None), "1,5 portion"),
+    ],
+)
+def test_entry_quantity_reads_the_count(
+    args: tuple[int | None, int | None, str | None, int | None], text: str
+) -> None:
+    show = Display(load_catalog(CATALOG))
+    grams, servings, label, count = args
+    assert show.entry_quantity(grams, servings, label, count) == text
+
+
+def test_count_shows_hundredths_as_a_decimal() -> None:
+    show = Display(load_catalog(CATALOG))
+    assert (show.count(150), show.count(200), show.count(50)) == ("1,5", "2", "0,5")

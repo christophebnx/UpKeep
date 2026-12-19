@@ -280,3 +280,146 @@ def test_check_copyable() -> None:
     for source, archived in ((foods.MANUAL, False), (None, False), (foods.CIQUAL, True)):
         with pytest.raises(CatalogError):
             foods.check_copyable(source, archived)
+
+
+# --- portion counts (N6, D-311 to D-314)
+
+
+def problems_of(
+    raw: str | None, portion: foods.PortionRef, stored: foods.Counted | None = None
+) -> tuple[object, list[Problem]]:
+    found: list[Problem] = []
+    result = foods.by_portion(
+        found, raw, portion, max_grams=5000, too_large_code="entry_too_large", stored=stored
+    )
+    return result, found
+
+
+@pytest.mark.parametrize(
+    ("portion_grams", "count", "grams"),
+    [(50, 200, 100), (25, 150, 38), (30, 300, 90), (1, 100, 1), (25, 50, 13), (1, 25, 0), (7, 50, 4)],
+)
+def test_counted_grams_rounds_half_up_once(portion_grams: int, count: int, grams: int) -> None:
+    assert foods.counted_grams(portion_grams, count) == grams
+
+
+def test_the_count_constants() -> None:
+    assert (foods.COUNT_SCALE, foods.COUNT_MAX, foods.COUNT_STEP, foods.COUNT_START) == (2, 5000, 50, 100)
+
+
+def test_portion_ref_is_shared_with_the_food_log() -> None:
+    assert food_log.PortionRef is foods.PortionRef
+
+
+@pytest.mark.parametrize(
+    ("raw", "count", "grams"),
+    [
+        ("2", 200, 60),
+        ("1,5", 150, 45),
+        ("0,5", 50, 15),
+        ("50", 5000, 1500),
+        ("1,25", 125, 38),
+        (" 3 ", 300, 90),
+    ],
+)
+def test_a_valid_count_gives_counted_grams(raw: str, count: int, grams: int) -> None:
+    result, found = problems_of(raw, foods.PortionRef(7, 30))
+    assert found == []
+    assert result == foods.Counted(grams, 7, count)
+
+
+@pytest.mark.parametrize("raw", ["0", "0,00", "50,01", "51", "100", "-1", "-0,5"])
+def test_a_count_outside_zero_to_fifty_is_refused(raw: str) -> None:
+    result, found = problems_of(raw, foods.PortionRef(7, 30))
+    assert result is None
+    assert [p.field for p in found] == ["count"]
+    if raw != "-1" and raw != "-0,5":  # a negative sign may be refused by the unit parser first
+        assert [(p.code, p.params) for p in found] == [("portion_count_range", {"max": 50})]
+
+
+def test_the_boundary_of_fifty_portions_is_accepted() -> None:
+    result, found = problems_of("50", foods.PortionRef(7, 100))
+    assert found == [] and result == foods.Counted(5000, 7, 5000)
+
+
+def test_unit_codes_come_from_the_parser() -> None:
+    assert [p.code for p in problems_of("0,125", foods.PortionRef(1, 50))[1]] == ["too_many_decimals"]
+    assert [p.code for p in problems_of("deux", foods.PortionRef(1, 50))[1]] == ["not_a_number"]
+    assert [p.code for p in problems_of("", foods.PortionRef(1, 50))[1]] == ["required"]
+    assert [p.code for p in problems_of(None, foods.PortionRef(1, 50))[1]] == ["required"]
+
+
+def test_grams_rounding_to_zero_are_refused() -> None:
+    result, found = problems_of("0,25", foods.PortionRef(1, 1))
+    assert result is None and [(p.field, p.code) for p in found] == [("count", "must_be_positive")]
+
+
+def test_the_cap_code_and_max_are_the_callers() -> None:
+    found: list[Problem] = []
+    result = foods.by_portion(
+        found, "30", foods.PortionRef(1, 200), max_grams=5000, too_large_code="entry_too_large"
+    )
+    assert result is None
+    assert [(p.field, p.code, p.params) for p in found] == [("count", "entry_too_large", {"max": 5000})]
+    found = []
+    foods.by_portion(
+        found, "3", foods.PortionRef(1, 10_000), max_grams=20_000, too_large_code="ingredient_too_large"
+    )
+    assert [(p.code, p.params) for p in found] == [("ingredient_too_large", {"max": 20_000})]
+
+
+def test_an_unchanged_edit_keeps_the_stored_grams_after_a_weight_change() -> None:
+    stored = foods.Counted(100, 4, 200)  # 2 x 50 g
+    result, found = problems_of("2", foods.PortionRef(4, 60), stored=stored)
+    assert found == [] and result == stored
+
+
+def test_a_changed_count_or_portion_recomputes_with_the_current_weight() -> None:
+    stored = foods.Counted(100, 4, 200)
+    assert problems_of("3", foods.PortionRef(4, 60), stored=stored)[0] == foods.Counted(180, 4, 300)
+    assert problems_of("2", foods.PortionRef(5, 60), stored=stored)[0] == foods.Counted(120, 5, 200)
+
+
+def test_a_refused_count_never_returns_stored() -> None:
+    result, found = problems_of("0", foods.PortionRef(4, 60), stored=foods.Counted(60, 4, 0))
+    assert result is None and found
+
+
+def test_one_portion_and_typed_grams() -> None:
+    ref = foods.PortionRef(3, 200)
+    assert foods.one_portion(ref) == foods.Counted(200, 3, 100)
+    assert foods.typed_grams(200, ref) == foods.Counted(200, 3, 100)
+    assert foods.typed_grams(150, ref) == foods.Counted(150)
+    assert foods.typed_grams(150, None) == foods.Counted(150)
+
+
+def test_a_portion_alone_keeps_the_stored_quantity_when_it_is_the_stored_portion() -> None:
+    stored = foods.Counted(100, 4, 200)  # 2 x 50 g, the portion weighs 60 g now
+    for removed in (False, True):
+        found: list[Problem] = []
+        result = foods.resolve_quantity(
+            found,
+            None,
+            typed=False,
+            grams=None,
+            portion=foods.PortionRef(4, 60, removed),
+            max_grams=5000,
+            too_large_code="entry_too_large",
+            stored=stored,
+        )
+        assert found == [] and result == stored
+
+
+def test_a_removed_portion_alone_is_refused_unless_stored() -> None:
+    found: list[Problem] = []
+    result = foods.resolve_quantity(
+        found,
+        None,
+        typed=False,
+        grams=None,
+        portion=foods.PortionRef(5, 60, True),
+        max_grams=5000,
+        too_large_code="entry_too_large",
+        stored=foods.Counted(100, 4, 200),
+    )
+    assert result is None and [(p.field, p.code) for p in found] == [("portion", "portion_unavailable")]

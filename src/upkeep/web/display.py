@@ -36,6 +36,8 @@ from upkeep.web.locale import Catalog
 
 VALUE_SEPARATOR = " · "
 SERVINGS_SCALE = food_log.SERVINGS_SCALE
+COUNT_SCALE = foods.COUNT_SCALE
+COUNT_START = foods.COUNT_START
 QUICK_MACROS = ("protein", "carbohydrate", "fat")  # shown on a quick entry's row
 SERVINGS_PLURAL_FROM = 200  # hundredths: « 1,5 portion », « 2 portions »
 TARGET_PART_SEPARATOR = " / "
@@ -383,11 +385,29 @@ class Display:
             "food_log.servings_other" if plural else "food_log.servings_one", number=number
         )
 
-    def entry_quantity(self, grams: int | None, servings: int | None) -> str:
-        """The quantity of an entry: « 200 g » or « 1,5 portion »."""
-        if grams is not None:
-            return self.value(units.GRAMS, grams)
-        return self.servings(servings or 0)
+    def count(self, hundredths: int) -> str:
+        """A portion count given in hundredths: « 1,5 », « 2 » (grouped, not padded)."""
+        return units.grouped(units.decimal_text(hundredths, COUNT_SCALE))
+
+    def entry_quantity(
+        self,
+        grams: int | None,
+        servings: int | None,
+        portion_label: str | None = None,
+        count: int | None = None,
+    ) -> str:
+        """The quantity of an entry or ingredient: « 200 g », « 1,5 portion », « un bol · 200 g »
+        (one portion) or the counted form of another count."""
+        if grams is None:
+            return self.servings(servings or 0)
+        shown = self.value(units.GRAMS, grams)
+        if portion_label is None:
+            return shown
+        if count is None or count == COUNT_START:
+            return self._catalog.text("food_log.chip_text", portion=portion_label, grams=shown)
+        return self._catalog.text(
+            "food_log.counted_text", count=self.count(count), portion=portion_label, grams=shown
+        )
 
     def day_title(self, day: date) -> str:
         """A local day as « Mardi 16 décembre 2026 »."""

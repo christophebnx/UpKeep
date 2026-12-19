@@ -7,7 +7,7 @@ from fractions import Fraction
 
 import pytest
 
-from upkeep.domain import recipes
+from upkeep.domain import foods, recipes
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.foods import UNKNOWN, Nutrients, amounts
 
@@ -173,3 +173,59 @@ def test_an_unknown_nutrient_of_one_ingredient_makes_the_recipe_partial() -> Non
     whole = recipes.whole(composition)
     assert "fat" in whole.incomplete and "energy" not in whole.incomplete
     assert whole.values["fat"] == 1000
+
+
+# --- item_quantity (N6, D-311, D-315)
+
+EGG = foods.PortionRef(3, 50)
+
+
+def quantity_codes(
+    raw_grams: str | None,
+    raw_count: str | None,
+    portion: foods.PortionRef | None,
+    stored: foods.Counted | None = None,
+) -> dict[str, str]:
+    return codes(lambda: recipes.item_quantity(raw_grams, raw_count, portion, stored))
+
+
+def test_a_count_of_a_portion_stores_the_grams() -> None:
+    assert recipes.item_quantity(None, "2", EGG) == foods.Counted(100, 3, 200)
+    assert recipes.item_quantity("", "1,5", EGG) == foods.Counted(75, 3, 150)
+
+
+def test_a_portion_alone_is_one_portion() -> None:
+    assert recipes.item_quantity(None, None, EGG) == foods.Counted(50, 3, 100)
+    assert recipes.item_quantity("", "  ", EGG) == foods.Counted(50, 3, 100)
+
+
+def test_typed_grams_keep_the_portion_only_when_equal() -> None:
+    assert recipes.item_quantity("50", None, EGG) == foods.Counted(50, 3, 100)
+    assert recipes.item_quantity("120", None, EGG) == foods.Counted(120)
+    assert recipes.item_quantity("120", None, None) == foods.Counted(120)
+
+
+def test_grams_rules_are_those_of_item_grams() -> None:
+    assert quantity_codes("0", None, None) == {"grams": "must_be_positive"}
+    assert quantity_codes(None, None, None) == {"grams": "required"}
+    assert quantity_codes("20001", None, None) == {"grams": "ingredient_too_large"}
+
+
+def test_count_refusals() -> None:
+    assert quantity_codes("100", "2", EGG) == {"quantity": "quantity_both"}
+    assert quantity_codes(None, "2", None) == {"count": "portion_required"}
+    assert quantity_codes(None, "0", EGG) == {"count": "portion_count_range"}
+    assert quantity_codes(None, "51", EGG) == {"count": "portion_count_range"}
+    assert quantity_codes(None, "0,125", EGG) == {"count": "too_many_decimals"}
+
+
+def test_the_ingredient_cap_is_20000_g() -> None:
+    big = foods.PortionRef(3, 1000)
+    assert recipes.item_quantity(None, "20", big) == foods.Counted(20_000, 3, 2000)
+    assert quantity_codes(None, "21", big) == {"count": "ingredient_too_large"}
+
+
+def test_an_unchanged_count_keeps_the_stored_grams() -> None:
+    stored = foods.Counted(100, 3, 200)
+    assert recipes.item_quantity(None, "2", foods.PortionRef(3, 60), stored) == stored
+    assert recipes.item_quantity(None, "3", foods.PortionRef(3, 60), stored) == foods.Counted(180, 3, 300)
