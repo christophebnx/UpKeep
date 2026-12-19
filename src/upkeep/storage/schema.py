@@ -44,6 +44,13 @@ def _user_id() -> sa.Column[int]:
     return sa.Column("user_id", sa.Integer, nullable=False, index=True)
 
 
+def _both_or_neither(first: str, second: str, name: str) -> sa.CheckConstraint:
+    return sa.CheckConstraint(
+        f"({first} IS NULL AND {second} IS NULL) OR ({first} IS NOT NULL AND {second} IS NOT NULL)",
+        name=name,
+    )
+
+
 def _fk(name: str, target: str, *, nullable: bool = False) -> sa.Column[int]:
     return sa.Column(name, sa.Integer, sa.ForeignKey(f"{target}.id"), nullable=nullable)
 
@@ -449,7 +456,11 @@ recipe_item = sa.Table(
     _int("grams", nullable=False),
     _position(),
     _text("deleted_at", nullable=True),
+    _fk("portion_id", "food_portion", nullable=True),
+    _int("portion_count"),
     sa.CheckConstraint("grams > 0", name="grams"),
+    sa.CheckConstraint("portion_count > 0", name="portion_count"),
+    _both_or_neither("portion_id", "portion_count", "portion_pair"),
     sa.Index(None, "recipe_id"),
 )
 
@@ -467,10 +478,13 @@ food_entry = sa.Table(
     _text("precision"),
     _text("created_at"),
     _text("deleted_at", nullable=True),
+    _int("portion_count"),
     _one_of("meal", vocabulary.MEALS),
     _one_of("precision", vocabulary.ENTRY_PRECISIONS),
     sa.CheckConstraint("grams > 0", name="grams"),
     sa.CheckConstraint("servings > 0", name="servings"),
+    sa.CheckConstraint("portion_count > 0", name="portion_count"),
+    _both_or_neither("portion_id", "portion_count", "portion_pair"),
     _exactly_one("grams", "servings", "quantity"),
     sa.CheckConstraint("portion_id IS NULL OR grams IS NOT NULL", name="portion_grams"),
     sa.Index(None, "food_id"),

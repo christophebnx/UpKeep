@@ -1,0 +1,34 @@
+{# One ingredient's quantity form (docs/ui-spec.md "N6 — Quantity fields"): add mode (in a search
+   result row, hx-post) or edit mode (inside the item's <details>, hx-patch). Reads `iform`
+   (`ItemFormView`), `ierrors`, `recipe`. A chip or stepper tap re-renders it with a GET (nothing
+   written). #}
+{% from "_fields.html" import described, field_error %}
+{% from "_quantity_fields.html" import portion_chips, count_block with context %}
+{% set editing = iform.item_id is not none %}
+{% set prefix = ("ingredient-" ~ iform.item_id) if editing else ("resultat-" ~ iform.food_id) %}
+{% set form_id = prefix ~ ("-edition" if editing else "-formulaire") %}
+{% set confirm_id = prefix ~ "-confirmer" %}
+{% set step_url = "/recettes/" ~ recipe.id ~ "/ingredients/saisie?aliment=" ~ iform.food_id ~ ("&ingredient=" ~ iform.item_id if editing else "") %}
+<form id="{{ form_id }}" class="{{ "portion-form" if editing else "ingredient-form" }}" {% if editing %}hx-patch="/recettes/{{ recipe.id }}/ingredients/{{ iform.item_id }}"{% else %}hx-post="/recettes/{{ recipe.id }}/ingredients"{% endif %} hx-target="#recette-ingredients" hx-swap="outerHTML" hx-disabled-elt="#{{ form_id }} button">
+  {% if not editing %}
+  <input type="hidden" name="food_id" value="{{ iform.food_id }}">
+  <p class="ingredient-form__name"><span class="row__title">{{ iform.name }}</span>{% if energy is defined %} <span class="row__meta">{{ energy }}</span>{% endif %}</p>
+  {% endif %}
+  {{ portion_chips(prefix, iform.portions, iform.portion_id, step_url, form_id, ierrors) }}
+  {% if iform.portion_id is not none %}
+  <div class="ingredient-form__count">
+    {{ count_block(prefix ~ "-nombre", iform.count, iform.count_grams, step_url, form_id, confirm_id, ierrors) }}
+    <button class="button{% if editing %} button--primary{% endif %} ingredient-form__submit" type="submit" id="{{ confirm_id }}">{{ t("action.save") if editing else t("action.add") }}</button>
+  </div>
+  {% else %}
+  <div class="ingredient-form__line">
+    <div class="field">
+      <label class="field__label" for="{{ prefix }}-grammes">{{ t("recipe.grams_label") }}</label>
+      <input class="input" id="{{ prefix }}-grammes" name="grams" type="text" value="{{ iform.grams or '' }}" maxlength="9" inputmode="numeric" autocomplete="off" enterkeyhint="done"{{ described(prefix ~ "-grammes", ierrors, hint=false) }}>
+      {{ field_error(prefix ~ "-grammes", ierrors) }}
+    </div>
+    <button class="button{% if editing %} button--primary{% endif %}" type="submit" id="{{ confirm_id }}">{{ t("action.save") if editing else t("action.add") }}</button>
+  </div>
+  {% endif %}
+  {{ field_error(prefix ~ "-general", ierrors) }}
+</form>

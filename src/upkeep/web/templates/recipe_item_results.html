@@ -1,22 +1,13 @@
 {# Ingredient search results: foods only, each with a weight field and « Ajouter ». #}
-{% from "_fields.html" import described, field_error, oob_announce %}
+{% from "_fields.html" import oob_announce %}
 {% if results %}
 <ul class="rows rows--pick">
-  {% for food in results %}
-  {% set fid = "resultat-" ~ food.id %}
+  {% for choice in results %}
+  {% set iform = choice_forms[choice.summary.id] %}
+  {% set energy = show.nutrient("energy", choice.summary.energy) %}
+  {% set ierrors = add_errors if (result_food and result_food.summary.id == choice.summary.id) else no_errors %}
   <li>
-    <form id="{{ fid }}-formulaire" class="ingredient-form" hx-post="/recettes/{{ recipe.id }}/ingredients" hx-target="#recette-ingredients" hx-swap="outerHTML" hx-disabled-elt="#{{ fid }}-formulaire button">
-      <input type="hidden" name="food_id" value="{{ food.id }}">
-      <p class="ingredient-form__name"><span class="row__title">{{ food.name }}</span> <span class="row__meta">{{ show.nutrient("energy", food.energy) }}</span></p>
-      <div class="ingredient-form__line">
-        <div class="field">
-          <label class="field__label" for="{{ fid }}-grammes">{{ t("recipe.grams_label") }}</label>
-          <input class="input" id="{{ fid }}-grammes" name="grams" type="text" value="{{ add_grams if result_food else '' }}" maxlength="9" inputmode="numeric" autocomplete="off" enterkeyhint="done"{{ described(fid ~ "-grammes", add_errors, hint=false) }}>
-          {{ field_error(fid ~ "-grammes", add_errors) }}
-        </div>
-        <button class="button" type="submit">{{ t("action.add") }}</button>
-      </div>
-    </form>
+    {% include "recipe_item_form.html" %}
   </li>
   {% endfor %}
 </ul>

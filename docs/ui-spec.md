@@ -2307,7 +2307,7 @@ Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`,
 | `food_log.pick_aria` | Choisir la quantité de {food} |
 | `food_log.form_heading` | Quantité : {food} |
 | `food_log.edit_heading` | Modifier l’entrée |
-| `food_log.portion_legend` | Portion |
+| `food_log.portion_legend` | Quantité |
 | `food_log.by_weight` | Au poids |
 | `food_log.grams_label` | Quantité (g) |
 | `food_log.servings_label` | Portions |
@@ -2983,6 +2983,23 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 ### N5 — Strings (`web/locales/fr.json`)
 
 Additive except `food_log.partial_hint`: `food_log.quick_*` and `catalog.error.quick_energy_too_high` / `quick_nutrient_too_large`; the table with French texts is in the design note, « UI design », « Strings ».
+
+## N6 — Quantities by portion count (D-310 to D-316; design note `docs/architecture/2026-12-19-n6-portion-count.md`, « UI design »)
+
+Task: say « 2 œufs » or « 1,5 tranche » instead of grams, in the day log and in recipe ingredients. No new dependency, script, colour, token or breakpoint. Defaults (step 0,5, start 1, max 50, count 1 shown as before) stay « default, to confirm » (D-311, D-314).
+
+### N6 — Quantity fields (`_quantity_fields.html`, shared by `food_log_entry_form.html` and `recipe_item_form.html`)
+
+- Portion radio chips « {portion} · {grams} » plus « Au poids » last (only when the food has live portions). A checked portion shows the count stepper « Nombre de portions » (step 0,5, start 1, L4 stepper markup, `inputmode="decimal"`, hint « Par ex. 2 ou 1,5. ») and a muted result line « Soit 100 g. »; « Au poids » shows the grams stepper (day log), « Poids (g) » plain input (ingredient), or servings for a recipe. One quantity at a time; a chip or stepper tap re-renders with `GET`, nothing written.
+- Switching to « Au poids » prefills the grams just computed (GET parameter `depuis` = the portion left); switching to a portion starts at count 1 (or the stored count for the stored portion). A removed stored portion on edit is the checked chip with the tag « supprimée »: unchanged count (or nothing typed) saves with the stored grams, changed count is refused « Cette portion n’existe plus. » (field `portion`, shown by the chips in both forms).
+- The fieldset legend is « Quantité » (shared with the A1 meal-text row); the count reads « 1,5 ». After a re-render the tapped stepper button or chip keeps focus (`autofocus`, `forms.tapped_control`). Ingredient form re-render: `GET /recettes/{id}/ingredients/saisie` (no write).
+- Day view: the two-taps rule holds (« Ajouter un aliment », then a portion chip logs one portion, count 1, row « un bol · 200 g »). Row texts: count 1 « un bol · 200 g », other count « 2 × un bol · 400 g », grams « 200 g ». Ingredient list: « 2 × un œuf · 100 g · 140 kcal ».
+- Refusals (`200`, typed text kept, `aria-invalid`, focus on the count field, ids `…-nombre`): 0, negative or above 50 → « Indiquez un nombre de portions supérieur à 0 et de 50 au plus. »; not a number; more than two decimals; grams rounding to 0; above 5 000 g (entry) or 20 000 g (ingredient).
+- 360 px: single column, chips wrap, stepper row `− input +` with 48 px buttons, no horizontal scroll; ingredient submit full width under the stepper, beside it from 40rem.
+
+### N6 — Strings (`web/locales/fr.json`)
+
+`food_log.count_label`, `count_hint`, `count_result`, `counted_text`, `portion_removed`; `recipe.item_line` placeholder renamed `{quantity}`; `catalog.error.portion_count_range`, `portion_required`, `not_a_number.count`, `too_many_decimals.count`, `must_be_positive.count`. Texts in the design note, « UI design », « Strings ». Style: `.quantity__result` in `components.css`, count-mode row in `recipes.css`.
 
 ## L7 — Past session (`/seance-passee`, D-280 to D-286; design note `docs/architecture/2026-12-19-l7-past-session.md`)
 

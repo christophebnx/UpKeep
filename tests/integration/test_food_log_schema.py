@@ -104,11 +104,13 @@ def test_entry_accepts_valid_rows(connection: sa.Connection) -> None:
     for meal in ("breakfast", "lunch", "snack", "dinner"):
         insert(connection, schema.food_entry, **entry(food_id, meal=meal))
     insert(
-        connection, schema.food_entry, **entry(food_id, precision="weighed", portion_id=portion, grams=200)
+        connection,
+        schema.food_entry,
+        **entry(food_id, precision="weighed", portion_id=portion, portion_count=100, grams=200),
     )
     insert(connection, schema.food_entry, **entry(food_id, grams=None, servings=50))
     insert(connection, schema.food_entry, **entry(food_id, deleted_at=NOW))
-    refused(connection, schema.food_entry, **entry(food_id, portion_id=9999))
+    refused(connection, schema.food_entry, **entry(food_id, portion_id=9999, portion_count=100))
 
 
 def test_food_day_is_unique_per_user_and_date(connection: sa.Connection) -> None:

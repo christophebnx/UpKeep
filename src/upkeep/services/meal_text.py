@@ -102,15 +102,6 @@ class FoodRef:
 
 
 @dataclass(frozen=True)
-class PortionChip:
-    """A portion of the row's food offered as a one-tap quantity."""
-
-    id: int
-    label: str
-    grams: int
-
-
-@dataclass(frozen=True)
 class DraftRow:
     """A row of the draft: what was written, what was understood, how sure, what it holds."""
 
@@ -126,7 +117,7 @@ class DraftRow:
     grams_text: str | None
     servings_text: str | None
     portion_id: int | None
-    chips: tuple[PortionChip, ...]
+    chips: tuple[log_service.PortionChip, ...]
     amounts: Amounts | None
     corrections: Corrections
     parts: tuple[DraftRow, ...] = ()
@@ -259,8 +250,8 @@ def _reference(connection: sa.Connection, user_id: int, row: sa.Row, extra_ids: 
     return _Reference(candidates, recent_ids, facts, refs, dict(sources))
 
 
-def _chip(p: PortionFact) -> PortionChip:
-    return PortionChip(p.id, p.label, p.grams)
+def _chip(p: PortionFact) -> log_service.PortionChip:
+    return log_service.portion_chip(p)
 
 
 # --- the draft

@@ -43,6 +43,14 @@ LLM_ESTIMATE = "llm_estimate"
 FORM_SOURCES: tuple[str, ...] = (MANUAL, LLM_ESTIMATE)
 """The sources a food can be created with by a form or the service: never `ciqual` (N2 imports)."""
 LOW = "low"
+COUNT_SCALE = 2
+"""A portion count is typed in portions and stored in hundredths (« 1,5 » → 150), as servings."""
+COUNT_MAX = 5000
+"""50 portions, in hundredths."""
+COUNT_STEP = 50
+"""One stepper tap: half a portion, in hundredths."""
+COUNT_START = 100
+"""One portion, in hundredths."""
 
 
 def nutrient_kind(key: str) -> str:
@@ -255,3 +263,126 @@ def amounts(parts: Iterable[tuple[Nutrients, int | Fraction]]) -> Amounts:
             else:
                 sums[key] += value * grams
     return Amounts({key: half_up(Fraction(total, 100)) for key, total in sums.items()}, frozenset(unknown))
+
+
+@dataclass(frozen=True)
+class PortionRef:
+    """A portion of a food: its id and whole grams; `removed` when it is soft-deleted (only the
+    portion an entry or ingredient was stored with is ever offered so)."""
+
+    id: int
+    grams: int
+    removed: bool = False
+
+
+@dataclass(frozen=True)
+class Counted:
+    """A resolved quantity: whole grams, and the portion and count (hundredths) they were typed as.
+    `portion_id` and `count` are both set, or both None (grams only)."""
+
+    grams: int
+    portion_id: int | None = None
+    count: int | None = None
+
+
+def one_portion(portion: PortionRef) -> Counted:
+    """A portion alone: one portion, its own grams (the chip's two taps)."""
+    return Counted(portion.grams, portion.id, COUNT_START)
+
+
+def typed_grams(grams: int, portion: PortionRef | None) -> Counted:
+    """Typed grams (D-142): the `portion` is kept, at one portion, only while they equal its
+    grams; « au poids » otherwise."""
+    if portion is not None and portion.grams == grams:
+        return Counted(grams, portion.id, COUNT_START)
+    return Counted(grams)
+
+
+def counted_grams(portion_grams: int, count: int) -> int:
+    """The whole grams of `count` hundredths of a portion, rounded half up once (D-311): the one
+    conversion of a count to grams."""
+    return half_up(Fraction(portion_grams * count, 100))
+
+
+def by_portion(
+    problems: list[Problem],
+    raw_count: str | None,
+    portion: PortionRef,
+    *,
+    max_grams: int,
+    too_large_code: str,
+    stored: Counted | None = None,
+) -> Counted | None:
+    """A count of `portion` typed in a form (D-311). Problems go on the field `count`; None when
+    the quantity is refused. An unchanged edit (same portion and count as `stored`) keeps the
+    stored grams even if the portion's weight changed since (D-313)."""
+    before = len(problems)
+    count = unit_input(problems, "count", units.DECIMAL, raw_count, required=True, scale=COUNT_SCALE)
+    if count is None or len(problems) > before:
+        return None
+    if not 0 < count <= COUNT_MAX:
+        problems.append(Problem("count", "portion_count_range", {"max": COUNT_MAX // 100}))
+        return None
+    if stored is not None and stored.portion_id == portion.id and stored.count == count:
+        return stored
+    if portion.removed:
+        problems.append(Problem("count", "portion_unavailable"))
+        return None
+    grams = counted_grams(portion.grams, count)
+    if grams < 1:
+        problems.append(Problem("count", "must_be_positive"))
+        return None
+    if grams > max_grams:
+        problems.append(Problem("count", too_large_code, {"max": max_grams}))
+        return None
+    return Counted(grams, portion.id, count)
+
+
+def _portion_alone(problems: list[Problem], portion: PortionRef, stored: Counted | None) -> Counted | None:
+    """A portion chosen with no count: the stored quantity when it is the stored portion (D-313: an
+    unchanged edit keeps its grams), else one portion of a live portion (`portion_unavailable`)."""
+    if stored is not None and stored.portion_id == portion.id:
+        return stored
+    if portion.removed:
+        problems.append(Problem("portion", "portion_unavailable"))
+        return None
+    return one_portion(portion)
+
+
+def resolve_quantity(
+    problems: list[Problem],
+    raw_count: str | None,
+    *,
+    typed: bool,
+    grams: int | None,
+    portion: PortionRef | None,
+    max_grams: int,
+    too_large_code: str,
+    stored: Counted | None = None,
+) -> Counted | None:
+    """The one branch order of a quantity with a portion (D-312), shared by entries and ingredients.
+    `typed` tells that grams (or servings) were typed, `grams` their value when readable. A count
+    needs a portion and excludes typed grams; a portion alone is one portion; typed grams keep the
+    portion only while equal to its grams. None: the caller's own rule applies (grams, servings)."""
+    if (raw_count or "").strip():
+        if typed:
+            problems.append(Problem("quantity", "quantity_both"))
+        elif portion is None:
+            problems.append(Problem("count", "portion_required"))
+        else:
+            return by_portion(
+                problems,
+                raw_count,
+                portion,
+                max_grams=max_grams,
+                too_large_code=too_large_code,
+                stored=stored,
+            )
+        return None
+    if problems:
+        return None
+    if not typed and portion is not None:
+        return _portion_alone(problems, portion, stored)
+    if grams is not None:
+        return typed_grams(grams, portion)
+    return None

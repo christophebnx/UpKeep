@@ -49,6 +49,30 @@
   min-height: var(--target-min);
 }
 
+/* N6: in count mode the stepper takes its own row; the submit button is full width below it at
+   360 px and beside it from 40rem. */
+.ingredient-form__count {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ingredient-form__submit {
+  width: 100%;
+  min-height: var(--target-min);
+}
+
+@media (min-width: 40rem) {
+  .ingredient-form__count {
+    flex-direction: row;
+    align-items: end;
+  }
+
+  .ingredient-form__submit {
+    width: auto;
+  }
+}
+
 @media (min-width: 64rem) {
   .recipe-layout {
     max-width: none;

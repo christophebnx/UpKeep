@@ -13,8 +13,7 @@
   {% if meal.entries or meal.quick_entries %}
   <ul class="rows">
     {% for entry in meal.entries %}
-    {% set quantity = show.entry_quantity(entry.grams, entry.servings) %}
-    {% set shown = (entry.portion_label ~ " · " ~ quantity) if entry.portion_label else quantity %}
+    {% set shown = show.entry_quantity(entry.grams, entry.servings, entry.portion_label, entry.portion_count) %}
     {% set is_open = edit_ctx and edit_ctx.entry_id == entry.id %}
     <li>
       <details class="entry" id="entree-{{ entry.id }}"{% if is_open %} open{% else %} hx-get="/nutrition/{{ local_date }}/saisie?repas={{ key }}&amp;aliment={{ entry.food_id }}&amp;entree={{ entry.id }}" hx-trigger="toggle once" hx-target="#entree-{{ entry.id }}-edition" hx-swap="innerHTML"{% endif %}>

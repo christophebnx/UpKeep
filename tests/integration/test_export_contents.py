@@ -185,7 +185,7 @@ def test_the_food_log_tables_are_exported_with_their_removed_rows(populated: Eng
     assert order.index("food") < order.index("recipe") < order.index("recipe_item")
     assert order.index("food_portion") < order.index("food_entry")
     assert len(tables["recipe"]) == 1 and tables["recipe"][0]["cooked_grams"] == 900
-    assert sorted(bool(row["deleted_at"]) for row in tables["recipe_item"]) == [False, False, True]
+    assert sorted(bool(row["deleted_at"]) for row in tables["recipe_item"]) == [False, False, False, True]
     assert sum(bool(row["deleted_at"]) for row in tables["food_entry"]) == 1
     assert {row["grams"] is None for row in tables["food_entry"]} == {
         True,

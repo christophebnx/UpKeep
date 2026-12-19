@@ -41,6 +41,7 @@ from upkeep.web.forms import (
     nutrient_body,
     row_id,
     select_id,
+    tapped_control,
 )
 from upkeep.web.rendering import render
 
@@ -52,6 +53,8 @@ GENERAL_ID = "saisie-general"
 # problem field -> input id of the quantity form (prefixed per form)
 FORM_FIELDS = {
     "grams": "grammes",
+    "count": "nombre",
+    "portion": "portion",
     "servings": "portions",
     "quantity": "quantite",
     "meal": "repas",
@@ -103,11 +106,12 @@ class EntryBody(BaseModel):
     grams: str | None = Field(default=None, max_length=TEXT_MAX)
     servings: str | None = Field(default=None, max_length=TEXT_MAX)
     precision: str | None = Field(default=None, max_length=TEXT_MAX)
+    count: str | None = Field(default=None, max_length=TEXT_MAX)
 
     def entry(self, food_id: int) -> EntryInput:
         """The service input for `food_id`."""
         portion = select_id(None if self.portion_id is None else str(self.portion_id))
-        return EntryInput(self.meal, food_id, portion, self.grams, self.servings, self.precision)
+        return EntryInput(self.meal, food_id, portion, self.grams, self.servings, self.precision, self.count)
 
     @property
     def is_chip(self) -> bool:
@@ -266,10 +270,13 @@ def entry_form(
     grammes: str | None = None,
     servings: str | None = None,
     portions: str | None = None,
+    count: str | None = None,
+    nombre: str | None = None,
     precision: str | None = None,
     meal: str | None = None,
     portion_id: str | None = None,
     pas: str | None = None,
+    depuis: str | None = None,
 ) -> HTMLResponse:
     """The quantity form (add, or edit with `entree`), re-rendered for a portion change or a
     stepper tap (`pas`); nothing is written."""
@@ -280,6 +287,7 @@ def entry_form(
     texts = {
         "grams": grams if grams is not None else grammes,
         "servings": servings if servings is not None else portions,
+        "count": count if count is not None else nombre,
         "precision": precision,
         "meal": meal,
     }
@@ -291,9 +299,12 @@ def entry_form(
         texts,
         pas,
         select_id(portion_id),
+        select_id(depuis),
     )
     view = _view(request, local_date)
-    context = _context(request, view, fctx=_form_ctx(form, section_meal))
+    context = _context(
+        request, view, fctx=_form_ctx(form, section_meal), focus=tapped_control(pas, portion_id)
+    )
     return render(request, "food_log_entry_form.html", context)
 
 
@@ -381,7 +392,12 @@ def _refusal(
             device_user(request),
             food_id,
             None,
-            {"grams": body.grams or "", "servings": body.servings or "", "precision": body.precision},
+            {
+                "grams": body.grams or "",
+                "servings": body.servings or "",
+                "count": body.count or "",
+                "precision": body.precision,
+            },
             None,
             select_id(None if body.portion_id is None else str(body.portion_id)),
         )
@@ -414,7 +430,7 @@ def add_entry(request: Request, day_text: str, body: EntryBody) -> HTMLResponse:
         request,
         "food_log.added",
         food=entry.name,
-        quantity=show.entry_quantity(entry.grams, entry.servings),
+        quantity=show.entry_quantity(entry.grams, entry.servings, entry.portion_label, entry.portion_count),
         meal=show.meal(meal).lower(),
     )
     if entry.exclusion is not None:
@@ -453,6 +469,7 @@ def _edit_refusal(
         {
             "grams": body.grams or "",
             "servings": body.servings or "",
+            "count": body.count or "",
             "precision": body.precision,
             "meal": body.meal,
         },

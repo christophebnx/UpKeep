@@ -9,7 +9,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 
-from upkeep.domain.foods import Nutrients
+from upkeep.domain.foods import Counted, Nutrients
 from upkeep.domain.recipes import Composition, RecipeDraft
 from upkeep.storage import foods, positions
 from upkeep.storage.schema import food, recipe, recipe_item
@@ -68,6 +68,8 @@ def items_of(connection: sa.Connection, recipe_id: int) -> list[sa.Row]:
         sa.select(
             recipe_item.c.id.label("item_id"),
             recipe_item.c.grams,
+            recipe_item.c.portion_id,
+            recipe_item.c.portion_count,
             recipe_item.c.position,
             food,
         )
@@ -86,18 +88,29 @@ def get_item(connection: sa.Connection, recipe_id: int, item_id: int) -> sa.Row 
     return connection.execute(query).first()
 
 
-def insert_item(connection: sa.Connection, recipe_id: int, food_id: int, grams: int) -> int:
+def insert_item(connection: sa.Connection, recipe_id: int, food_id: int, quantity: Counted) -> int:
     """Append an ingredient (position through `positions.next_position`) and return its id."""
     position = positions.next_position(
         connection, recipe_item.c.position, recipe_item.c.recipe_id == recipe_id
     )
-    values = {"recipe_id": recipe_id, "food_id": food_id, "grams": grams, "position": position}
+    values = {
+        "recipe_id": recipe_id,
+        "food_id": food_id,
+        "grams": quantity.grams,
+        "portion_id": quantity.portion_id,
+        "portion_count": quantity.count,
+        "position": position,
+    }
     return int(connection.execute(sa.insert(recipe_item).values(values)).inserted_primary_key[0])
 
 
-def update_item(connection: sa.Connection, item_id: int, grams: int) -> None:
-    """Rewrite an ingredient's grams."""
-    connection.execute(sa.update(recipe_item).where(recipe_item.c.id == item_id).values(grams=grams))
+def update_item(connection: sa.Connection, item_id: int, quantity: Counted) -> None:
+    """Rewrite an ingredient's grams, portion and count."""
+    connection.execute(
+        sa.update(recipe_item)
+        .where(recipe_item.c.id == item_id)
+        .values(grams=quantity.grams, portion_id=quantity.portion_id, portion_count=quantity.count)
+    )
 
 
 def soft_delete_item(connection: sa.Connection, item_id: int, deleted_at: str) -> None:

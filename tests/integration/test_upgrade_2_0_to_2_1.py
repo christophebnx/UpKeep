@@ -33,7 +33,7 @@ from upkeep.storage import backup, db, migrate, schema
 from upkeep.storage import export as contents
 
 TWO_ZERO_HEAD = "0008"
-TWO_ONE_HEAD = "0011"  # the head the upgrade reaches (0010 shipped in 2.1.0, 0011 adds aiport_setting)
+TWO_ONE_HEAD = "0012"  # the head the upgrade reaches (0011 adds aiport_setting, 0012 portion counts)
 SETTINGS = """\
 server:
   host: "0.0.0.0"
@@ -95,6 +95,16 @@ def _rows(path: Path) -> dict[str, list[tuple[object, ...]]]:
         connection.close()
 
 
+def _with_0012(name: str, rows: list[tuple[object, ...]]) -> list[tuple[object, ...]]:
+    """The rows revision 0012 appends columns to: `portion_count` is 100 where a portion is stored
+    (D-310), `recipe_item` gains `portion_id` and `portion_count`, both NULL."""
+    if name == "food_entry":
+        return [(*row, 100 if row[7] is not None else None) for row in rows]
+    if name == "recipe_item":
+        return [(*row, None, None) for row in rows]
+    return rows
+
+
 def _assert_2_0_rows_kept(before: dict[str, list[tuple[object, ...]]], after_path: Path) -> None:
     after = _rows(after_path)
     assert set(after) == set(before) | {"quick_entry", "aiport_setting"}
@@ -103,7 +113,7 @@ def _assert_2_0_rows_kept(before: dict[str, list[tuple[object, ...]]], after_pat
         if name == "raw_input":  # 0010 appends `session_id`, NULL on every 2.0 (meal) row
             assert after[name] == [(*row, None) for row in rows]
         else:
-            assert after[name] == rows, name
+            assert after[name] == _with_0012(name, rows), name
     assert before["raw_input"], "the 2.0 database holds meal raw inputs"
 
 

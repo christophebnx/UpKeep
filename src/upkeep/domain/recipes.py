@@ -12,7 +12,7 @@ from fractions import Fraction
 
 from upkeep.domain import foods, units
 from upkeep.domain.catalog import CatalogError, Problem, check_name, raise_if, text_input, unit_input
-from upkeep.domain.foods import UNKNOWN, Amounts, Nutrients
+from upkeep.domain.foods import UNKNOWN, Amounts, Counted, Nutrients, PortionRef
 
 SERVINGS_MAX = 100
 COOKED_MAX_G = 50_000
@@ -61,6 +61,36 @@ def item_grams(raw_grams: str | None) -> int:
     raise_if(problems)
     assert grams is not None
     return grams
+
+
+type ItemQuantity = Counted
+"""The resolved quantity of an ingredient: grams, and the portion and count it was typed as."""
+
+
+def item_quantity(
+    raw_grams: str | None,
+    raw_count: str | None,
+    portion: PortionRef | None,
+    stored: Counted | None = None,
+) -> ItemQuantity:
+    """The quantity of an ingredient typed in a form (D-315): a `portion`
+    and a count (`by_portion`), a portion alone (one portion), or typed grams (`item_grams`'s rules;
+    the portion is kept only while they equal its grams). A count needs a portion and excludes grams."""
+    problems: list[Problem] = []
+    typed = bool((raw_grams or "").strip())
+    grams = item_grams(raw_grams) if typed and not (raw_count or "").strip() else None
+    counted = foods.resolve_quantity(
+        problems,
+        raw_count,
+        typed=typed,
+        grams=grams,
+        portion=portion,
+        max_grams=ITEM_MAX_G,
+        too_large_code="ingredient_too_large",
+        stored=stored,
+    )
+    raise_if(problems)
+    return counted if counted is not None else Counted(item_grams(raw_grams))
 
 
 def check_ingredient(is_recipe: bool, archived: bool, food_id: int, live_food_ids: Iterable[int]) -> None:

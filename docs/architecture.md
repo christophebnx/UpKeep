@@ -140,8 +140,16 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Dictation-friendly textarea (meal and report) | `_fields.html` `dictation_textarea` |
 | A fake LLM for tests | `tests/support/fake_llm.py` |
 | Food, nutrient, portion rules; nutrients of a quantity (D-124) | `domain/foods` (`food_draft`, `nutrients_draft`, `NutrientLimits`, `check_editable`, `portion_key`, `portion_draft`, `amounts`; exact fractional grams, D-140) |
-| Recipe rules; a recipe's composition, yield and the parts of a fraction of it | `domain/recipes` (`recipe_draft`, `check_ingredient`, `Composition`, `parts`, `fraction_of`) |
-| Food log rules (entry draft, entry parts, quick entry draft and parts (`quick_draft`, `quick_parts`), meal and day totals, steppers of the entry form) | `domain/food_log` |
+| Recipe rules; a recipe's composition, yield and the parts of a fraction of it | `domain/recipes` (`recipe_draft`, `check_ingredient`, `Composition`, `parts`, `fraction_of`; `item_quantity`, a thin caller of `foods.resolve_quantity`, N6) |
+| Quantity by portion count: the one branch order (count needs a portion and excludes grams; a portion alone is one portion; typed grams keep the portion only when equal), count to grams (`PortionRef`, `Counted`, `resolve_quantity`, `by_portion`, `counted_grams`, D-311 to D-313) | `domain/foods`; `domain/food_log.entry_draft` and `domain/recipes.item_quantity` call it |
+| Load a portion of a food for a quantity (live, or the stored one even if removed) | `services/food_log.portion_ref(live=)` |
+| Portion chip builders, stored quantity as `Counted`, texts of a portion / count quantity form | `services/food_log` (`portion_chip`, `row_chip`, `stored_chip`, `counted_of`, `quantity_texts`); `services/recipes.add_form` / `item_form` call them |
+| Portions by id, soft-deleted included | `storage/foods.portions_any` |
+| Quantity fields of a form (stepper, portion chips), shared by the day log and the ingredient form | `web/templates/_quantity_fields.html`; focus kept on the tapped control: `web/forms.tapped_control` |
+| Text of a quantity (« 2 × un bol · 400 g ») and of a count (« 1,5 ») | `web/display.Display.entry_quantity`, `Display.count` |
+| Portion count columns (`food_entry.portion_count`, `recipe_item.portion_id` / `portion_count`, revision `0012`) | `storage/schema`, `storage/migrations/versions/0012_portion_count.py` |
+| One ingredient's quantity form re-render, no write (`GET /recettes/{id}/ingredients/saisie`) | `web/routes/recipes`, `services/recipes.item_form` |
+| Food log rules (entry draft, entry parts, quick entry draft and parts (`quick_draft`, `quick_parts`), meal and day totals, steppers of the entry form, incl. the count stepper) | `domain/food_log` |
 | What a food id contains (nutrients per 100 g or a recipe composition), many ids at once | `services/foods.sources` (through `storage/foods.by_ids`, `storage/recipes.compositions`) |
 | Recipe and ingredient queries | `storage/recipes` |
 | Food entry, quick entry, recent foods and completed-day queries | `storage/food_log` |
