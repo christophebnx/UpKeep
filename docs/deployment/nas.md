@@ -89,6 +89,8 @@ calendar:
 
 Optional: to describe meals as text or dictate a session report (the keyboard microphone types the text; no audio is sent), connect aiport on the page « Réglages » → « aiport » (`/reglages/aiport`): address, model alias, API key, timeout, then « Tester la connexion ». Changes apply at once, without a restart. The page values win, field by field, over the optional defaults in the `aiport:` section of `config.yaml` (`base_url`, `model`, `timeout_seconds`, `api_key_secret`) and the `.env` key (`AIPORT_API_KEY=…`), which stay supported. The key entered on the page is stored in the database: it is in the daily snapshot backups, not in the exports. Without usable settings (address, model, key) the feature is absent. See `config.example.yaml`.
 
+With a dictation (STT) profile and language set on the same page, the meal and session text pages also offer « Importer un mémo vocal »: the user picks an audio file (an iPhone Voice Memo), aiport transcribes it and the text lands in the field. The file limit is aiport's own, at most 25 MiB in Upkeep. The audio is forwarded then dropped: Upkeep never stores it. The first install of this feature adds the `python-multipart` dependency: `uv run upkeep update` runs `uv sync`, which pulls it.
+
 **Check**: `grep -E '^ +(host|public_host|data_dir):' config.yaml` → the three values above.
 
 ## 6. Install and create the database
