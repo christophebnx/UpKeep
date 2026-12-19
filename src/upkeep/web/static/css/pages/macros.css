@@ -101,3 +101,12 @@
 .macros-page .data-table .num {
   white-space: normal;
 }
+
+.macros-page .data-table td:last-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.macro-day-open {
+  margin-top: var(--space-4);
+}

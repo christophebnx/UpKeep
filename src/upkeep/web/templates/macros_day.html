@@ -46,7 +46,7 @@
   </li>
   {% endfor %}
 </ul>
-{% if day.eaten is not none and not day.complete %}<p class="muted">{{ t("macros.day_open") }}</p>{% endif %}
+{% if day.eaten is not none and not day.complete %}<p class="muted macro-day-open">{{ t("macros.day_open") }}</p>{% endif %}
 {% if page.plan is none %}
 <p class="muted">{{ t("plan.none_day") }}</p>
 <p><a class="button" href="/plans/nouveau?debut={{ iso }}">{{ t("plan.define") }}</a></p>

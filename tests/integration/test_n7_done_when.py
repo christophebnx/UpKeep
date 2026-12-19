@@ -11,12 +11,27 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from upkeep.services import body, energy, exercises, food_log, macros, nutrition_plans, sessions
+from upkeep.services import (
+    body,
+    energy,
+    exercises,
+    food_log,
+    foods,
+    macros,
+    nutrition_plans,
+    recipes,
+    sessions,
+)
 from upkeep.services.body import MeasurementForm
 from upkeep.services.exercises import ExerciseForm
-from upkeep.services.food_log import QuickInput
+from upkeep.services.food_log import EntryInput, QuickInput
+from upkeep.services.foods import FoodForm
 from upkeep.services.nutrition_plans import PlanForm
+from upkeep.services.recipes import RecipeForm
 from upkeep.storage import db
+from upkeep.web.app import CATALOG
+from upkeep.web.display import Display
+from upkeep.web.locale import load_catalog
 
 USER = 1
 PAGE = {"accept": "text/html"}
@@ -82,32 +97,60 @@ def test_the_acceptance_day_reads_eaten_against_the_raised_target(
     assert eaten["texts"][2] is None
 
 
+def log_foods(engine: Engine) -> None:
+    """A food entry, a recipe entry and a partial food (protein unknown) on DAY."""
+    lentils = foods.create(
+        engine, USER, FoodForm("Lentilles", "cooked", None, {"energy": "116", "protein": "8,9"}), NOW
+    )
+    partial = foods.create(engine, USER, FoodForm("Pain", "cooked", None, {"energy": "250"}), NOW)
+    recipe = recipes.create(engine, USER, RecipeForm("Soupe", "2", None), NOW)
+    recipes.add_item(engine, USER, recipe, lentils, "300")
+    entries = [
+        EntryInput("lunch", lentils, grams="200"),
+        EntryInput("lunch", recipe, servings="1"),
+        EntryInput("dinner", partial, grams="80"),
+    ]
+    food_log.add_entries(engine, USER, DAY, entries, NOW, TODAY)
+
+
 def test_the_day_equals_the_nutrition_day_view(client: TestClient, migrated_engine: Engine) -> None:
     plan(migrated_engine, "2026-10-25", {"energy": "2200", "protein": "150", "fat": "70"})
     with_session(migrated_engine)
     quick(migrated_engine, DAY, "1800", "120")
     quick(migrated_engine, DAY, "400")
+    log_foods(migrated_engine)
     view = food_log.day(migrated_engine, USER, DAY, TODAY)
+    assert view.totals.incomplete
     target = energy.day_energy(migrated_engine, USER, DAY).target
     expected = nutrition_plans.day_plan(migrated_engine, USER, DAY, view.totals, energy=target)
     mine = macros.day_macros(migrated_engine, USER, DAY).day.judgements
-    for judged in expected.judgements:
-        if judged.key in mine:
-            assert mine[judged.key] == judged
-    assert {"energy", "protein", "fat"} <= set(mine)
+    assert tuple(mine.values()) == expected.judgements
+    assert {"energy", "protein", "fat"} == set(mine)
     nutrition = flat(client.get(f"/nutrition/{DAY.isoformat()}", headers=PAGE).text)
     page = flat(client.get(f"/macros/{DAY.isoformat()}", headers=PAGE).text)
+    show = Display(load_catalog(CATALOG))
     for judged in expected.judgements:
-        if judged.key in mine:
-            from upkeep.web.app import CATALOG
-            from upkeep.web.display import Display
-            from upkeep.web.locale import load_catalog
+        for text in (show.plan_progress(judged), show.judgement(judged)):
+            shown = text.replace(NBSP, " ").replace(SEP, " ")
+            assert shown in nutrition, ("nutrition", shown)
+            assert shown in page, ("macros", shown, page[:1500])
 
-            show = Display(load_catalog(CATALOG))
-            for text in (show.plan_progress(judged), show.judgement(judged)):
-                shown = text.replace(NBSP, " ").replace(SEP, " ")
-                assert shown in nutrition, ("nutrition", shown)
-                assert shown in page, ("macros", shown, page[:1500])
+
+def test_the_tooltip_percent_is_rounded_once(client: TestClient, migrated_engine: Engine) -> None:
+    plan(migrated_engine, "2026-10-25", {"energy": "2000"})
+    quick(migrated_engine, DAY, "1429")  # 71.45 %: 72 when rounded twice, 71 once
+    data = client.get(f"/api/macros/jour/{DAY.isoformat()}").json()
+    assert data["series"][0]["texts"][0].endswith("(71 %)")
+
+
+def test_a_macro_with_nothing_to_draw_has_no_week_chart(client: TestClient, migrated_engine: Engine) -> None:
+    monday = date(2026, 10, 26)
+    food = foods.create(migrated_engine, USER, FoodForm("Pain", "cooked", None, {"energy": "250"}), NOW)
+    entry = EntryInput("lunch", food, grams="80")
+    food_log.add_entries(migrated_engine, USER, monday, [entry], NOW, TODAY)
+    page = client.get(f"/macros/semaine/{monday.isoformat()}", headers=PAGE).text
+    assert page.count("data-chart-src") == 1 and "nutriment=energy" in page
+    assert "nutriment=protein" not in page
 
 
 def test_a_week_with_a_gap_in_the_plan_and_in_the_entries(

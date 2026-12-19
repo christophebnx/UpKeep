@@ -31,7 +31,6 @@ BASE = "/macros"
 WEEK = f"{BASE}/semaine"
 FULL = 1000
 """100 % in tenths of a percent: where the target marker sits on the day chart."""
-UNIT_KEYS = {"energy": "unit.kcal"}
 
 
 def _show(request: Request) -> Display:
@@ -84,19 +83,28 @@ def _day_page(request: Request, local_date: date) -> HTMLResponse:
     return render(request, "macros_day.html", context)
 
 
+def _draws(week: MacrosWeek, key: str) -> bool:
+    """True when the week chart of `key` has something to draw: a bar above zero or a target."""
+    bars = any(day.eaten is not None and day.eaten.values[key] > 0 for day in week.days)
+    return bars or any(key in day.judgements for day in week.days)
+
+
 def _week_context(request: Request, week: MacrosWeek) -> dict[str, Any]:
     this_week = monday_of(requests.today(request))
     sections = []
     for key in MACROS:
         total = week.totals[key]
-        drawn = any(day.eaten is not None or key in day.judgements for day in week.days)
-        sections.append({"key": key, "total": total, "chart": drawn})
+        has_data = any(day.eaten is not None or key in day.judgements for day in week.days)
+        sections.append(
+            {"key": key, "total": total, "data": has_data, "chart": has_data and _draws(week, key)}
+        )
     return {
         "week": week,
         "sections": sections,
         "last_day": week.days[-1].local_date,
         "is_this_week": week.monday == this_week,
         "any_chart": any(item["chart"] for item in sections),
+        "any_data": any(item["data"] for item in sections),
         "title_key": "macros.title",
     }
 
@@ -134,7 +142,7 @@ def day_page(request: Request, day_text: str) -> HTMLResponse:
 
 
 def _percent_text(show: Display, request: Request, judged: Judgement) -> str:
-    percent = rounded_ratio(percent_tenths(judged.eaten, judged.target), 10)
+    percent = rounded_ratio(judged.eaten * 100, judged.target)
     return requests.text(request, "macros.chart.text", progress=show.plan_progress(judged), percent=percent)
 
 
@@ -201,7 +209,7 @@ def week_chart(request: Request, week: MacrosWeek, key: str) -> dict[str, Any]:
         titles=_week_titles(request, show, week.days),
         series=series,
         axis_key=f"plan.nutrient.{key}",
-        unit_key=UNIT_KEYS.get(key, "unit.g"),
+        unit_key=units.input_unit_key(kind),
     )
 
 

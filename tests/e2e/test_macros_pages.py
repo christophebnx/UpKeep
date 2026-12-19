@@ -38,7 +38,11 @@ def seeded(live_app: LiveApp) -> LiveApp:
     )
     for offset in range(1, 4):
         day = today - timedelta(days=offset)
-        item = QuickInput("lunch", None, {"energy": str(1500 + offset * 100), "protein": "100"})
+        item = QuickInput(
+            "lunch",
+            None,
+            {"energy": str(1500 + offset * 100), "protein": "100", "carbohydrate": "150", "fat": "50"},
+        )
         food_log.add_quick(live_app.engine, 1, day, item, now, today)
         if offset != 2:
             food_log.set_complete(live_app.engine, 1, day, True, now, today)
@@ -57,7 +61,7 @@ def test_pages_are_clean_and_charts_are_drawn(watched: Watched, seeded: LiveApp)
         page.wait_for_load_state("load")
         canvases = page.locator("canvas[data-chart-src]")
         count = canvases.count()
-        assert count in (1, 4)
+        assert count == (4 if "semaine" in path else 1)
         expect(page.locator("canvas[data-chart-state='ready']")).to_have_count(count)
         assert_clean(watched)
         assert page.evaluate(WIDER_THAN_VIEWPORT) == []

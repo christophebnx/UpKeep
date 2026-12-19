@@ -57,9 +57,9 @@ def day_macros(engine: Engine, user_id: int, local_date: date) -> MacrosDay:
     return MacrosDay(macros_of(found), found.plan, found.energy, previous, following)
 
 
-def _fits(first_monday: date) -> bool:
-    """True when the week starting `first_monday` ends before the calendar does."""
-    return (date.max - first_monday).days >= WEEK_DAYS - 1
+def _fits(monday: date, days_after: int) -> bool:
+    """True when the week starting `days_after` days after `monday` ends before the calendar does."""
+    return (date.max - monday).days >= days_after + WEEK_DAYS - 1
 
 
 def week_macros(engine: Engine, user_id: int, monday: date) -> MacrosWeek:
@@ -73,7 +73,5 @@ def week_macros(engine: Engine, user_id: int, monday: date) -> MacrosWeek:
     days = tuple(macros_of(found[day]) for day in sorted(found))
     totals = {key: week_total(key, days) for key in MACROS}
     previous = None if monday == date.min else monday - timedelta(days=WEEK_DAYS)
-    following = monday + timedelta(days=WEEK_DAYS) if monday <= date.max - timedelta(days=WEEK_DAYS) else None
-    if following is not None and not _fits(following):
-        following = None
+    following = monday + timedelta(days=WEEK_DAYS) if _fits(monday, WEEK_DAYS) else None
     return MacrosWeek(monday, days, totals, previous, following)

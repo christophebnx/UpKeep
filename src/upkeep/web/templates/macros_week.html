@@ -1,6 +1,6 @@
 {# « Macros », one week (docs/ui-spec.md "N7 — Macros"): per macro, the week total, what it counts,
    a chart and its data table. Context: week (services.macros.MacrosWeek), sections, last_day,
-   is_this_week, any_chart. #}
+   is_this_week, any_chart, any_data. #}
 {% extends "base.html" %}
 {% from "_macro_cells.html" import eaten_text, target_text, gap_text %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
@@ -25,15 +25,15 @@
     {% if week.next_monday %}<a class="button" href="/macros/semaine/{{ week.next_monday.isoformat() }}">{{ t("macros.next_week") }} <span aria-hidden="true">›</span></a>{% endif %}
   </nav>
 </div>
-{% if not any_chart %}
+{% if not any_data %}
 <p class="muted">{{ t("macros.week_nothing") }}</p>
 {% endif %}
-{% for section in sections if any_chart %}
+{% for section in sections if any_data %}
 {% set key = section.key %}
 {% set total = section.total %}
 <section class="section macro-section" aria-labelledby="macro-{{ key }}">
   <h2 id="macro-{{ key }}">{{ show.plan_label(key) }}</h2>
-  {% if not section.chart %}
+  {% if not section.data %}
   <p class="muted">{{ t("macros.week_nothing") }}</p>
   {% else %}
   <p class="macro-total"><span class="macro-total__label">{{ t("macros.week_total") }}</span>
@@ -48,6 +48,7 @@
   {% if total.counted %}<p class="macro-basis muted">{{ show.macro_basis(total) }}</p>{% endif %}
   {% if total.without_entries %}<p class="macro-basis muted">{{ t("macros.week_without_entries", days=show.macro_excluded(total.without_entries)) }}</p>{% endif %}
   {% if total.without_target %}<p class="macro-basis muted">{{ t("macros.week_without_target", days=show.macro_excluded(total.without_target)) }}</p>{% endif %}
+  {% if section.chart %}
   <ul class="chart-legend">
     <li class="chart-legend__item chart-legend__item--1 chart-legend__item--bar">{{ t("macros.chart.eaten") }}</li>
     {% if total.open_days %}<li class="chart-legend__item chart-legend__item--1 chart-legend__item--hollow">{{ t("macros.chart.eaten_open") }}</li>{% endif %}
@@ -58,6 +59,7 @@
     <p class="chart__error" data-chart-error hidden>{{ t("macros.chart.error") }}</p>
     <figcaption id="resume-{{ key }}" class="muted">{{ t("macros.week_chart_summary") }}</figcaption>
   </figure>
+  {% endif %}
   <details class="chart-data">
     <summary class="chart-data__summary">{{ t("macros.chart.table_toggle") }}</summary>
     <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="donnees-{{ key }}">
