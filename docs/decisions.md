@@ -894,3 +894,10 @@ Release decision (R4 audit), 2026-12-19. Amends D-274: since S1 a voice-only set
 
 **D-302 — Routes no longer pass a `section` key to the templates: the current menu and link come from the request path only (D-260). The `section` parameter of `web/ai.base_context` is removed.**
 Release decision (R4 audit), 2026-12-19. Completes D-260; no visible change. The brand's `aria-current` on home still comes from the `current` key of the home route (kept: one page, one key).
+
+## Release 2.3.0
+
+### Macro charts (N7, design note `docs/architecture/2026-12-19-n7-macro-charts.md`)
+
+**D-331 — `services/nutrition_days.nutrition_days_in(connection, user_id, first, last)` is the one read of « each day of a range with its food totals, energy, covering plan and judgements » (`NutritionDay`), batched (`food_log.day_totals_in`, `energy.days_energy`, `nutrition_plans.plans_between` once each, then `domain.nutrition_plans.judge` per day with the day's raised energy target). G1 (`goal_progress._window_in`, adherence, today's view) and the Macros page (N7) both read through it; G1's behaviour is unchanged. The Macros page says what the plan panel says (« 1 800 / 2 500 kcal », « Restant : 700 kcal » / « Dépassé de 200 kcal »: `plan.progress`, `judgement.*`): default, to confirm. `domain/indicators._monday` becomes the public `monday`.**
+Architect decision, 2026-12-19. Refines D-087, D-145, D-175, D-180. The composition lived inline in G1; a second copy in N7 would be a second implementation (invariant 2). The day view (`routes/food_log.day_plan`) keeps its own one-day call (same `judge`); a test pins the equality. Rejected: a copy in `services/macros`, a home in `services/nutrition_plans` (import cycle with `services/energy`) or `services/food_log` (no plan or energy there).

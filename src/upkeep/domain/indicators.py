@@ -741,7 +741,8 @@ class WeekCount:
     count: int
 
 
-def _monday(day: date) -> date:
+def monday(day: date) -> date:
+    """The Monday of `day`'s ISO week."""
     return day - timedelta(days=day.weekday())
 
 
@@ -750,11 +751,11 @@ def sessions_per_week(
 ) -> tuple[WeekCount, ...]:
     """Sessions per ISO week (Monday first), oldest first, ending with the week of `today`;
     `local_dates` holds one date per session."""
-    current = _monday(date.fromisoformat(today))
+    current = monday(date.fromisoformat(today))
     counts: dict[date, int] = {}
     for text in local_dates:
-        monday = _monday(date.fromisoformat(text))
-        counts[monday] = counts.get(monday, 0) + 1
+        start = monday(date.fromisoformat(text))
+        counts[start] = counts.get(start, 0) + 1
     starts = [current - timedelta(weeks=weeks - 1 - index) for index in range(weeks)]
     return tuple(WeekCount(start.isoformat(), counts.get(start, 0)) for start in starts)
 
