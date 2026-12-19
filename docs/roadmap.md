@@ -2,7 +2,7 @@
 
 # Release 2.3.0 (in progress)
 
-Scope chosen by the user on 2026-12-19: quantities by portion count, in recipes and in the day log, and charts of the macros eaten against the day's targets. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N6 ∥ N7 → R5** (N7 added by the user on 2026-12-19). Decision ranges: N6 D-310–D-319, N7 D-330–D-339, R5 D-320–D-329. Alembic: N6 takes `0012` if it needs one; N7 needs none.
+Scope chosen by the user on 2026-12-19: quantities by portion count, in recipes and in the day log, and charts of the macros eaten against the day's targets. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N6 ∥ N7 ∥ N8 → R5** (N7 and N8 added by the user on 2026-12-19). Decision ranges: N6 D-310–D-319, N7 D-330–D-339, N8 D-340–D-349, R5 D-320–D-329. Alembic: N6 takes `0012` if it needs one; N7 needs none.
 
 ## N6 — Quantities by portion count
 
@@ -31,6 +31,18 @@ Done when:
 - The week chart shows seven days, the week totals against the sum of targets, and moves between weeks; a day without a plan shows eaten only.
 - Numbers match the « Nutrition » day view and the plan panel exactly (one computation, invariant 2); the page renders in under 1 s for a year of data.
 - Browser checks at 360 px and 1280 px; tests for the chart JSON and the empty, partial and no-plan cases.
+
+## N8 — Logged energy balance on the goal page
+
+On the page of a body goal (weight, body fat, fat mass), a chart of what the log says (user request, 2026-12-19): the cumulative energy balance since the goal's start, intake (day totals, D-145) minus expenditure (E1 energy, D-087), converted to an estimated fat mass change at **7 700 kcal per kg** (user choice, 2026-12-19: the same constant as the forecast, `domain/forecast`, one value everywhere), drawn next to the measured weight (and fat mass when known) over the same days.
+- Only complete days (N3) count by default; incomplete days are shown as gaps and counted in a « jours non comptés » note (default, to confirm).
+- Text summary: « Déficit cumulé 14 000 kcal ≈ −1,8 kg de gras estimé » against the measured change, with the number of days counted.
+- Reuses the goal progress computations (G1) and the shared chart builder; no stored indicator (invariant 9).
+
+Done when:
+- A goal started 4 weeks ago with 20 complete days at −700 kcal shows « −14 000 kcal ≈ −1,8 kg » and the chart of the cumulative estimate against the measured weight.
+- Incomplete days and days without energy data are excluded and counted; no entries shows an empty state.
+- Numbers match the energy panel of each day (one computation); performance test over a year < 1 s.
 
 ## R5 — Release 2.3.0
 

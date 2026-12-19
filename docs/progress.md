@@ -4,12 +4,13 @@ Maintained by the `/build-roadmap` skill. Branch: the session's designated branc
 
 ## Release 2.3.0 (in progress, user request 2026-12-19)
 
-Order N6 ∥ N7 → R5; decision ranges and revision in `docs/roadmap.md` (section « Release 2.3.0 »). Base: `main` 30cbe00 (release 2.2.0 merged).
+Order N6 ∥ N7 ∥ N8 → R5; decision ranges and revision in `docs/roadmap.md` (section « Release 2.3.0 »). Base: `main` 30cbe00 (release 2.2.0 merged).
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | N6 Quantities by portion count | in progress | | Sub-session, branch `claude/upkeep-n6` |
 | N7 Macro charts: eaten against available | in progress | | Sub-session, branch `claude/upkeep-n7` |
+| N8 Logged energy balance on the goal page | in progress | | Sub-session, branch `claude/upkeep-n8`; 7 700 kcal/kg and goal page placement chosen by the user |
 | R5 Release 2.3.0 | todo | | |
 
 ## Release 2.2.0 (done, user request 2026-12-19)
