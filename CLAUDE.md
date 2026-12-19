@@ -32,6 +32,7 @@ UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=�
 UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=… UPKEEP_LIVE_AIPORT_STT_PROFILE=… [UPKEEP_LIVE_AIPORT_STT_AUDIO=PATH] uv run pytest -q -m live tests/live/test_aiport_live.py   # real speech-to-text (S1); without an audio path a silent WAV is sent
 uv run pytest -q tests/integration/test_energy_performance.py   # time days_energy over a year and the day view alone
 uv run pytest -q tests/integration/test_goals_performance.py   # time the goals pages and home alone (median < 1 s)
+uv run pytest -q tests/integration/test_goal_balance_performance.py   # time the goal page and its balance chart JSON over a year alone (median < 1 s, N8)
 uv run pytest -q tests/integration/test_body_performance.py   # time the « Corps » page and its chart JSON on three years alone (median < 1 s, D-071)
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
