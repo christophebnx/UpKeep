@@ -2,7 +2,7 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
-## Release 2.2.0 (in progress, user request 2026-12-19)
+## Release 2.2.0 (done, user request 2026-12-19)
 
 Built like 2.1.0: one sub-session per milestone, coordinated by the main session. Order U2 ∥ A2 ∥ L7 → S1 → R4; decision ranges and Alembic revisions in `docs/roadmap.md` (section « Release 2.2.0 »). Base: `claude/peaceful-shannon-xu71b3` a0327a9 (2.1.0 plus the audit fixes of PR #12).
 
@@ -12,7 +12,7 @@ Built like 2.1.0: one sub-session per milestone, coordinated by the main session
 | A2 aiport settings screen | done | 2ed8141 | Built in sub-session (branch `claude/upkeep-a2`): « Réglages » → « aiport » (`/reglages/aiport`): URL, key (write-only), LLM alias, STT profile and language, timeout, stored in `aiport_setting` (revision `0011`), database wins field by field over the file and `.env`; « Tester la connexion » (`GET /api/models`, `GET /api/stt/profiles`, no paid run); applied without restart (`AiportRuntime`). D-270–D-275.<br>Merged with L7 (additive conflicts in CHANGELOG, decisions, ui-spec, fr.json). Tests after merge: green; ruff clean; duplicate-code 10/10.<br>For S1: `services/stt.py` (`SttProfiles`, `SttPort.stt_profiles()`), `AiportRuntime.stt(user_id)`; the multipart upload goes in `services/aiport.py`. |
 | L7 Log a session after the fact | done | 2c425b4 | Built in sub-session (branch `claude/upkeep-l7`): « Saisir une séance passée » (`/seance-passee`) from home and history; a past session is inserted closed with the chosen times (`services/sessions.record_session_in`, shared with the dictated report), then filled in a « past mode » of the session page; « Ajouter des séries » on a closed summary. No revision. D-280–D-286.<br>Tests: 5105 passed, 346 skipped; ruff clean; duplicate-code 10/10.<br>Defaults confirmed by the user (2026-12-19): « Ajouter des séries » on every closed session; a session crossing midnight refused; date defaults to yesterday. Still a default: prefill may come from a session later than the past date (D-286). |
 | S1 Speech-to-text from an audio file | done | ae76f89 | Built in sub-session (branch `claude/upkeep-s1`, base 5872747): « Importer un mémo vocal » on the meal and session report capture pages; one upload route `POST /memo-vocal` (multipart, HX-Request only, cap 25 MiB + 64 KiB), the single exception to JSON-only writes and the 64 KiB limit (invariant 11 reworded); `python-multipart` added; audio never stored, the transcription is appended to the text field; aiport STT limits and timeout used. D-290–D-295.<br>Merged after U2 (conflicts in decisions and web/CLAUDE.md). Tests after merge: 5457 passed, 368 skipped (one e2e flake on the first run, green on rerun); ruff clean; duplicate-code 10/10.<br>Defaults to confirm: append (not replace) the transcription, upload starts when a file is chosen, 25 MiB upper bound. User validation: a real iPhone Voice Memo; live STT test. |
-| R4 Release 2.2.0 | todo | | |
+| R4 Release 2.2.0 | done | fe1f79e | Built in sub-session (branch `claude/upkeep-r4`): `/audit` (`docs/architecture/2026-12-19-audit.md`: 0 blocking, 12 to fix, all fixed, 18 suggestions); `/seance-passee` marks Sport/Historique (D-300); voice-only connection check (D-301); unused `section` keys dropped (D-302); header height fixed; the two known e2e flakes made deterministic; upgrade test 2.1 → 2.2 and restore round trip (aiport row, past session, voice memo text); CLAUDE.md and deployment guides for 2.2; version 2.2.0, CHANGELOG. No revision (head 0011).<br>Tests: 5462 passed, 368 skipped; ruff clean; duplicate-code 10/10; `upkeep --version` = 2.2.0.<br>Planned stop: tag `main` with `v2.2.0` after the merge. |
 
 ## Release 2.1.0 (done, user request 2026-12-17)
 
@@ -85,6 +85,15 @@ Rules for sub-sessions:
 None.
 
 ## User validations pending
+
+Release 2.2.0:
+- U2: the four menus on the iPhone in Safari (one row at 360 px, opening one menu closes the other).
+- A2 (D-273, defaults to confirm): STT profile name follows the model alias pattern; language pattern (2–3 letters). Set the aiport settings on the page and press « Tester la connexion ».
+- L7 (D-286, default to confirm): the prefill of a past session may come from a session later than its date.
+- S1 (D-293, D-294, defaults to confirm): the transcription is appended to the text; the upload starts when a file is chosen; 25 MiB upper bound. Import a real iPhone Voice Memo.
+- Live tests against your aiport (LLM and STT, `tests/live/test_aiport_live.py`); WebKit run.
+- Tag `main` with `v2.2.0` after the merge.
+
 
 Release 2.0.0:
 - C1: create the four C1 goals on the iPhone.
