@@ -1,6 +1,6 @@
 # Roadmap
 
-# Release 2.3.0 (in progress)
+# Release 2.3.0 (done)
 
 Scope chosen by the user on 2026-12-19: quantities by portion count, in recipes and in the day log, and charts of the macros eaten against the day's targets. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N6 ∥ N7 ∥ N8 → R5** (N7 and N8 added by the user on 2026-12-19). Decision ranges: N6 D-310–D-319, N7 D-330–D-339, N8 D-340–D-349, R5 D-320–D-329. Alembic: N6 takes `0012` if it needs one; N7 needs none.
 
