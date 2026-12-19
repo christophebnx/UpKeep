@@ -2,6 +2,15 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
+## Release 2.3.0 (in progress, user request 2026-12-19)
+
+Order N6 → R5; decision ranges and revision in `docs/roadmap.md` (section « Release 2.3.0 »). Base: `main` 30cbe00 (release 2.2.0 merged).
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| N6 Quantities by portion count | in progress | | Sub-session, branch `claude/upkeep-n6` |
+| R5 Release 2.3.0 | todo | | |
+
 ## Release 2.2.0 (done, user request 2026-12-19)
 
 Built like 2.1.0: one sub-session per milestone, coordinated by the main session. Order U2 ∥ A2 ∥ L7 → S1 → R4; decision ranges and Alembic revisions in `docs/roadmap.md` (section « Release 2.2.0 »). Base: `claude/peaceful-shannon-xu71b3` a0327a9 (2.1.0 plus the audit fixes of PR #12).
@@ -92,7 +101,7 @@ Release 2.2.0:
 - L7 (D-286, default to confirm): the prefill of a past session may come from a session later than its date.
 - S1 (D-293, D-294, defaults to confirm): the transcription is appended to the text; the upload starts when a file is chosen; 25 MiB upper bound. Import a real iPhone Voice Memo.
 - Live tests against your aiport (LLM and STT, `tests/live/test_aiport_live.py`); WebKit run.
-- Tag `main` with `v2.2.0` after the merge.
+- Tag `main` with `v2.2.0` (merge commit 30cbe00).
 
 
 Release 2.0.0:

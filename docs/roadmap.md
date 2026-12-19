@@ -1,6 +1,28 @@
 # Roadmap
 
-# Release 2.2.0 (in progress)
+# Release 2.3.0 (in progress)
+
+Scope chosen by the user on 2026-12-19: quantities by portion count, in recipes and in the day log. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N6 → R5**. Decision ranges: N6 D-310–D-319, R5 D-320–D-329. Alembic: N6 takes `0012` if it needs one.
+
+## N6 — Quantities by portion count
+
+Today a recipe ingredient is typed in grams only (D-140), and a day log entry of a food takes one portion (chip) or grams (D-142, a portion is a display reference). The user wants to count portions (user request, 2026-12-19):
+- **Recipes**: add or edit an ingredient by choosing one of the food's portions and a number of portions (« 2 × 1 œuf », « 1,5 × 1 bol »), as well as by weight; the ingredient's grams are the portion's grams × the count.
+- **Day log**: when logging or editing a food entry, choose a portion and a number of portions (stepper, step 0,5, start 1; « 3 × 1 tranche »), not only one portion or grams; a portion chip still logs 1 portion in two taps.
+- The grams stay the stored fact used by every total (invariant 7, D-145); the portion and its count are stored for display and editing (« 2 × 1 tranche · 60 g »). Whether a later change of a portion's weight changes past entries and recipes is decided by the architect (default: it does not, the grams are kept) and marked « default, to confirm ».
+
+Done when:
+- A recipe ingredient « 2 × 1 œuf (50 g) » stores 100 g, shows « 2 × 1 œuf · 100 g », and the recipe nutrients match; it can be switched to grams and back on edit.
+- A day entry « 3 × 1 tranche (30 g) » adds 90 g worth of nutrients to the meal and day totals, the plan panel, energy and goals; the count is editable; 0,5 steps work and a count of 0 or above a plausible maximum is refused with a readable message.
+- A food without portions keeps the grams-only form; recipes still use servings in the day log (unchanged).
+- Export, restore and the round-trip tests include a portion count in a recipe item and in a day entry; an upgrade test covers the migration if there is one.
+- Two taps still log one portion from the day view on a phone.
+
+## R5 — Release 2.3.0
+
+`/audit`, upgrade test 2.2.0 → 2.3.0 and restore round trip, CLAUDE.md and deployment guides, version 2.3.0, CHANGELOG. Planned stop: the user merges and tags.
+
+# Release 2.2.0 (done)
 
 Scope chosen by the user on 2026-12-19: grouped navigation menus, an aiport settings screen, speech-to-text from an audio file through aiport, and logging a session after the fact. Same rules as 2.0.0 and 2.1.0: `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U2 ∥ A2 ∥ L7 → S1 → R4**. Decision ranges: U2 D-260–D-269, A2 D-270–D-279, L7 D-280–D-289, S1 D-290–D-299, R4 D-300–D-309. Alembic: A2 takes `0011`; L7 `0012` if it needs one; S1 the next free one.
 
