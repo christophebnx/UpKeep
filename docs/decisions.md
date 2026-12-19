@@ -384,7 +384,7 @@ Architect decision, 2026-12-16. Items 5 (energy required) and 4 (source kept on 
 Rejected: CIQUAL foods read-only for aliases and portions (A1 needs them), names unique across CIQUAL foods (a personal copy starts with the CIQUAL name), physical deletion of an unused food.
 
 **D-122 — Aliases and portions: `food_alias` with a stored `alias_normalised`, unique per food; `food_portion` with label, `label_key` (normalised, stop-words removed), whole grams (1–5 000), soft delete; a log entry stores its grams, so editing a portion never rewrites the past; new unit kind `GRAMS`.**
-Architect decision, 2026-12-16.
+Architect decision, 2026-12-16. Extended by D-313 (a portion weight change leaves recipe ingredients unchanged too).
 - Refines D-054 (aliases through `catalog.alias_draft`) and D-058 (soft-deleted referenced rows).
 - `label_key` is `domain/foods.portion_key` (`text.normalise`, then `search.STOP_WORDS` dropped: « un bol » → « bol »). It is the uniqueness key among a food's live portions (`portion_taken`) and the key A1 matches.
 - `units.GRAMS` is whole grams typed and shown in g (`unit.g`); N3 reuses it.
@@ -458,7 +458,7 @@ Architect decision, 2026-12-16. Refines the roadmap criterion: the real file is 
 ### Recipes and food log (N3, design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`)
 
 **D-140 — A recipe is a food: a `food` row (source `manual`; state, confidence and nutrient columns `NULL`) with one `recipe` row (servings 1–100, optional cooked weight) and `recipe_item` rows (a non-recipe food, whole grams, position, soft delete); its nutrients are computed from the ingredients through `amounts`, scaled by an exact fraction.**
-Architect decision, 2026-12-16.
+Architect decision, 2026-12-16. Amended by D-310 to D-315: an ingredient is also typed as a count of one of the food's portions; its grams stay the fact.
 - Refines D-120, D-121 and D-124.
 - Reuse: search, aliases, archiving and name uniqueness come from the food row. `services/foods.search` finds recipes, except for ingredient search. Entries, N4 exclusions and A1 resolution point to one `food_id`.
 - The kind is the presence of the `recipe` row. There is no `kind` column, so `food` is not altered.
@@ -482,7 +482,7 @@ Architect decision, 2026-12-16; the roadmap default, kept.
 Rejected: a per-entry nutrient snapshot (a stored derived value), recipe versions (copies and a version table for one user).
 
 **D-142 — Food log entries: one `food_entry` row (revision 0005) per item eaten, with the local date (D-065), the meal, `food_id` (food or recipe), exactly one quantity (whole grams, or hundredths of a serving for a recipe), an optional display `portion_id`, a precision, `created_at` and `deleted_at`.**
-Architect decision, 2026-12-16. Refines D-021, D-065 and D-122.
+Architect decision, 2026-12-16. Refines D-021, D-065 and D-122. Amended by D-310 to D-314: an entry takes a portion and a count (« 3 × une tranche »); grams stay the fact.
 - A portion copies its grams into the entry. An edit keeps `portion_id` only while the grams equal the portion's stored grams. The portion label is read even when soft-deleted.
 - Servings use `units.DECIMAL` scale 2 (« 0,5 » → 50), up to 20.
 - Grams go from 1 to 5 000 per entry.
