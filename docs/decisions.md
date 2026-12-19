@@ -894,3 +894,24 @@ Release decision (R4 audit), 2026-12-19. Amends D-274: since S1 a voice-only set
 
 **D-302 — Routes no longer pass a `section` key to the templates: the current menu and link come from the request path only (D-260). The `section` parameter of `web/ai.base_context` is removed.**
 Release decision (R4 audit), 2026-12-19. Completes D-260; no visible change. The brand's `aria-current` on home still comes from the `current` key of the home route (kept: one page, one key).
+
+**D-340 — The logged energy balance (N8) is a section of the goal page `/objectifs/{id}` of `body.weight` and `body.body_fat` goals only (any status), after « Progression », with its chart at `GET /api/objectifs/{id}/bilan` (404 for another metric). Girth, performance and nutrition goals show nothing; the catalogue has no fat-mass metric, the fat mass shown is derived from weight and body fat.**
+Architect decision, 2026-12-19 (N8, user choice of 2026-12-19: body goal page only). Design note `docs/architecture/2026-12-19-n8-logged-energy-balance.md`. Default to confirm: the two eligible metrics.
+
+**D-341 — The balance range runs from the local date (D-065) of the goal's `created_at` to today, or to the local date of `status_changed_at` for a closed goal (capped at today). Today is in the range only once it counts; an uncounted today is neither drawn nor counted as « non compté ».**
+Architect decision, 2026-12-19 (N8). Defaults to confirm: creation date as the start (goals have no start field), status date as the end, today only when counted.
+
+**D-342 — A day counts when it is marked complete (N3), its energy intake is known (`"energy"` not in the totals' `incomplete`) and it has an expenditure (E1); its balance is `energy.balance(eaten, expenditure)` (negative: a deficit). Other days are counted by reason: `incomplete`, `no_intake`, `no_expenditure`. The rule is `domain/forecast.day_reason` / `day_balance`, also used by G1's recent rate (its private copy in `services/goal_progress` is replaced, no behaviour change). A complete day with no entry counts as 0 kcal eaten.**
+Architect decision, 2026-12-19 (N8, user choice: complete days only). Defaults to confirm: excluding rather than estimating uncounted days; an empty complete day counts.
+
+**D-343 — The cumulative balance is the exact sum of the counted days' whole-kcal balances (the numbers of each day's energy panel); the estimated fat change is `half_up(cumulative × 1 000 / forecast.KCAL_PER_KG)` grams at each point (never a sum of rounded grams), shown to 0,1 kg with a sign (U+2212 / « + »); kcal are grouped (D-200). Text: « Déficit cumulé : −14 000 kcal ≈ −1,8 kg de gras estimé », « Excédent cumulé : +… », « Bilan cumulé : 0 kcal ».**
+Architect decision, 2026-12-19 (N8, user choice: 7 700 kcal/kg, the forecast constant, one value, no setting). Final wording by the ui-designer.
+
+**D-344 — The measured change uses B1's « now » rule (`body.value_on`: trend from two days, else raw): baseline = the value as of the start day, else the first reading in the range; points on reading days after the baseline. The fat-mass change is `body.composition(weight, body fat).fat_g` as of each day, shown only when both are known.**
+Architect decision, 2026-12-19 (N8). Defaults to confirm: trend rather than raw readings; the baseline fallback.
+
+**D-345 — The balance chart has one x label per day of the range, three `weight` series in kg (display step 0,1 kg): the cumulative estimate with gaps on uncounted days, the measured weight change and the fat-mass change. `web/charts.chart_json` gains two optional keywords, `dates` (the axis) and `gaps` (series keys drawn with breaks, JSON key `"gaps": true`); `progress-chart.js` sets `spanGaps: item.gaps !== true`. Without them the JSON is unchanged. Drawn when the range has two days and one counted day; otherwise the empty state « Aucun jour complet depuis le début de l’objectif. ».**
+Architect decision, 2026-12-19 (N8). Extends D-068 and D-113 additively (one builder, one script, CSP unchanged).
+
+**D-346 — Nothing of the balance is stored and no migration is added (invariant 9, D-085); `services/goal_progress.goal_balance` reads in one snapshot, in under 20 statements whatever the range; the goal page and the chart JSON each render under 1 s (median) for a goal started a year ago (`tests/integration/test_goal_balance_performance.py`).**
+Architect decision, 2026-12-19 (N8). Same target as D-071 and G1.
