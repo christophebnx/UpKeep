@@ -8,7 +8,7 @@ Upkeep, a training, body and nutrition tracker (D-080), is one FastAPI server an
 
 ```
 browser (iPhone / desktop)
-   │  HTML pages; htmx requests sent as JSON, answered with HTML fragments
+   │  HTML pages; htmx requests sent as JSON (one multipart upload, POST /memo-vocal), answered with HTML fragments
    ▼
 web/        FastAPI routes, Jinja2 templates, security middleware, device auth
    ▼
@@ -23,7 +23,7 @@ ops/        upkeep supervise (restarts upkeep serve, rotating logs), upkeep upda
 ```
 
 Main flows:
-- **Every request**: security checks (`Host`, `Origin`, JSON-only, body size) → device cookie (`web/auth`; unpaired: navigation `303` to `/appairage`, otherwise `401 not_paired`). Only `/appairage` and `/static/` are public (D-049).
+- **Every request**: security checks (`Host`, `Origin`, JSON-only, body size; the one multipart exception is `POST /memo-vocal`, D-290) → device cookie (`web/auth`; unpaired: navigation `303` to `/appairage`, otherwise `401 not_paired`). Only `/appairage` and `/static/` are public (D-049).
 - **Page**: GET → route → service reads → Jinja2 page with strings from `locales/fr.json`.
 - **Action** (e.g. confirm a set): htmx POST/PATCH with a JSON body → Pydantic validation → service (one transaction, domain rules) → HTML fragment swapped in place; a refused user input re-renders the form with `200` (D-050).
 - **Session logging**: home (`GET /`) resumes the open session or starts one (`POST /seances` → `HX-Redirect`) → session page (`GET /seances/{id}`, whole state read from the database) → « − » / « + » are GETs re-rendering the set form (no write) → ✓ (`POST /seances/{id}/series`) writes the set and missing settings in one transaction, then returns the block with ⭐ and the next prefill, both recomputed from stored facts → close (`POST …/cloture`) → summary. Rules: `domain/sessions`, `domain/indicators`; design note `docs/architecture/2026-11-03-l4-session-logging.md` (D-061 to D-066).
@@ -37,7 +37,9 @@ Main flows:
 - **aiport settings** (A2): `GET /reglages/aiport` (form: URL, model alias, API key as a write-only field, dictation profile and language, timeout) → `PATCH /reglages/aiport` (saved or refused `200`, nothing written on a refusal) → `POST /reglages/aiport/verification` (« Tester la connexion » on the saved settings: `GET /api/models` for the alias, `GET /api/stt/profiles` for the profile; no paid run). Effective settings = database value field by field, else the `aiport:` file section, else the `.env` key; `services/aiport_settings.AiportRuntime` caches them per user and rebuilds the adapter only when they change, so a save takes effect without a restart. The key is stored in `aiport_setting.api_key`, never rendered, logged or exported (`SECRET_COLUMNS`), but present in snapshot backups. Design note `docs/architecture/2026-12-19-a2-aiport-settings.md` (D-270 to D-275).
 - **AI ingestion** (A1, only when aiport is configured, from the file or the settings page): `GET /repas-texte` (capture: text, day, meal) → `POST /repas-texte` stores the raw input `pending`, calls aiport through `LlmPort` (outside any database transaction), validates the JSON answer (one retry if invalid) and stores `parsed` or `failed`, then `HX-Redirect` to `GET /repas-texte/{id}`. The draft is recomputed on every read from the stored parse and the user's foods, aliases and portions (`domain/meal_resolution`); picks, steppers and portion chips are GETs that write nothing; nutrients come only from the reference, an unknown item is searched or estimated on demand (`low` confidence, `llm_estimate`). `POST …/validation` writes the entries, the remembered aliases and portions and the `committed` status in one transaction. Without usable aiport settings (URL, model and key) every route is 404 and the day view is unchanged. Design note `docs/architecture/2026-12-16-a1-text-meal-parsing.md` (D-160 to D-167).
 - **Session report dictation** (V1, same aiport condition): the user dictates with the keyboard microphone into a textarea (no audio, D-210). `GET /seance-texte` (capture) → `POST /seance-texte` stores the raw input (`subject session`) through `services/ai_inputs` and parses it with the shared retry, then `HX-Redirect` to `GET /seance-texte/{id}`. The draft (`domain/report_resolution`) is recomputed on each read; picks and steppers are GETs that write nothing. `POST …/validation` writes the included sets through `services/sessions.record_set_in` into the open session or a new session on the chosen day, the remembered aliases and the `committed` status with `session_id`, in one transaction. Records, e1RM and energy are computed on read. Entry points « Dicter une séance » (home) and « Dicter des séries » (open session) only when `ai_enabled`. Design note `docs/architecture/2026-12-17-v1-voice-dictation.md` (D-210 to D-218).
-- **Settings** (C1): `GET /reglages` (Profil, 1RM formula, Données) → `PATCH /reglages/profil` (saved with a button, an emptied field is cleared), `PATCH /reglages` (formula, on change), plain links to `GET /api/export`.
+- **Settings** (C1): `GET /reglages` (Profil, 1RM formula, Données, aiport) → `PATCH /reglages/profil` (saved with a button, an emptied field is cleared), `PATCH /reglages` (formula, on change), plain links to `GET /api/export`. A2: `GET` / `PATCH /reglages/aiport` stores the aiport connection in `aiport_setting` (key write-only), `POST /reglages/aiport/verification` checks it; `services/aiport_settings.AiportRuntime` gives the effective settings and adapters per request, no restart (D-270 to D-275).
+- **Past session** (L7): `GET /seance-passee` (date, start, optional end, place, template) → `POST /seance-passee` creates the session closed at those times → the session page in past mode (`?saisie=1`, sets completed at the start), « Terminer la saisie » keeps the times (D-280 to D-286).
+- **Voice memo** (S1, when an STT profile is set): on `/repas-texte` and `/seance-texte`, choosing an audio file posts it multipart to `POST /memo-vocal` (the one non-JSON write, D-290) → `services/voice_memo.transcribe` checks it against aiport's limits and forwards it to `POST /api/stt/transcriptions` → the transcription is appended to the text field; the audio is never stored or logged (D-290 to D-295).
 - **Pairing**: `upkeep device add NAME` prints a one-time code → the browser posts it to `/appairage` → hashed token stored, `upkeep_device` cookie set (D-040, D-049).
 - **Operations**: `upkeep migrate` (upgrade only, no seed data; an unknown revision is refused before any snapshot or write, D-082, D-083), `upkeep backup`, `upkeep export` (JSON or CSV to a new file, one read transaction; the same bytes as the « Réglages » download `GET /api/export`, D-074), `upkeep restore` (server stopped: supervisor lock and port probe; the current database kept aside, an older snapshot migrated, D-075), `upkeep device …`, `upkeep serve` (CLI calls the same services and storage); `upkeep supervise` runs `upkeep serve` as a child; `upkeep update` pulls `main`, syncs, migrates in a new process, then sends SIGHUP to the supervisor, which re-executes itself (D-051, D-052); on Jelastic, systemd runs `upkeep serve` instead of `upkeep supervise` (D-076). The export is `format_version` 2; `read_json` reads 1 and 2 (D-190). `install.sh` (repository root, bash, tested with stubbed tools) installs on macOS or Linux: uv, clone, `uv sync`, settings, `migrate`, optional CIQUAL import (`UPKEEP_CIQUAL_FILE`), optional start-at-boot (`--service`: systemd user unit running `upkeep serve`, or launchd agent `dev.upkeep` running `upkeep supervise`) and pairing (`--pair NAME`); it never overwrites settings, data or a service file (D-192 to D-196). Install guides: `docs/deployment/mac.md`, `docs/deployment/nas.md`, `docs/deployment/jelastic.md`; moving between them: `docs/deployment/migration.md`.
 
@@ -111,8 +113,14 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | aiport settings row queries (`aiport_setting`, one per user) | `storage/aiport_settings` |
 | Effective aiport settings per user (cached), adapter per effective config, settings page data, save, connection check | `services/aiport_settings.AiportRuntime` |
 | The AI port (messages, answer, error codes) | `services/llm` (`LlmPort`, `LlmMessage`, `LlmAnswer`, `LlmError`) |
-| The speech-to-text port and its profile limits (seam for S1; `AiportPort` = LLM + STT) | `services/stt` (`SttPort`, `SttProfiles`) |
-| The HTTP calls to aiport (`POST /api/runs`, `GET /api/models`, `GET /api/stt/profiles`) and their error mapping; the only importer of httpx | `services/aiport.AiportClient` (`from_config`) |
+| The speech-to-text port, its profile limits, transcript and transcription-only error codes (`AiportPort` = LLM + STT) | `services/stt` (`SttPort.transcribe`, `SttProfiles`, `Transcript`, `STT_ERROR_CODES`) |
+| The HTTP calls to aiport (`POST /api/runs`, `GET /api/models`, `GET /api/stt/profiles`, `POST /api/stt/transcriptions` multipart) and their error mapping; the only importer of httpx | `services/aiport.AiportClient` (`from_config`) |
+| Audio upload rules: media type and aliases, size bound, `accept` value, text merge (S1, D-293) | `domain/stt` |
+| Transcription of a voice memo: checks, aiport call, nothing stored (S1, D-293) | `services/voice_memo` (`transcribe`, `limits`) |
+| STT profile and limits of the user's effective config, cached per user, dropped by `save` or a limits-related failure | `services/aiport_settings.AiportRuntime.stt_limits` / `forget_stt_limits` |
+| In-memory multipart parsing of the upload, no temporary file (D-291) | `web/uploads` (`read_voice_memo`) |
+| Voice memo route (`POST /memo-vocal`, 404 without an STT profile) | `web/routes/voice_memo` |
+| The one exception to JSON-only non-GET requests: exact path `/memo-vocal`, multipart, `HX-Request`, own cap (D-290) | `web/security` (`UPLOAD_PATH`, `MAX_UPLOAD_BYTES`) |
 | aiport settings routes (not gated by `require_llm`) | `web/routes/aiport_settings` |
 | Raw input queries, filtered by subject (`meal`, `session`; pending, parsed, failed, committed; `session_id` link) | `storage/raw_inputs` |
 | Raw input life cycle for any subject: store, `ask` with one retry, outcome, reprocess, discard, `live` by subject, skippable correction, commit precondition `check_committable` (V1, D-211; R3) | `services/ai_inputs` (`AiInputError`) |
@@ -126,7 +134,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Past mode: a closed session logged like a live one (`?saisie=1`, header `X-Upkeep-Past`, `past=` keyword of the logging services, D-282) | `services/sessions` (`past=`), `web/routes/sessions._past` |
 | Past session form (`/seance-passee`) | `web/routes/session_past`, `session_past.html`, `session_past_form.html`, `_start_choices.html` macro (shared with the home start form) |
 | Exercise alias on a caller's connection | `services/exercises.add_alias_in` |
-| AI route dependency (404 without usable aiport settings), long htmx timeout, shared form helpers (`text`, `first_message`, `FIELD_MAX`, `CAPTURE_BODY_MAX`) | `web/ai` |
+| AI route dependencies (404 without usable aiport settings: `require_llm`; without an STT profile: `require_stt`), the memo form context (`voice_memo`), long htmx timeout, shared form helpers (`text`, `first_message`, `FIELD_MAX`, `CAPTURE_BODY_MAX`) | `web/ai` |
 | Text meal routes (404 without aiport) | `web/routes/meal_text` |
 | Session report routes (404 without aiport) | `web/routes/session_text` |
 | Dictation-friendly textarea (meal and report) | `_fields.html` `dictation_textarea` |
@@ -253,6 +261,8 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | User id of the paired device in a route | `web/auth.device_user` |
 | User-facing strings | `web/locale.Catalog` (`web/locales/fr.json`) |
 | Render a page or fragment | `web/rendering.render` |
+| Header menus (the one ordered list of menus and links) and the current menu and link of a path (U2, D-260) | `web/navigation` (`MENUS`, `current`), rendered by `web/templates/_nav.html` |
+| Fixed test clock and pairing a test device (`FIXED_NOW`, `pair_device`) | `tests/support/devices.py` (used by `tests/conftest.py`) |
 | Values in display units in pages (number + unit text) | `web/display.Display` (`show` in templates) |
 | Text of an indicative target (« 4 × 6–8 ») | `web/display.Display.target` |
 | An int a template prints directly, grouped (D-200); `int` placeholders of a catalog string are grouped by `web/locale.Catalog.text` | `web/display.Display.number`, `web/locale.Catalog.text` |
@@ -267,7 +277,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Draw a progress chart from its JSON (no text, no rule, no conversion); value-axis ticks through `number` with the separators of the chart JSON (D-200) | `web/static/js/progress-chart.js` (Chart.js vendored) |
 | Chart JSON shape (labels, display numbers, French labels), shared by progress and body | `web/charts.chart_json` |
 | Computed values, table cells, formula names, series labels, RM origin text (L5) | `web/display.Display.rate`, `cell`, `formula`, `series_label`, `rm_origin` |
-| Today's local date in a route; the engine, AI runtime and adapter, catalog text and clock of a request | `web/requests` (`today`, `local_today` through `domain/sessions.local_start`, `local_now`, `now`, `tz`, `engine`, `aiport`, `llm`, `ai_enabled`, `text`) |
+| Today's local date in a route; the engine, AI runtime and adapter, catalog text and clock of a request | `web/requests` (`today`, `local_today` through `domain/sessions.local_start`, `local_now`, `now`, `tz`, `engine`, `aiport`, `llm`, `stt`, `ai_enabled`, `text`) |
 | HTTP error → error page or JSON code; « Réessayer » link of a 5xx page (path and query kept) | `web/errors` (`_retry_path`) |
 | Check a commit message | `tools/check_commit_message.problems` |
 | Block secrets, protected folders, commits and pushes on `main` (Claude Code) | `.claude/hooks/guard_paths.py` |

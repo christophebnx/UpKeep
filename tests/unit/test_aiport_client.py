@@ -244,3 +244,133 @@ def test_from_config_builds_a_client_and_refuses_an_incomplete_one() -> None:
     assert built.model == "fast" and KEY not in repr(built)
     with pytest.raises(ValueError, match="URL and a key"):
         AiportClient.from_config(AiportConfig("http://h", "fast", None))
+
+
+def test_a_transcription_is_one_multipart_request_and_is_read_tolerantly() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"text": "salut", "language": "fr", "id": "t1", "usage": {}})
+
+    result = client(httpx.MockTransport(handler)).transcribe(b"AUDIOBYTES", "audio/mp4", "stt-fr", "fr", 100)
+    request = seen[0]
+    assert str(request.url) == "http://nas.local:8080/api/stt/transcriptions"
+    assert request.headers["content-type"].startswith("multipart/form-data")
+    assert request.headers["authorization"] == f"Bearer {KEY}"
+    body = request.content
+    assert b'name="file"; filename="audio"' in body and b"Content-Type: audio/mp4" in body
+    assert b'name="profile"' in body and b'name="language"' in body
+    assert request.extensions["timeout"]["read"] == 130
+    assert (result.text, result.language, result.transcription_id) == ("salut", "fr", "t1")
+
+
+def test_a_transcription_without_language_sends_none() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert b'name="language"' not in request.content
+        return httpx.Response(200, json={"text": ""})
+
+    assert client(httpx.MockTransport(handler)).transcribe(b"x", "audio/wav", "p", None, 1).text == ""
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "ai_auth"),
+        (403, "stt_profile"),
+        (404, "stt_profile"),
+        (413, "stt_too_large"),
+        (415, "stt_unsupported"),
+        (422, "stt_rejected"),
+        (429, "ai_busy"),
+        (502, "ai_unavailable"),
+        (503, "ai_unavailable"),
+        (504, "ai_timeout"),
+        (500, "ai_failed"),
+    ],
+)
+def test_transcription_statuses_map_to_codes(
+    status: int, code: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json={"code": "x_upstream"})
+
+    with pytest.raises(LlmError) as raised:
+        client(httpx.MockTransport(handler)).transcribe(b"SECRETAUDIO", "audio/wav", "p", None, 1)
+    assert (raised.value.code, raised.value.upstream_code) == (code, "x_upstream")
+    assert "SECRETAUDIO" not in caplog.text and KEY not in caplog.text
+
+
+def test_an_invalid_transcription_body_is_ai_failed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"nothing": 1})
+
+    with pytest.raises(LlmError) as raised:
+        client(httpx.MockTransport(handler)).transcribe(b"x", "audio/wav", "p", None, 1)
+    assert raised.value.code == "ai_failed"
+
+
+def test_the_multipart_parts_and_timeout_are_aiports_not_the_llms() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"text": "x"})
+
+    adapter = client(httpx.MockTransport(handler), "http://nas.local:8080/p/")  # LLM timeout is 30 s
+    adapter.transcribe(b"RIFF", "audio/wav", "stt-fr", "fr", 7200)
+    request = seen[0]
+    assert str(request.url) == "http://nas.local:8080/p/api/stt/transcriptions"
+    assert request.headers["content-type"].startswith("multipart/form-data; boundary=")
+    parts = [
+        part for part in request.content.split(b"--" + request.headers["content-type"].split("=")[1].encode())
+    ]
+    named = [part for part in parts if b"Content-Disposition" in part]
+    assert len(named) == 3
+    assert sum(b'name="file"' in part for part in named) == 1
+    assert any(b'name="profile"' in part and b"stt-fr" in part for part in named)
+    assert any(b'name="language"' in part and b"fr" in part for part in named)
+    assert any(b"Content-Type: audio/wav" in part and b"RIFF" in part for part in named)
+    assert b"application/json" not in request.content
+    timeout = request.extensions["timeout"]
+    assert timeout["read"] == 7230 and timeout["read"] != 30 and timeout["connect"] < 30
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (httpx.ReadTimeout("slow"), "ai_timeout"),
+        (httpx.ConnectTimeout("slow"), "ai_timeout"),
+        (httpx.ConnectError("down"), "ai_unreachable"),
+    ],
+)
+def test_transport_failures_of_a_transcription(
+    error: httpx.HTTPError, code: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error
+
+    with pytest.raises(LlmError) as raised:
+        client(httpx.MockTransport(handler)).transcribe(b"SECRETAUDIO", "audio/wav", "p", None, 1)
+    assert raised.value.code == code
+    assert "SECRETAUDIO" not in caplog.text and KEY not in caplog.text
+
+
+@pytest.mark.parametrize("body", [b"not json", b"[]", b'{"text": null}', b""])
+def test_unreadable_transcription_bodies_are_ai_failed(body: bytes) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=body)
+
+    with pytest.raises(LlmError) as raised:
+        client(httpx.MockTransport(handler)).transcribe(b"x", "audio/wav", "p", None, 1)
+    assert raised.value.code == "ai_failed"
+
+
+@pytest.mark.parametrize("upstream", ["stt_file_too_large", "payload_too_large"])
+def test_both_413_codes_are_too_large(upstream: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(413, json={"code": upstream})
+
+    with pytest.raises(LlmError) as raised:
+        client(httpx.MockTransport(handler)).transcribe(b"x", "audio/wav", "p", None, 1)
+    assert (raised.value.code, raised.value.upstream_code) == ("stt_too_large", upstream)

@@ -49,8 +49,9 @@
     width: 100%;
   }
 
+  /* U2 header below 40rem: the brand row and one row of four menus, 2 x 48 px + 1 px border. */
   .main--nav {
-    min-height: calc(100dvh - 3 * var(--target-min) - 1px);
+    min-height: calc(100dvh - 2 * var(--target-min) - 1px);
   }
 
   .main--nav > .resume {

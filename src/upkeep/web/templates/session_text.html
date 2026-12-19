@@ -4,6 +4,12 @@
 {% block content %}
 <h1>{{ t("session_text.title") }}</h1>
 <p class="muted">{{ t("session_text.intro") }}</p>
+{% if voice_memo %}
+{% set message = "" %}{% set kind = "" %}
+<div hx-disabled-elt="#memo-formulaire input, #texte-saisie, #texte-formulaire button">
+{% include "voice_memo_form.html" %}
+</div>
+{% endif %}
 {% include "session_text_form.html" %}
 {% include "session_text_recent.html" %}
 {% endblock %}

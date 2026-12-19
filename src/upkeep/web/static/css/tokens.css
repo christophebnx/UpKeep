@@ -49,6 +49,7 @@
 
   --target-min: 48px;
   --target-gap: 8px;
+  --z-nav-panel: 10;
 
   --header-height: 3.5rem;
   --content-max: 72rem;

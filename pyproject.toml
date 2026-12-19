@@ -1,6 +1,6 @@
 [project]
 name = "upkeep"
-version = "2.1.0"
+version = "2.2.0"
 description = "Personal training tracker: exercise catalog, session templates, set logging and progress tracking, as a responsive web app."
 readme = "README.md"
 license = "MIT"
@@ -12,6 +12,7 @@ dependencies = [
     "jinja2>=3.1",
     "pydantic>=2.8",
     "python-dotenv>=1.0",
+    "python-multipart>=0.0.20",
     "pyyaml>=6.0.3",
     "sqlalchemy>=2.0",
     "tzdata>=2026.6",

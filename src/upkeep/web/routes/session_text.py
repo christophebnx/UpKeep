@@ -1,7 +1,8 @@
 """Session report pages (docs/ui-spec.md "V1 — "; D-050, D-210 to D-218). Thin: JSON body →
 `services.session_text` → page or fragment. Every route answers 404 when no AI adapter is configured
-(`app.state.llm` is None). Refused input re-renders `200`. The picks of the draft live in the form
-values until « Ajouter »: every row change is a GET re-render, nothing is written.
+(`requests.llm(request)` is None, from the effective aiport settings of A2). Refused input
+re-renders `200`. The picks of the draft live in the form values until « Ajouter »: every row change
+is a GET re-render, nothing is written.
 """
 
 from __future__ import annotations
@@ -34,13 +35,13 @@ from upkeep.web.ai import (
     reprocess_response,
     require_llm,
     text,
+    voice_memo,
 )
 from upkeep.web.auth import device_user
 from upkeep.web.forms import RowId, as_list, checked, form_errors, row_id, select_id
 from upkeep.web.rendering import render
 
 BASE = "/seance-texte"
-SECTION = "history"
 _NAMED_KEY = re.compile(r"^(?P<name>[a-z][a-z_0-9]*?)_(?P<key>\d{1,2}(?:\.\d{1,2})?)$")
 
 SET_TEXTS_MAX = 64
@@ -136,7 +137,7 @@ def _set_texts(params: Mapping[str, Any], key: str) -> dict[str, str | None]:
 
 
 def _context(request: Request, **overrides: Any) -> dict[str, Any]:
-    return base_context(request, SECTION, **overrides)
+    return base_context(request, **overrides)
 
 
 def _key(key: str, *, exercise: bool = True) -> str:
@@ -179,6 +180,7 @@ def capture_page(request: Request, date: str | None = None) -> HTMLResponse:
         values={"text": "", "local_date": day},
         today=requests.local_today(request),
         recent=service.recent(requests.engine(request), user),
+        voice_memo=voice_memo(request, "session"),
     )
     return render(request, "session_text.html", context)
 

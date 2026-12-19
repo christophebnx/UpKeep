@@ -131,9 +131,7 @@ def _results_context(request: Request, q: str, show_archived: bool) -> dict[str,
 def list_exercises(request: Request, q: str = "", archives: str | None = None) -> HTMLResponse:
     """The exercise list with its search box (grouped by category when the search is empty)."""
     context = _results_context(request, q[:TEXT_MAX], archives == "1")
-    return render(
-        request, "exercises.html", {**context, "title_key": "exercises.title", "section": "exercises"}
-    )
+    return render(request, "exercises.html", {**context, "title_key": "exercises.title"})
 
 
 @router.get(SEARCH_PATH, response_class=HTMLResponse)
@@ -202,7 +200,7 @@ def _exercise_form_context(
 def new_exercise(request: Request) -> HTMLResponse:
     """The create form."""
     context = _exercise_form_context(request, detail=None, values=_form_values())
-    context.update({"title_key": "exercise.new_title", "section": "exercises", "announce": None})
+    context.update({"title_key": "exercise.new_title", "announce": None})
     return render(request, "exercise_new.html", context)
 
 
@@ -229,9 +227,7 @@ def show_exercise(request: Request, exercise_id: RowId, ajout: str | None = None
     selected = f"{VARIABLE_PREFIX}{ajout}" if ajout and is_digits(ajout) else None
     context = _exercise_form_context(request, detail=detail, values=_form_values(detail.draft))
     context.update(_fields_context(request, detail, selected=selected, focus=ADD_ID if selected else None))
-    context.update(
-        {"page_title": detail.draft.name, "section": "exercises", "announce": None, "alias_errors": NO_ERRORS}
-    )
+    context.update({"page_title": detail.draft.name, "announce": None, "alias_errors": NO_ERRORS})
     context.update({"alias_value": "", "alias_focus": False, "archive_focus": None})
     return render(request, "exercise.html", context)
 

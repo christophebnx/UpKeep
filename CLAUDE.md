@@ -11,7 +11,7 @@ Upkeep is a personal tracker for a single user: training (strength, kettlebell, 
 3. Log a session fast: prefilled sets and settings, steppers, one tap per unchanged set.
 4. Track progress: history, records, RM measured or estimated, charts.
 
-Release 2.1.0 (current) adds the thousands separator (U1), quick macro entry (N5) and voice input by iOS keyboard dictation for session reports and meals (V1), taken from the 2.x list of the 2.0.0 brief; its milestones and criteria are in `docs/roadmap.md` (section « Release 2.1.0 »). Release 2.0.0 (done) extended the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
+Release 2.2.0 (current) groups the header into four dropdown menus (U2), puts the aiport connection on a settings page stored in the database (A2, `/reglages/aiport`), logs a session after the fact (L7, `/seance-passee`) and imports a voice memo (an audio file) into the meal and session text pages through aiport speech-to-text (S1, `POST /memo-vocal`); its milestones and criteria are in `docs/roadmap.md` (section « Release 2.2.0 »). Release 2.1.0 (done) added the thousands separator (U1), quick macro entry (N5) and voice input by iOS keyboard dictation (V1). Release 2.0.0 (done) extended the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
 
 ## Commands
 
@@ -29,6 +29,7 @@ uv run pytest -q tests/integration/test_ciqual_import_performance.py   # time th
 uv run pytest -q tests/integration/test_food_log_performance.py   # time the day view and one-year day_totals alone (median < 1 s, N3)
 uv run pytest -q tests/integration/test_meal_text_performance.py   # time the 10-item draft page at CIQUAL size alone (median < 1 s, A1)
 UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=… uv run pytest -q -m live tests/live/test_aiport_live.py   # real aiport, your shell's env only (skipped when absent)
+UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=… UPKEEP_LIVE_AIPORT_STT_PROFILE=… [UPKEEP_LIVE_AIPORT_STT_AUDIO=PATH] uv run pytest -q -m live tests/live/test_aiport_live.py   # real speech-to-text (S1); without an audio path a silent WAV is sent
 uv run pytest -q tests/integration/test_energy_performance.py   # time days_energy over a year and the day view alone
 uv run pytest -q tests/integration/test_goals_performance.py   # time the goals pages and home alone (median < 1 s)
 uv run pytest -q tests/integration/test_body_performance.py   # time the « Corps » page and its chart JSON on three years alone (median < 1 s, D-071)
@@ -61,7 +62,7 @@ Always pass `--config config.example.yaml` in development: the default `config.y
 8. **History is never physically deleted.** Exercises, variables and templates are archived; sessions and sets are soft-deleted with `deleted_at` (D-021). A variable linked to exercises with history cannot be deleted.
 9. **Facts are stored, indicators computed.** Last performance, e1RM, records and volume are computed from stored facts, never stored themselves; one write per fact (D-021, D-033). Provenance on a fact is optional; lean mass, trends, energy and forecasts are computed too (D-085).
 10. **Schema changes go through Alembic migrations**, SQL kept Postgres-compatible, `user_id` on root tables (D-016, D-017).
-11. **Every non-GET request is JSON** and passes the security middleware; no form-encoded body, no inline script or style, no external resource in pages (D-034).
+11. **Every non-GET request is JSON** and passes the security middleware, except the one voice memo upload (`POST /memo-vocal`, multipart, D-290); no form-encoded body, no inline script or style, no external resource in pages (D-034).
 12. **No French text in code.** User-facing strings come from `locales/fr.json` (D-036).
 
 ## Language convention
@@ -101,12 +102,12 @@ Always pass `--config config.example.yaml` in development: the default `config.y
 
 ## Out of scope (do not build unless asked)
 
-Release 2.1.0 keeps the exclusions of release 2.0.0 (brief `docs/release-2.0.0-brief.md` section 3.2; the thousands separator and voice input by keyboard dictation came out of that list in 2.1.0):
+Release 2.2.0 keeps the exclusions of release 2.0.0 (brief `docs/release-2.0.0-brief.md` section 3.2; the thousands separator and voice input by keyboard dictation came out of that list in 2.1.0, the import of an audio file transcribed by aiport in 2.2.0):
 
 - Offline mode, PWA, service worker, separate mobile app (D-015).
 - HTTPS and reverse proxy (D-013).
 - Rest timer, work / rest ratio of intervals, unit switch (D-028, D-041, D-029).
 - Every external integration: Garmin (scale, watch, Connect), Apple Health, Strava, OpenFoodFacts (D-084). Body and energy data are typed by hand.
-- Audio recording, speech-to-text endpoints, photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text parsing through aiport (meals, and session reports dictated with the keyboard microphone) is the only AI feature (D-086, D-210).
-- AI providers in Upkeep: every AI call goes through aiport; no provider setting, SDK, key or model name here (D-086).
+- Live audio recording in the page (the voice memo is a file recorded elsewhere and imported, D-210, D-294), photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text parsing and voice memo transcription through aiport (meals, session reports) are the only AI features (D-086, D-210, D-292).
+- AI providers in Upkeep: every AI call goes through aiport; no provider setting, SDK, provider key or provider model name here (D-086). Only aiport's own connection (address, aiport key, model alias, STT profile and language, timeout) is set, on « Réglages » → « aiport » (D-270).
 - Excel import, %1RM targets, exercise variants (2.x); actual multi-user; social; auto-progression programs.

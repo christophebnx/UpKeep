@@ -10,8 +10,10 @@ from typing import Any
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
+from upkeep.domain import stt as stt_rules
 from upkeep.domain.ai_answer import TEXT_MAX
 from upkeep.domain.catalog import CatalogError
+from upkeep.services import voice_memo as memo_service
 from upkeep.services.ai_inputs import AiInputError
 from upkeep.web import requests
 from upkeep.web.auth import device_user
@@ -19,6 +21,8 @@ from upkeep.web.forms import NO_ERRORS, FormErrors, form_errors
 
 LLM_CALLS = 2
 LLM_MARGIN_S = 10
+STT_MARGIN_S = 60
+STT_TIMEOUT_FALLBACK_S = 7200
 FIELD_MAX = 200
 CAPTURE_BODY_MAX = TEXT_MAX * 4
 """The longest capture text a request body takes: above the domain limit, so a text a little too
@@ -29,6 +33,31 @@ def require_llm(request: Request) -> None:
     """404 on every route of a router when no AI adapter is configured."""
     if requests.llm(request) is None:
         raise HTTPException(status_code=404)
+
+
+def require_stt(request: Request) -> None:
+    """404 on every route of a router when no transcription profile is set (S1)."""
+    if requests.stt(request) is None:
+        raise HTTPException(status_code=404)
+
+
+def voice_memo(request: Request, subject: str) -> dict[str, Any] | None:
+    """The voice memo form's context for the capture page of `subject` (`meal` / `session`), or None
+    when no STT profile is set (the field is absent). Limits come from the cached `GET /api/stt/profiles`."""
+    if requests.stt(request) is None:
+        return None
+    found = memo_service.limits(requests.aiport(request), device_user(request))
+    seconds = STT_TIMEOUT_FALLBACK_S if found is None else found.timeout_seconds
+    return {
+        "subject": subject,
+        "max_bytes": stt_rules.FILE_MAX_BYTES
+        if found is None
+        else stt_rules.effective_max_bytes(found.max_file_bytes),
+        "accept": stt_rules.accept_attribute(
+            stt_rules.DEFAULT_MEDIA_TYPES if found is None else found.media_types
+        ),
+        "timeout_ms": (seconds + STT_MARGIN_S) * 1000,
+    }
 
 
 def timeout_ms(request: Request) -> int:
@@ -42,10 +71,9 @@ def redirect(url: str) -> Response:
     return Response(status_code=204, headers={"HX-Redirect": url})
 
 
-def base_context(request: Request, section: str, **overrides: Any) -> dict[str, Any]:
-    """The context every AI page starts from: section, long timeout, no errors, no announcement."""
+def base_context(request: Request, **overrides: Any) -> dict[str, Any]:
+    """The context every AI page starts from: long timeout, no errors, no announcement."""
     context: dict[str, Any] = {
-        "section": section,
         "timeout_ms": timeout_ms(request),
         "errors": NO_ERRORS,
         "row_errors": {},

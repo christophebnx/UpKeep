@@ -1,6 +1,7 @@
 """Text meal parsing pages (docs/ui-spec.md "A1 — "; D-050, D-160 to D-166). Thin: JSON body →
 `services.meal_text` → page or fragment. Every route answers 404 when no AI adapter is configured
-(`app.state.llm` is None): the feature is absent, not hidden. Refused input re-renders `200`.
+(`requests.llm(request)` is None, from the effective aiport settings of A2): the feature is absent,
+not hidden. Refused input re-renders `200`.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from upkeep.web.ai import (
     require_llm,
     text,
     timeout_ms,
+    voice_memo,
 )
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
@@ -42,7 +44,6 @@ from upkeep.web.rendering import render
 from upkeep.web.routes.foods import FOOD_IDS, FoodBody, food_form_context
 
 BASE = "/repas-texte"
-SECTION = "nutrition"
 
 
 router = APIRouter(dependencies=[Depends(require_llm)])
@@ -118,7 +119,7 @@ def _food(value: Any) -> int | None:
 
 
 def _context(request: Request, **overrides: Any) -> dict[str, Any]:
-    return base_context(request, SECTION, **overrides)
+    return base_context(request, **overrides)
 
 
 def _raw_id(raw_id: int) -> int:
@@ -148,6 +149,7 @@ def capture_page(request: Request, date: str | None = None, repas: str | None = 
         values=_capture_values(request, date, repas),
         meals=MEALS,
         recent=service.recent(requests.engine(request), device_user(request)),
+        voice_memo=voice_memo(request, "meal"),
     )
     return render(request, "meal_text.html", context)
 

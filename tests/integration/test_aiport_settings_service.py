@@ -157,6 +157,16 @@ def test_check_incomplete_makes_no_call(runtime: AiportRuntime, built: list[Fake
     assert runtime.check(USER).llm == "incomplete"
 
 
+def test_check_a_voice_only_setup_checks_its_profile(runtime: AiportRuntime, built: list[Fake]) -> None:
+    voice_only = AiportForm("http://aiport.test", "", "", "stt-fr", "", "replace", KEY)  # no alias
+    runtime.save(USER, voice_only, NOW)
+    report = runtime.check(USER)
+    assert (report.llm, report.stt) == ("incomplete", "ok") and built[0].calls == ["stt"]
+    built[0].profiles = ("stt-en",)
+    runtime.forget_stt_limits(USER)
+    assert runtime.check(USER).stt == "unknown_profile"
+
+
 def test_check_success_and_no_profile(runtime: AiportRuntime, built: list[Fake]) -> None:
     runtime.save(USER, AiportForm("http://aiport.test", "fast", "", "", "", "replace", KEY), NOW)
     report = runtime.check(USER)

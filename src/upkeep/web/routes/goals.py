@@ -25,7 +25,6 @@ from upkeep.web.rendering import render
 
 router = APIRouter()
 
-SECTION = "goals"
 GOALS = "/objectifs"
 TEXT_MAX = 200
 FORM_ID = "objectif-formulaire"
@@ -131,7 +130,7 @@ def _chooser(request: Request) -> HTMLResponse:
         (family, () if family == metrics.NUTRITION else metrics.of_family(family))
         for family in metrics.FAMILIES
     ]
-    context = {"form": None, "families": families, "title_key": "goal.new_title", "section": SECTION}
+    context = {"form": None, "families": families, "title_key": "goal.new_title"}
     return render(request, "goal_new.html", context)
 
 
@@ -154,7 +153,6 @@ def goals_page(request: Request, supprime: str | None = None) -> HTMLResponse:
         "any_goal": overview.plan is not None or any(not group.is_empty for group in overview.groups),
         "deleted": supprime == "1",
         "title_key": "goals.title",
-        "section": SECTION,
     }
     return render(request, "goals.html", context)
 
@@ -171,7 +169,7 @@ def new_goal(request: Request, metrique: str | None = None) -> HTMLResponse:
         return _chooser(request)
     view = goals.new_form(requests.engine(request), device_user(request), metrique)
     context = _form_context(request, view, None, _texts(None, view))
-    context.update({"title_key": "goal.new_title", "section": SECTION})
+    context.update({"title_key": "goal.new_title"})
     return render(request, "goal_new.html", context)
 
 
@@ -211,7 +209,7 @@ def goal_page(request: Request, goal_id: RowId) -> HTMLResponse:
     """The edit page of a goal: form, status, delete."""
     detail, found, reliability = _page(request, goal_id)
     context = _form_context(request, detail.form, detail.goal, _texts(detail.goal, detail.form))
-    context.update({"title_key": "goal.edit_title", "section": SECTION, **_status_context(detail.goal)})
+    context.update({"title_key": "goal.edit_title", **_status_context(detail.goal)})
     context.update({"progress": found, "reliability": reliability})
     return render(request, "goal.html", context)
 
