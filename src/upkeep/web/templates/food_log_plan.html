@@ -30,5 +30,5 @@
   <p class="muted">{{ t("plan.none_day") }}</p>
   <p><a class="button" href="/plans/nouveau?debut={{ view.date.isoformat() }}">{{ t("plan.define") }}</a></p>
   {% endif %}
-  <p class="plan-links"><a class="inline-link" href="/plans">{{ t("plan.manage") }}</a> · <a class="inline-link" href="/exclusions">{{ t("plan.exclusions_link") }}</a></p>
+  <p class="plan-links"><a class="inline-link" href="/macros/{{ view.date.isoformat() }}">{{ t("plan.macros_link") }}</a> · <a class="inline-link" href="/plans">{{ t("plan.manage") }}</a> · <a class="inline-link" href="/exclusions">{{ t("plan.exclusions_link") }}</a></p>
 </section>

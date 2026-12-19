@@ -18,6 +18,7 @@ from upkeep.domain.foods import Amounts
 from upkeep.domain.forecast import Eta, Rate, Reliability
 from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, NutritionDays
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
+from upkeep.domain.macros import WeekTotal
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.report_resolution import QUANTITIES, grams_of
@@ -792,6 +793,32 @@ class Display:
         """The state of a judged nutrient with its amount: « Restant : 560 kcal »."""
         amount = self.nutrient(judged.key, judged.amount)
         return self._catalog.text(f"judgement.{judged.state}", amount=amount)
+
+    # --- macro charts (N7)
+
+    def macro_day_label(self, local_date_text: str) -> str:
+        """A day of the week table and tooltip: « lun. 14/12 »."""
+        return self._catalog.text(
+            "macros.chart.day_label",
+            weekday=self.weekday(local_date_text),
+            date=self.short_date(local_date_text),
+        )
+
+    def macro_basis(self, total: WeekTotal) -> str:
+        """What a week total counts: « Sur 4 jours avec saisie et cible · 1 journée non terminée »;
+        empty when no day counted."""
+        if not total.counted:
+            return ""
+        number = "one" if total.counted == 1 else "other"
+        parts = [self._catalog.text(f"macros.week_basis.{number}", count=total.counted)]
+        if total.open_days:
+            number = "one" if total.open_days == 1 else "other"
+            parts.append(self._catalog.text(f"macros.week_open_days.{number}", count=total.open_days))
+        return " · ".join(parts)
+
+    def macro_excluded(self, days: Sequence[date]) -> str:
+        """The weekdays left out of a total: « sam., dim. »."""
+        return ", ".join(self.weekday(day.isoformat()) for day in days)
 
     def exclusion_kind(self, key: str) -> str:
         """« Refusé », « À limiter »."""

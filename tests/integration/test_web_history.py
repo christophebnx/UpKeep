@@ -151,7 +151,7 @@ def test_nav_has_four_menus_with_each_link_once(client: TestClient) -> None:
     assert links == [
         "/historique", "/seances-types", "/exercices", "/variables",
         "/nutrition", "/aliments", "/recettes", "/plans", "/exclusions",
-        "/progression", "/objectifs", "/corps",
+        "/progression", "/objectifs", "/corps", "/macros",
         "/reglages", "/reglages/aiport",
     ]  # fmt: skip
 
