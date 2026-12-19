@@ -4,21 +4,18 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 
 import isolation
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
+from support.devices import FIXED_NOW, pair_device
 
 from upkeep.config import Settings, load_settings
-from upkeep.services import devices
 from upkeep.storage import db, migrate
 from upkeep.web.app import create_app
 from upkeep.web.auth import COOKIE_NAME
-
-FIXED_NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 
 SETTINGS_TEMPLATE = """\
 server:
@@ -97,14 +94,6 @@ def migrated_engine(settings: Settings) -> Iterator[Engine]:
     migrate.upgrade_to_head(engine)
     yield engine
     engine.dispose()
-
-
-def pair_device(engine: Engine, name: str = "test", now: datetime = FIXED_NOW) -> str:
-    """Add a device and pair it through the service; return its token (the cookie value)."""
-    code = devices.add_device(engine, name, now).code
-    token = devices.pair(engine, code, now).token
-    assert token is not None
-    return token
 
 
 @pytest.fixture
