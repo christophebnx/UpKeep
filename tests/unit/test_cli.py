@@ -16,9 +16,9 @@ def test_migrate_creates_the_database_and_is_idempotent(
 ) -> None:
     database = settings_file.parent / "data" / "upkeep.sqlite"
     assert main(["migrate", "--config", str(settings_file)]) == 0
-    assert capsys.readouterr().out == f"database {database} at revision 0010\n"  # no seeded line
+    assert capsys.readouterr().out == f"database {database} at revision 0011\n"  # no seeded line
     assert main(["migrate", "--config", str(settings_file)]) == 0
-    assert capsys.readouterr().out == f"database {database} at revision 0010\n"  # no backup line
+    assert capsys.readouterr().out == f"database {database} at revision 0011\n"  # no backup line
     assert not (settings_file.parent / "data" / "backups").exists()
     engine = db.create_engine(database)
     try:
@@ -74,6 +74,7 @@ def test_serve_runs_uvicorn_with_the_settings(
     assert main(["serve", "--config", str(settings_file)]) == 0
     [(app, kwargs)] = calls
     assert isinstance(app, FastAPI)
+    app.state.engine.dispose()  # uvicorn is not run, so the lifespan that disposes it is not either
     assert kwargs == {
         "host": "127.0.0.1",
         "port": 8765,

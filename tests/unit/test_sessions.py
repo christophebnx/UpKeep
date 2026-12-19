@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -20,8 +20,10 @@ from upkeep.domain.sessions import (
     default_location,
     display_sequence,
     following,
+    is_set_field,
     local_start,
     matches_location,
+    noon_on,
     prefill,
     raw_texts,
     set_draft,
@@ -430,3 +432,95 @@ def test_prefill_of_a_last_performance_missing_a_field_takes_no_default() -> Non
     )
     found = prefill(0, [], [SetFacts("work", {"reps": 8})], None, (REPS, weighted))
     assert found.values == {"reps": 8}
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("reps", True),
+        ("weight", True),
+        ("duration", True),
+        ("distance", True),
+        ("var_12", True),
+        ("var_", False),
+        ("var_²", False),
+        ("var_1a", False),
+        ("rpe", False),
+        ("type", False),
+    ],
+)
+def test_is_set_field_takes_a_core_quantity_or_a_variable_field(name: str, expected: bool) -> None:
+    assert is_set_field(name) is expected
+    if expected and name.startswith("var_"):
+        assert name == variable_field(int(name.removeprefix("var_")))
+
+
+def test_noon_on_is_local_noon_in_utc() -> None:
+    brussels = ZoneInfo("Europe/Brussels")
+    assert noon_on(date(2026, 11, 1), brussels) == datetime(2026, 11, 1, 11, tzinfo=UTC)
+    assert noon_on(date(2026, 7, 1), brussels) == datetime(2026, 7, 1, 10, tzinfo=UTC)
+    assert noon_on(date(2026, 3, 29), brussels) == datetime(2026, 3, 29, 10, tzinfo=UTC)  # DST change day
+    assert noon_on(date(2026, 11, 1), UTC).tzinfo is UTC
+    assert noon_on(date(2026, 11, 1), ZoneInfo("America/New_York")) == datetime(2026, 11, 1, 17, tzinfo=UTC)
+
+
+# --- past sessions (L7, D-281, D-283)
+
+PAST_NOW = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
+BRUSSELS = ZoneInfo("Europe/Brussels")
+
+
+def past(raw_date: str | None, raw_start: str | None, raw_end: str | None, now: datetime = PAST_NOW):
+    from upkeep.domain.catalog import Problem
+    from upkeep.domain.sessions import past_times
+
+    problems: list[Problem] = []
+    found = past_times(problems, raw_date, raw_start, raw_end, now, BRUSSELS)
+    return found, [(p.field, p.code) for p in problems]
+
+
+def test_past_times_converts_to_utc() -> None:
+    found, problems = past("2026-12-18", "18:00", "19:15")
+    assert problems == [] and found is not None
+    assert found.local_date == "2026-12-18"
+    assert found.started_at == datetime(2026, 12, 18, 17, 0, tzinfo=UTC)
+    assert found.ended_at == datetime(2026, 12, 18, 18, 15, tzinfo=UTC)
+
+
+def test_past_times_without_end_ends_at_the_start() -> None:
+    found, _ = past("2026-12-18", "18:00", "")
+    assert found is not None and found.ended_at == found.started_at
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (("2026-12-20", "08:00", ""), [("date", "date_in_future")]),
+        (("2026-12-19", "12:00", ""), [("start", "start_in_future")]),
+        (("2026-12-19", "08:00", "12:00"), [("end", "end_in_future")]),
+        (("2026-12-18", "18:00", "18:00"), [("end", "past_end_before_start")]),
+        (("2026-12-18", "18:00", "17:00"), [("end", "past_end_before_start")]),
+        (("x", "18h", ""), [("date", "bad_date"), ("start", "bad_time")]),
+        (("", "", ""), [("date", "required"), ("start", "required")]),
+    ],
+)
+def test_past_times_reports_every_problem(raw: tuple[str, str, str], expected: list[tuple[str, str]]) -> None:
+    found, problems = past(*raw)
+    assert found is None and problems == expected
+
+
+def test_past_times_start_equal_to_now_is_accepted() -> None:
+    found, problems = past("2026-12-19", "11:00", "")
+    assert problems == [] and found is not None
+
+
+def test_past_times_on_a_dst_transition_day() -> None:
+    found, problems = past("2026-03-29", "02:30", "")
+    assert problems == [] and found is not None
+
+
+def test_set_time_is_now_when_open_else_the_start() -> None:
+    from upkeep.domain.sessions import set_time
+
+    assert set_time("N", "S", None) == "N"
+    assert set_time("N", "S", "E") == "S"

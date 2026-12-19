@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import date
 from functools import partial
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
@@ -20,10 +19,12 @@ from upkeep.domain import report_resolution as resolution
 from upkeep.domain.ai_answer import KEY_PATTERN
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.report_resolution import CommitBody, ExercisePick, SetPick
+from upkeep.domain.sessions import is_set_field
 from upkeep.domain.vocabulary import SESSION_LOCATIONS
 from upkeep.services import session_text as service
 from upkeep.services.ai_inputs import AiInputError
 from upkeep.services.session_text import ReportChoice, ReportDraft, ReportForm, ReportRow
+from upkeep.web import requests
 from upkeep.web.ai import (
     CAPTURE_BODY_MAX,
     FIELD_MAX,
@@ -37,12 +38,15 @@ from upkeep.web.ai import (
 from upkeep.web.auth import device_user
 from upkeep.web.forms import RowId, as_list, checked, form_errors, row_id, select_id
 from upkeep.web.rendering import render
-from upkeep.web.routes.history import local_today
 
 BASE = "/seance-texte"
 SECTION = "history"
-SET_FIELDS = frozenset({"reps", "weight", "duration", "distance"})
 _NAMED_KEY = re.compile(r"^(?P<name>[a-z][a-z_0-9]*?)_(?P<key>\d{1,2}(?:\.\d{1,2})?)$")
+
+SET_TEXTS_MAX = 64
+"""The most field texts a set of the nested commit body carries (four core quantities and the
+variables of an exercise): above it, 422, as the flat form's texts are clipped to `FIELD_MAX`."""
+BoundedText = Annotated[str, Field(max_length=FIELD_MAX)]
 
 router = APIRouter(dependencies=[Depends(require_llm)])
 
@@ -59,7 +63,7 @@ class SetBody(BaseModel):
 
     key: str = Field(max_length=FIELD_MAX)
     type: str | None = Field(default=None, max_length=FIELD_MAX)
-    texts: dict[str, str | None] = Field(default_factory=dict)
+    texts: dict[BoundedText, BoundedText | None] = Field(default_factory=dict, max_length=SET_TEXTS_MAX)
 
 
 class ExerciseBody(BaseModel):
@@ -126,33 +130,9 @@ def _set_texts(params: Mapping[str, Any], key: str) -> dict[str, str | None]:
     texts: dict[str, str | None] = {}
     for name, value in params.items():
         found = _NAMED_KEY.match(name)
-        if found and found["key"] == key and _is_field(found["name"]):
+        if found and found["key"] == key and is_set_field(found["name"]):
             texts[found["name"]] = text(value)
     return texts
-
-
-def _is_field(name: str) -> bool:
-    return name in SET_FIELDS or (name.startswith("var_") and name[4:].isdigit())
-
-
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _llm(request: Request) -> Any:
-    return request.app.state.llm
-
-
-def _t(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
-def _now(request: Request) -> Any:
-    return request.app.state.clock()
-
-
-def _today(request: Request) -> date:
-    return date.fromisoformat(local_today(request))
 
 
 def _context(request: Request, **overrides: Any) -> dict[str, Any]:
@@ -178,7 +158,7 @@ def _choices(params: Mapping[str, Any], includes: list[str]) -> dict[str, Report
             found[key] = ReportChoice(exercise_id=_id(value))
         elif field_name == "type" and "." in key:
             sets.setdefault(key, {"texts": {}})["type"] = text(value) or None
-        elif _is_field(field_name) and "." in key:
+        elif is_set_field(field_name) and "." in key:
             sets.setdefault(key, {"texts": {}})["texts"][field_name] = text(value)
     for key, item in sets.items():
         found[key] = ReportChoice(type=item.get("type"), texts=item["texts"], included=key in includes)
@@ -192,13 +172,13 @@ def _choices(params: Mapping[str, Any], includes: list[str]) -> dict[str, Report
 def capture_page(request: Request, date: str | None = None) -> HTMLResponse:
     """The capture form and the recent reports."""
     user = device_user(request)
-    day = service.capture_day(_engine(request), user, date, _today(request))
+    day = service.capture_day(requests.engine(request), user, date, requests.today(request))
     context = _context(
         request,
         title_key="session_text.title",
         values={"text": "", "local_date": day},
-        today=local_today(request),
-        recent=service.recent(_engine(request), user),
+        today=requests.local_today(request),
+        recent=service.recent(requests.engine(request), user),
     )
     return render(request, "session_text.html", context)
 
@@ -209,19 +189,23 @@ def submit(request: Request, body: CaptureBody) -> Response:
     form = ReportForm(body.text, body.local_date)
     try:
         raw_id = service.submit(
-            _engine(request),
-            _llm(request),
+            requests.engine(request),
+            requests.llm(request),
             device_user(request),
             form,
-            _now(request),
-            _today(request),
+            requests.now(request),
+            requests.today(request),
         )
     except CatalogError as error:
         ids = {"text": "texte-saisie", "local_date": "texte-date"}
         errors = form_errors(request.app.state.catalog, error, ids, "texte-saisie")
         values = {"text": body.text or "", "local_date": body.local_date or ""}
         context = _context(
-            request, values=values, today=local_today(request), errors=errors, announce=errors.first_message
+            request,
+            values=values,
+            today=requests.local_today(request),
+            errors=errors,
+            announce=errors.first_message,
         )
         return render(request, "session_text_form.html", context)
     return redirect(f"{BASE}/{raw_id}")
@@ -242,8 +226,10 @@ def _view_context(request: Request, view: ReportDraft, **overrides: Any) -> dict
 
 
 def _show_draft(request: Request, raw_id: int, **overrides: Any) -> HTMLResponse:
-    view = service.draft(_engine(request), device_user(request), raw_id, _today(request))
-    context = _view_context(request, view, page_title=_t(request, "session_text.draft_title"), **overrides)
+    view = service.draft(requests.engine(request), device_user(request), raw_id, requests.today(request))
+    context = _view_context(
+        request, view, page_title=requests.text(request, "session_text.draft_title"), **overrides
+    )
     if view.status == "committed":
         return render(request, "session_text_committed.html", context)
     if view.status != "parsed":
@@ -261,7 +247,12 @@ def draft_page(request: Request, raw_id: RowId) -> HTMLResponse:
 def reprocess(request: Request, raw_id: RowId) -> Response:
     """Parse the text again → the same page."""
     run = partial(
-        service.reprocess, _engine(request), _llm(request), device_user(request), raw_id, _now(request)
+        service.reprocess,
+        requests.engine(request),
+        requests.llm(request),
+        device_user(request),
+        raw_id,
+        requests.now(request),
     )
 
     def again(slot: str) -> Response:
@@ -273,14 +264,14 @@ def reprocess(request: Request, raw_id: RowId) -> Response:
 @router.delete(BASE + "/{raw_id}", response_class=HTMLResponse)
 def discard(request: Request, raw_id: RowId) -> Response:
     """Discard the report from the list."""
-    service.discard(_engine(request), device_user(request), raw_id, _now(request))
+    service.discard(requests.engine(request), device_user(request), raw_id, requests.now(request))
     return redirect(BASE)
 
 
 @router.get(BASE + "/{raw_id}/suppression", response_class=HTMLResponse)
 def discard_confirm(request: Request, raw_id: RowId, annuler: str | None = None) -> HTMLResponse:
     """The in-place confirmation of the discard (or the button again with `annuler=1`)."""
-    service.draft(_engine(request), device_user(request), raw_id, _today(request))
+    service.draft(requests.engine(request), device_user(request), raw_id, requests.today(request))
     context = _context(request, raw_id=raw_id, confirming=annuler != "1")
     return render(request, "session_text_discard.html", context)
 
@@ -313,7 +304,9 @@ def draft_row(
             choices[set_key] = ReportChoice(
                 type=current.type, texts=current.texts, included=current.included, step=step
             )
-    view = service.draft(_engine(request), device_user(request), raw_id, _today(request), choices)
+    view = service.draft(
+        requests.engine(request), device_user(request), raw_id, requests.today(request), choices
+    )
     found = _find(view.rows, key)
     if found is None:
         raise HTTPException(status_code=404)
@@ -325,7 +318,7 @@ def draft_row(
 def search_row(request: Request, raw_id: RowId, key: str, q: str = "") -> HTMLResponse:
     """The results of a row's search box."""
     key = _key(key)
-    found = service.search(_engine(request), device_user(request), raw_id, q[:FIELD_MAX])
+    found = service.search(requests.engine(request), device_user(request), raw_id, q[:FIELD_MAX])
     context = _context(request, raw_id=raw_id, key=key, exercises=found, q=q.strip())
     return render(request, "session_text_results.html", context)
 
@@ -337,7 +330,7 @@ def search_row(request: Request, raw_id: RowId, key: str, q: str = "") -> HTMLRe
 def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
     """Add the included sets → the session page; a refusal re-renders the draft with the message on
     its set (or in the slot) and every pick kept."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     row_errors: dict[str, str] = {}
     slot = ""
     chosen: dict[str, str] = {}
@@ -347,24 +340,24 @@ def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
             user,
             raw_id,
             body.commit(),
-            _now(request),
-            _today(request),
-            request.app.state.settings.calendar.tz,
+            requests.now(request),
+            requests.today(request),
+            requests.tz(request),
         )
     except service.SetRefusedError as error:
         row_errors[error.key] = first_message(request, error)
-        slot = _t(request, "session_text.sets_refused")
+        slot = requests.text(request, "session_text.sets_refused")
     except CatalogError as error:
         slot = first_message(request, error)
         if any(p.code == "no_open_session" for p in error.problems):
-            slot, chosen = _t(request, "session_text.target_closed"), {"target": resolution.NEW}
+            slot, chosen = requests.text(request, "session_text.target_closed"), {"target": resolution.NEW}
     except AiInputError as error:
-        slot = _t(request, f"catalog.error.{error.code}")
+        slot = requests.text(request, f"catalog.error.{error.code}")
     else:
         return redirect(f"/seances/{result.session_id}")
     values = body.values()
     choices = _choices(values, as_list(body.include))
-    view = service.draft(engine, user, raw_id, _today(request), choices)
+    view = service.draft(engine, user, raw_id, requests.today(request), choices)
     context = _view_context(
         request,
         view,

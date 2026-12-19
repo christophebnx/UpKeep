@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 import pytest
 
 from upkeep.domain import units
@@ -610,3 +612,23 @@ def test_ungrouped(text: str, expected: str) -> None:
 
 def test_parse_strips_a_trailing_space_before_grouping() -> None:
     assert units.parse(units.INT, " 1 000 ") == 1000
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (Fraction(1, 100000), "0,00001"),
+        (Fraction(3, 2), "1,5"),
+        (Fraction(1250), f"1{units.THOUSANDS_SEPARATOR}250"),
+        (Fraction(-25, 4), "-6,25"),
+        (Fraction(24691357, 20), f"1{units.THOUSANDS_SEPARATOR}234{units.THOUSANDS_SEPARATOR}567,85"),
+        (Fraction(0), "0"),
+    ],
+)
+def test_fraction_text_writes_a_decimal_fraction_in_full(value: Fraction, expected: str) -> None:
+    assert units.fraction_text(value) == expected
+
+
+def test_fraction_text_refuses_a_fraction_without_a_finite_decimal() -> None:
+    with pytest.raises(ValueError, match="finite decimal"):
+        units.fraction_text(Fraction(1, 3))

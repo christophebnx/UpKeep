@@ -17,6 +17,7 @@ from upkeep.domain import devices as rules
 from upkeep.domain.devices import DeviceError, DeviceState, PairingOutcome
 from upkeep.domain.timestamps import from_text, to_text
 from upkeep.domain.users import SINGLE_USER_ID
+from upkeep.storage import db
 from upkeep.storage import devices as queries
 from upkeep.storage.errors import DeviceNameTakenError
 
@@ -80,7 +81,7 @@ def add_device(engine: Engine, name: str, now: datetime) -> NewDevice:
 
 def list_devices(engine: Engine) -> list[DeviceInfo]:
     """Every device, revoked ones included, oldest first."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.all_devices(connection)
     return [
         DeviceInfo(

@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -24,6 +23,7 @@ from upkeep.services.ai_inputs import AiInputError
 from upkeep.services.food_log import LoggableFood
 from upkeep.services.foods import FoodForm
 from upkeep.services.meal_text import CaptureForm, DraftRow, DraftView, ItemChoice
+from upkeep.web import requests
 from upkeep.web.ai import (
     CAPTURE_BODY_MAX,
     FIELD_MAX,
@@ -40,7 +40,6 @@ from upkeep.web.display import Display
 from upkeep.web.forms import RowId, as_list, checked, form_errors, row_id, select_id
 from upkeep.web.rendering import render
 from upkeep.web.routes.foods import FOOD_IDS, FoodBody, food_form_context
-from upkeep.web.routes.history import local_today
 
 BASE = "/repas-texte"
 SECTION = "nutrition"
@@ -118,18 +117,6 @@ def _food(value: Any) -> int | None:
     return select_id(text(value))
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _llm(request: Request) -> Any:
-    return request.app.state.llm
-
-
-def _t(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
 def _context(request: Request, **overrides: Any) -> dict[str, Any]:
     return base_context(request, SECTION, **overrides)
 
@@ -147,13 +134,9 @@ def _key(key: str) -> str:
 # --- capture
 
 
-def _local_now(request: Request) -> Any:
-    return request.app.state.clock().astimezone(request.app.state.settings.calendar.tz)
-
-
 def _capture_values(request: Request, date_text: str | None, meal: str | None) -> dict[str, str]:
-    chosen = meal if meal in MEALS else default_meal(_local_now(request).time())
-    return {"text": "", "local_date": date_text or local_today(request), "meal": chosen}
+    chosen = meal if meal in MEALS else default_meal(requests.local_now(request).time())
+    return {"text": "", "local_date": date_text or requests.local_today(request), "meal": chosen}
 
 
 @router.get(BASE, response_class=HTMLResponse)
@@ -164,7 +147,7 @@ def capture_page(request: Request, date: str | None = None, repas: str | None = 
         title_key="meal_text.title",
         values=_capture_values(request, date, repas),
         meals=MEALS,
-        recent=service.recent(_engine(request), device_user(request)),
+        recent=service.recent(requests.engine(request), device_user(request)),
     )
     return render(request, "meal_text.html", context)
 
@@ -173,11 +156,9 @@ def capture_page(request: Request, date: str | None = None, repas: str | None = 
 def submit(request: Request, body: CaptureBody) -> Response:
     """Store and parse the text → its draft page whatever the outcome; a refusal re-renders the form."""
     form = CaptureForm(body.text, body.local_date, body.meal)
-    today = date.fromisoformat(local_today(request))
+    engine, llm, today = requests.engine(request), requests.llm(request), requests.today(request)
     try:
-        raw_id = service.submit(
-            _engine(request), _llm(request), device_user(request), form, request.app.state.clock(), today
-        )
+        raw_id = service.submit(engine, llm, device_user(request), form, requests.now(request), today)
     except CatalogError as error:
         ids = {"text": "texte-saisie", "local_date": "texte-date", "meal": "texte-repas"}
         errors = form_errors(request.app.state.catalog, error, ids, "texte-saisie")
@@ -222,8 +203,10 @@ def _view_context(request: Request, view: DraftView, **overrides: Any) -> dict[s
 
 
 def _show_draft(request: Request, raw_id: int, **overrides: Any) -> HTMLResponse:
-    view = service.draft(_engine(request), device_user(request), raw_id)
-    context = _view_context(request, view, page_title=_t(request, "meal_text.draft_title"), **overrides)
+    view = service.draft(requests.engine(request), device_user(request), raw_id)
+    context = _view_context(
+        request, view, page_title=requests.text(request, "meal_text.draft_title"), **overrides
+    )
     if view.status == "committed":
         return render(request, "meal_text_committed.html", context)
     if view.status != "parsed":
@@ -243,7 +226,11 @@ def reprocess(request: Request, raw_id: RowId) -> Response:
 
     def run() -> None:
         service.reprocess(
-            _engine(request), _llm(request), device_user(request), raw_id, request.app.state.clock()
+            requests.engine(request),
+            requests.llm(request),
+            device_user(request),
+            raw_id,
+            requests.now(request),
         )
 
     return reprocess_response(
@@ -254,14 +241,14 @@ def reprocess(request: Request, raw_id: RowId) -> Response:
 @router.delete(BASE + "/{raw_id}", response_class=HTMLResponse)
 def discard(request: Request, raw_id: RowId) -> Response:
     """Discard the text from the list."""
-    service.discard(_engine(request), device_user(request), raw_id, request.app.state.clock())
+    service.discard(requests.engine(request), device_user(request), raw_id, requests.now(request))
     return redirect(BASE)
 
 
 @router.get(BASE + "/{raw_id}/suppression", response_class=HTMLResponse)
 def discard_confirm(request: Request, raw_id: RowId, annuler: str | None = None) -> HTMLResponse:
     """The in-place confirmation of the discard (or the button again with `annuler=1`)."""
-    service.draft(_engine(request), device_user(request), raw_id)
+    service.draft(requests.engine(request), device_user(request), raw_id)
     context = _context(request, raw_id=raw_id, confirming=annuler != "1")
     return render(request, "meal_text_discard.html", context)
 
@@ -295,7 +282,7 @@ def draft_row(
     elif pas is not None:
         current = choices.get(key, ItemChoice())
         choices[key] = ItemChoice(current.food_id, current.grams, current.servings, None, pas)
-    view = service.draft(_engine(request), device_user(request), raw_id, choices)
+    view = service.draft(requests.engine(request), device_user(request), raw_id, choices)
     found = _find(view.rows, key)
     if found is None:
         raise HTTPException(status_code=404)
@@ -308,7 +295,7 @@ def search_row(request: Request, raw_id: RowId, key: str, q: str = "") -> HTMLRe
     """The results of a row's search box."""
     key = _key(key)
     found: list[LoggableFood] = service.search(
-        _engine(request), device_user(request), raw_id, key, q[:FIELD_MAX]
+        requests.engine(request), device_user(request), raw_id, key, q[:FIELD_MAX]
     )
     context = _context(request, raw_id=raw_id, key=key, foods=found, q=q.strip())
     return render(request, "meal_text_results.html", context)
@@ -343,7 +330,9 @@ def estimate(request: Request, raw_id: RowId, key: str) -> HTMLResponse:
     """The N1 food form prefilled with an AI estimate (a paid call, so a POST); nothing is written."""
     key = _key(key)
     try:
-        form = service.estimate(_engine(request), _llm(request), device_user(request), raw_id, key)
+        form = service.estimate(
+            requests.engine(request), requests.llm(request), device_user(request), raw_id, key
+        )
     except AiInputError as error:
         context = _context(
             request, raw_id=raw_id, key=key, slot=Display(request.app.state.catalog).ai_error(error.code)
@@ -357,9 +346,9 @@ def create_estimated_food(request: Request, raw_id: RowId, key: str, body: FoodB
     """Save the estimate as a food (`llm_estimate`, low confidence) → the row resolved to it."""
     key = _key(key)
     form = body.form()  # type: ignore[attr-defined]
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     try:
-        food_id = service.create_estimated_food(engine, user, raw_id, key, form, request.app.state.clock())
+        food_id = service.create_estimated_food(engine, user, raw_id, key, form, requests.now(request))
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, FOOD_IDS, "aliment-nom")
         context = _estimate_context(request, raw_id, key, form, errors=errors, announce=errors.first_message)
@@ -370,7 +359,7 @@ def create_estimated_food(request: Request, raw_id: RowId, key: str, body: FoodB
     found = _find(view.rows, key)
     if found is None:
         raise HTTPException(status_code=404)
-    announce = _t(request, "meal_text.food_created", food=found.food.name if found.food else "")
+    announce = requests.text(request, "meal_text.food_created", food=found.food.name if found.food else "")
     context = _view_context(request, view, row=found, created=True, announce=announce)
     response = render(request, "meal_text_row.html", context)
     response.headers["HX-Retarget"] = f"#ligne-{key.replace('.', '-')}"
@@ -384,18 +373,18 @@ def create_estimated_food(request: Request, raw_id: RowId, key: str, body: FoodB
 def commit(request: Request, raw_id: RowId, body: CommitFormBody) -> Response:
     """Add the included rows to the day log → the day view; a refusal re-renders the draft with
     the message on its row and every pick kept."""
-    engine, user = _engine(request), device_user(request)
-    today = date.fromisoformat(local_today(request))
+    engine, user = requests.engine(request), device_user(request)
+    today = requests.today(request)
     row_errors: dict[str, str] = {}
     slot = ""
     try:
-        result = service.commit(engine, user, raw_id, body.commit(), request.app.state.clock(), today)
+        result = service.commit(engine, user, raw_id, body.commit(), requests.now(request), today)
     except service.EntryRefusedError as error:
         row_errors[error.key] = first_message(request, error)
     except CatalogError as error:
         slot = first_message(request, error)
     except AiInputError as error:
-        slot = _t(request, f"catalog.error.{error.code}")
+        slot = requests.text(request, f"catalog.error.{error.code}")
     else:
         return redirect(f"/nutrition/{result.local_date.isoformat()}#repas-{result.meal}")
     choices = _choices(body.values())

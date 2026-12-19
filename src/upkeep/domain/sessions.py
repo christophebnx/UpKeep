@@ -24,12 +24,15 @@ from upkeep.domain.catalog import (
     FieldParams,
     Problem,
     choice_input,
+    date_input,
     raise_if,
+    time_input,
     unit_input,
 )
 from upkeep.domain.errors import DomainError
 from upkeep.domain.templates import Target
-from upkeep.domain.vocabulary import SESSION_LOCATIONS, SET_TYPES
+from upkeep.domain.text import is_digits
+from upkeep.domain.vocabulary import CORE_QUANTITIES, SESSION_LOCATIONS, SET_TYPES
 
 DEFAULT_LOCATION = "gym"
 BOTH = "both"
@@ -62,10 +65,62 @@ def local_start(now: datetime, tz: tzinfo) -> tuple[str, str]:
     return local.date().isoformat(), str(getattr(tz, "key", None) or tz)
 
 
+@dataclass(frozen=True)
+class PastTimes:
+    """The local date and the UTC start and end of a session logged after the fact (D-280)."""
+
+    local_date: str
+    started_at: datetime
+    ended_at: datetime
+
+
+def _on_day(day: date, at: time, tz: tzinfo) -> datetime:
+    """`at` local time on `day` in `tz` as an aware UTC datetime."""
+    return datetime.combine(day, at, tzinfo=tz).astimezone(UTC)
+
+
+def past_times(
+    problems: list[Problem],
+    raw_date: str | None,
+    raw_start: str | None,
+    raw_end: str | None,
+    now: datetime,
+    tz: tzinfo,
+) -> PastTimes | None:
+    """Validate the date, start and optional end of a past session (D-281), every problem at once
+    in `problems`. The end is on the same day; without one it equals the start."""
+    count = len(problems)
+    text = date_input(problems, "date", raw_date, local_start(now, tz)[0])
+    start = time_input(problems, "start", raw_start)
+    end = time_input(problems, "end", raw_end, required=False)
+    if text is None or start is None:
+        return None
+    day = date.fromisoformat(text)
+    started = _on_day(day, start, tz)
+    ended = None
+    if started > now:
+        problems.append(Problem("start", "start_in_future"))
+    if end is not None:
+        ended = _on_day(day, end, tz)
+        if ended <= started:
+            problems.append(Problem("end", "past_end_before_start"))
+        elif ended > now:
+            problems.append(Problem("end", "end_in_future"))
+    if len(problems) > count:
+        return None
+    return PastTimes(text, started, ended or started)
+
+
+def set_time(now_text: str, started_at: str, ended_at: str | None) -> str:
+    """When a set was completed: `now_text` on an open session, the session's start on a closed
+    one (D-283, D-216)."""
+    return now_text if ended_at is None else started_at
+
+
 def noon_on(day: date, tz: tzinfo) -> datetime:
     """12:00 local time of `day` in `tz` as an aware UTC datetime: where a session reported for a
     past day starts (D-216)."""
-    return datetime.combine(day, time(12), tzinfo=tz).astimezone(UTC)
+    return _on_day(day, time(12), tz)
 
 
 def default_location(last_location: str | None) -> str:
@@ -196,6 +251,13 @@ def following(sequence: Sequence[Item], item: Item) -> Item | None:
 def variable_field(variable_id: int) -> str:
     """Form name of a variable's field."""
     return f"{VARIABLE_PREFIX}{variable_id}"
+
+
+def is_set_field(name: str) -> bool:
+    """True for the form name of a set field: a core quantity or a variable's `var_<id>`."""
+    return name in CORE_QUANTITIES or (
+        name.startswith(VARIABLE_PREFIX) and is_digits(name.removeprefix(VARIABLE_PREFIX))
+    )
 
 
 @dataclass(frozen=True)

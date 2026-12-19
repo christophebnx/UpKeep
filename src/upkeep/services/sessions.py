@@ -27,6 +27,7 @@ from upkeep.domain.timestamps import to_text
 from upkeep.domain.vocabulary import SESSION_LOCATIONS
 from upkeep.services import exercises as exercise_services
 from upkeep.services.templates import SlotView, slots_for_session
+from upkeep.storage import db
 from upkeep.storage import exercises as exercise_queries
 from upkeep.storage import sessions as queries
 from upkeep.storage import templates as template_queries
@@ -626,21 +627,31 @@ def _block(
 def start_page(engine: Engine, user_id: int) -> StartPage:
     """Home: the open session with its counts, else the preselected location (last session's,
     else gym), the non-archived templates in order and which one was used last (D-061)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         found = queries.open_session(connection, user_id)
         if found is not None:
             context = _context(connection, found)
             logged = [rows for rows in context.sets.values() if rows]
             sets = sum(len(rows) for rows in logged)
             return StartPage(OpenSession(context.session, len(logged), sets), found.location)
-        latest = queries.latest_session(connection, user_id)
-        last_template = latest.template_id if latest is not None else None
-        templates = template_queries.list_all(connection, user_id, include_archived=False)
-        return StartPage(
-            None,
-            rules.default_location(latest.location if latest is not None else None),
-            tuple(StartTemplate(t.id, t.name, t.location, t.id == last_template) for t in templates),
-        )
+        return _start_choices(connection, user_id)
+
+
+def _start_choices(connection: sa.Connection, user_id: int) -> StartPage:
+    latest = queries.latest_session(connection, user_id)
+    last_template = latest.template_id if latest is not None else None
+    templates = template_queries.list_all(connection, user_id, include_archived=False)
+    return StartPage(
+        None,
+        rules.default_location(latest.location if latest is not None else None),
+        tuple(StartTemplate(t.id, t.name, t.location, t.id == last_template) for t in templates),
+    )
+
+
+def past_page(engine: Engine, user_id: int) -> StartPage:
+    """The choices of the past-session form (default place, templates), whatever is open (D-285)."""
+    with db.read_transaction(engine) as connection:
+        return _start_choices(connection, user_id)
 
 
 def start(
@@ -672,8 +683,47 @@ def start(
             raced = queries.open_session(connection, user_id)
             assert raced is not None
             return int(raced.id)
-        for slot_id, exercise_id in rules.start_plan([_plan_slot(slot) for slot in slots]).rows:
-            queries.insert_session_exercise(connection, session_id, exercise_id, slot_id)
+        _insert_plan(connection, session_id, slots)
+        return session_id
+
+
+def _insert_plan(connection: sa.Connection, session_id: int, slots: Sequence[SlotView]) -> None:
+    for slot_id, exercise_id in rules.start_plan([_plan_slot(slot) for slot in slots]).rows:
+        queries.insert_session_exercise(connection, session_id, exercise_id, slot_id)
+
+
+def start_past(
+    engine: Engine,
+    user_id: int,
+    template_id: int | None,
+    location: str | None,
+    raw_date: str | None,
+    raw_start: str | None,
+    raw_end: str | None,
+    now: datetime,
+    tz: tzinfo,
+) -> int:
+    """Create a session logged after the fact, closed at creation with the typed times (D-280,
+    D-281); every problem is reported at once and nothing is written on a refusal. A live open
+    session is neither read nor touched."""
+    with engine.begin() as connection:
+        problems: list[Problem] = []
+        clean_location = catalog.choice_input(problems, "location", location, SESSION_LOCATIONS)
+        slots = _start_slots(connection, user_id, template_id, problems)
+        times = rules.past_times(problems, raw_date, raw_start, raw_end, now, tz)
+        catalog.raise_if(problems)
+        assert clean_location is not None and times is not None
+        session_id = record_session_in(
+            connection,
+            user_id,
+            local_date=times.local_date,
+            location=clean_location,
+            started_at=to_text(times.started_at),
+            time_zone=rules.local_start(now, tz)[1],
+            ended_at=to_text(times.ended_at),
+            template_id=template_id,
+        )
+        _insert_plan(connection, session_id, slots)
         return session_id
 
 
@@ -690,13 +740,13 @@ def _start_slots(
 
 
 def show(
-    engine: Engine, user_id: int, session_id: int, requested: Item | None = None
+    engine: Engine, user_id: int, session_id: int, requested: Item | None = None, *, past: bool = False
 ) -> SessionView | SummaryView:
-    """The session page: the open session's plan with its current item (`requested` when valid),
-    or the summary of a closed session."""
-    with engine.begin() as connection:
+    """The session page: the plan with its current item (`requested` when valid) of the open
+    session, or of a closed one in past mode (D-282), else the summary of a closed session."""
+    with db.read_transaction(engine) as connection:
         row = _session_row(connection, user_id, session_id, writable=False)
-        if row.status != "open":
+        if row.status != "open" and not past:
             return _summary(connection, user_id, row)
         return _view(connection, user_id, _context(connection, row), requested)
 
@@ -733,11 +783,11 @@ def _summary(
 
 
 def _answer(
-    connection: sa.Connection, user_id: int, session_row: sa.Row, row_id: int
+    connection: sa.Connection, user_id: int, session_row: sa.Row, row_id: int, *, past: bool = False
 ) -> SessionView | SummaryView:
-    """The answer to a correction of row `row_id`: its block while the session is open, the
-    closed session's detail otherwise (D-067)."""
-    if session_row.status == "open":
+    """The answer to a correction of row `row_id`: its block while the session is open or in past
+    mode, the closed session's detail otherwise (D-067, D-282)."""
+    if session_row.status == "open" or past:
         return _block(connection, user_id, session_row, row_id)
     return _summary(connection, user_id, session_row, keep_row=row_id)
 
@@ -770,12 +820,18 @@ def _offered(connection: sa.Connection, user_id: int, slot: SlotView | None, exe
 
 
 def pick(
-    engine: Engine, user_id: int, session_id: int, slot_id: int | None, exercise_id: int | None
+    engine: Engine,
+    user_id: int,
+    session_id: int,
+    slot_id: int | None,
+    exercise_id: int | None,
+    *,
+    past: bool = False,
 ) -> SessionView:
     """Pick the exercise of a pending menu (`slot_id`), or add one outside the template; the plan
     with the new row current."""
     with engine.begin() as connection:
-        session_row = _session_row(connection, user_id, session_id, writable=True)
+        session_row = _session_row(connection, user_id, session_id, writable=not past)
         context = _context(connection, session_row)
         slot = _pending_menu(context, slot_id) if slot_id is not None else None
         chosen = _offered(connection, user_id, slot, exercise_id)
@@ -784,12 +840,12 @@ def pick(
 
 
 def change_exercise(
-    engine: Engine, user_id: int, session_id: int, row_id: int, exercise_id: int | None
+    engine: Engine, user_id: int, session_id: int, row_id: int, exercise_id: int | None, *, past: bool = False
 ) -> SessionView:
     """Change the exercise of a row holding no fact (`exercise_has_sets` otherwise): another
     available option of its menu, or any non-archived exercise for an added row."""
     with engine.begin() as connection:
-        session_row = _session_row(connection, user_id, session_id, writable=True)
+        session_row = _session_row(connection, user_id, session_id, writable=not past)
         context = _context(connection, session_row)
         row = _row(context, row_id)
         if queries.has_facts(connection, row_id):
@@ -806,7 +862,7 @@ def change_exercise(
 def search_exercises(engine: Engine, user_id: int, session_id: int, query: str) -> SearchResults:
     """Exercises to add (non-archived): an empty query lists the 20 most recent then the rest by
     name; otherwise the ranking of `domain/search` with the recent ones first among ties."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         _session_row(connection, user_id, session_id, writable=False)
         rows = {row.id: row for row in exercise_queries.list_all(connection, user_id, include_archived=False)}
         recent = [i for i in queries.recent_exercise_ids(connection, user_id) if i in rows]
@@ -837,11 +893,13 @@ def set_form(
     raw_type: str | None,
     raw_values: Mapping[str, str | None],
     step: str | None = None,
+    *,
+    past: bool = False,
 ) -> SessionView:
     """The row's block with the form as typed after one stepper tap (no write, D-063); also the
     re-render of a refused form (`step` None)."""
-    with engine.begin() as connection:
-        session_row = _session_row(connection, user_id, session_id, writable=True)
+    with db.read_transaction(engine) as connection:
+        session_row = _session_row(connection, user_id, session_id, writable=not past)
         context = _context(connection, session_row)
         fields, _ = exercise_fields(connection, _row(context, row_id).exercise_id)
         texts = rules.step_values([item.field for item in fields], raw_values, step)
@@ -883,6 +941,8 @@ def confirm_set(
     raw_type: str | None,
     raw_values: Mapping[str, str | None],
     now: datetime,
+    *,
+    past: bool = False,
 ) -> Confirmed:
     """Record one set (D-064): validated by `domain/sessions.set_draft`, appended with its
     variable values. Settings (D-062 and its L4 UI refinement): the variables the row holds no
@@ -890,8 +950,9 @@ def confirm_set(
     Checked on every ✓, so in practice the first ✓ writes them and later ones find nothing
     missing; a stored setting is never overwritten."""
     with engine.begin() as connection:
-        session_row = _session_row(connection, user_id, session_id, writable=True)
-        set_id = record_set_in(connection, user_id, session_row, row_id, raw_type, raw_values, to_text(now))
+        session_row = _session_row(connection, user_id, session_id, writable=not past)
+        completed_at = rules.set_time(to_text(now), session_row.started_at, session_row.ended_at)
+        set_id = record_set_in(connection, user_id, session_row, row_id, raw_type, raw_values, completed_at)
         view = _block(connection, user_id, session_row, row_id)
         assert view.block is not None
         confirmed = view.block.set(set_id)
@@ -949,10 +1010,11 @@ def record_session_in(
     location: str,
     started_at: str,
     time_zone: str,
-    closed: bool,
+    ended_at: str | None,
+    template_id: int | None = None,
 ) -> int:
-    """Insert a free session on the caller's connection and return its id: open, or closed at its
-    start (a reported past day); a closed insert never meets the open-session index."""
+    """Insert a session on the caller's connection and return its id: open (`ended_at` None) or
+    closed (a past day, D-216, D-280); a closed insert never meets the open-session index."""
     return queries.insert_session(
         connection,
         user_id,
@@ -960,8 +1022,8 @@ def record_session_in(
         time_zone=time_zone,
         started_at=started_at,
         location=location,
-        template_id=None,
-        ended_at=started_at if closed else None,
+        template_id=template_id,
+        ended_at=ended_at,
     )
 
 
@@ -1000,7 +1062,7 @@ def _located(connection: sa.Connection, user_id: int, set_id: int, *, require_op
 
 def locate_set(engine: Engine, user_id: int, set_id: int) -> SetRef:
     """The session and row of a live set of the user (`NotFoundError` otherwise)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         found = _located(connection, user_id, set_id, require_open=False)
         return SetRef(found.session_id, found.session_exercise_id, found.status != "open")
 
@@ -1013,11 +1075,12 @@ def update_set(
     raw_values: Mapping[str, str | None],
     *,
     require_open: bool = True,
+    past: bool = False,
 ) -> SessionView | SummaryView:
     """Correct a live set of a non-deleted session (L4 while open; L5 history passes
     `require_open=False`, D-066, D-067); the block of its row, or the closed session's detail."""
     with engine.begin() as connection:
-        found = _located(connection, user_id, set_id, require_open=require_open)
+        found = _located(connection, user_id, set_id, require_open=require_open and not past)
         session_row = _session_row(connection, user_id, found.session_id, writable=False)
         category = exercise_queries.get(connection, user_id, found.exercise_id).category
         fields, _ = exercise_fields(connection, found.exercise_id)
@@ -1026,19 +1089,19 @@ def update_set(
         queries.update_set(connection, set_id, set_type=facts.type, core=core)
         current = [item.field.variable_id for item in fields if item.field.variable_id is not None]
         queries.replace_set_values(connection, set_id, variables, current)
-        return _answer(connection, user_id, session_row, found.session_exercise_id)
+        return _answer(connection, user_id, session_row, found.session_exercise_id, past=past)
 
 
 def delete_set(
-    engine: Engine, user_id: int, set_id: int, now: datetime, *, require_open: bool = True
+    engine: Engine, user_id: int, set_id: int, now: datetime, *, require_open: bool = True, past: bool = False
 ) -> SessionView | SummaryView:
     """Soft delete a live set (D-021, D-066); the block of its row, or the closed session's
     detail (D-067)."""
     with engine.begin() as connection:
-        found = _located(connection, user_id, set_id, require_open=require_open)
+        found = _located(connection, user_id, set_id, require_open=require_open and not past)
         session_row = _session_row(connection, user_id, found.session_id, writable=False)
         queries.soft_delete_set(connection, set_id, to_text(now))
-        return _answer(connection, user_id, session_row, found.session_exercise_id)
+        return _answer(connection, user_id, session_row, found.session_exercise_id, past=past)
 
 
 def save_settings(
@@ -1049,30 +1112,31 @@ def save_settings(
     raw_values: Mapping[str, str | None],
     *,
     require_open: bool = True,
+    past: bool = False,
 ) -> SessionView | SummaryView:
     """Write the row's settings (one fact per row and variable, a cleared one removed); the
     block of the row, or the closed session's detail (`require_open=False`, L5 history, D-067)."""
     with engine.begin() as connection:
-        session_row = _session_row(connection, user_id, session_id, writable=require_open)
+        session_row = _session_row(connection, user_id, session_id, writable=require_open and not past)
         context = _context(connection, session_row)
         row = _row(context, row_id)
         _, setting_fields = exercise_fields(connection, row.exercise_id)
         values = rules.setting_draft([item.field for item in setting_fields], raw_values)
         queries.upsert_settings(connection, row_id, values)
-        return _answer(connection, user_id, session_row, row_id)
+        return _answer(connection, user_id, session_row, row_id, past=past)
 
 
-def block(engine: Engine, user_id: int, session_id: int, row_id: int) -> SessionView:
+def block(engine: Engine, user_id: int, session_id: int, row_id: int, *, past: bool = False) -> SessionView:
     """The row's block as stored (re-render after a refused edit or settings form)."""
-    with engine.begin() as connection:
-        session_row = _session_row(connection, user_id, session_id, writable=True)
+    with db.read_transaction(engine) as connection:
+        session_row = _session_row(connection, user_id, session_id, writable=not past)
         return _block(connection, user_id, session_row, row_id)
 
 
 def detail(engine: Engine, user_id: int, session_id: int, row_id: int | None = None) -> SummaryView:
     """A closed session's detail as stored (`row_id` kept even without a live set): the re-render
     after a refused correction (L5)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         session_row = _session_row(connection, user_id, session_id, writable=False)
         if session_row.status == "open":
             raise SessionError("session_open")
@@ -1083,7 +1147,7 @@ def detail(engine: Engine, user_id: int, session_id: int, row_id: int | None = N
 
 def info(engine: Engine, user_id: int, session_id: int) -> SessionInfo:
     """A non-deleted session's own attributes (`NotFoundError` otherwise)."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         return session_info(connection, _session_row(connection, user_id, session_id, writable=False))
 
 
@@ -1098,10 +1162,10 @@ def delete_session(engine: Engine, user_id: int, session_id: int, now: datetime)
 # --- close
 
 
-def unlogged_count(engine: Engine, user_id: int, session_id: int) -> int:
+def unlogged_count(engine: Engine, user_id: int, session_id: int, *, past: bool = False) -> int:
     """Items without a live set (rows and pending menus), shown before closing."""
-    with engine.begin() as connection:
-        context = _context(connection, _session_row(connection, user_id, session_id, writable=True))
+    with db.read_transaction(engine) as connection:
+        context = _context(connection, _session_row(connection, user_id, session_id, writable=not past))
         return sum(1 for item in context.items if item.row_id is None or not context.sets.get(item.row_id))
 
 

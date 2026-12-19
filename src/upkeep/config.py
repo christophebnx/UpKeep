@@ -7,18 +7,19 @@ reads the environment or these files.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, field
 from datetime import tzinfo
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from dotenv import dotenv_values
+
+from upkeep.domain import aiport_settings
+from upkeep.domain.aiport_settings import AiportConfig
 
 SECRETS_FILE_NAME = ".env"
 DATABASE_FILE_NAME = "upkeep.sqlite"
@@ -26,10 +27,9 @@ BACKUPS_FOLDER_NAME = "backups"
 DEFAULT_RETENTION_DAYS = 30
 DEFAULT_TIME_ZONE = "Europe/Brussels"
 PORT_RANGE = (1, 65535)
-AIPORT_TIMEOUT_RANGE = (5, 300)
-AIPORT_DEFAULT_TIMEOUT = 60
+AIPORT_TIMEOUT_RANGE = aiport_settings.TIMEOUT_RANGE
+AIPORT_DEFAULT_TIMEOUT = aiport_settings.DEFAULT_TIMEOUT
 AIPORT_DEFAULT_KEY_NAME = "AIPORT_API_KEY"
-_AIPORT_ALIAS = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 _SECTIONS: dict[str, dict[str, tuple[type, bool]]] = {
     # section -> key -> (type, required)
@@ -89,12 +89,22 @@ class CalendarSettings:
 
 @dataclass(frozen=True)
 class AiportSettings:
-    """`aiport:` the user's aiport gateway (D-161); the key comes from the secrets file."""
+    """`aiport:` defaults for the user's aiport gateway (D-161, D-270); the key comes from the
+    secrets file and may be absent (the settings page can supply it)."""
 
     base_url: str
     model: str
-    api_key: str = field(repr=False)
+    api_key: str | None = field(default=None, repr=False)
     timeout_seconds: int = AIPORT_DEFAULT_TIMEOUT
+
+    def as_defaults(self) -> AiportConfig:
+        """These settings as the domain's default configuration (the one mapping)."""
+        return AiportConfig(
+            base_url=self.base_url,
+            model=self.model,
+            api_key=self.api_key,
+            timeout_seconds=self.timeout_seconds,
+        )
 
 
 @dataclass(frozen=True)
@@ -249,7 +259,7 @@ def _aiport(section: dict[str, Any], secrets: Mapping[str, str], config_path: Pa
     if not section:
         return None
     model = section["model"]
-    if not _AIPORT_ALIAS.fullmatch(model):
+    if not aiport_settings.ALIAS_PATTERN.fullmatch(model):
         raise ConfigError(f"{config_path}: aiport.model must be an aiport model alias")
     timeout = _in_range(
         section.get("timeout_seconds", AIPORT_DEFAULT_TIMEOUT),
@@ -260,33 +270,23 @@ def _aiport(section: dict[str, Any], secrets: Mapping[str, str], config_path: Pa
     key_name = _non_empty(
         section.get("api_key_secret", AIPORT_DEFAULT_KEY_NAME), "aiport.api_key_secret", config_path
     )
-    if not secrets.get(key_name):
-        raise ConfigError(
-            f"{config_path}: aiport needs the secret {key_name!r} in the {SECRETS_FILE_NAME} file"
-        )
     return AiportSettings(
         base_url=_base_url(section["base_url"], config_path),
         model=model,
-        api_key=secrets[key_name],
+        api_key=secrets.get(key_name) or None,
         timeout_seconds=timeout,
     )
 
 
 def _base_url(value: str, config_path: Path) -> str:
-    """An http(s) URL with a host, no user info, query or fragment; the trailing slash dropped."""
-    message = (
-        f"{config_path}: aiport.base_url must be an http or https URL without user info, query or fragment"
-    )
-    try:
-        parts = urlsplit(value.strip())
-        _ = parts.port
-    except ValueError:
-        raise ConfigError(message) from None
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ConfigError(message)
-    if "@" in parts.netloc or parts.query or parts.fragment or "?" in value or "#" in value:
-        raise ConfigError(message)
-    return value.strip().rstrip("/")
+    """The http(s) URL rule of `domain.aiport_settings`, as a `ConfigError`."""
+    found = aiport_settings.base_url(value)
+    if found is None:
+        raise ConfigError(
+            f"{config_path}: aiport.base_url must be an http or https URL "
+            "without user info, query or fragment"
+        )
+    return found
 
 
 def _read_secrets(path: Path) -> Mapping[str, str]:

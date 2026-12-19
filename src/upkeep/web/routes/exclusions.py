@@ -17,6 +17,7 @@ from upkeep.domain.catalog import CatalogError
 from upkeep.domain.vocabulary import EXCLUSION_KINDS
 from upkeep.services import exclusions as service
 from upkeep.services.exclusions import ExclusionForm, ExclusionView
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, select_id
@@ -45,16 +46,8 @@ class KindBody(BaseModel):
     kind: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
 def _list_context(request: Request, **overrides: Any) -> dict[str, Any]:
-    views = service.list_exclusions(_engine(request), device_user(request))
+    views = service.list_exclusions(requests.engine(request), device_user(request))
     context: dict[str, Any] = {
         "groups": [(kind, [view for view in views if view.kind == kind]) for kind in EXCLUSION_KINDS],
         "any_exclusion": bool(views),
@@ -77,7 +70,7 @@ def _changed(request: Request, **overrides: Any) -> HTMLResponse:
 
 def _announced(request: Request, key: str, view: ExclusionView) -> str:
     show = Display(request.app.state.catalog)
-    return _text(request, key, target=view.target, kind=show.exclusion_kind(view.kind).lower())
+    return requests.text(request, key, target=view.target, kind=show.exclusion_kind(view.kind).lower())
 
 
 # --- pages
@@ -93,7 +86,7 @@ def exclusions_page(request: Request) -> HTMLResponse:
 def search_foods(request: Request, q: str = "") -> HTMLResponse:
     """The foods and recipes matching `q`, each with its « Refuser » and « À limiter » buttons."""
     query = q[:TEXT_MAX]
-    found = service.search_foods(_engine(request), device_user(request), query)
+    found = service.search_foods(requests.engine(request), device_user(request), query)
     return render(request, "exclusion_results.html", {"foods": found, "q": query})
 
 
@@ -120,7 +113,7 @@ def create_exclusion(request: Request, body: ExclusionBody) -> HTMLResponse:
     """Add an exclusion by food or by word → the list, announced; refused → `200` with messages."""
     form = ExclusionForm(select_id(None if body.food_id is None else str(body.food_id)), body.term, body.kind)
     try:
-        view = service.create(_engine(request), device_user(request), form, request.app.state.clock())
+        view = service.create(requests.engine(request), device_user(request), form, requests.now(request))
     except CatalogError as error:
         return _refusal(request, error, body)
     return _changed(request, announce=_announced(request, "exclusions.added", view), oob=True)
@@ -130,7 +123,7 @@ def create_exclusion(request: Request, body: ExclusionBody) -> HTMLResponse:
 def update_exclusion(request: Request, exclusion_id: RowId, body: KindBody) -> HTMLResponse:
     """Change the kind → the list, the changed select keeps the focus; refused → `200`."""
     try:
-        view = service.set_kind(_engine(request), device_user(request), exclusion_id, body.kind)
+        view = service.set_kind(requests.engine(request), device_user(request), exclusion_id, body.kind)
     except CatalogError as error:
         message = form_errors(request.app.state.catalog, error, {}, "exclusions-liste").first_message
         return _changed(request, slot=message, announce=message)
@@ -141,6 +134,6 @@ def update_exclusion(request: Request, exclusion_id: RowId, body: KindBody) -> H
 @router.delete(EXCLUSIONS + "/{exclusion_id}", response_class=HTMLResponse)
 def delete_exclusion(request: Request, exclusion_id: RowId) -> HTMLResponse:
     """Remove (soft delete) an exclusion → the list, announced; no confirmation (reversible)."""
-    view = service.delete(_engine(request), device_user(request), exclusion_id, request.app.state.clock())
-    announce = _text(request, "exclusions.removed", target=view.target)
+    view = service.delete(requests.engine(request), device_user(request), exclusion_id, requests.now(request))
+    announce = requests.text(request, "exclusions.removed", target=view.target)
     return _changed(request, announce=announce, focus=f"exclusions-{view.kind}-titre")

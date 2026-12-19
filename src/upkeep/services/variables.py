@@ -17,6 +17,7 @@ from upkeep.domain import catalog
 from upkeep.domain.catalog import CatalogError, FieldSource, Problem, ValueInput, VariableDraft
 from upkeep.domain.errors import NotFoundError
 from upkeep.domain.timestamps import to_text
+from upkeep.storage import db
 from upkeep.storage import exercises as exercise_queries
 from upkeep.storage import variables as queries
 from upkeep.storage.errors import NameTakenError
@@ -151,7 +152,7 @@ def delete(engine: Engine, user_id: int, variable_id: int) -> None:
 
 def get_detail(engine: Engine, user_id: int, variable_id: int) -> VariableDetail:
     """The variable, its linked exercises, and whether values were stored."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         row = _row(connection, user_id, variable_id)
         linked = tuple(
             LinkedExercise(link.id, link.name, link.archived_at is not None)
@@ -169,7 +170,7 @@ def get_detail(engine: Engine, user_id: int, variable_id: int) -> VariableDetail
 
 def list_variables(engine: Engine, user_id: int, *, include_archived: bool = False) -> list[VariableSummary]:
     """The user's variables (archived ones on demand), by normalised label."""
-    with engine.begin() as connection:
+    with db.read_transaction(engine) as connection:
         rows = queries.list_all(connection, user_id, include_archived=include_archived)
     summaries = [
         VariableSummary(row.id, queries.draft_of(row), row.archived_at is not None, row.linked_count)

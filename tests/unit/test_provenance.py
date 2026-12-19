@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -52,20 +53,33 @@ def test_key_outside_the_subset_is_refused_on_its_field() -> None:
     ]
 
 
-def scratch(tmp_path: Path, **subsets: tuple[str, ...]) -> tuple[sa.Engine, sa.Table]:
-    metadata = sa.MetaData(
-        naming_convention={"ck": "ck_%(table_name)s_%(constraint_name)s", "pk": "pk_%(table_name)s"}
-    )
-    table = sa.Table(
-        "fact", metadata, sa.Column("id", sa.Integer, primary_key=True), *provenance_columns(**subsets)
-    )
-    engine = sa.create_engine(f"sqlite:///{tmp_path / 'scratch.db'}")
-    metadata.create_all(engine)
-    return engine, table
+Scratch = Callable[..., tuple[sa.Engine, sa.Table]]
 
 
-def test_columns_are_only_the_requested_parts(tmp_path: Path) -> None:
-    _, table = scratch(tmp_path, sources=SOURCES, confidences=CONFIDENCES)
+@pytest.fixture
+def scratch(tmp_path: Path) -> Iterator[Scratch]:
+    """A table of the requested provenance columns in a scratch database, disposed after the test."""
+    engines: list[sa.Engine] = []
+
+    def make(**subsets: tuple[str, ...]) -> tuple[sa.Engine, sa.Table]:
+        metadata = sa.MetaData(
+            naming_convention={"ck": "ck_%(table_name)s_%(constraint_name)s", "pk": "pk_%(table_name)s"}
+        )
+        table = sa.Table(
+            "fact", metadata, sa.Column("id", sa.Integer, primary_key=True), *provenance_columns(**subsets)
+        )
+        engine = sa.create_engine(f"sqlite:///{tmp_path / 'scratch.db'}")
+        engines.append(engine)
+        metadata.create_all(engine)
+        return engine, table
+
+    yield make
+    for engine in engines:
+        engine.dispose()
+
+
+def test_columns_are_only_the_requested_parts(scratch: Scratch) -> None:
+    _, table = scratch(sources=SOURCES, confidences=CONFIDENCES)
     assert [column.name for column in table.c] == ["id", "source", "confidence"]
     assert {c.name for c in table.constraints if isinstance(c, sa.CheckConstraint)} == {
         "ck_fact_source",
@@ -73,8 +87,8 @@ def test_columns_are_only_the_requested_parts(tmp_path: Path) -> None:
     }
 
 
-def test_database_accepts_null_and_refuses_other_keys(tmp_path: Path) -> None:
-    engine, table = scratch(tmp_path, sources=SOURCES, methods=METHODS)
+def test_database_accepts_null_and_refuses_other_keys(scratch: Scratch) -> None:
+    engine, table = scratch(sources=SOURCES, methods=METHODS)
     with engine.begin() as connection:
         connection.execute(sa.insert(table).values(source=None, method=None))
         connection.execute(sa.insert(table).values(source="manual", method="tape"))
@@ -83,8 +97,8 @@ def test_database_accepts_null_and_refuses_other_keys(tmp_path: Path) -> None:
             connection.execute(sa.insert(table).values(**values))
 
 
-def test_row_mapping_round_trip(tmp_path: Path) -> None:
-    engine, table = scratch(tmp_path, sources=SOURCES, confidences=CONFIDENCES)
+def test_row_mapping_round_trip(scratch: Scratch) -> None:
+    engine, table = scratch(sources=SOURCES, confidences=CONFIDENCES)
     given = Provenance("device", None, "low")
     assert mapping.values(given, table) == {"source": "device", "confidence": "low"}
     with engine.begin() as connection:

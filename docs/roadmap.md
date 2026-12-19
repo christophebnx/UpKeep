@@ -1,6 +1,59 @@
 # Roadmap
 
-# Release 2.1.0 (in progress)
+# Release 2.2.0 (in progress)
+
+Scope chosen by the user on 2026-12-19: grouped navigation menus, an aiport settings screen, speech-to-text from an audio file through aiport, and logging a session after the fact. Same rules as 2.0.0 and 2.1.0: `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U2 ∥ A2 ∥ L7 → S1 → R4**. Decision ranges: U2 D-260–D-269, A2 D-270–D-279, L7 D-280–D-289, S1 D-290–D-299, R4 D-300–D-309. Alembic: A2 takes `0011`; L7 `0012` if it needs one; S1 the next free one.
+
+## U2 — Grouped navigation menus
+
+The flat header (tracking list plus « Catalogue ») becomes four dropdown menus (user decision, 2026-12-19):
+- **Sport**: Historique, Séances types, Exercices, Variables;
+- **Nutrition**: the day log (« Journal »), Aliments, Recettes, Plans, Exclusions;
+- **Progression** (sport and nutrition): Progression, Objectifs, Corps;
+- **Config**: Réglages, aiport (`/reglages/aiport`: U2 adds the link, A2 builds the page; they merge in the same release).
+
+Native `<details>` / `<summary>` (no script, CSP unchanged, D-034); the menu holding the current page is marked (`aria-current` on the link, the summary styled as current). Plans and exclusions become reachable from the menu (supersedes the « no top-level link » default of N4). Works at 360 px on the iPhone (one header row of four menus, no horizontal scroll) and with the keyboard on desktop; at most one menu open at a time is not required.
+
+Done when:
+- Every page listed above is reachable in two taps from any protected page; the current section is marked.
+- The phone header is no taller than today (193 px) with menus closed; no horizontal scroll at 360 px.
+- The existing navigation tests and the e2e tap counts are updated; the UI spec section replaces the N3 header section.
+
+## A2 — aiport settings screen
+
+A page « aiport » (`/reglages/aiport`, linked from « Réglages » and the Config menu) to connect Upkeep to aiport without editing files: base URL, API key, LLM model alias, STT profile (used by S1), optional STT language, timeout. Settings are stored in the database (user decision, 2026-12-19; migration `0011`); the `aiport` section of the settings file and the key in `.env` stay as defaults, the database value wins when set. The key is write-only: never shown again (a hint « clé enregistrée » and a « Remplacer » / « Effacer » action), never logged, never exported in the JSON / CSV export (the snapshot backup contains it, which is said on the page). A « Tester la connexion » button calls aiport (the LLM alias through a minimal run or the model list, and `GET /api/stt/profiles` for the STT profile) and shows a readable result; tests use the fake adapter, a real call is `live`. Changing the settings takes effect without a restart (the `LlmPort` is rebuilt from the stored settings). Supersedes the part of D-086 that puts the key in `.env` only and the settings in the file only.
+
+Done when:
+- With no file settings, saving URL, key and alias on the page makes the meal text and session report entry points appear without a restart; clearing them hides them.
+- The key never appears in a page, a log line, an export or an error message; the form shows only whether one is stored.
+- « Tester la connexion » reports success, wrong key (401), unknown alias or profile, and unreachable host with distinct messages (fake adapter).
+- Upgrade test 0010 → 0011 keeps every row; restore of a 2.1.0 snapshot still works.
+
+## L7 — Log a session after the fact
+
+A session can be logged a posteriori, by hand (user request, 2026-12-19): from home (or the history), « Saisir une séance passée » chooses a date and a start time in the past (not in the future, D-065 time zone), optionally an end time, and the template or free session as today; the session page then works as for a live session (prefill, steppers, records), and closing it keeps the chosen times instead of « now ». Sets logged in it get `completed_at` within the session (the chosen start, as D-216 does for a dictated past session). A live open session is not disturbed: a past session can be logged while another is open (as D-216 allows for dictation). Records, e1RM, volume, energy and goals take the past session into account at its date.
+
+Done when:
+- A session logged for yesterday 18:00–19:15 appears in the history at yesterday with that duration, its sets count in records and progress at that date, and the day energy of yesterday includes it.
+- A future date or time is refused with a readable message; an end before the start is refused.
+- Logging a past session while a live one is open leaves the live one untouched.
+- Export, restore and the round-trip tests include a past session.
+
+## S1 — Speech-to-text from an audio file through aiport
+
+Voice input from a recording (user decision, 2026-12-19): on the session report and meal text capture pages, an « Importer un mémo vocal » file field takes an audio file (an iPhone Voice Memo shared to Files, `m4a` and the formats aiport accepts); Upkeep sends it to aiport `POST /api/stt/transcriptions` (multipart: `file`, `profile` from A2, optional `language`) and puts the transcription in the text field, to read and correct before submitting as today. Upkeep stays on HTTP and records nothing in the page (D-013 and D-210 unchanged for live recording); the audio is not stored by Upkeep (forwarded then dropped), only the resulting text is, as a typed text would be. This needs one documented exception to invariant 11 (every non-GET request is JSON) and to the 64 KiB body limit, for this one upload route, with its own size cap (aiport's `limits` from `GET /api/stt/profiles`, and a fixed upper bound): a superseding decision in S1's range. Hidden when no STT profile is set.
+
+Done when:
+- With a fake STT adapter, uploading a fixture file fills the text field with the transcription; the parse then works as in V1 / A1.
+- Too large, unsupported type, aiport error, timeout and missing profile give readable messages; nothing is stored on failure.
+- The upload route is the only non-JSON write; the security middleware tests prove every other route still refuses a non-JSON body and the 64 KiB limit still holds elsewhere.
+- A `live` test against a real aiport STT profile exists and is excluded by default. *(user validation)* Import a real Voice Memo on the iPhone.
+
+## R4 — Release 2.2.0
+
+`/audit`, upgrade test 2.1.0 → 2.2.0 and restore round trip, CLAUDE.md and deployment guides for 2.2 (aiport settings now on a page), version 2.2.0, CHANGELOG. Planned stop: the user merges and tags.
+
+# Release 2.1.0 (done)
 
 Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → N5 ∥ V1 → R3** (N5 added by the user on 2026-12-17; voice is iOS keyboard dictation, user choice 2026-12-17, so the former V2 is merged into V1) .
 

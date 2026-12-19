@@ -532,9 +532,12 @@ def _target_session(
 ) -> tuple[sa.Row, str]:
     if plan.target == resolution.OPEN:
         assert open_session is not None
-        return session_services.session_row_in(connection, user_id, open_session.id), to_text(now)
+        row = session_services.session_row_in(connection, user_id, open_session.id)
+        return row, session_rules.set_time(to_text(now), row.started_at, None)
     assert plan.location is not None
     started, closed = _session_start(plan, open_session, now, tz)
+    started_text = to_text(started)
+    ended_text = started_text if closed else None
     local_date, zone = session_rules.local_start(started, tz)
     try:
         session_id = session_services.record_session_in(
@@ -542,13 +545,14 @@ def _target_session(
             user_id,
             local_date=local_date,
             location=plan.location,
-            started_at=to_text(started),
+            started_at=started_text,
             time_zone=zone,
-            closed=closed,
+            ended_at=ended_text,
         )
     except SessionOpenError:
         raise CatalogError([Problem("target", "no_open_session")]) from None
-    return session_services.session_row_in(connection, user_id, session_id), to_text(started)
+    row = session_services.session_row_in(connection, user_id, session_id)
+    return row, session_rules.set_time(to_text(now), started_text, ended_text)
 
 
 def _write_sets(

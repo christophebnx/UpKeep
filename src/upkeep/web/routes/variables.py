@@ -17,6 +17,7 @@ from upkeep.domain.text import is_digits
 from upkeep.domain.vocabulary import VARIABLE_TYPES
 from upkeep.services import exercises, variables
 from upkeep.services.variables import VariableDetail, VariableForm
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, as_list, form_errors, in_id_range
 from upkeep.web.rendering import render
@@ -82,7 +83,7 @@ def _exercise_name(request: Request, raw: str | None) -> tuple[int, str] | None:
     if raw is None or not is_digits(raw) or not in_id_range(int(raw)):
         return None
     try:
-        detail = exercises.get_detail(request.app.state.engine, device_user(request), int(raw))
+        detail = exercises.get_detail(requests.engine(request), device_user(request), int(raw))
     except NotFoundError:
         return None
     return detail.id, detail.draft.name
@@ -105,7 +106,7 @@ def _form_context(
         "saved": saved,
         "for_exercise": for_exercise,
         "types": VARIABLE_TYPES,
-        "announce": errors.first_message or (request.app.state.catalog.text(SAVED_KEY) if saved else None),
+        "announce": errors.first_message or (requests.text(request, SAVED_KEY) if saved else None),
     }
 
 
@@ -146,7 +147,7 @@ def list_variables(request: Request, archivees: str | None = None) -> HTMLRespon
     """The variable list, grouped by role; archived ones with `?archivees=1`."""
     show_archived = archivees == "1"
     found = variables.list_variables(
-        request.app.state.engine, device_user(request), include_archived=show_archived
+        requests.engine(request), device_user(request), include_archived=show_archived
     )
     context = {
         "title_key": "variables.title",
@@ -181,7 +182,7 @@ def create_variable(request: Request, body: VariableBody) -> Response:
     """Create the variable; success → its page, or back to the exercise with it preselected."""
     for_exercise = _exercise_name(request, body.exercice)
     try:
-        variable_id = variables.create(request.app.state.engine, device_user(request), _form(body))
+        variable_id = variables.create(requests.engine(request), device_user(request), _form(body))
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, INPUT_IDS, FORM_LEVEL_ID)
         context = _form_context(
@@ -195,7 +196,7 @@ def create_variable(request: Request, body: VariableBody) -> Response:
 
 
 def _detail(request: Request, variable_id: int) -> VariableDetail:
-    return variables.get_detail(request.app.state.engine, device_user(request), variable_id)
+    return variables.get_detail(requests.engine(request), device_user(request), variable_id)
 
 
 @router.get(LIST_PATH + "/{variable_id}", response_class=HTMLResponse)
@@ -211,7 +212,7 @@ def update_variable(request: Request, variable_id: RowId, body: VariableBody) ->
     """Save the shared variable; the form comes back with the saved state or the refusals."""
     detail = _detail(request, variable_id)
     try:
-        variables.update(request.app.state.engine, device_user(request), variable_id, _form(body, detail))
+        variables.update(requests.engine(request), device_user(request), variable_id, _form(body, detail))
     except CatalogError as error:
         ids = {**INPUT_IDS, "values": "valeurs-ajout"}
         errors = form_errors(request.app.state.catalog, error, ids, FORM_LEVEL_ID)

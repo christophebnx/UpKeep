@@ -19,11 +19,11 @@ from upkeep.domain.foods import nutrient_kind
 from upkeep.domain.timestamps import parse_day
 from upkeep.services import nutrition_plans as service
 from upkeep.services.nutrition_plans import PlanForm, PlanFormView, PlanView
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, nutrient_body
 from upkeep.web.rendering import render
-from upkeep.web.routes.history import local_today
 
 router = APIRouter()
 
@@ -63,14 +63,6 @@ class _PlanBase(BaseModel):
 
 PlanBody = nutrient_body("PlanBody", _PlanBase, TEXT_MAX)
 """JSON body of the plan form (`json-enc`): one string per nutrient key."""
-
-
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _today(request: Request) -> date:
-    return date.fromisoformat(local_today(request))
 
 
 def _show(request: Request) -> Display:
@@ -118,7 +110,7 @@ def _errors(request: Request, error: CatalogError) -> FormErrors:
 
 
 def _typed_start(request: Request, texts: dict[str, Any]) -> date:
-    return parse_day(texts["start"].strip()) or _today(request)
+    return parse_day(texts["start"].strip()) or requests.today(request)
 
 
 # --- pages
@@ -127,7 +119,7 @@ def _typed_start(request: Request, texts: dict[str, Any]) -> date:
 @router.get(PLANS, response_class=HTMLResponse)
 def plans_page(request: Request, supprime: str | None = None) -> HTMLResponse:
     """The plans: current, upcoming, past (`?supprime=1`: the delete notice)."""
-    page = service.plans_page(_engine(request), device_user(request), _today(request))
+    page = service.plans_page(requests.engine(request), device_user(request), requests.today(request))
     context = {"page": page, "deleted": supprime == "1", "title_key": "plans.title", "section": SECTION}
     return render(request, "plans.html", context)
 
@@ -135,8 +127,8 @@ def plans_page(request: Request, supprime: str | None = None) -> HTMLResponse:
 @router.get(PLANS + "/nouveau", response_class=HTMLResponse)
 def new_plan(request: Request, debut: str | None = None) -> HTMLResponse:
     """The creation form; `?debut=` (a local day, else today) prefills the start."""
-    start = parse_day(debut or "") or _today(request)
-    view = service.new_form(_engine(request), device_user(request), start)
+    start = parse_day(debut or "") or requests.today(request)
+    view = service.new_form(requests.engine(request), device_user(request), start)
     context = _form_context(request, None, _texts_of(request, None, view), view)
     context.update({"title_key": "plan.new_title", "section": SECTION})
     return render(request, "plan_new.html", context)
@@ -145,9 +137,9 @@ def new_plan(request: Request, debut: str | None = None) -> HTMLResponse:
 @router.post(PLANS, response_class=HTMLResponse)
 def create_plan(request: Request, body: PlanBody) -> Response:
     """Create a plan → `HX-Redirect` to it; refused → the form `200` with messages."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     try:
-        plan_id = service.create(engine, user, body.form(), request.app.state.clock())
+        plan_id = service.create(engine, user, body.form(), requests.now(request))
     except CatalogError as error:
         texts = body.texts()
         errors = _errors(request, error)
@@ -160,7 +152,7 @@ def create_plan(request: Request, body: PlanBody) -> Response:
 @router.get(PLANS + "/{plan_id}", response_class=HTMLResponse)
 def plan_page(request: Request, plan_id: RowId) -> HTMLResponse:
     """A plan: its form (edit mode) and the delete section."""
-    plan = service.get(_engine(request), device_user(request), plan_id)
+    plan = service.get(requests.engine(request), device_user(request), plan_id)
     context = _form_context(request, plan, _texts_of(request, plan, None), None)
     context.update({"title_key": "plan.edit_title", "section": SECTION})
     return render(request, "plan.html", context)
@@ -169,7 +161,7 @@ def plan_page(request: Request, plan_id: RowId) -> HTMLResponse:
 @router.patch(PLANS + "/{plan_id}", response_class=HTMLResponse)
 def update_plan(request: Request, plan_id: RowId, body: PlanBody) -> HTMLResponse:
     """Save a plan → the form with its saved state, or refused with messages (`200`)."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     try:
         plan = service.update(engine, user, plan_id, body.form())
     except CatalogError as error:
@@ -179,7 +171,7 @@ def update_plan(request: Request, plan_id: RowId, body: PlanBody) -> HTMLRespons
             request, current, body.texts(), None, errors=errors, announce=errors.first_message
         )
         return render(request, "plan_form.html", context)
-    message = request.app.state.catalog.text("status.saved")
+    message = requests.text(request, "status.saved")
     context = _form_context(
         request, plan, _texts_of(request, plan, None), None, saved=message, announce=message
     )
@@ -192,7 +184,7 @@ def update_plan(request: Request, plan_id: RowId, body: PlanBody) -> HTMLRespons
 @router.get(PLANS + "/{plan_id}/suppression", response_class=HTMLResponse)
 def confirm_delete_plan(request: Request, plan_id: RowId, annuler: str | None = None) -> HTMLResponse:
     """The in-place confirmation of a plan delete (`?annuler=1` puts the button back)."""
-    plan = service.get(_engine(request), device_user(request), plan_id)
+    plan = service.get(requests.engine(request), device_user(request), plan_id)
     if annuler == "1":
         return render(request, "plan_delete.html", {"plan": plan, "focus": "plan-supprimer"})
     return render(request, "plan_delete_confirm.html", {"plan": plan})
@@ -201,5 +193,5 @@ def confirm_delete_plan(request: Request, plan_id: RowId, annuler: str | None = 
 @router.delete(PLANS + "/{plan_id}", response_class=HTMLResponse)
 def delete_plan(request: Request, plan_id: RowId) -> Response:
     """Soft delete a plan → the list with its notice."""
-    service.delete(_engine(request), device_user(request), plan_id, request.app.state.clock())
+    service.delete(requests.engine(request), device_user(request), plan_id, requests.now(request))
     return Response(status_code=204, headers={"HX-Redirect": f"{PLANS}?supprime=1"})

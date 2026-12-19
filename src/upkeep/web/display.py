@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from upkeep.domain import body, energy, food_log, foods, forecast, metrics, units
 from upkeep.domain import goal_progress as progress_rules
 from upkeep.domain import nutrition_plans as plans
+from upkeep.domain.ai_answer import exact_decimal
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.energy import Basal, ExerciseEnergy, SessionEnergy
 from upkeep.domain.exclusions import Match
@@ -19,7 +20,7 @@ from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, Nutriti
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
-from upkeep.domain.report_resolution import grams_of
+from upkeep.domain.report_resolution import QUANTITIES, grams_of
 from upkeep.domain.session_report import ReportedSets
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
@@ -456,7 +457,7 @@ class Display:
 
     def said(self, name: str, quantity: float | None, unit: str | None) -> str:
         """What the user wrote, rebuilt from the parse: « Vous avez écrit : « pâtes, 1 assiette » »."""
-        number = None if quantity is None else units.grouped(f"{quantity:g}".replace(".", ","))
+        number = None if quantity is None else units.fraction_text(exact_decimal(quantity))
         text = ", ".join(part for part in (name, " ".join(p for p in (number, unit) if p)) if part)
         return self._catalog.text("meal_text.said", text=text)
 
@@ -523,12 +524,7 @@ class Display:
             quantity = str(params["quantity"])
             value = params["value"]
             assert isinstance(value, int | float)
-            field_key = {
-                "reps": "reps",
-                "weight_kg": "weight",
-                "duration_s": "duration",
-                "distance_m": "distance",
-            }[quantity]
+            field_key = dict(QUANTITIES)[quantity]
             shown = {
                 "reps": lambda: f"{self.number(int(value))} {self.quantity('reps').lower()}",
                 "weight_kg": lambda: self.value("weight", grams_of(float(value))),

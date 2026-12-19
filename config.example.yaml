@@ -35,9 +35,12 @@ calendar:
   # "Europe/Brussels"; an unknown name stops the command with an error.
   time_zone: "Europe/Brussels"
 
-# Optional: text meal parsing through your aiport gateway (D-161). Without this section the
-# feature is absent (no entry point). The API key is never written here: put it in the secrets
-# file beside this one under the name given by `api_key_secret` (default AIPORT_API_KEY).
+# Optional defaults for the aiport gateway (D-161, D-270). The page « Réglages » > « aiport »
+# (/reglages/aiport) overrides each field, the database value winning field by field, so this
+# section and the .env key may both be absent. Without usable settings (address, model, key) the
+# AI features (text meals, session report dictation) have no entry point. The API key is never
+# written here: put it in the secrets file beside this one under the name given by
+# `api_key_secret` (default AIPORT_API_KEY), or enter it on the page.
 # aiport:
 #   base_url: "http://nas.local:8080"
 #   model: "fast"              # an aiport model alias

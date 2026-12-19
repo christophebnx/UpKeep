@@ -18,6 +18,7 @@ from upkeep.domain.units import DISTANCE, DURATION
 from upkeep.domain.vocabulary import LOCATIONS
 from upkeep.services import templates
 from upkeep.services.templates import SlotForm, SlotView, TemplateDetail, TemplateForm
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, MoveBody, RowId, form_errors, move_focus, select_id
@@ -75,14 +76,6 @@ class OptionBody(BaseModel):
     exercise_id: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
 def _errors(request: Request, error: CatalogError, ids: dict[str, str], fallback: str) -> FormErrors:
     return form_errors(request.app.state.catalog, error, ids, fallback)
 
@@ -91,7 +84,9 @@ def _errors(request: Request, error: CatalogError, ids: dict[str, str], fallback
 
 
 def _list_context(request: Request, show_archived: bool) -> dict[str, Any]:
-    found = templates.list_templates(_engine(request), device_user(request), include_archived=show_archived)
+    found = templates.list_templates(
+        requests.engine(request), device_user(request), include_archived=show_archived
+    )
     archived = sorted((t for t in found if t.archived), key=lambda t: (sort_key(t.draft.name), t.id))
     return {
         "active": [t for t in found if not t.archived],
@@ -111,10 +106,10 @@ def list_templates(request: Request, archivees: str | None = None) -> HTMLRespon
 @router.post(LIST_PATH + "/{template_id}/deplacement", response_class=HTMLResponse)
 def move_template(request: Request, template_id: RowId, body: MoveBody) -> HTMLResponse:
     """Move a template up or down; focus stays on the same button (or the other one at an end)."""
-    index = templates.move(_engine(request), device_user(request), template_id, body.direction)
+    index = templates.move(requests.engine(request), device_user(request), template_id, body.direction)
     context = _list_context(request, False)
     active = context["active"]
-    announce = _text(
+    announce = requests.text(
         request,
         "template.announce_moved",
         name=active[index].draft.name,
@@ -170,7 +165,7 @@ def new_template(request: Request) -> HTMLResponse:
 def create_template(request: Request, body: TemplateBody) -> Response:
     """Create an empty template → its page."""
     try:
-        template_id = templates.create(_engine(request), device_user(request), body.form())
+        template_id = templates.create(requests.engine(request), device_user(request), body.form())
     except CatalogError as error:
         errors = _errors(request, error, TEMPLATE_IDS, "seance-nom")
         return render(
@@ -180,7 +175,7 @@ def create_template(request: Request, body: TemplateBody) -> Response:
 
 
 def _detail(request: Request, template_id: int) -> TemplateDetail:
-    return templates.get_detail(_engine(request), device_user(request), template_id)
+    return templates.get_detail(requests.engine(request), device_user(request), template_id)
 
 
 @router.get(LIST_PATH + "/{template_id}", response_class=HTMLResponse)
@@ -199,33 +194,35 @@ def update_template(request: Request, template_id: RowId, body: TemplateBody) ->
     """Save the name and location; the form comes back saved or with its refusals."""
     detail = _detail(request, template_id)
     try:
-        templates.update(_engine(request), device_user(request), template_id, body.form())
+        templates.update(requests.engine(request), device_user(request), template_id, body.form())
     except CatalogError as error:
         errors = _errors(request, error, TEMPLATE_IDS, "seance-nom")
         return render(
             request, "session_template_form.html", _form_context(detail, _form_values(body=body), errors)
         )
     saved = _detail(request, template_id)
-    context = _form_context(saved, _form_values(saved), announce=_text(request, SAVED_KEY))
+    context = _form_context(saved, _form_values(saved), announce=requests.text(request, SAVED_KEY))
     return render(request, "session_template_form.html", {**context, "saved": True, "retitle": True})
 
 
 def _archive_response(request: Request, template_id: int, focus: str, key: str) -> HTMLResponse:
     context = {"detail": _detail(request, template_id), "archive_focus": focus, "oob_state": True}
-    return render(request, "session_template_archive.html", {**context, "announce": _text(request, key)})
+    return render(
+        request, "session_template_archive.html", {**context, "announce": requests.text(request, key)}
+    )
 
 
 @router.post(LIST_PATH + "/{template_id}/archive", response_class=HTMLResponse)
 def archive_template(request: Request, template_id: RowId) -> HTMLResponse:
     """Archive the template (still viewable and editable)."""
-    templates.set_archived(_engine(request), device_user(request), template_id, request.app.state.clock())
+    templates.set_archived(requests.engine(request), device_user(request), template_id, requests.now(request))
     return _archive_response(request, template_id, "restore", "template.announce_archived")
 
 
 @router.delete(LIST_PATH + "/{template_id}/archive", response_class=HTMLResponse)
 def restore_template(request: Request, template_id: RowId) -> HTMLResponse:
     """Restore the template, last in the order."""
-    templates.set_archived(_engine(request), device_user(request), template_id, None)
+    templates.set_archived(requests.engine(request), device_user(request), template_id, None)
     return _archive_response(request, template_id, "archive", "template.announce_restored")
 
 
@@ -281,7 +278,7 @@ def add_slot(request: Request, template_id: RowId, body: AddSlotBody) -> HTMLRes
     label = body.label if body.kind == MENU else None
     try:
         slot_id = templates.add_slot(
-            _engine(request),
+            requests.engine(request),
             device_user(request),
             template_id,
             kind=body.kind,
@@ -300,7 +297,7 @@ def add_slot(request: Request, template_id: RowId, body: AddSlotBody) -> HTMLRes
     detail = _detail(request, template_id)
     slot = detail.slot(slot_id)
     focus = f"bloc-{slot_id}-series" if slot.kind == EXERCISE else f"bloc-{slot_id}-option-ajout"
-    announce = _text(request, "template.announce_slot_added", name=slot.name)
+    announce = requests.text(request, "template.announce_slot_added", name=slot.name)
     return render(
         request,
         "session_template_slots.html",
@@ -334,7 +331,7 @@ def update_slot(request: Request, template_id: RowId, slot_id: RowId, body: Slot
         note=body.note,
     )
     try:
-        templates.update_slot(_engine(request), device_user(request), template_id, slot_id, form)
+        templates.update_slot(requests.engine(request), device_user(request), template_id, slot_id, form)
     except CatalogError as error:
         errors = _errors(request, error, _slot_ids(slot_id), f"bloc-{slot_id}-series")
         typed = {key: value or "" for key, value in body.model_dump().items()}
@@ -347,16 +344,18 @@ def update_slot(request: Request, template_id: RowId, slot_id: RowId, body: Slot
             announce=errors.first_message,
         )
     focus = f"bloc-{slot_id}-modifier"
-    return _slots_response(request, template_id, focus=focus, announce=_text(request, SAVED_KEY))
+    return _slots_response(request, template_id, focus=focus, announce=requests.text(request, SAVED_KEY))
 
 
 @router.post(LIST_PATH + "/{template_id}/blocs/{slot_id}/deplacement", response_class=HTMLResponse)
 def move_slot(request: Request, template_id: RowId, slot_id: RowId, body: MoveBody) -> HTMLResponse:
     """Move a slot up or down; focus stays on the same button (or the other one at an end)."""
-    index = templates.move_slot(_engine(request), device_user(request), template_id, slot_id, body.direction)
+    index = templates.move_slot(
+        requests.engine(request), device_user(request), template_id, slot_id, body.direction
+    )
     detail = _detail(request, template_id)
     total = len(detail.slots)
-    announce = _text(
+    announce = requests.text(
         request, "template.announce_moved", name=detail.slots[index].name, position=index + 1, total=total
     )
     focus = move_focus(f"bloc-{slot_id}", body.direction, index, total)
@@ -374,13 +373,13 @@ def remove_slot(request: Request, template_id: RowId, slot_id: RowId) -> HTMLRes
     removed = before.slot(slot_id)
     index = before.slots.index(removed)
     templates.remove_slot(
-        _engine(request), device_user(request), template_id, slot_id, request.app.state.clock()
+        requests.engine(request), device_user(request), template_id, slot_id, requests.now(request)
     )
     detail = _detail(request, template_id)
     remaining = detail.slots
     neighbour = remaining[min(index, len(remaining) - 1)] if remaining else None
     focus = f"bloc-{neighbour.id}-modifier" if neighbour is not None else ADD_FOCUS
-    announce = _text(request, "template.announce_slot_removed", name=removed.name)
+    announce = requests.text(request, "template.announce_slot_removed", name=removed.name)
     return render(
         request,
         "session_template_slots.html",
@@ -400,7 +399,7 @@ def add_option(request: Request, template_id: RowId, slot_id: RowId, body: Optio
     """Offer one more exercise in a menu; the menu stays open on its add-option select."""
     try:
         option_id = templates.add_option(
-            _engine(request), device_user(request), template_id, slot_id, select_id(body.exercise_id)
+            requests.engine(request), device_user(request), template_id, slot_id, select_id(body.exercise_id)
         )
     except CatalogError as error:
         errors = _errors(request, error, {}, _option_add_id(slot_id))
@@ -409,7 +408,7 @@ def add_option(request: Request, template_id: RowId, slot_id: RowId, body: Optio
         )
     detail = _detail(request, template_id)
     added = next(option for option in detail.slot(slot_id).options if option.id == option_id)
-    announce = _text(request, "template.announce_option_added", name=added.exercise.name)
+    announce = requests.text(request, "template.announce_option_added", name=added.exercise.name)
     context = _slots_context(
         request, detail, open_id=slot_id, focus=_option_add_id(slot_id), announce=announce
     )
@@ -424,11 +423,11 @@ def move_option(
 ) -> HTMLResponse:
     """Move a menu option; the menu stays open, focus on the same button (or the other one)."""
     index = templates.move_option(
-        _engine(request), device_user(request), template_id, slot_id, option_id, body.direction
+        requests.engine(request), device_user(request), template_id, slot_id, option_id, body.direction
     )
     detail = _detail(request, template_id)
     options = detail.slot(slot_id).options
-    announce = _text(
+    announce = requests.text(
         request,
         "template.announce_moved",
         name=options[index].exercise.name,
@@ -448,7 +447,9 @@ def remove_option(request: Request, template_id: RowId, slot_id: RowId, option_i
     before = _detail(request, template_id).slot(slot_id).options
     index = next((i for i, option in enumerate(before) if option.id == option_id), None)
     try:
-        templates.remove_option(_engine(request), device_user(request), template_id, slot_id, option_id)
+        templates.remove_option(
+            requests.engine(request), device_user(request), template_id, slot_id, option_id
+        )
     except CatalogError as error:
         errors = _errors(request, error, {}, f"bloc-{slot_id}-options")
         return _slots_response(
@@ -459,6 +460,6 @@ def remove_option(request: Request, template_id: RowId, slot_id: RowId, option_i
     remaining = detail.slot(slot_id).options
     neighbour = remaining[min(index, len(remaining) - 1)]
     focus = f"option-{neighbour.id}-retirer" if len(remaining) > 1 else _option_add_id(slot_id)
-    announce = _text(request, "template.announce_option_removed", name=before[index].exercise.name)
+    announce = requests.text(request, "template.announce_option_removed", name=before[index].exercise.name)
     context = _slots_context(request, detail, open_id=slot_id, focus=focus, announce=announce)
     return render(request, "session_template_slots.html", context)

@@ -194,3 +194,33 @@ def test_the_food_log_tables_are_exported_with_their_removed_rows(populated: Eng
     assert any(row["portion_id"] for row in tables["food_entry"])
     assert sorted(bool(row["completed_at"]) for row in tables["food_day"]) == [False, True]
     assert meta.schema_revision == migrate.head_revision()
+
+
+def test_session_logged_after_the_fact_is_exported(populated: Engine) -> None:
+    dump = _dump(populated)
+    past = next(r for r in dump["session"] if r["local_date"] == "2026-11-02")
+    assert past["status"] == "closed" and past["ended_at"] > past["started_at"]
+    rows = {r["id"] for r in dump["session_exercise"] if r["session_id"] == past["id"]}
+    sets = [r for r in dump["set_entry"] if r["session_exercise_id"] in rows]
+    assert len(sets) == 2 and {r["completed_at"] for r in sets} == {past["started_at"]}
+
+
+def test_past_session_times_survive_the_json_and_csv_round_trips(populated: Engine, tmp_path: Path) -> None:
+    def past(tables: dict[str, list[dict[str, object]]]) -> tuple[object, ...]:
+        row = next(r for r in tables["session"] if r["local_date"] == "2026-11-02")
+        rows = {r["id"] for r in tables["session_exercise"] if r["session_id"] == row["id"]}
+        done = sorted(str(r["completed_at"]) for r in tables["set_entry"] if r["session_exercise_id"] in rows)
+        return row["started_at"], row["ended_at"], row["status"], tuple(done)
+
+    expected = ("2026-11-02T17:00:00Z", "2026-11-02T18:15:00Z", "closed", ("2026-11-02T17:00:00Z",) * 2)
+    from_json = rules.read_json(export.export(populated, "json", NOW, VERSION).data)[1]
+    from_csv = read_csv_zip(export.export(populated, "csv", NOW, VERSION).data)[1]
+    assert past(from_json) == past(from_csv) == expected
+    fresh = db.create_engine(tmp_path / "fresh.sqlite")
+    try:
+        migrate.upgrade_to_head(fresh)
+        with fresh.begin() as connection:
+            load(connection, from_json)
+        assert past(_dump(fresh)) == expected
+    finally:
+        fresh.dispose()

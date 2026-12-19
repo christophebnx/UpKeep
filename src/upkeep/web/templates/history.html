@@ -4,7 +4,10 @@
 {% block nav %}{% include "_nav.html" %}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/history.css">{% endblock %}
 {% block content %}
-<h1>{{ t("history.title") }}</h1>
+<div class="page-head">
+  <h1>{{ t("history.title") }}</h1>
+  <a class="button" href="/seance-passee">{{ t("home.past_session") }}</a>
+</div>
 {% if deleted %}<p class="form-status" data-kind="ok" role="status">{{ t("history.deleted_notice") }}</p>{% endif %}
 {% if page.count %}
 {% if consistency %}
@@ -31,7 +34,7 @@
 <div class="empty">
   <p class="empty__title">{{ t("history.empty_title") }}</p>
   <p class="muted">{{ t("history.empty_text") }}</p>
-  <div class="actions"><a class="button" href="/">{{ t("home.start_title") }}</a></div>
+  <div class="actions"><a class="button" href="/">{{ t("home.start_title") }}</a> <a class="button" href="/seance-passee">{{ t("home.past_session") }}</a></div>
 </div>
 {% endif %}
 {% endblock %}

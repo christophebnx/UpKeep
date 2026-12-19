@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 
 from upkeep.domain.errors import DomainError
 
@@ -292,6 +293,22 @@ def decimal_text(value: int, decimals: int, *, keep_zeros: bool = False) -> str:
     """`value` scaled by `decimals` with a decimal comma and grouped thousands (D-200); trailing
     zeros are trimmed unless `keep_zeros`: the one text of a decimal number."""
     return grouped(_plain_decimal(value, decimals, keep_zeros=keep_zeros))
+
+
+def fraction_text(value: Fraction) -> str:
+    """An exact decimal fraction (e.g. `ai_answer.exact_decimal` of a model's float) written in
+    full through `decimal_text`, decimal comma and grouped thousands (D-200): never an exponent, and
+    exact up to 28 significant digits (a float's repr has at most 17). A fraction without a finite
+    decimal expansion (1/3) is a `ValueError`."""
+    rest, twos, fives = value.denominator, 0, 0
+    while rest % 2 == 0:
+        rest, twos = rest // 2, twos + 1
+    while rest % 5 == 0:
+        rest, fives = rest // 5, fives + 1
+    if rest != 1:
+        raise ValueError(f"{value} has no finite decimal expansion")
+    decimals = max(twos, fives)
+    return decimal_text(int(value * 10**decimals), decimals)
 
 
 def grouped(number_text: str) -> str:

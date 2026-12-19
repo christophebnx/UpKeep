@@ -373,3 +373,27 @@ def test_a_nested_items_commit_body_is_accepted(ai_client: TestClient, migrated_
     with migrated_engine.connect() as connection:
         rows = connection.execute(sa.select(schema.food_entry.c.food_id, schema.food_entry.c.grams)).all()
     assert [tuple(row) for row in rows] == [(yogurt_id, 125)]
+
+
+def test_reprocessing_a_committed_text_is_refused_before_any_ai_call(
+    ai_client: TestClient, migrated_engine: Engine, llm: FakeLlm
+) -> None:
+    yogurt_id = yogurt(migrated_engine)
+    url = capture(ai_client)
+    body = {
+        "local_date": "2026-11-03",
+        "meal": "lunch",
+        "items": [{"key": "0", "food_id": yogurt_id, "grams": "125", "remember": False}],
+    }
+    assert ai_client.post(f"{url}/validation", json=body, headers=HTMX).status_code == 204
+    calls = len(llm.calls)
+    again = ai_client.post(f"{url}/analyse", json={}, headers=HTMX)
+    assert again.status_code == 200 and "HX-Redirect" not in again.headers
+    # The refusal re-renders the committed page (`web/ai.reprocess_response`); that page has no
+    # status slot and the button swaps nothing, so the message is not shown: open point of the
+    # 2026-12-17 audit outcome.
+    assert TEXT("meal_text.committed_title") in again.text
+    assert calls == len(llm.calls)  # refused before any AI call
+    with migrated_engine.connect() as connection:
+        status = connection.execute(sa.select(schema.raw_input.c.status)).scalar_one()
+    assert status == "committed"

@@ -13,12 +13,14 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.engine import Engine
 
 from upkeep.config import Settings
+from upkeep.services.aiport_settings import AiportRuntime
 from upkeep.services.llm import LlmPort
 from upkeep.web import errors, scheduler
 from upkeep.web.auth import DeviceAuthMiddleware
 from upkeep.web.locale import load_catalog
 from upkeep.web.rendering import create_environment
 from upkeep.web.routes import (
+    aiport_settings,
     body,
     exclusions,
     exercises,
@@ -32,6 +34,7 @@ from upkeep.web.routes import (
     pairing,
     progress,
     recipes,
+    session_past,
     session_templates,
     session_text,
     sessions,
@@ -52,6 +55,7 @@ def create_app(
     clock: Callable[[], datetime],
     run_scheduler: bool = True,
     llm: LlmPort | None = None,
+    aiport: AiportRuntime | None = None,
 ) -> FastAPI:
     """Build the app: static files, routes, lifespan, and middlewares from the outside in:
     security checks, unhandled errors, device authentication (deny by default)."""
@@ -75,11 +79,11 @@ def create_app(
     app.state.engine = engine
     app.state.catalog = catalog
     app.state.clock = clock
-    app.state.llm = llm
+    app.state.aiport = aiport or AiportRuntime.fixed(llm)
     app.state.templates = create_environment(catalog)
-    app.state.templates.globals["ai_enabled"] = llm is not None
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(home.router)
+    app.include_router(session_past.router)
     app.include_router(pairing.router)
     app.include_router(variables.router)
     app.include_router(exercises.router)
@@ -95,6 +99,7 @@ def create_app(
     app.include_router(history.router)
     app.include_router(progress.router)
     app.include_router(settings_routes.router)
+    app.include_router(aiport_settings.router)
     app.include_router(goals.router)
     app.include_router(body.router)
     # Starlette: the last middleware added is the outermost

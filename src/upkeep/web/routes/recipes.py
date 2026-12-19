@@ -16,6 +16,7 @@ from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError
 from upkeep.services import foods, recipes
 from upkeep.services.recipes import RecipeForm, RecipeView
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, RowId, form_errors, row_id
@@ -50,20 +51,12 @@ class ItemBody(BaseModel):
     grams: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
-
-
 def _show(request: Request) -> Display:
     return Display(request.app.state.catalog)
 
 
 def _view(request: Request, recipe_id: int) -> RecipeView:
-    return recipes.get(_engine(request), device_user(request), recipe_id)
+    return recipes.get(requests.engine(request), device_user(request), recipe_id)
 
 
 def _form_values(view: RecipeView | None, body: RecipeBody | None = None) -> dict[str, str]:
@@ -120,7 +113,7 @@ def _context(request: Request, view: RecipeView | None, **overrides: Any) -> dic
 def recipes_page(request: Request, archives: str | None = None) -> HTMLResponse:
     """The recipe list (live ones, or the archived ones with `?archives=1`)."""
     archived = archives == "1"
-    found = recipes.list_recipes(_engine(request), device_user(request), archived=archived)
+    found = recipes.list_recipes(requests.engine(request), device_user(request), archived=archived)
     context = {"recipes": found, "archived": archived, "title_key": "recipes.title", "section": "recipes"}
     return render(request, "recipes.html", context)
 
@@ -137,7 +130,7 @@ def create_recipe(request: Request, body: RecipeBody) -> Response:
     """Create the recipe → its page (the ingredients come next)."""
     try:
         recipe_id = recipes.create(
-            _engine(request), device_user(request), body.form(), request.app.state.clock()
+            requests.engine(request), device_user(request), body.form(), requests.now(request)
         )
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, FORM_IDS, "recette-nom")
@@ -169,7 +162,7 @@ def update_recipe(request: Request, recipe_id: RowId, body: RecipeBody) -> HTMLR
     nutrients are refreshed out of band."""
     view = _view(request, recipe_id)
     try:
-        recipes.update(_engine(request), device_user(request), recipe_id, body.form())
+        recipes.update(requests.engine(request), device_user(request), recipe_id, body.form())
     except CatalogError as error:
         errors = form_errors(request.app.state.catalog, error, FORM_IDS, "recette-nom")
         context = _context(
@@ -178,7 +171,7 @@ def update_recipe(request: Request, recipe_id: RowId, body: RecipeBody) -> HTMLR
         return render(request, "recipe_form.html", context)
     saved = _view(request, recipe_id)
     context = _context(
-        request, saved, saved=True, refresh=True, announce=_text(request, "recipe.saved_announce")
+        request, saved, saved=True, refresh=True, announce=requests.text(request, "recipe.saved_announce")
     )
     return render(request, "recipe_form.html", context)
 
@@ -197,7 +190,11 @@ def search_ingredients(request: Request, recipe_id: RowId, q: str = "") -> HTMLR
     """The ingredient search results (foods only, no recipe)."""
     view = _view(request, recipe_id)
     query = q[:TEXT_MAX]
-    found = recipes.search_ingredients(_engine(request), device_user(request), query) if query.strip() else []
+    found = (
+        recipes.search_ingredients(requests.engine(request), device_user(request), query)
+        if query.strip()
+        else []
+    )
     context = _context(request, view, results=found, q=query, announce_count=bool(query.strip()))
     return render(request, "recipe_item_results.html", context)
 
@@ -205,7 +202,7 @@ def search_ingredients(request: Request, recipe_id: RowId, q: str = "") -> HTMLR
 @router.post(LIST_PATH + "/{recipe_id}/ingredients", response_class=HTMLResponse)
 def add_item(request: Request, recipe_id: RowId, body: ItemBody) -> HTMLResponse:
     """Add an ingredient; the list and the nutrients refresh, the search comes back emptied."""
-    engine, user = _engine(request), device_user(request)
+    engine, user = requests.engine(request), device_user(request)
     food_id = row_id(body.food_id if body.food_id is not None else 0)
     try:
         recipes.add_item(engine, user, recipe_id, food_id, body.grams)
@@ -222,7 +219,7 @@ def add_item(request: Request, recipe_id: RowId, body: ItemBody) -> HTMLResponse
         )
     view = _view(request, recipe_id)
     item = next(i for i in view.items if i.food_id == food_id)
-    announce = _text(
+    announce = requests.text(
         request, "recipe.item_added", food=item.name, grams=_show(request).value("grams", item.grams)
     )
     return _items_response(request, recipe_id, item_focus=SEARCH_ID, announce=announce)
@@ -233,7 +230,7 @@ def update_item(request: Request, recipe_id: RowId, item_id: RowId, body: ItemBo
     """Change an ingredient's grams; its « Modifier » keeps the focus."""
     name = next((i.name for i in _view(request, recipe_id).items if i.id == item_id), "")
     try:
-        recipes.update_item(_engine(request), device_user(request), recipe_id, item_id, body.grams)
+        recipes.update_item(requests.engine(request), device_user(request), recipe_id, item_id, body.grams)
     except CatalogError as error:
         ids = {"grams": f"ingredient-{item_id}-grammes"}
         errors = form_errors(request.app.state.catalog, error, ids, ids["grams"])
@@ -245,7 +242,7 @@ def update_item(request: Request, recipe_id: RowId, item_id: RowId, body: ItemBo
             edit_grams=body.grams or "",
             announce=errors.first_message,
         )
-    announce = _text(request, "recipe.item_saved", food=name)
+    announce = requests.text(request, "recipe.item_saved", food=name)
     return _items_response(request, recipe_id, item_focus=f"ingredient-{item_id}-modifier", announce=announce)
 
 
@@ -253,8 +250,10 @@ def update_item(request: Request, recipe_id: RowId, item_id: RowId, body: ItemBo
 def remove_item(request: Request, recipe_id: RowId, item_id: RowId) -> HTMLResponse:
     """Remove (soft delete) an ingredient; the search takes the focus."""
     name = next((i.name for i in _view(request, recipe_id).items if i.id == item_id), "")
-    recipes.remove_item(_engine(request), device_user(request), recipe_id, item_id, request.app.state.clock())
-    announce = _text(request, "recipe.item_removed", food=name)
+    recipes.remove_item(
+        requests.engine(request), device_user(request), recipe_id, item_id, requests.now(request)
+    )
+    announce = requests.text(request, "recipe.item_removed", food=name)
     return _items_response(request, recipe_id, item_focus=SEARCH_ID, announce=announce)
 
 
@@ -263,7 +262,11 @@ def remove_item(request: Request, recipe_id: RowId, item_id: RowId) -> HTMLRespo
 
 def _archive_response(request: Request, recipe_id: int, focus: str, key: str) -> HTMLResponse:
     context = _context(
-        request, _view(request, recipe_id), archive_focus=focus, oob=True, announce=_text(request, key)
+        request,
+        _view(request, recipe_id),
+        archive_focus=focus,
+        oob=True,
+        announce=requests.text(request, key),
     )
     return render(request, "recipe_archive.html", context)
 
@@ -271,12 +274,12 @@ def _archive_response(request: Request, recipe_id: int, focus: str, key: str) ->
 @router.post(LIST_PATH + "/{recipe_id}/archive", response_class=HTMLResponse)
 def archive_recipe(request: Request, recipe_id: RowId) -> HTMLResponse:
     """Archive the recipe (hidden from search, past days stay readable)."""
-    recipes.set_archived(_engine(request), device_user(request), recipe_id, request.app.state.clock())
+    recipes.set_archived(requests.engine(request), device_user(request), recipe_id, requests.now(request))
     return _archive_response(request, recipe_id, "restore", "recipe.archived_announce")
 
 
 @router.delete(LIST_PATH + "/{recipe_id}/archive", response_class=HTMLResponse)
 def restore_recipe(request: Request, recipe_id: RowId) -> HTMLResponse:
     """Restore the recipe."""
-    recipes.set_archived(_engine(request), device_user(request), recipe_id, None)
+    recipes.set_archived(requests.engine(request), device_user(request), recipe_id, None)
     return _archive_response(request, recipe_id, "archive", "recipe.restored_announce")

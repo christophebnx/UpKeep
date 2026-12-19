@@ -129,6 +129,7 @@ From 2.0.0 to 2.1.0 the update applies two revisions, `0009` (quick entries) and
 - A snapshot is taken every day the server runs, in `<data_dir>/backups/` (30 days kept). Also `uv run upkeep backup`.
 - Copy `<data_dir>/backups/` to another disk now and then (Time Machine covers it if `data_dir` is in your home folder).
 - Export (`format_version` 2, every table of release 2.1.0): « Réglages » → « Données », or `uv run upkeep export ~/Desktop/upkeep.json`.
+- aiport (optional, text meals and session dictation): connect it on « Réglages » → « aiport » (`/reglages/aiport`), no restart needed. The page values win over the optional `aiport:` section of `config.yaml` and the `.env` key. The key entered there is stored in the database, so it is in the snapshots, not in the exports.
 - Restore: stop the server (section 7), then `uv run upkeep restore <snapshot name>`; the current database is kept aside. Details in [`nas.md`](nas.md) section 13; the steps are the same on the Mac.
 
 ## 10. Browser tests on WebKit (pending V1 check)

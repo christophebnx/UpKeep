@@ -1,8 +1,9 @@
 """A small database holding a row in every table (L6 export and restore tests): the test
 catalog, variables of each kind (enum with a retired key, decimal, setting, text), an archived
-exercise, variable and template, a removed slot, closed, open and soft-deleted sessions with
-settings, set values and a soft-deleted set, live and deleted measured RMs, goals (live, reached,
-soft-deleted), body measurements (with and without provenance, a note, a soft-deleted one),
+exercise, variable and template, a removed slot, a session logged after the fact, closed, open and
+soft-deleted sessions with settings, set values and a soft-deleted set, live and deleted measured
+RMs, goals (live, reached, soft-deleted), body measurements (with and without provenance, a note,
+a soft-deleted one),
 nutrition plans (closed, open-ended, soft-deleted), food exclusions (food, term, soft-deleted),
 foods (one with every nutrient, two aliases, a live and a removed portion; one with unknown
 nutrients; one archived; a CIQUAL food and its personal copy), app settings (formula, profile), a
@@ -40,12 +41,14 @@ from upkeep.services import (
     progress,
     recipes,
     session_text,
+    sessions,
     templates,
     variables,
 )
 from upkeep.services import (
     nutrition_plans as plans,
 )
+from upkeep.services.aiport_settings import AiportForm, AiportRuntime
 from upkeep.services.body import MeasurementForm
 from upkeep.services.exclusions import ExclusionForm
 from upkeep.services.exercises import ExerciseForm
@@ -177,6 +180,28 @@ def _history(engine: Engine, press: int, ids: dict[str, int]) -> None:
         )
         rm.soft_delete_measured(connection, gone, to_text(NOW))
         del live
+
+
+def _past_session(engine: Engine, press: int, ids: dict[str, int]) -> None:
+    """A session logged after the fact (L7): from a live template, closed at creation with a
+    distinct end, two sets completed at its start, one setting."""
+    template = templates.create(engine, USER, TemplateForm(name="Passée", location="gym"))
+    templates.add_slot(engine, USER, template, kind="exercise", exercise_id=press)
+    session_id = sessions.start_past(
+        engine, USER, template, "gym", "2026-11-02", "18:00", "19:15", NOW, ZoneInfo("Europe/Brussels")
+    )
+    row = sessions.show(engine, USER, session_id, past=True).current.row_id
+    for reps in ("8", "9"):
+        sessions.confirm_set(
+            engine,
+            USER,
+            session_id,
+            row,
+            "work",
+            {"reps": reps, "weight": "60", f"var_{ids['seat']}": "4"},
+            NOW,
+            past=True,
+        )
 
 
 def _devices(engine: Engine) -> None:
@@ -417,12 +442,22 @@ def _optional_columns(engine: Engine, press: int) -> None:
         )
 
 
+AIPORT_KEY_SENTINEL = "sk-aiport-sentinel-0123456789"
+"""The stored aiport key of the populated database: it must appear in no export."""
+
+
+def _aiport(engine: Engine) -> None:
+    form = AiportForm("http://aiport.test:8080", "fast", "90", "stt-fr", "fr", "replace", AIPORT_KEY_SENTINEL)
+    AiportRuntime(engine, None, None).save(USER, form, NOW)
+
+
 def populate(engine: Engine) -> None:
     """Write the rows described in the module docstring into a migrated, empty database."""
     build_catalog(engine)
     ids = _variables(engine)
     press = _catalog(engine, ids)
     _history(engine, press, ids)
+    _past_session(engine, press, ids)
     progress.set_formula(engine, USER, "brzycki")
     _goals(engine, press)
     _body(engine)
@@ -431,4 +466,5 @@ def populate(engine: Engine) -> None:
     _session_reports(engine)
     profile.save_profile(engine, USER, ProfileForm("175,5", "1979-03-12", "male", "1,35"), "2026-11-03")
     _devices(engine)
+    _aiport(engine)
     _optional_columns(engine, press)

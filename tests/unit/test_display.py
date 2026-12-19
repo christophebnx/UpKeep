@@ -121,6 +121,14 @@ def test_said_groups_a_big_quantity() -> None:
     assert "1,5" in show.said("riz", 1.5, "kg")
 
 
+def test_said_writes_a_tiny_or_long_quantity_in_full() -> None:
+    """The model's decimal is written as it is, never with an exponent or rounded to 6 digits."""
+    show = _show()
+    assert "0,00001 g" in show.said("sel", 0.00001, "g")
+    assert f"1{NNBSP}234{NNBSP}567,5" in show.said("eau", 1234567.5, "g")
+    assert "0,0000001" in show.said("x", 1e-7, None)
+
+
 def test_servings_text_groups() -> None:
     assert f"1{NNBSP}000" in _show().servings(100_000)
 

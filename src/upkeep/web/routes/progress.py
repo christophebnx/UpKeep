@@ -17,12 +17,12 @@ from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError
 from upkeep.services import export, progress
 from upkeep.services.progress import ChartData, RmView
+from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.charts import aligned, chart_json
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors
 from upkeep.web.rendering import render
-from upkeep.web.routes.history import local_today
 
 router = APIRouter()
 
@@ -50,16 +50,8 @@ class RmBody(BaseModel):
     date: str | None = Field(default=None, max_length=TEXT_MAX)
 
 
-def _engine(request: Request) -> Any:
-    return request.app.state.engine
-
-
 def _show(request: Request) -> Display:
     return Display(request.app.state.catalog)
-
-
-def _text(request: Request, key: str, **params: object) -> str:
-    return str(request.app.state.catalog.text(key, **params))
 
 
 # --- pages
@@ -68,7 +60,7 @@ def _text(request: Request, key: str, **params: object) -> str:
 @router.get("/progression", response_class=HTMLResponse)
 def progress_index(request: Request) -> HTMLResponse:
     """Exercises with history, most recent first."""
-    items = progress.progress_index(_engine(request), device_user(request))
+    items = progress.progress_index(requests.engine(request), device_user(request))
     context = {"items": items, "title_key": "progress.title", "section": SECTION}
     return render(request, "progress_index.html", context)
 
@@ -76,7 +68,7 @@ def progress_index(request: Request) -> HTMLResponse:
 def _rm_context(request: Request, rm_section_view: RmView, **extra: Any) -> dict[str, Any]:
     context: dict[str, Any] = {
         "rm": rm_section_view,
-        "today": local_today(request),
+        "today": requests.local_today(request),
         "rm_errors": NO_ERRORS,
         "rm_texts": {},
         "focus": None,
@@ -89,7 +81,7 @@ def _rm_context(request: Request, rm_section_view: RmView, **extra: Any) -> dict
 @router.get("/progression/{exercise_id}", response_class=HTMLResponse)
 def exercise_progress(request: Request, exercise_id: RowId) -> HTMLResponse:
     """The progress page of an exercise (any of the user's, archived included)."""
-    view = progress.exercise_progress(_engine(request), device_user(request), exercise_id)
+    view = progress.exercise_progress(requests.engine(request), device_user(request), exercise_id)
     dates = aligned(view.series)[0]
     chart = {"days": len(dates), "first": dates[0] if dates else "", "last": dates[-1] if dates else ""}
     context = _rm_context(
@@ -118,7 +110,7 @@ def _chart(request: Request, data: ChartData) -> dict[str, Any]:
 @router.get("/api/progression/{exercise_id}")
 def progress_data(request: Request, exercise_id: RowId) -> JSONResponse:
     """The JSON of the exercise's chart (`no-store`, same origin only: D-047)."""
-    data = progress.chart_data(_engine(request), device_user(request), exercise_id)
+    data = progress.chart_data(requests.engine(request), device_user(request), exercise_id)
     return JSONResponse(_chart(request, data))
 
 
@@ -128,7 +120,7 @@ def progress_data(request: Request, exercise_id: RowId) -> JSONResponse:
 @router.get("/rm/{exercise_id}", response_class=HTMLResponse)
 def rm_section(request: Request, exercise_id: RowId) -> Response:
     """The RM section (htmx); a navigation goes to the progress page's RM section."""
-    view = progress.rm_view(_engine(request), device_user(request), exercise_id)
+    view = progress.rm_view(requests.engine(request), device_user(request), exercise_id)
     if not view.available:
         raise HTTPException(status_code=404)
     if request.headers.get("HX-Request") != "true":
@@ -146,23 +138,23 @@ def add_measured_rm(request: Request, exercise_id: RowId, body: RmBody) -> HTMLR
     user = device_user(request)
     try:
         saved = progress.add_measured_rm(
-            _engine(request),
+            requests.engine(request),
             user,
             exercise_id,
             body.n,
             body.weight,
             body.date,
-            now=request.app.state.clock(),
-            today=local_today(request),
+            now=requests.now(request),
+            today=requests.local_today(request),
         )
     except CatalogError as error:
-        view = progress.rm_view(_engine(request), user, exercise_id)
+        view = progress.rm_view(requests.engine(request), user, exercise_id)
         errors = _rm_errors(request, error)
         texts = {"n": body.n or "", "weight": body.weight or "", "date": body.date or ""}
         context = _rm_context(request, view, rm_errors=errors, rm_texts=texts, announce=errors.first_message)
         return render(request, "progress_rm.html", context)
     value = _show(request).value(units.WEIGHT, saved.draft.weight_g)
-    announce = _text(request, "rm.saved", n=saved.draft.n, value=value)
+    announce = requests.text(request, "rm.saved", n=saved.draft.n, value=value)
     context = _rm_context(request, saved.view, focus="rm-saisir", announce=announce, saved=announce)
     return render(request, "progress_rm.html", context)
 
@@ -171,9 +163,9 @@ def add_measured_rm(request: Request, exercise_id: RowId, body: RmBody) -> HTMLR
 def delete_measured_rm(request: Request, measured_id: RowId) -> HTMLResponse:
     """Soft delete a manual RM entry → the RM section; focus on the next entry's « Supprimer »."""
     user = device_user(request)
-    deleted = progress.delete_measured_rm(_engine(request), user, measured_id, request.app.state.clock())
+    deleted = progress.delete_measured_rm(requests.engine(request), user, measured_id, requests.now(request))
     focus = f"rm-mesure-{deleted.next_id}-supprimer" if deleted.next_id is not None else "rm-saisir"
-    announce = _text(request, "rm.deleted")
+    announce = requests.text(request, "rm.deleted")
     return render(
         request, "progress_rm.html", _rm_context(request, deleted.view, focus=focus, announce=announce)
     )
@@ -188,6 +180,6 @@ def export_data(request: Request, fmt: Annotated[str | None, Query(alias="format
     page stays; unknown or missing `format` → 422. `/api/` origin check and `no-store` (D-047)."""
     if fmt not in export.FORMATS:
         raise HTTPException(status_code=422)
-    exported = export.export(_engine(request), fmt, request.app.state.clock(), __version__)
+    exported = export.export(requests.engine(request), fmt, requests.now(request), __version__)
     headers = {"Content-Disposition": f'attachment; filename="{exported.file_name}"'}
     return Response(exported.data, media_type=exported.media_type, headers=headers)

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import time
+
 import pytest
 
 from upkeep.domain import units
-from upkeep.domain.catalog import Problem, choice_input, unit_input
+from upkeep.domain.catalog import Problem, choice_input, time_input, unit_input
 
 
 @pytest.mark.parametrize(
@@ -48,3 +50,23 @@ def test_unit_input_passes_the_scale() -> None:
     problems: list[Problem] = []
     assert unit_input(problems, "f", units.DECIMAL, "1,20", required=True, scale=2) == 120
     assert problems == []
+
+
+@pytest.mark.parametrize(
+    ("raw", "required", "value", "codes"),
+    [
+        ("18:00", True, time(18, 0), []),
+        ("00:00", True, time(0, 0), []),
+        ("23:59", True, time(23, 59), []),
+        ("", True, None, ["required"]),
+        (None, False, None, []),
+        ("24:00", True, None, ["bad_time"]),
+        ("7:5", True, None, ["bad_time"]),
+        ("18h", True, None, ["bad_time"]),
+        ("\uff11\uff18:\uff10\uff10", True, None, ["bad_time"]),
+    ],
+)
+def test_time_input(raw: str | None, required: bool, value: time | None, codes: list[str]) -> None:
+    problems: list[Problem] = []
+    assert time_input(problems, "start", raw, required=required) == value
+    assert [p.code for p in problems] == codes
