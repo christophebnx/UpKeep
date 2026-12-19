@@ -34,6 +34,7 @@ from upkeep.web.ai import (
     reprocess_response,
     require_llm,
     text,
+    voice_memo,
 )
 from upkeep.web.auth import device_user
 from upkeep.web.forms import RowId, as_list, checked, form_errors, row_id, select_id
@@ -179,6 +180,7 @@ def capture_page(request: Request, date: str | None = None) -> HTMLResponse:
         values={"text": "", "local_date": day},
         today=requests.local_today(request),
         recent=service.recent(requests.engine(request), user),
+        voice_memo=voice_memo(request, "session"),
     )
     return render(request, "session_text.html", context)
 

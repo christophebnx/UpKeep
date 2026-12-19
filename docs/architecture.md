@@ -111,8 +111,14 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | aiport settings row queries (`aiport_setting`, one per user) | `storage/aiport_settings` |
 | Effective aiport settings per user (cached), adapter per effective config, settings page data, save, connection check | `services/aiport_settings.AiportRuntime` |
 | The AI port (messages, answer, error codes) | `services/llm` (`LlmPort`, `LlmMessage`, `LlmAnswer`, `LlmError`) |
-| The speech-to-text port and its profile limits (seam for S1; `AiportPort` = LLM + STT) | `services/stt` (`SttPort`, `SttProfiles`) |
-| The HTTP calls to aiport (`POST /api/runs`, `GET /api/models`, `GET /api/stt/profiles`) and their error mapping; the only importer of httpx | `services/aiport.AiportClient` (`from_config`) |
+| The speech-to-text port, its profile limits, transcript and transcription-only error codes (`AiportPort` = LLM + STT) | `services/stt` (`SttPort.transcribe`, `SttProfiles`, `Transcript`, `STT_ERROR_CODES`) |
+| The HTTP calls to aiport (`POST /api/runs`, `GET /api/models`, `GET /api/stt/profiles`, `POST /api/stt/transcriptions` multipart) and their error mapping; the only importer of httpx | `services/aiport.AiportClient` (`from_config`) |
+| Audio upload rules: media type and aliases, size bound, `accept` value, text merge (S1, D-293) | `domain/stt` |
+| Transcription of a voice memo: checks, aiport call, nothing stored (S1, D-293) | `services/voice_memo` (`transcribe`, `limits`) |
+| STT profile and limits of the user's effective config, cached per user, dropped by `save` or a limits-related failure | `services/aiport_settings.AiportRuntime.stt_limits` / `forget_stt_limits` |
+| In-memory multipart parsing of the upload, no temporary file (D-291) | `web/uploads` (`read_voice_memo`) |
+| Voice memo route (`POST /memo-vocal`, 404 without an STT profile) | `web/routes/voice_memo` |
+| The one exception to JSON-only non-GET requests: exact path `/memo-vocal`, multipart, `HX-Request`, own cap (D-290) | `web/security` (`UPLOAD_PATH`, `MAX_UPLOAD_BYTES`) |
 | aiport settings routes (not gated by `require_llm`) | `web/routes/aiport_settings` |
 | Raw input queries, filtered by subject (`meal`, `session`; pending, parsed, failed, committed; `session_id` link) | `storage/raw_inputs` |
 | Raw input life cycle for any subject: store, `ask` with one retry, outcome, reprocess, discard, `live` by subject, skippable correction, commit precondition `check_committable` (V1, D-211; R3) | `services/ai_inputs` (`AiInputError`) |
@@ -126,7 +132,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Past mode: a closed session logged like a live one (`?saisie=1`, header `X-Upkeep-Past`, `past=` keyword of the logging services, D-282) | `services/sessions` (`past=`), `web/routes/sessions._past` |
 | Past session form (`/seance-passee`) | `web/routes/session_past`, `session_past.html`, `session_past_form.html`, `_start_choices.html` macro (shared with the home start form) |
 | Exercise alias on a caller's connection | `services/exercises.add_alias_in` |
-| AI route dependency (404 without usable aiport settings), long htmx timeout, shared form helpers (`text`, `first_message`, `FIELD_MAX`, `CAPTURE_BODY_MAX`) | `web/ai` |
+| AI route dependencies (404 without usable aiport settings: `require_llm`; without an STT profile: `require_stt`), the memo form context (`voice_memo`), long htmx timeout, shared form helpers (`text`, `first_message`, `FIELD_MAX`, `CAPTURE_BODY_MAX`) | `web/ai` |
 | Text meal routes (404 without aiport) | `web/routes/meal_text` |
 | Session report routes (404 without aiport) | `web/routes/session_text` |
 | Dictation-friendly textarea (meal and report) | `_fields.html` `dictation_textarea` |
@@ -269,7 +275,7 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Draw a progress chart from its JSON (no text, no rule, no conversion); value-axis ticks through `number` with the separators of the chart JSON (D-200) | `web/static/js/progress-chart.js` (Chart.js vendored) |
 | Chart JSON shape (labels, display numbers, French labels), shared by progress and body | `web/charts.chart_json` |
 | Computed values, table cells, formula names, series labels, RM origin text (L5) | `web/display.Display.rate`, `cell`, `formula`, `series_label`, `rm_origin` |
-| Today's local date in a route; the engine, AI runtime and adapter, catalog text and clock of a request | `web/requests` (`today`, `local_today` through `domain/sessions.local_start`, `local_now`, `now`, `tz`, `engine`, `aiport`, `llm`, `ai_enabled`, `text`) |
+| Today's local date in a route; the engine, AI runtime and adapter, catalog text and clock of a request | `web/requests` (`today`, `local_today` through `domain/sessions.local_start`, `local_now`, `now`, `tz`, `engine`, `aiport`, `llm`, `stt`, `ai_enabled`, `text`) |
 | HTTP error → error page or JSON code; « Réessayer » link of a 5xx page (path and query kept) | `web/errors` (`_retry_path`) |
 | Check a commit message | `tools/check_commit_message.problems` |
 | Block secrets, protected folders, commits and pushes on `main` (Claude Code) | `.claude/hooks/guard_paths.py` |

@@ -2,10 +2,8 @@
 and the protocol an adapter implements. No I/O here; `services/aiport` is the one adapter and
 tests pass a fake.
 
-S1 must add: `SttPort.transcribe` and its adapter in `services/aiport.py` (the multipart
-`POST /api/stt` call, the timeout from `SttProfiles.timeout_seconds` (aiport's
-`limits.timeout_seconds`, not the LLM timeout of the settings), the mapping of 413 / 415 and
-the `stt_*` error codes to `LlmError` codes).
+`SttPort.transcribe` (S1, D-292) sends one audio file and returns a `Transcript`; every failure is
+an `LlmError` whose code is in `LLM_ERROR_CODES` or `STT_ERROR_CODES`.
 """
 
 from __future__ import annotations
@@ -13,7 +11,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from upkeep.domain import stt as stt_codes
 from upkeep.services.llm import LlmPort
+
+STT_ERROR_CODES = (stt_codes.TOO_LARGE, stt_codes.UNSUPPORTED, stt_codes.PROFILE, stt_codes.REJECTED)
+"""The transcription-only error codes, beside `llm.LLM_ERROR_CODES`."""
+
+
+@dataclass(frozen=True)
+class Transcript:
+    """What aiport heard: the text (empty for silence), the language, its transcription id."""
+
+    text: str
+    language: str | None
+    transcription_id: str | None
 
 
 @dataclass(frozen=True)
@@ -32,6 +43,12 @@ class SttPort(Protocol):
 
     def stt_profiles(self) -> SttProfiles:
         """The profiles granted to the key, or raise `LlmError`."""
+        ...
+
+    def transcribe(
+        self, data: bytes, media_type: str, profile: str, language: str | None, timeout_seconds: int
+    ) -> Transcript:
+        """Transcribe one audio file, or raise `LlmError`. Nothing is kept."""
         ...
 
 

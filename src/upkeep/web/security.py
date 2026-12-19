@@ -4,9 +4,11 @@ Outermost application middleware, applied to every request (static files and err
 1. `Host` hostname must be the public host or a loopback name (else 400 `invalid_host`);
 2. on non-GET/HEAD requests and on `/api/`, `Origin` and `Sec-Fetch-Site` must be same-origin
    (else 403 `forbidden_origin`);
-3. non-GET/HEAD requests must be `application/json` (else 415 `unsupported_media_type`);
+3. non-GET/HEAD requests must be `application/json` (else 415 `unsupported_media_type`), with one
+   exception (D-290): `POST /memo-vocal` (the exact path), `multipart/form-data` and
+   `HX-Request: true`, the voice memo upload;
 4. bodies above `MAX_BODY_BYTES` are refused (413 `payload_too_large`), from `Content-Length`
-   before reading, or while counting a streamed body.
+   before reading, or while counting a streamed body; the upload has its own cap `MAX_UPLOAD_BYTES`.
 Every response gets the CSP, `Referrer-Policy`, `nosniff`, `Cache-Control: no-store` outside
 `/static/` and on every error status (>= 400), and HSTS only when HTTPS is configured. Never a CORS header.
 """
@@ -18,9 +20,14 @@ import json
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from upkeep.domain.stt import FILE_MAX_BYTES
 from upkeep.domain.text import is_digits
 
 MAX_BODY_BYTES = 65536
+UPLOAD_PATH = "/memo-vocal"
+MULTIPART_MEDIA_TYPE = "multipart/form-data"
+UPLOAD_OVERHEAD_BYTES = 65536
+MAX_UPLOAD_BYTES = FILE_MAX_BYTES + UPLOAD_OVERHEAD_BYTES
 SAFE_METHODS = frozenset({"GET", "HEAD"})
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 ALLOWED_FETCH_SITES = frozenset({"same-origin", "none"})
@@ -70,15 +77,16 @@ class SecurityMiddleware:
             return
         send_with_headers = self._with_headers(scope, send)
         try:
-            self._check_headers(scope)
+            limit = self._check_headers(scope)
             if scope["method"] not in SAFE_METHODS:
-                receive = await _bounded_body(receive)
+                receive = await _bounded_body(receive, limit)
         except _RejectedError as rejection:
             await _reject(rejection, send_with_headers)
             return
         await self.app(scope, receive, send_with_headers)
 
-    def _check_headers(self, scope: Scope) -> None:
+    def _check_headers(self, scope: Scope) -> int:
+        """Run the header checks; return the body limit that applies to this request."""
         headers = Headers(scope=scope)
         host = headers.get("host", "")
         if hostname(host) not in self.allowed_hosts:
@@ -86,13 +94,16 @@ class SecurityMiddleware:
         method = scope["method"]
         if method not in SAFE_METHODS or scope["path"].startswith(API_PREFIX):
             self._check_origin(headers, host)
-        if method not in SAFE_METHODS:
-            media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
-            if media_type != JSON_MEDIA_TYPE:
-                raise _RejectedError(415, UNSUPPORTED_MEDIA_TYPE)
-            length = headers.get("content-length")
-            if length is not None and (not is_digits(length) or int(length) > MAX_BODY_BYTES):
-                raise _RejectedError(413, PAYLOAD_TOO_LARGE)
+        if method in SAFE_METHODS:
+            return MAX_BODY_BYTES
+        media_type = _media_type(headers)
+        limit = MAX_UPLOAD_BYTES if _is_upload(scope, headers, media_type) else MAX_BODY_BYTES
+        if limit == MAX_BODY_BYTES and media_type != JSON_MEDIA_TYPE:
+            raise _RejectedError(415, UNSUPPORTED_MEDIA_TYPE)
+        length = headers.get("content-length")
+        if length is not None and (not is_digits(length) or int(length) > limit):
+            raise _RejectedError(413, PAYLOAD_TOO_LARGE)
+        return limit
 
     def _check_origin(self, headers: Headers, host: str) -> None:
         origin = headers.get("origin")
@@ -128,7 +139,21 @@ def hostname(host: str) -> str:
     return host.rsplit(":", 1)[0] if ":" in host else host
 
 
-async def _bounded_body(receive: Receive) -> Receive:
+def _media_type(headers: Headers) -> str:
+    return headers.get("content-type", "").split(";", 1)[0].strip().lower()
+
+
+def _is_upload(scope: Scope, headers: Headers, media_type: str) -> bool:
+    """The one exception to JSON-only (D-290): the exact upload path, POST, multipart, htmx."""
+    return (
+        scope["method"] == "POST"
+        and scope["path"] == UPLOAD_PATH
+        and media_type == MULTIPART_MEDIA_TYPE
+        and headers.get("hx-request", "").lower() == "true"
+    )
+
+
+async def _bounded_body(receive: Receive, limit: int) -> Receive:
     """Read the whole body, refusing it as soon as it exceeds the limit; return a replaying `receive`."""
     chunks: list[bytes] = []
     size = 0
@@ -139,7 +164,7 @@ async def _bounded_body(receive: Receive) -> Receive:
             return _replay(message, receive)
         body = message.get("body", b"")
         size += len(body)
-        if size > MAX_BODY_BYTES:
+        if size > limit:
             raise _RejectedError(413, PAYLOAD_TOO_LARGE)
         chunks.append(body)
         more = message.get("more_body", False)
