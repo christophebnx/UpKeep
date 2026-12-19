@@ -1,6 +1,6 @@
 [project]
 name = "upkeep"
-version = "2.1.0"
+version = "2.2.0"
 description = "Personal training tracker: exercise catalog, session templates, set logging and progress tracking, as a responsive web app."
 readme = "README.md"
 license = "MIT"
