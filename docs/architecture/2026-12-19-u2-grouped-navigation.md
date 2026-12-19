@@ -21,7 +21,7 @@ Current state:
 
 - `Link(key, href, label_key, prefixes)` and `Menu(key, label_key, links)` are frozen dataclasses.
 - `MENUS: tuple[Menu, ...]` is the one ordered definition of the header:
-  - **Sport** (`nav.menu.sport`): `history` `/historique` (prefixes `/historique`, `/seances`, `/seance-texte`), `templates` `/seances-types`, `exercises` `/exercices`, `variables` `/variables`.
+  - **Sport** (`nav.menu.sport`): `history` `/historique` (prefixes `/historique`, `/seances`, `/seance-texte`, and since R4 L7's `/seance-passee`), `templates` `/seances-types`, `exercises` `/exercices`, `variables` `/variables`.
   - **Nutrition** (`nav.menu.nutrition`): `journal` `/nutrition` (prefixes `/nutrition`, `/repas-texte`), `foods` `/aliments`, `recipes` `/recettes`, `plans` `/plans`, `exclusions` `/exclusions`.
   - **Progression** (`nav.menu.progress`): `progress` `/progression` (prefixes `/progression`, `/rm`), `goals` `/objectifs`, `body` `/corps`.
   - **Config** (`nav.menu.config`): `settings` `/reglages`, `aiport` `/reglages/aiport`.

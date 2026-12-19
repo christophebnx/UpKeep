@@ -224,12 +224,14 @@ class AiportRuntime:
 
     def check(self, user_id: int) -> ConnectionReport:
         """Check the saved effective settings: the model alias against `GET /api/models`, then the
-        STT profile against `GET /api/stt/profiles`. Nothing is written, no paid run."""
+        STT profile against `GET /api/stt/profiles`. Nothing is written, no paid run. A voice-only
+        setup (S1: URL, key and profile, no alias) checks its profile; its text line is incomplete."""
         config = self.config(user_id)
-        client = self._client(user_id, config) if config.llm_ready else None
+        ready = config.llm_ready or config.stt_ready
+        client = self._client(user_id, config) if ready else None
         if client is None:
             return ConnectionReport(rules.INCOMPLETE, NOT_RUN)
-        llm = self._check_llm(client, config)
+        llm = self._check_llm(client, config) if config.llm_ready else rules.INCOMPLETE
         return ConnectionReport(llm, self._check_stt(client, config, llm))
 
     @staticmethod

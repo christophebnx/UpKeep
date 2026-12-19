@@ -16,6 +16,7 @@ from upkeep.web.navigation import MENUS, Current, current
         ("/seances/7", "sport", "history"),
         ("/seance-texte", "sport", "history"),
         ("/seance-texte/3", "sport", "history"),
+        ("/seance-passee", "sport", "history"),
         ("/seances-types", "sport", "templates"),
         ("/seances-types/2", "sport", "templates"),
         ("/exercices", "sport", "exercises"),

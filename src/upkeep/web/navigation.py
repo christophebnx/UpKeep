@@ -41,7 +41,7 @@ MENUS: tuple[Menu, ...] = (
         "sport",
         "nav.menu.sport",
         (
-            _link("history", "/historique", "nav.history", "/seances", "/seance-texte"),
+            _link("history", "/historique", "nav.history", "/seances", "/seance-texte", "/seance-passee"),
             _link("templates", "/seances-types", "nav.templates"),
             _link("exercises", "/exercices", "nav.exercises"),
             _link("variables", "/variables", "nav.variables"),
