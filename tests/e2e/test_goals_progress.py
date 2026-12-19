@@ -174,3 +174,22 @@ def test_the_balance_chart_renders_without_horizontal_scroll(watched: Watched, g
     section.locator("details.chart-data summary").click()
     expect(section.locator("table.data-table")).to_be_visible()
     check_goal_page(watched)
+
+
+def test_the_balance_chart_is_drawn_again_after_a_status_change(watched: Watched, goals_app: LiveApp) -> None:
+    """R5: a status change swaps the balance section in; its new canvas is drawn without reload.
+    The goal is reopened at the end (the app is shared by the module)."""
+    page = watched.page
+    page.goto(goals_app.url + "/objectifs/1")
+    section = page.locator("#objectif-bilan")
+    canvas = section.locator("canvas[data-chart-src]")
+    expect(canvas).to_have_attribute("data-chart-state", "ready", timeout=5000)
+    for button, next_button in (
+        ("#objectif-atteint", "#objectif-rouvrir"),
+        ("#objectif-rouvrir", "#objectif-atteint"),
+    ):
+        page.locator(button).click()
+        expect(page.locator(next_button)).to_be_visible(timeout=5000)
+        expect(canvas).to_have_attribute("data-chart-state", "ready", timeout=5000)
+        expect(section.locator(".chart")).to_be_visible()
+        expect(section.locator("[data-chart-error]")).to_be_hidden()

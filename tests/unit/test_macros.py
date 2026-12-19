@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from upkeep.domain.foods import Amounts
-from upkeep.domain.macros import MACROS, DayMacros, percent_tenths, week_of, week_total
+from upkeep.domain.macros import MACROS, DayMacros, percent, percent_tenths, week_of, week_total
 from upkeep.domain.nutrition_plans import Judgement
 
 MONDAY = date(2026, 12, 14)
@@ -40,6 +40,13 @@ def test_percent_tenths() -> None:
     assert percent_tenths(1, 2000) == 1  # 0,05 % rounds half up
     with pytest.raises(ValueError):
         percent_tenths(1, 0)
+
+
+def test_percent_whole() -> None:
+    assert percent(1800, 2500) == 72
+    assert percent(1, 200) == 1  # 0,5 % rounds half up
+    with pytest.raises(ValueError):
+        percent(1, 0)
 
 
 def test_week_of_a_monday_a_sunday_and_a_year_end() -> None:

@@ -189,6 +189,10 @@
   }
 
   function start(canvas) {
+    if (canvas.dataset.chartState) {
+      return;
+    }
+    canvas.dataset.chartState = "loading";
     var box = canvas.closest(".chart");
     if (box) {
       box.hidden = false;
@@ -214,5 +218,18 @@
       });
   }
 
-  document.querySelectorAll("canvas[data-chart-src]").forEach(start);
+  function startIn(root) {
+    if (root.matches && root.matches("canvas[data-chart-src]")) {
+      start(root);
+    }
+    if (root.querySelectorAll) {
+      root.querySelectorAll("canvas[data-chart-src]").forEach(start);
+    }
+  }
+
+  startIn(document);
+  // A canvas swapped in by htmx (the goal page's balance section after a status change, R5).
+  document.addEventListener("htmx:load", function (event) {
+    startIn(event.detail.elt);
+  });
 })();

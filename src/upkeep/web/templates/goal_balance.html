@@ -2,7 +2,8 @@
    energy balance of the counted days, the estimated fat change next to the measured changes, the
    uncounted days and why, the chart and its table. Static, read-only. Context: balance
    (services.goal_progress.GoalBalance), balance_chart (the chart is drawn), balance_weight and
-   balance_fat (measured change by ISO date); `oob` swaps it in place from a status change. #}
+   balance_fat (measured change by ISO date); `oob` swaps it in place from a status change
+   (chart included: `progress-chart.js` draws a canvas swapped in by htmx, R5). #}
 {% set found = balance.balance %}
 {% set weight = balance.weight if balance.weight and balance.weight.points else none %}
 {% set fat = balance.fat if balance.fat and balance.fat.points else none %}
@@ -30,7 +31,7 @@
   <p class="goal-balance__note">{{ note }}</p>
   <p><a class="inline-link" href="/nutrition">{{ t("goal.balance.open_log") }}</a>{% if found.uncounted.get("no_expenditure") %} · <a class="inline-link" href="/corps">{{ t("energy.add_weight") }}</a> · <a class="inline-link" href="/reglages">{{ t("energy.complete_profile") }}</a>{% endif %}</p>
   {% endif %}
-  {% if balance_chart and not (oob is defined and oob) %}
+  {% if balance_chart %}
   <ul class="chart-legend">
     <li class="chart-legend__item chart-legend__item--1">{{ t("goal.balance.series.estimate") }}</li>
     {% if weight %}<li class="chart-legend__item chart-legend__item--2">{{ t("goal.balance.series.weight") }}</li>{% endif %}

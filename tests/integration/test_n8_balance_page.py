@@ -60,3 +60,21 @@ def test_empty_state_and_other_metrics(client: TestClient, migrated_engine: Engi
     assert "objectif-bilan" not in client.get("/objectifs/2", headers=PAGE).text
     closed = client.patch("/objectifs/1/statut", json={"status": "reached"}, headers=HTMX)
     assert 'id="objectif-bilan"' in closed.text
+
+
+def test_a_status_change_swaps_the_balance_section_with_its_chart(
+    client: TestClient, migrated_engine: Engine
+) -> None:
+    """R5: the out-of-band balance section keeps the chart canvas (it was dropped until reload)."""
+    profile(migrated_engine)
+    weigh(migrated_engine)
+    plain, _ = foods(migrated_engine)
+    for back in range(1, 6):
+        eat(migrated_engine, plain, back, 1500)
+    goal(client)
+    _started_ten_days_ago(migrated_engine)
+    page = client.get("/objectifs/1", headers=PAGE).text
+    assert '<script src="/static/js/progress-chart.js" defer></script>' in page
+    answer = client.patch("/objectifs/1/statut", json={"status": "reached"}, headers=HTMX).text
+    assert 'id="objectif-bilan"' in answer and 'hx-swap-oob="true"' in answer
+    assert 'data-chart-src="/api/objectifs/1/bilan"' in answer

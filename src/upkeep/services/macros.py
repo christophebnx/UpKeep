@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 
 from upkeep.domain.energy import DayEnergy
 from upkeep.domain.macros import MACROS, WEEK_DAYS, DayMacros, WeekTotal, week_of, week_total
-from upkeep.services.nutrition_days import NutritionDay, nutrition_days_in
+from upkeep.services.nutrition_days import NutritionDay, nutrition_day, nutrition_days_in
 from upkeep.services.nutrition_plans import PlanView
 from upkeep.storage import db
 
@@ -50,8 +50,7 @@ def macros_of(found: NutritionDay) -> DayMacros:
 
 def day_macros(engine: Engine, user_id: int, local_date: date) -> MacrosDay:
     """The macros of one day (neighbours None at `date.min` / `date.max`)."""
-    with db.read_transaction(engine) as connection:
-        found = nutrition_days_in(connection, user_id, local_date, local_date)[local_date]
+    found = nutrition_day(engine, user_id, local_date)
     previous = None if local_date == date.min else local_date - timedelta(days=1)
     following = None if local_date == date.max else local_date + timedelta(days=1)
     return MacrosDay(macros_of(found), found.plan, found.energy, previous, following)

@@ -13,8 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from upkeep.domain import foods, units
 from upkeep.domain.indicators import monday as monday_of
-from upkeep.domain.indicators import rounded_ratio
-from upkeep.domain.macros import MACROS, DayMacros, percent_tenths
+from upkeep.domain.macros import MACROS, DayMacros, percent, percent_tenths
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.timestamps import parse_day
 from upkeep.services import macros as service
@@ -142,8 +141,8 @@ def day_page(request: Request, day_text: str) -> HTMLResponse:
 
 
 def _percent_text(show: Display, request: Request, judged: Judgement) -> str:
-    percent = rounded_ratio(judged.eaten * 100, judged.target)
-    return requests.text(request, "macros.chart.text", progress=show.plan_progress(judged), percent=percent)
+    whole = percent(judged.eaten, judged.target)
+    return requests.text(request, "macros.chart.text", progress=show.plan_progress(judged), percent=whole)
 
 
 def day_chart(request: Request, view: MacrosDay) -> dict[str, Any]:

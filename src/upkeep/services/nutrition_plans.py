@@ -1,9 +1,10 @@
 """Nutrition plan operations (N4, D-150 to D-152), one transaction each, `user_id`, `today` and
 `now` passed in: the plans page, the form, create (closing an open-ended predecessor), edit, soft
-delete, the plan of a day and the day judged against it. Unknown, foreign or deleted plans raise
+delete, the plan of a day. Unknown, foreign or deleted plans raise
 `NotFoundError`; refused input raises `CatalogError`.
 
-`day_plan`, `active_on` and `plans_between` are the API that G1 (goals) and E1 (energy) reuse.
+`active_on` and `plans_between` are the API that G1 (goals) and E1 (energy) reuse; a day judged
+against its plan is `services/nutrition_days` (D-331, D-320).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from sqlalchemy.engine import Engine
 from upkeep.domain import nutrition_plans as rules
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.errors import NotFoundError
-from upkeep.domain.foods import Amounts, Nutrients
+from upkeep.domain.foods import Nutrients
 from upkeep.domain.nutrition_plans import Judgement, Period
 from upkeep.domain.timestamps import to_text
 from upkeep.storage import db
@@ -193,13 +194,3 @@ def active_on(engine: Engine, user_id: int, day: date) -> PlanView | None:
     """The plan covering `day`, if any."""
     with db.read_transaction(engine) as connection:
         return rules.plan_on(plans_between(connection, user_id, day, day), day)
-
-
-def day_plan(
-    engine: Engine, user_id: int, local_date: date, eaten: Amounts, *, energy: int | None = None
-) -> DayPlanView:
-    """The plan covering `local_date` and `eaten` (the day's totals) judged against it. `energy`,
-    when given, replaces the plan's kcal target (E1: base plus the day's exercise, D-087)."""
-    plan = active_on(engine, user_id, local_date)
-    judged = rules.judge(plan.targets, eaten, energy=energy) if plan is not None else ()
-    return DayPlanView(plan, judged)

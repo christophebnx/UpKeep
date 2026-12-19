@@ -21,9 +21,18 @@ WEEK_DAYS = 7
 def percent_tenths(eaten: int, target: int) -> int:
     """`eaten` / `target` in tenths of a percent, half up (1 800 / 2 500 → 720). A target of 0 cannot
     exist (`check_value` refuses it): it is a programming error."""
+    return _per(eaten, target, 1000)
+
+
+def percent(eaten: int, target: int) -> int:
+    """`eaten` / `target` in whole percent, half up (1 800 / 2 500 → 72): the chart texts."""
+    return _per(eaten, target, 100)
+
+
+def _per(eaten: int, target: int, scale: int) -> int:
     if target <= 0:
         raise ValueError("a target is positive")
-    return rounded_ratio(eaten * 1000, target)
+    return rounded_ratio(eaten * scale, target)
 
 
 def week_of(day: date) -> tuple[date, ...]:

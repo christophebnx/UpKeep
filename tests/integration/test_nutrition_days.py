@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
+from upkeep.domain.nutrition_plans import judge
 from upkeep.services import energy as energy_service
 from upkeep.services import food_log, nutrition_days, nutrition_plans
 from upkeep.services.food_log import QuickInput
@@ -64,3 +65,15 @@ def test_the_day_equals_the_energy_service_and_the_query_count_is_bounded(migrat
         event.remove(migrated_engine, "before_cursor_execute", count)
     assert len(year) == 365 and short == len(counted) and short < 25
     assert week[TODAY].energy == energy_service.day_energy(migrated_engine, USER, TODAY)
+
+
+def test_one_day_equals_the_range_and_the_day_plan(migrated_engine: Engine) -> None:
+    form = PlanForm(None, TODAY.isoformat(), None, {"energy": "2200", "protein": "150"})
+    nutrition_plans.create(migrated_engine, USER, form, NOW)
+    quick(migrated_engine, TODAY, "1800", "120")
+    one = nutrition_days.nutrition_day(migrated_engine, USER, TODAY)
+    assert one == read(migrated_engine, TODAY, TODAY)[TODAY]
+    eaten = food_log.day(migrated_engine, USER, TODAY, TODAY).totals
+    plan = nutrition_plans.active_on(migrated_engine, USER, TODAY)
+    assert one.plan == plan and plan is not None
+    assert one.judgements == judge(plan.targets, eaten, energy=one.energy.target)

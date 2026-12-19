@@ -205,14 +205,13 @@ def test_the_export_holds_quick_entries(migrated_engine: Engine) -> None:
 
 
 def test_goals_home_and_day_panels_follow_a_quick_entry(client: TestClient, migrated_engine: Engine) -> None:
-    from upkeep.services import goal_progress, nutrition_plans
+    from upkeep.services import goal_progress, nutrition_days
 
     before = goal_progress.home_summary(migrated_engine, USER, TODAY).today.eaten.values["energy"]
     client.post(f"/nutrition/{DAY}/rapides", json=LUNCH, headers=HTMX)
     after = goal_progress.home_summary(migrated_engine, USER, TODAY).today.eaten.values["energy"]
     assert after - before == 850
-    view = totals(migrated_engine)
-    judged = nutrition_plans.day_plan(migrated_engine, USER, TODAY, view.totals)
+    judged = nutrition_days.nutrition_day(migrated_engine, USER, TODAY)
     assert judged.plan is None  # no plan covers the day; the call accepts the quick totals unchanged
     page = client.get(f"/nutrition/{DAY}", headers={"accept": "text/html"})
     assert page.status_code == 200
@@ -222,7 +221,7 @@ def test_goals_home_and_day_panels_follow_a_quick_entry(client: TestClient, migr
 def test_a_real_plan_judges_the_quick_entry_and_the_balance_includes_it(
     migrated_engine: Engine,
 ) -> None:
-    from upkeep.services import energy, nutrition_plans
+    from upkeep.services import energy, nutrition_days, nutrition_plans
 
     targets = {"energy": "2 000", "protein": "100", "carbohydrate": "250", "fat": "70"}
     nutrition_plans.create(migrated_engine, USER, nutrition_plans.PlanForm("Plan", DAY, None, targets), NOW)
@@ -231,8 +230,7 @@ def test_a_real_plan_judges_the_quick_entry_and_the_balance_includes_it(
         nutrients={k: v for k, v in LUNCH.items() if k not in ("meal", "label")},
     )
     food_log.add_quick(migrated_engine, USER, TODAY, lunch, NOW, TODAY)
-    view = totals(migrated_engine)
-    judged = nutrition_plans.day_plan(migrated_engine, USER, TODAY, view.totals)
+    judged = nutrition_days.nutrition_day(migrated_engine, USER, TODAY)
     assert judged.plan is not None
     eaten = {j.key: j.eaten for j in judged.judgements}
     assert eaten["energy"] == 850
@@ -240,7 +238,7 @@ def test_a_real_plan_judges_the_quick_entry_and_the_balance_includes_it(
     day = energy.day_energy(migrated_engine, USER, TODAY)
     assert day.plan_base == 2000
     # E1 balance = eaten - expenditure; eaten is the day totals, quick entry included
-    eaten_kcal = view.totals.values["energy"]
+    eaten_kcal = totals(migrated_engine).totals.values["energy"]
     assert eaten_kcal == 850
 
 

@@ -11,6 +11,7 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
+from upkeep.domain import nutrition_plans as plan_rules
 from upkeep.services import (
     body,
     energy,
@@ -122,14 +123,16 @@ def test_the_day_equals_the_nutrition_day_view(client: TestClient, migrated_engi
     view = food_log.day(migrated_engine, USER, DAY, TODAY)
     assert view.totals.incomplete
     target = energy.day_energy(migrated_engine, USER, DAY).target
-    expected = nutrition_plans.day_plan(migrated_engine, USER, DAY, view.totals, energy=target)
+    covering = nutrition_plans.active_on(migrated_engine, USER, DAY)
+    assert covering is not None
+    expected = plan_rules.judge(covering.targets, view.totals, energy=target)
     mine = macros.day_macros(migrated_engine, USER, DAY).day.judgements
-    assert tuple(mine.values()) == expected.judgements
+    assert tuple(mine.values()) == expected
     assert {"energy", "protein", "fat"} == set(mine)
     nutrition = flat(client.get(f"/nutrition/{DAY.isoformat()}", headers=PAGE).text)
     page = flat(client.get(f"/macros/{DAY.isoformat()}", headers=PAGE).text)
     show = Display(load_catalog(CATALOG))
-    for judged in expected.judgements:
+    for judged in expected:
         for text in (show.plan_progress(judged), show.judgement(judged)):
             shown = text.replace(NBSP, " ").replace(SEP, " ")
             assert shown in nutrition, ("nutrition", shown)

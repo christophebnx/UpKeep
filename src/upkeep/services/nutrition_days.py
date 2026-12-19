@@ -1,7 +1,7 @@
 """The judged nutrition days of a range (D-331): each day with its food totals, its energy, the plan
 covering it and the judgement of its nutrients, read once on the caller's connection. The one
-composition G1 (goal adherence) and N7 (macro charts) share; nothing is written or stored
-(invariant 9)."""
+composition G1 (goal adherence), N7 (macro charts) and the day view panels share; nothing is
+written or stored (invariant 9)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 
 import sqlalchemy as sa
+from sqlalchemy.engine import Engine
 
 from upkeep.domain import nutrition_plans as plan_rules
 from upkeep.domain.energy import DayEnergy
@@ -17,6 +18,7 @@ from upkeep.services import energy as energy_service
 from upkeep.services import food_log, nutrition_plans
 from upkeep.services.food_log import DayTotals
 from upkeep.services.nutrition_plans import PlanView
+from upkeep.storage import db
 
 
 @dataclass(frozen=True)
@@ -47,3 +49,9 @@ def nutrition_days_in(
         )
         found[day] = NutritionDay(day, total, days[day], plan, judged)
     return found
+
+
+def nutrition_day(engine: Engine, user_id: int, local_date: date) -> NutritionDay:
+    """One judged day in its own read transaction (the day view panels and the macros day page)."""
+    with db.read_transaction(engine) as connection:
+        return nutrition_days_in(connection, user_id, local_date, local_date)[local_date]
