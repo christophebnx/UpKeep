@@ -2,12 +2,13 @@
 
 # Release 2.3.0 (in progress)
 
-Scope chosen by the user on 2026-12-19: quantities by portion count, in recipes and in the day log. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N6 → R5**. Decision ranges: N6 D-310–D-319, R5 D-320–D-329. Alembic: N6 takes `0012` if it needs one.
+Scope chosen by the user on 2026-12-19: quantities by portion count, in recipes and in the day log, and charts of the macros eaten against the day's targets. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N6 ∥ N7 → R5** (N7 added by the user on 2026-12-19). Decision ranges: N6 D-310–D-319, N7 D-330–D-339, R5 D-320–D-329. Alembic: N6 takes `0012` if it needs one; N7 needs none.
 
 ## N6 — Quantities by portion count
 
 Today a recipe ingredient is typed in grams only (D-140), and a day log entry of a food takes one portion (chip) or grams (D-142, a portion is a display reference). The user wants to count portions (user request, 2026-12-19):
 - **Recipes**: add or edit an ingredient by choosing one of the food's portions and a number of portions (« 2 × 1 œuf », « 1,5 × 1 bol »), as well as by weight; the ingredient's grams are the portion's grams × the count.
+- **Either a count or a weight** (user clarification, 2026-12-19): every quantity entry, recipe ingredient or day entry, is typed either as a number of portions of a chosen portion or as a weight in grams; both modes are offered and switchable in the add and edit forms.
 - **Day log**: when logging or editing a food entry, choose a portion and a number of portions (stepper, step 0,5, start 1; « 3 × 1 tranche »), not only one portion or grams; a portion chip still logs 1 portion in two taps.
 - The grams stay the stored fact used by every total (invariant 7, D-145); the portion and its count are stored for display and editing (« 2 × 1 tranche · 60 g »). Whether a later change of a portion's weight changes past entries and recipes is decided by the architect (default: it does not, the grams are kept) and marked « default, to confirm ».
 
@@ -17,6 +18,19 @@ Done when:
 - A food without portions keeps the grams-only form; recipes still use servings in the day log (unchanged).
 - Export, restore and the round-trip tests include a portion count in a recipe item and in a day entry; an upgrade test covers the migration if there is one.
 - Two taps still log one portion from the day view on a phone.
+
+## N7 — Macro charts: eaten against available
+
+Charts of the macros eaten against what the day allows (user request, 2026-12-19): energy (kcal), protein, carbohydrate and fat, eaten (the day totals, D-145, quick entries included) against the targets of the plan active that day (N4) with the energy target raised by the day's net exercise kcal (E1, D-087).
+- **Day**: for one day, each macro eaten against its target (bar with the target marked, eaten / target and the remaining or excess amount in text); a nutrient with no target shows eaten only; an incomplete total is marked « partiel ».
+- **Week**: for the seven days of a week (Monday to Sunday, D-065 time zone), one chart per macro with a bar per day and the daily target marked, plus the week's total against the sum of the daily targets; navigation to the previous and next week; days without entries are shown empty, not zero, and a day not marked complete (N3) is told apart.
+- A page « Macros » in the « Progression » menu (`web/navigation.py`), also linked from the « Nutrition » day view; Chart.js as on the progress and body pages (D-068, the shared `web/charts` JSON builder, CSP unchanged), with the same accessible data table under each chart.
+
+Done when:
+- With a plan of 2 200 kcal / 150 g protein and a day of 1 800 kcal / 120 g protein plus a 300 kcal session, the day chart shows 1 800 against 2 500 kcal and 120 against 150 g, with « 700 kcal restantes »-style texts (thousands separator, D-200).
+- The week chart shows seven days, the week totals against the sum of targets, and moves between weeks; a day without a plan shows eaten only.
+- Numbers match the « Nutrition » day view and the plan panel exactly (one computation, invariant 2); the page renders in under 1 s for a year of data.
+- Browser checks at 360 px and 1280 px; tests for the chart JSON and the empty, partial and no-plan cases.
 
 ## R5 — Release 2.3.0
 
