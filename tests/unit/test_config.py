@@ -337,9 +337,10 @@ def test_a_bad_aiport_section_is_refused(tmp_path: Path, values: dict[str, str |
         load_settings(with_secret(tmp_path, aiport(**values)))
 
 
-def test_a_missing_key_names_the_secret_and_never_a_value(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match="'AIPORT_API_KEY'") as caught:
-        load_settings(with_secret(tmp_path, AIPORT, "OTHER=aip_hidden\n"))
-    assert "aip_hidden" not in str(caught.value)
-    with pytest.raises(ConfigError, match="'AIPORT_API_KEY'"):
-        load_settings(with_secret(tmp_path, AIPORT, "AIPORT_API_KEY=\n"))
+def test_a_section_without_a_key_loads_with_no_key(tmp_path: Path) -> None:
+    """D-270: the key can come from the settings page, so a missing or empty one is not an error."""
+    for secrets in ("OTHER=aip_hidden\n", "AIPORT_API_KEY=\n"):
+        found = load_settings(with_secret(tmp_path, AIPORT, secrets)).aiport
+        assert found is not None and found.api_key is None
+        assert found.as_defaults().llm_ready is False
+        assert "aip_hidden" not in repr(found)

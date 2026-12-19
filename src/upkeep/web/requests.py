@@ -1,4 +1,4 @@
-"""What every route reads from the application state of a request: the engine, the AI adapter,
+"""What every route reads from the application state of a request: the engine, the aiport runtime,
 the catalog text, and the injected clock in the configured zone (D-065). One place, so a router
 never re-derives them."""
 
@@ -10,6 +10,7 @@ from fastapi import Request
 from sqlalchemy.engine import Engine
 
 from upkeep.domain.sessions import local_start
+from upkeep.services.aiport_settings import AiportRuntime
 from upkeep.services.llm import LlmPort
 
 
@@ -19,10 +20,23 @@ def engine(request: Request) -> Engine:
     return found
 
 
-def llm(request: Request) -> LlmPort | None:
-    """The AI adapter given to `app.create_app`; `None` when no AI is configured."""
-    found: LlmPort | None = request.app.state.llm
+def aiport(request: Request) -> AiportRuntime:
+    """The aiport runtime given to `app.create_app` (effective settings, adapters, A2)."""
+    found: AiportRuntime = request.app.state.aiport
     return found
+
+
+def llm(request: Request) -> LlmPort | None:
+    """The AI adapter of the paired user; `None` when text analysis is not set up."""
+    from upkeep.web.auth import optional_device_user  # auth imports errors, which import this module
+
+    user = optional_device_user(request)
+    return None if user is None else aiport(request).llm(user)
+
+
+def ai_enabled(request: Request) -> bool:
+    """Whether the AI entry points show: false without a paired device (pairing, error pages)."""
+    return llm(request) is not None
 
 
 def text(request: Request, key: str, **params: object) -> str:

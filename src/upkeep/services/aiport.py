@@ -1,6 +1,7 @@
-"""The one HTTP adapter of the AI port (A1, D-162): `POST {base_url}/api/runs` on the user's aiport
-gateway. The only importer of httpx in `src/`. Never retries (only an invalid answer is retried,
-by `services/meal_text`), never logs the key or the text.
+"""The one HTTP adapter of the AI port (A1, A2, D-162): `POST {base_url}/api/runs`, `GET /api/models`
+and `GET /api/stt/profiles` on the user's aiport gateway. The only importer of httpx in `src/`.
+Never retries (only an invalid answer is retried, by `services/meal_text`), never logs the key or
+the text.
 """
 
 from __future__ import annotations
@@ -11,7 +12,9 @@ from collections.abc import Sequence
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from upkeep.domain.aiport_settings import AiportConfig
 from upkeep.services.llm import LlmAnswer, LlmError, LlmMessage
+from upkeep.services.stt import SttProfiles
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +43,40 @@ class _RunResult(BaseModel):
     finish_reason: str | None = None
 
 
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    alias: str
+
+
+class _Models(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    models: list[_Model]
+
+
+class _Limits(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    max_file_bytes: int
+    max_audio_seconds: int
+    timeout_seconds: int
+    media_types: list[str]
+
+
+class _Profile(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    profile: str
+
+
+class _SttProfiles(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    limits: _Limits
+    profiles: list[_Profile]
+
+
 class _ErrorBody(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -59,10 +96,20 @@ class AiportClient:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.model = model
-        self._url = f"{base_url.rstrip('/')}/api/runs"
+        root = base_url.rstrip("/")
+        self._url = f"{root}/api/runs"
+        self._models_url = f"{root}/api/models"
+        self._stt_profiles_url = f"{root}/api/stt/profiles"
         self._timeout = httpx.Timeout(timeout_seconds, connect=min(CONNECT_TIMEOUT_S, timeout_seconds))
         self._api_key = api_key
         self._transport = transport
+
+    @classmethod
+    def from_config(cls, config: AiportConfig) -> AiportClient:
+        """The client of an effective configuration that is `llm_ready` or `stt_ready`."""
+        if not (config.base_url and config.api_key):
+            raise ValueError("an aiport client needs a URL and a key")
+        return cls(config.base_url, config.model or "", config.timeout_seconds, config.api_key)
 
     def __repr__(self) -> str:
         return f"AiportClient(url={self._url!r}, model={self.model!r})"
@@ -74,14 +121,41 @@ class AiportClient:
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": False,
         }
-        headers = {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        }
+        return self._answer(self._call("POST", self._url, body))
+
+    def models(self) -> tuple[str, ...]:
+        """The model aliases granted to the key (`GET /api/models`, no paid run)."""
+        response = self._call("GET", self._models_url, None)
+        try:
+            found = _Models.model_validate_json(response.content)
+        except ValidationError:
+            raise self._failure("ai_failed", 200, None) from None
+        return tuple(model.alias for model in found.models)
+
+    def stt_profiles(self) -> SttProfiles:
+        """The transcription profiles granted to the key and the limits (`GET /api/stt/profiles`)."""
+        response = self._call("GET", self._stt_profiles_url, None)
+        try:
+            found = _SttProfiles.model_validate_json(response.content)
+        except ValidationError:
+            raise self._failure("ai_failed", 200, None) from None
+        limits = found.limits
+        return SttProfiles(
+            limits.max_file_bytes,
+            limits.max_audio_seconds,
+            limits.timeout_seconds,
+            tuple(limits.media_types),
+            tuple(item.profile for item in found.profiles),
+        )
+
+    def _call(self, method: str, url: str, body: dict[str, object] | None) -> httpx.Response:
+        """One request with the bearer key; a `200` response, else an `LlmError`."""
+        headers = {"Authorization": f"Bearer {self._api_key}", "Accept": "application/json"}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         try:
             with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
-                response = client.post(self._url, json=body, headers=headers)
+                response = client.request(method, url, json=body, headers=headers)
         except httpx.TimeoutException:
             raise self._failure("ai_timeout", None, None) from None
         except httpx.TransportError:
@@ -89,7 +163,7 @@ class AiportClient:
         except httpx.HTTPError:
             raise self._failure("ai_failed", None, None) from None
         if response.status_code == 200:
-            return self._answer(response)
+            return response
         raise self._failure(
             _STATUS_CODES.get(response.status_code, "ai_failed"),
             response.status_code,

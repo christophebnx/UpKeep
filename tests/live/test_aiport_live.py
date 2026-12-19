@@ -1,6 +1,7 @@
 """A real aiport gateway (A1, D-162). Never run by default (`-m 'not live'`); reads the variables
 of the user's shell only (`UPKEEP_LIVE_AIPORT_URL`, `UPKEEP_LIVE_AIPORT_MODEL`,
-`UPKEEP_LIVE_AIPORT_KEY`), never a settings or secrets file. Run: `uv run pytest -q -m live tests/live`."""
+`UPKEEP_LIVE_AIPORT_KEY`, optional `UPKEEP_LIVE_AIPORT_STT_PROFILE`), never a settings or
+secrets file. Run: `uv run pytest -q -m live tests/live`."""
 
 from __future__ import annotations
 
@@ -48,3 +49,16 @@ def test_a_real_aiport_reads_a_dictated_session_report() -> None:
     parsed = ai_inputs.ask(_client(), session_report.report_messages(text), session_report.read_report)
     assert len(parsed.value.exercises) == 2
     assert [exercise.set_count for exercise in parsed.value.exercises] == [3, 3]
+
+
+def test_a_real_aiport_lists_the_granted_models() -> None:
+    aliases = _client().models()
+    assert aliases and _env("UPKEEP_LIVE_AIPORT_MODEL") in aliases
+
+
+def test_a_real_aiport_lists_the_stt_profiles_and_limits() -> None:
+    found = _client().stt_profiles()
+    assert found.max_file_bytes > 0 and found.max_audio_seconds > 0 and found.media_types
+    profile = os.environ.get("UPKEEP_LIVE_AIPORT_STT_PROFILE")
+    if profile:
+        assert profile in found.profiles

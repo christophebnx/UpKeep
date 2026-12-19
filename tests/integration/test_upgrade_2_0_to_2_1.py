@@ -33,7 +33,7 @@ from upkeep.storage import backup, db, migrate, schema
 from upkeep.storage import export as contents
 
 TWO_ZERO_HEAD = "0008"
-TWO_ONE_HEAD = "0010"
+TWO_ONE_HEAD = "0011"  # the head the upgrade reaches (0010 shipped in 2.1.0, 0011 adds aiport_setting)
 SETTINGS = """\
 server:
   host: "0.0.0.0"
@@ -97,8 +97,8 @@ def _rows(path: Path) -> dict[str, list[tuple[object, ...]]]:
 
 def _assert_2_0_rows_kept(before: dict[str, list[tuple[object, ...]]], after_path: Path) -> None:
     after = _rows(after_path)
-    assert set(after) == set(before) | {"quick_entry"}
-    assert after["quick_entry"] == []
+    assert set(after) == set(before) | {"quick_entry", "aiport_setting"}
+    assert after["quick_entry"] == [] and after["aiport_setting"] == []
     for name, rows in before.items():
         if name == "raw_input":  # 0010 appends `session_id`, NULL on every 2.0 (meal) row
             assert after[name] == [(*row, None) for row in rows]

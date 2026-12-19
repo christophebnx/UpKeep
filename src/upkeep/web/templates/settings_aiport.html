@@ -1,0 +1,24 @@
+{# aiport settings (docs/ui-spec.md "A2 — aiport settings"): the connection form, then « Tester la
+   connexion ». Context: page, texts, key_choice, errors, saved, announce, clear_check, timeout_ms. #}
+{% extends "base.html" %}
+{% from "_form_status.html" import form_status %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/aiport.css">{% endblock %}
+{% block content %}
+<p><a class="inline-link" href="/reglages">{{ t("settings.title") }}</a></p>
+<h1>{{ t("aiport_settings.title") }}</h1>
+<div class="aiport-settings">
+  <p class="muted">{{ t("aiport_settings.intro") }}</p>
+  {% include "settings_aiport_form.html" %}
+  <section class="section" id="aiport-test" aria-labelledby="aiport-test-titre" data-request-scope>
+    {{ form_status() }}
+    <h2 id="aiport-test-titre">{{ t("aiport_settings.check_heading") }}</h2>
+    <p class="muted">{{ t("aiport_settings.check_intro") }}</p>
+    <div class="actions">
+      <button class="button" id="aiport-verifier" type="button" hx-post="/reglages/aiport/verification" hx-target="#aiport-verification" hx-swap="innerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-indicator="#aiport-test" hx-disabled-elt="this">{{ t("aiport_settings.check_button") }}</button>
+    </div>
+    <div role="status"><p class="aiport-check__running muted">{{ t("aiport_settings.check_running") }}</p></div>
+    <div id="aiport-verification" role="status" aria-live="polite"></div>
+  </section>
+</div>
+{% endblock %}

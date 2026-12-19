@@ -57,6 +57,12 @@ def device_user(request: Request) -> int:
     return int(request.state.device.user_id)
 
 
+def optional_device_user(request: Request) -> int | None:
+    """The user id of the paired device, or `None` on a request without one (public pages)."""
+    device = getattr(request.state, "device", None)
+    return None if device is None else int(device.user_id)
+
+
 def unpaired_response(request: Request) -> Response:
     """`303` to the pairing page for a navigation, else `401 not_paired` (`HX-Redirect` for htmx)."""
     if request.method in SAFE_METHODS and wants_page(request):

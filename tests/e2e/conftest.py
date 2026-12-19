@@ -25,6 +25,7 @@ from support.catalog import build_catalog
 
 from upkeep.config import load_settings
 from upkeep.services import devices
+from upkeep.services.aiport_settings import AiportRuntime
 from upkeep.services.llm import LlmPort
 from upkeep.storage import db, migrate
 from upkeep.web.app import create_app
@@ -82,10 +83,14 @@ def live_server(live_app: LiveApp) -> str:
 
 
 def _served(
-    folder: Path, prepare: Callable[[Engine], None] | None = None, llm: LlmPort | None = None
+    folder: Path,
+    prepare: Callable[[Engine], None] | None = None,
+    llm: LlmPort | None = None,
+    aiport: Callable[[Engine], AiportRuntime] | None = None,
 ) -> Iterator[LiveApp]:
     """The app served by uvicorn on a free loopback port, on a new migrated database in `folder`
-    (`prepare` runs on it before the server starts; `llm` is the AI port of A1, none by default)."""
+    (`prepare` runs on it before the server starts; `llm` is the AI port of A1, none by default;
+    `aiport` builds the A2 runtime on the engine, in place of `llm`)."""
     settings_path = folder / "settings.yaml"
     settings_path.write_text(SERVER_SETTINGS.format(port=_free_port()), encoding="utf-8")
     settings = load_settings(settings_path)
@@ -94,7 +99,14 @@ def _served(
     migrate.upgrade_to_head(engine)
     if prepare is not None:
         prepare(engine)
-    app = create_app(settings, engine, clock=lambda: datetime.now(UTC), run_scheduler=False, llm=llm)
+    app = create_app(
+        settings,
+        engine,
+        clock=lambda: datetime.now(UTC),
+        run_scheduler=False,
+        llm=llm,
+        aiport=aiport(engine) if aiport is not None else None,
+    )
     config = uvicorn.Config(app, host="127.0.0.1", port=settings.server.port, log_config=None, lifespan="on")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)

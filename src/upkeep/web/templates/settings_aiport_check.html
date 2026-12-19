@@ -1,0 +1,14 @@
+{# The result of « Tester la connexion »: two lines, the outcome as words (docs/ui-spec.md "A2").
+   Context: report, model, profile, seconds. #}
+{% set MESSAGES = {"ok": "aiport_settings.check.ok", "stt_ok": "aiport_settings.check.stt_ok", "wrong_key": "aiport_settings.check.wrong_key", "unknown_alias": "aiport_settings.check.unknown_alias", "unknown_profile": "aiport_settings.check.unknown_profile", "unreachable": "aiport_settings.check.unreachable", "timeout": "aiport_settings.check.timeout", "busy": "aiport_settings.check.busy", "failed": "aiport_settings.check.failed", "incomplete": "aiport_settings.check.incomplete", "no_profile": "aiport_settings.check.no_profile", "not_run": "aiport_settings.check.not_run"} %}
+{% macro line(label_key, outcome, ok_key) -%}
+{% set failed = outcome not in ("ok", "no_profile", "not_run") %}
+<li data-outcome="{{ outcome }}"{% if failed %} role="alert"{% endif %}>
+  <span class="aiport-check__label">{{ t(label_key) }}</span>
+  <span class="aiport-check__message">{{ t(MESSAGES[ok_key if outcome == "ok" else outcome], model=model, profile=profile, seconds=seconds) }}</span>
+</li>
+{%- endmacro %}
+<ul class="aiport-check">
+  {{ line("aiport_settings.check.llm_label", report.llm, "ok") }}
+  {{ line("aiport_settings.check.stt_label", report.stt, "stt_ok") }}
+</ul>

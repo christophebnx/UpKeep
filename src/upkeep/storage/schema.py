@@ -619,3 +619,19 @@ app_setting = sa.Table(
     _text("value"),
     sa.UniqueConstraint("user_id", "key"),
 )
+
+aiport_setting = sa.Table(
+    "aiport_setting",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("base_url", nullable=True),
+    _text("model", nullable=True),
+    _text("api_key", nullable=True),
+    _int("timeout_seconds"),
+    _text("stt_profile", nullable=True),
+    _text("stt_language", nullable=True),
+    _text("updated_at"),
+    sa.UniqueConstraint("user_id"),
+    sa.CheckConstraint("timeout_seconds IS NULL OR timeout_seconds BETWEEN 5 AND 300", name="timeout_range"),
+)

@@ -9,14 +9,14 @@ Built like 2.1.0: one sub-session per milestone, coordinated by the main session
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | U2 Grouped navigation menus | in progress | | Sub-session, branch `claude/upkeep-u2` |
-| A2 aiport settings screen | in progress | | Sub-session, branch `claude/upkeep-a2` |
+| A2 aiport settings screen | done | 2ed8141 | Built in sub-session (branch `claude/upkeep-a2`): « Réglages » → « aiport » (`/reglages/aiport`): URL, key (write-only), LLM alias, STT profile and language, timeout, stored in `aiport_setting` (revision `0011`), database wins field by field over the file and `.env`; « Tester la connexion » (`GET /api/models`, `GET /api/stt/profiles`, no paid run); applied without restart (`AiportRuntime`). D-270–D-275.<br>Merged with L7 (additive conflicts in CHANGELOG, decisions, ui-spec, fr.json). Tests after merge: green; ruff clean; duplicate-code 10/10.<br>For S1: `services/stt.py` (`SttProfiles`, `SttPort.stt_profiles()`), `AiportRuntime.stt(user_id)`; the multipart upload goes in `services/aiport.py`. |
 | L7 Log a session after the fact | done | 2c425b4 | Built in sub-session (branch `claude/upkeep-l7`): « Saisir une séance passée » (`/seance-passee`) from home and history; a past session is inserted closed with the chosen times (`services/sessions.record_session_in`, shared with the dictated report), then filled in a « past mode » of the session page; « Ajouter des séries » on a closed summary. No revision. D-280–D-286.<br>Tests: 5105 passed, 346 skipped; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: « Ajouter des séries » on every closed session; a session crossing midnight refused; date defaults to yesterday. |
 | S1 Speech-to-text from an audio file | todo | | After A2 |
 | R4 Release 2.2.0 | todo | | |
 
 ## Release 2.1.0 (done, user request 2026-12-17)
 
-Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-229, N5 D-230–D-239, R3 D-240–D-249, audit fixes D-250–D-259. Alembic: next free revision `0011`.
+Built like 2.0.0: one sub-session per milestone, coordinated by the main session (rules below). Decision ranges: U1 D-200–D-209, V1 D-210–D-229, N5 D-230–D-239, R3 D-240–D-249, audit fixes D-250–D-259. Alembic: next free revision `0011` (2.2.0: `0011` taken by A2).
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|

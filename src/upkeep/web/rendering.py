@@ -10,6 +10,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from upkeep.web import requests
 from upkeep.web.display import Display
 from upkeep.web.locale import Catalog
 
@@ -36,5 +37,6 @@ def render(
 ) -> HTMLResponse:
     """Render `template` with `context` (plus `request`) into an HTML response."""
     environment: Environment = request.app.state.templates
-    page = environment.get_template(template).render({"request": request, **(context or {})})
+    values = {"ai_enabled": requests.ai_enabled(request), "request": request, **(context or {})}
+    page = environment.get_template(template).render(values)
     return HTMLResponse(page, status_code=status)
