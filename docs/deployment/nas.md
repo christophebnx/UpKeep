@@ -1,6 +1,6 @@
 # Install and update on the Synology NAS (LAN only)
 
-Target: Synology DS224+ on DSM 7.2, the app reachable from the home network only (D-013, D-024). No Docker, no reverse proxy, no certificate, no router port forward. Design: `docs/architecture/2026-11-03-l1b-auth-and-deployment.md` and `docs/architecture/2026-11-03-l6-operations.md` (names amended by D-090); decisions D-038, D-049, D-051, D-052, D-074, D-075. Written for `upkeep 2.1.0`, a from-scratch install: the app starts empty, you create your exercises and templates in it (D-083).
+Target: Synology DS224+ on DSM 7.2, the app reachable from the home network only (D-013, D-024). No Docker, no reverse proxy, no certificate, no router port forward. Design: `docs/architecture/2026-11-03-l1b-auth-and-deployment.md` and `docs/architecture/2026-11-03-l6-operations.md` (names amended by D-090); decisions D-038, D-049, D-051, D-052, D-074, D-075. Written for `upkeep 2.2.0`, a from-scratch install: the app starts empty, you create your exercises and templates in it (D-083).
 
 Each step ends with a **Check**: a command and the output to expect. Commands run over SSH as the dedicated user unless stated otherwise. Paths below assume the volume `/volume1`; adapt if yours differs.
 
@@ -87,9 +87,9 @@ calendar:
 
 `public_host` must be exactly the host name typed in the browser: other `Host` headers are refused, and the device cookie is bound to that name. `time_zone` gives each session its local date and the times shown on its pages; it does not depend on the NAS's own zone (D-065). Write booleans as `true` / `false`. Duplicate keys, unknown keys and wrong types stop the command with an error.
 
-Optional: to describe meals as text or dictate a session report (the keyboard microphone types the text; no audio is sent), connect aiport on the page « Réglages » → « aiport » (`/reglages/aiport`): address, model alias, API key, timeout, then « Tester la connexion ». Changes apply at once, without a restart. The page values win, field by field, over the optional defaults in the `aiport:` section of `config.yaml` (`base_url`, `model`, `timeout_seconds`, `api_key_secret`) and the `.env` key (`AIPORT_API_KEY=…`), which stay supported. The key entered on the page is stored in the database: it is in the daily snapshot backups, not in the exports. Without usable settings (address, model, key) the feature is absent. See `config.example.yaml`.
+Optional: to describe meals as text or dictate a session report (the keyboard microphone types the text; the voice memo import below is the only audio sent), connect aiport on the page « Réglages » → « aiport » (`/reglages/aiport`): address, model alias, API key, timeout, then « Tester la connexion ». Changes apply at once, without a restart. The page values win, field by field, over the optional defaults in the `aiport:` section of `config.yaml` (`base_url`, `model`, `timeout_seconds`, `api_key_secret`) and the `.env` key (`AIPORT_API_KEY=…`), which stay supported. The key entered on the page is stored in the database: it is in the daily snapshot backups, not in the exports. Without usable settings (address, model, key) the feature is absent. See `config.example.yaml`.
 
-With a dictation (STT) profile and language set on the same page, the meal and session text pages also offer « Importer un mémo vocal »: the user picks an audio file (an iPhone Voice Memo), aiport transcribes it and the text lands in the field. The file limit is aiport's own, at most 25 MiB in Upkeep. The audio is forwarded then dropped: Upkeep never stores it. The first install of this feature adds the `python-multipart` dependency: `uv run upkeep update` runs `uv sync`, which pulls it.
+With a dictation (STT) profile set on the same page (the language is optional), the meal and session text pages also offer « Importer un mémo vocal »: the user picks an audio file (an iPhone Voice Memo), aiport transcribes it and the text lands in the field. The file limit is aiport's own, at most 25 MiB in Upkeep. The audio is forwarded then dropped: Upkeep never stores it. The first install of this feature adds the `python-multipart` dependency: `uv run upkeep update` runs `uv sync`, which pulls it.
 
 **Check**: `grep -E '^ +(host|public_host|data_dir):' config.yaml` → the three values above.
 
@@ -101,7 +101,7 @@ uv sync --frozen
 .venv/bin/upkeep migrate --config config.yaml
 ```
 
-**Check**: `upkeep 2.1.0` (or the current version), then `database /volume1/upkeep/data/upkeep.sqlite at revision 0010` (or the current head). Nothing else is printed: the database is empty (no exercise, no template). Create your exercises and templates in the app once it runs (section 9).
+**Check**: `upkeep 2.2.0` (or the current version), then `database /volume1/upkeep/data/upkeep.sqlite at revision 0011` (or the current head). Nothing else is printed: the database is empty (no exercise, no template). Create your exercises and templates in the app once it runs (section 9).
 
 ## 7. Start at boot
 
@@ -169,7 +169,7 @@ cd /volume1/upkeep/upkeep
 
 It refuses to run unless the clone is on `main` with no local changes (`config.yaml` and the data folder do not count), then pulls, runs `uv sync --frozen`, migrates the database (after a backup when a revision is pending), and asks the supervisor to restart on the new code. When the pull brings nothing new it prints `already up to date; checking dependencies and database` and still runs the sync, the migration and the restart (D-052). If a step fails, it prints the step and its output, exits with code 1, and does not restart: the running server keeps its code. **Fix the cause and run `upkeep update` again**: the rerun completes the sync and the migration even though the code is already pulled, then restarts the server.
 
-From 2.0.0 to 2.1.0 the update applies two revisions, `0009` (quick entries) and `0010` (session reports), after the backup; every 2.0.0 row is kept and nothing needs re-entering (tested by `tests/integration/test_upgrade_2_0_to_2_1.py`).
+From 2.0.0 to 2.1.0 the update applies two revisions, `0009` (quick entries) and `0010` (session reports), after the backup; every 2.0.0 row is kept and nothing needs re-entering (tested by `tests/integration/test_upgrade_2_0_to_2_1.py`). From 2.1.0 to 2.2.0 it applies one revision, `0011` (the `aiport_setting` table of the « aiport » settings page), after the backup; every 2.1.0 row is kept (tested by `tests/integration/test_upgrade_2_1_to_2_2.py`). The update also installs the new `python-multipart` dependency through `uv sync`. Existing `aiport:` settings and the `.env` key keep working: the page only overrides them, field by field.
 
 **Check**: the last line is `restart requested (supervisor pid N)`; `grep 'supervisor started' /volume1/upkeep/data/logs/upkeep.log | tail -n 1` shows a fresh timestamp after an update.
 
@@ -189,7 +189,7 @@ Attribution (Licence Ouverte / Etalab 2.0), shown by the app on CIQUAL foods and
 
 ## 12. Export the data
 
-A complete copy of every stored fact (archived and deleted items included), to keep or to open in another tool. The JSON file is `format_version` 2 and holds every table of release 2.1.0. It is not a backup: the app cannot be restored from it (section 13 restores a backup).
+A complete copy of every stored fact (archived and deleted items included), to keep or to open in another tool. The JSON file is `format_version` 2 and holds every table of release 2.2.0, the aiport settings without their key. It is not a backup: the app cannot be restored from it (section 13 restores a backup).
 
 - From a browser: « Réglages » (linked from « Progression ») → « Données » → « Exporter en JSON » (one lossless file) or « Exporter en CSV » (a zip with one table per kind of data, for Excel, Numbers or LibreOffice). Safari on the iPhone asks where to save the file (Files).
 - From the NAS, while the server runs:
