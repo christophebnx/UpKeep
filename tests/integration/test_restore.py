@@ -17,7 +17,7 @@ import pytest
 import sqlalchemy as sa
 from support.catalog import build_catalog
 from support.migrations import with_extra_revision
-from support.populated import populate
+from support.populated import AIPORT_KEY_SENTINEL, populate
 
 from upkeep import cli
 from upkeep.cli import main
@@ -155,6 +155,10 @@ def test_restore_on_a_blank_instance_yields_identical_data(
             (past[0],),
         ).fetchall()
         assert completed == [("2026-11-02T17:00:00Z",)]
+        # A2: the aiport setting comes back with its key (the export drops it, the snapshot keeps it)
+        assert connection.execute("SELECT base_url, api_key FROM aiport_setting").fetchall() == [
+            ("http://aiport.test:8080", AIPORT_KEY_SENTINEL)
+        ]
     finally:
         connection.close()
     connection = sqlite3.connect(restored)

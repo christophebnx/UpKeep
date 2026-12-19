@@ -16,7 +16,6 @@ from upkeep.web.rendering import render
 router = APIRouter()
 
 HISTORY = "/historique"
-SECTION = "history"
 
 
 @router.get(HISTORY, response_class=HTMLResponse)
@@ -38,7 +37,6 @@ def show_history(request: Request, avant: str | None = None, supprimee: str | No
         "consistency": consistency,
         "deleted": supprimee == "1",
         "title_key": "history.title",
-        "section": SECTION,
     }
     return render(request, "history.html", context)
 

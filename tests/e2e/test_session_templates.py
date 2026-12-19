@@ -71,9 +71,7 @@ def big_menu(live_app: LiveApp) -> int:
 def test_template_pages_render_clean(watched: Watched, live_app: LiveApp) -> None:
     page = watched.page
     page.goto(live_app.url + "/seances-types")
-    expect(page.get_by_role("link", name=TEXT("nav.templates"), exact=True)).to_have_attribute(
-        "aria-current", "page"
-    )
+    expect(page.locator('.site-nav__link[href="/seances-types"]')).to_have_attribute("aria-current", "page")
     expect(page.locator(".template-row").first).to_be_visible()
     assert_clean(watched)
     page.goto(f"{live_app.url}/seances-types/{template_id(live_app, LONGEST)}")
@@ -93,11 +91,13 @@ def test_template_pages_render_clean(watched: Watched, live_app: LiveApp) -> Non
     assert_clean(watched)
 
 
-def test_nav_has_three_links_that_fit_on_the_phone(watched: Watched, live_server: str) -> None:
+def test_sport_menu_links_are_large_and_under_the_brand(watched: Watched, live_server: str) -> None:
+    """U2: the three catalog links of the former header now sit in the « Sport » menu."""
     page = watched.page
     page.goto(live_server + "/seances-types")
     brand = page.locator(".brand").bounding_box()
     assert brand is not None
+    page.locator(".site-nav__summary", has_text=TEXT("nav.menu.sport")).click()
     for key in ("nav.exercises", "nav.variables", "nav.templates"):
         box = page.get_by_role("link", name=TEXT(key), exact=True).bounding_box()
         assert box is not None and box["height"] >= 48

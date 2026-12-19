@@ -1,11 +1,15 @@
 """A real aiport gateway (A1, D-162). Never run by default (`-m 'not live'`); reads the variables
 of the user's shell only (`UPKEEP_LIVE_AIPORT_URL`, `UPKEEP_LIVE_AIPORT_MODEL`,
-`UPKEEP_LIVE_AIPORT_KEY`, optional `UPKEEP_LIVE_AIPORT_STT_PROFILE`), never a settings or
-secrets file. Run: `uv run pytest -q -m live tests/live`."""
+`UPKEEP_LIVE_AIPORT_KEY`, optional `UPKEEP_LIVE_AIPORT_STT_PROFILE` and
+`UPKEEP_LIVE_AIPORT_STT_AUDIO`), never a settings or secrets file.
+Run: `uv run pytest -q -m live tests/live`."""
 
 from __future__ import annotations
 
+import io
 import os
+import wave
+from pathlib import Path
 
 import pytest
 
@@ -62,3 +66,29 @@ def test_a_real_aiport_lists_the_stt_profiles_and_limits() -> None:
     profile = os.environ.get("UPKEEP_LIVE_AIPORT_STT_PROFILE")
     if profile:
         assert profile in found.profiles
+
+
+def _silent_wav() -> bytes:
+    """One second of 16 kHz mono silence, generated here (no binary fixture)."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16000)
+        out.writeframes(b"\0\0" * 16000)
+    return buffer.getvalue()
+
+
+def test_a_real_aiport_transcribes_a_memo() -> None:
+    profile = _env("UPKEEP_LIVE_AIPORT_STT_PROFILE")
+    client = _client()
+    limits = client.stt_profiles()
+    audio_path = os.environ.get("UPKEEP_LIVE_AIPORT_STT_AUDIO")
+    if audio_path:
+        audio, media_type = Path(audio_path).read_bytes(), "audio/mp4"
+    else:
+        audio, media_type = _silent_wav(), "audio/wav"
+    result = client.transcribe(audio, media_type, profile, None, limits.timeout_seconds)
+    assert isinstance(result.text, str)
+    if audio_path:
+        assert result.text.strip()

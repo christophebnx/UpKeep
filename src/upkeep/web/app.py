@@ -39,6 +39,7 @@ from upkeep.web.routes import (
     session_text,
     sessions,
     variables,
+    voice_memo,
 )
 from upkeep.web.routes import settings as settings_routes
 from upkeep.web.security import SecurityMiddleware
@@ -92,6 +93,7 @@ def create_app(
     app.include_router(food_log.router)
     app.include_router(meal_text.router)
     app.include_router(session_text.router)
+    app.include_router(voice_memo.router)
     app.include_router(nutrition_plans.router)
     app.include_router(exclusions.router)
     app.include_router(session_templates.router)

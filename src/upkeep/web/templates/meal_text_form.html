@@ -1,12 +1,11 @@
 {# The capture form (docs/ui-spec.md "A1 — Capture"): text, day, meal. The AI call lasts seconds, so
    the request carries a long timeout and the form shows its loading text while it runs. #}
 {% from "_form_status.html" import form_status %}
-{% from "_fields.html" import described, dictation_textarea, field_error, oob_announce %}
+{% from "_fields.html" import described, field_error, oob_announce %}
 <form id="texte-formulaire" class="form" hx-post="/repas-texte" hx-target="this" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-disabled-elt="#texte-formulaire button">
   {{ form_status() }}
-  <div class="field">
-    {{ dictation_textarea("texte-saisie", "text", values.text, t("meal_text.text_label"), t("meal_text.text_hint"), errors) }}
-  </div>
+  {% set subject = "meal" %}
+  {% include "voice_memo_text.html" %}
   <div class="field">
     <label class="field__label" for="texte-date">{{ t("food_log.date_label") }}</label>
     <input class="input" id="texte-date" name="local_date" type="date" value="{{ values.local_date }}" required{{ described("texte-date", errors, hint=false) }}>

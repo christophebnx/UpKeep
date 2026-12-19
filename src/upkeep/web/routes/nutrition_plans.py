@@ -27,7 +27,6 @@ from upkeep.web.rendering import render
 
 router = APIRouter()
 
-SECTION = "nutrition"
 PLANS = "/plans"
 TEXT_MAX = 200
 FORM_ID = "plan-formulaire"
@@ -120,7 +119,7 @@ def _typed_start(request: Request, texts: dict[str, Any]) -> date:
 def plans_page(request: Request, supprime: str | None = None) -> HTMLResponse:
     """The plans: current, upcoming, past (`?supprime=1`: the delete notice)."""
     page = service.plans_page(requests.engine(request), device_user(request), requests.today(request))
-    context = {"page": page, "deleted": supprime == "1", "title_key": "plans.title", "section": SECTION}
+    context = {"page": page, "deleted": supprime == "1", "title_key": "plans.title"}
     return render(request, "plans.html", context)
 
 
@@ -130,7 +129,7 @@ def new_plan(request: Request, debut: str | None = None) -> HTMLResponse:
     start = parse_day(debut or "") or requests.today(request)
     view = service.new_form(requests.engine(request), device_user(request), start)
     context = _form_context(request, None, _texts_of(request, None, view), view)
-    context.update({"title_key": "plan.new_title", "section": SECTION})
+    context.update({"title_key": "plan.new_title"})
     return render(request, "plan_new.html", context)
 
 
@@ -154,7 +153,7 @@ def plan_page(request: Request, plan_id: RowId) -> HTMLResponse:
     """A plan: its form (edit mode) and the delete section."""
     plan = service.get(requests.engine(request), device_user(request), plan_id)
     context = _form_context(request, plan, _texts_of(request, plan, None), None)
-    context.update({"title_key": "plan.edit_title", "section": SECTION})
+    context.update({"title_key": "plan.edit_title"})
     return render(request, "plan.html", context)
 
 

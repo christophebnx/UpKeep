@@ -283,6 +283,8 @@ Strings (`web/locales/fr.json`; typographic apostrophes; a no-break space U+00A0
 
 ### L2 — Header and navigation (`templates/base.html`)
 
+Navigation lists: superseded by « U2 — Header menus ».
+
 Task: reach the two catalog sections from any page, and know where one is. Decision: which section. Information: the section names and the current one.
 
 ```
@@ -295,7 +297,7 @@ Task: reach the two catalog sections from any page, and know where one is. Decis
 ```
 
 - `<header class="site-header">` keeps its full-width surface and divider; its content moves into `<div class="site-header__inner">` with `max-width: var(--content-max)`, `margin-inline: auto` and `padding-inline: var(--page-padding)` (the header itself loses its padding), so brand and `<main>` content share the same left edge at every width (browser check: equal `left` at 1280 px).
-- The `nav` block is filled on every protected page by one include `_nav.html` (home included: pairing lands on `/`, which must reach the catalog; on home no link is current, the brand carries `aria-current`); pairing and error pages leave it empty (no `<nav>` rendered). Two links (three from L3: L3 — Header and navigation) in a `<ul class="site-nav__list">` (flex, gap `--target-gap`): « Exercices » → `/exercices`, « Variables » → `/variables`. The page passes `section` (`exercises` / `variables`); the matching link gets `aria-current="page"` on its list page **and** its detail / form pages.
+- The `nav` block is filled on every protected page by one include `_nav.html` (home included: pairing lands on `/`, which must reach the catalog; on home no link is current, the brand carries `aria-current`); pairing and error pages leave it empty (no `<nav>` rendered). Two links (three from L3: L3 — Header and navigation) in a `<ul class="site-nav__list">` (flex, gap `--target-gap`): « Exercices » → `/exercices`, « Variables » → `/variables`. The matching link gets `aria-current="page"` on its list page **and** its detail / form pages (since U2 the current link comes from the path, not from a `section` key: see « U2 — Grouped navigation menus »).
 - Link look: `--text-md` weight 600, text colour, no underline, `min-height: var(--target-min)`, `display: inline-flex; align-items: center`; padding-inline 0 below 40rem (the text is wider than 48 px; this keeps brand + two links within 360 px), `--space-2` from 40rem. Current link: `--color-accent` text and a 3 px `--color-accent` bottom border (inset `box-shadow`, no layout shift): colour plus bar, never colour alone. Hover: underline.
 - Fit at 360 px (L2; replaced from L3 by the two-row phone header, L3 — Header and navigation): brand ≈ 150 px + 8 + « Exercices » ≈ 80 + 8 + « Variables » ≈ 75 = 321 px of the 328 px available. `.site-header__inner` is `flex-wrap: wrap` with `justify-content: space-between`, so a wider system font drops the nav to a second 48 px row, left aligned, instead of scrolling horizontally.
 - Tab order: skip link, brand, « Exercices », « Variables » (« Séances types » from L3), main.
@@ -802,6 +804,8 @@ Typographic apostrophes (’); a no-break space (U+00A0) before « : », « ? »
 Problem codes are the domain's (`domain/catalog`, `domain/units`): the developer uses exactly these codes; a code without a key renders the key (D-036), and the "every `t()` key exists" test covers templates. Tab titles: `exercises.title`, `exercise.new_title`, `variables.title`, `variable.new_title`; detail pages use the exercise name / variable label as `{page}` (base template accepts a ready text as well as a key).
 
 ### L3 — Header and navigation (`templates/_nav.html`, `base.css`, `components.css`)
+
+Superseded by « U2 — Header menus ».
 
 Task: reach the three management sections from any page. (Phone layout replaced from L5 by three rows: L5 — Tokens, components and header.) A third link « Séances types » → `/seances-types` (`section = "templates"`, `aria-current` on the list, new, and detail pages) does not fit beside the brand at 360 px: brand ≈ 150 + « Exercices » ≈ 80 + « Variables » ≈ 75 + « Séances types » ≈ 115 + 3 × 8 = 444 px for 328 px.
 
@@ -1503,6 +1507,8 @@ Removed: `home.empty_title`, `home.empty_text` (L1a placeholder). Implementation
 
 ### L5 — Tokens, components and header (`tokens.css`, `components.css`, `_nav.html`)
 
+The header part is superseded by « U2 — Header menus »; token added by U2: `--z-nav-panel: 10` (nav panel stacking).
+
 Design reasons: design note `docs/architecture/2026-11-03-l5-tracking.md`, "UI design". No new breakpoint.
 
 New tokens (chart series; each ≥ 4.5:1 on bg and surface, so text-grade and above the 3:1 non-text rule):
@@ -1542,7 +1548,7 @@ Series *i* always pairs colour `--chart-{i}` with a shape (Chart.js `pointStyle`
 - Below 40rem: `.site-nav` takes its own row (`flex-basis: 100%`, L3) and is a column of the two lists, each a 48 px row, gap `--space-4` between links (row 2: 80 + 16 + 95 = 191 px; row 3: 302 px, of 328). Each list keeps `flex-wrap: wrap` (a very wide font adds a row, never a horizontal scroll). Header height on the phone: 145 px (3 × 48 + divider), not sticky; nothing fixed at the bottom of the screen.
 - From 40rem: brand left, both lists on one row on the right, `--space-6` between the lists, `--target-gap` between links, links padded `--space-2`; ≈ 715 px in all, so one row from ≈ 760 px; below that the header wraps the whole nav to a second row (L2 fallback).
 - `aria-current="page"`: « Historique » on `/historique` and on a closed session's page (the history detail); « Progression » on `/progression` and `/progression/{id}`; nothing on `/reglages`, home and an open session.
-- Home (L4 resume state): `.main--nav` becomes `min-height: calc(100dvh - 3 * var(--target-min) - 1px)` below 40rem.
+- Home (L4 resume state): `.main--nav` becomes `min-height: calc(100dvh - 3 * var(--target-min) - 1px)` below 40rem. Since U2 (one row of four menus under the brand, header 97 px at 360 px) it is `calc(100dvh - 2 * var(--target-min) - 1px)` again (R4).
 - Tab order: skip link, brand, « Historique », « Progression », « Exercices », « Variables », « Séances types », main.
 
 ### L5 — History (`GET /historique`, `templates/history.html`, `templates/history_page.html`)
@@ -2103,6 +2109,8 @@ Design reasons, wireframes at 360 and 1280 px, states and focus: design note `do
 
 ### C1 — Header (`templates/_nav.html`)
 
+Superseded by « U2 — Header menus ».
+
 Tracking list gains « Objectifs » → `/objectifs` (`section = "goals"`, `aria-current="page"` on every `/objectifs…` page), after « Progression ». Phone row 2 is about 279 px of 328: one line. Tab order: skip link, brand, Historique, Progression, Objectifs, Exercices, Variables, Séances types, main.
 
 ### C1 — Settings: Profil (`GET /reglages`, `PATCH /reglages/profil`, `templates/settings.html`, `templates/settings_profile.html`)
@@ -2224,10 +2232,16 @@ A pace typed without « : » (« 6 ») is refused with `catalog.error.bad_pace` 
 
 Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`, « UI design ». In roadmap N3 and brief §4.4 / §4.6 / §8: no approval needed. No new dependency, script, colour, token or breakpoint; new files `pages/food_log.css`, `pages/recipes.css`. (This section sits before N1 only to keep parallel edits apart.)
 
-### N3 — Header (`templates/_nav.html`; supersedes the N1 phone header layout)
+### U2 — Header menus (`templates/_nav.html`, `web/navigation.py`; supersedes the N3, N1, B1, L5, L3 and L2 header layouts)
 
-- Tracking list: « Historique », « Progression », « Nutrition » (`/nutrition…`, `section = "nutrition"`), « Objectifs », « Corps » (B1). Merged design, superseding the B1 header where it differs (B1's one-line tracking list at 360 px no longer holds with five links, about 380 px of text for 328): below 40rem the tracking list is **two lines on purpose**, three links then two (`gap: 0 var(--space-2)`, `flex-wrap`, 277 px on line 1), never a horizontal scroll; from 40rem one line with the catalog list. The tab order is unchanged.
-- Catalog list: « Exercices », « Variables », « Séances types », « Aliments », « Recettes » (`/recettes…`, `section = "recipes"`). Below 40rem it is a native `<details class="site-nav__more">` whose `<summary class="site-nav__link">` reads « Catalogue » (one 48 px row); from 40rem the plain list. The `ul` is rendered twice and each copy hidden with `display: none` where it does not apply. Phone header: four 48 px rows (brand, two tracking lines, « Catalogue »), 193 px, not sticky; an open `<details>` adds its five rows below; one row at 1280 px.
+Design reasons and rejected options: `docs/architecture/2026-12-19-u2-grouped-navigation.md`; decisions D-260 to D-264.
+
+- Four native `<details class="site-nav__menu" name="site-nav">` menus, no script, none open on load: « Sport » (Historique, Séances types, Exercices, Variables), « Nutrition » (Journal, Aliments, Recettes, Plans, Exclusions), « Progression » (Progression, Objectifs, Corps), « Config » (Réglages, aiport). The one definition is `navigation.MENUS`; every listed page is two taps away (open a menu, tap a link).
+- Current marking from the path (`navigation.current`, longest prefix), not from a `section` key: the link has `aria-current="page"` (markup `<a class="site-nav__link" href="…" aria-current="page">`), its menu summary gets `site-nav__summary--current` (accent colour and an inset 3 px bottom bar, shown with the menu closed). `/` and unknown paths mark nothing. The open session page counts as Sport / Historique.
+- Phone (below 40rem): the summaries share one row under the brand (`justify-content: space-between`), at `--text-sm` semibold (`--text-base` did not fit 328 px), 48 px high, with a CSS chevron `::after` that turns when open. The nav row has the full gap `--space-2`. Header: two 48 px rows, 97 px at 360 px, not sticky.
+- Panel (`ul.site-nav__panel`): overlays the page, so the page does not move. Phone: `position: absolute` under the nav row, full width, `--color-bg`, 1 px `--color-divider` border, `z-index: var(--z-nav-panel)` (new token, 10). Links are 48 px rows (`padding-inline: var(--space-4)`); the current link has an inset 3 px bar on the inline start.
+- From 40rem: the summaries sit on the brand row after the brand (`--text-md`); each menu is `position: relative` and its panel opens under its summary (`min-width: 12rem`); the last menu's panel is right-aligned so it never overflows.
+- Keyboard and screen reader: Tab reaches the four summaries, then the links of an open menu; Enter / Space toggle. Esc and an outside tap do not close a menu (no script); the summary toggles it. `name="site-nav"` makes menus exclusive in Safari 17.2+ and Chromium 120+; older engines may leave several open (D-262). `layout.nav_label` stays the `nav` label.
 
 ### N3 — Day view (`GET /nutrition[/{date}]`, `GET /nutrition?date=`, `food_log_day.html`, `food_log_meal.html`, `food_log_totals.html`, `food_log_complete.html`)
 
@@ -2256,9 +2270,10 @@ Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`,
 
 | Key | Text |
 |---|---|
-| `nav.nutrition` | Nutrition |
 | `nav.recipes` | Recettes |
-| `nav.catalog` | Catalogue |
+| `nav.menu.sport` / `nav.menu.nutrition` / `nav.menu.progress` / `nav.menu.config` | Sport / Nutrition / Progression / Config (U2) |
+| `nav.journal` / `nav.plans` / `nav.exclusions` | Journal / Plans / Exclusions (U2) |
+| `nav.settings` / `nav.aiport` | Réglages / aiport (U2) |
 | `meal.breakfast` / `.lunch` / `.snack` / `.dinner` | Petit-déjeuner / Déjeuner / Collation / Dîner |
 | `precision.weighed` / `precision.estimated` | Pesé / Estimé |
 | `food_log.title` | Nutrition |
@@ -2364,6 +2379,8 @@ Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`,
 Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-b1-body.md`, « UI design ». Everything here is in roadmap B1 and brief §4.2 / §5: no approval needed. No new dependency, script, colour or breakpoint.
 
 ### B1 — Header (`templates/_nav.html`, `base.css`)
+
+Superseded by « U2 — Header menus ».
 
 Tracking list gains « Corps » → `/corps` (`section = "body"`, `aria-current="page"` on every `/corps…` page), after « Objectifs ». At 360 px the four links total about 299 px of text; below 40rem the tracking list alone uses a column gap of `--space-2` (8 px): 323 px of 328, one line; `flex-wrap: wrap` with no row gap stays as the designed fallback, so a further link (N1) goes to a second 48 px row, never a horizontal scroll. `.main--nav` uses `min-height`. Tab order: skip link, brand, Historique, Progression, Objectifs, Corps, Exercices, Variables, Séances types, main.
 
@@ -2489,6 +2506,8 @@ Typographic apostrophes (’); no-break space before « : » and between a value
 Design reasons, wireframes at 360 and 1280 px, states and focus: design note `docs/architecture/2026-12-16-n1-food-reference.md`, « UI design ». Everything here is in roadmap N1 and brief §4.4 / §5: no approval needed. No new dependency, script, colour, token or breakpoint. Foods pages link `catalog.css` then `pages/foods.css` (the new file); only `foods.css` is new.
 
 ### N1 — Header (`templates/_nav.html`)
+
+Superseded by « U2 — Header menus ».
 
 The catalog list gains « Aliments » → `/aliments` (`section = "foods"`, `aria-current="page"` on every `/aliments…` page), after « Séances types ». At 360 px the catalog row (302 px of 328) cannot take a fourth link: it wraps to a fourth 48 px row (header 193 px, not sticky; L5 `flex-wrap` rule, deterministic). From 40rem about 806 px: one row at 1280 px; below about 850 px the L2 fallback wraps the nav under the brand. Tab order: skip link, brand, Historique, Progression, Objectifs, Exercices, Variables, Séances types, Aliments, main.
 
@@ -3003,7 +3022,7 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 - h1 « Connexion à aiport », muted intro, then `form#aiport-reglages` (`hx-patch`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-disabled-elt` on its buttons; slot first). Fields, in order, all optional (empty = the file default applies): `aiport-url` (`base_url`, `type="url"`), `aiport-modele` (`model`), key group `fieldset#aiport-cle-groupe`, `aiport-profil-stt` (`stt_profile`), `aiport-langue-stt` (`stt_language`), `aiport-delai` (`timeout_seconds`, numeric text). Each hint shows its example and, for the three fields with a file default, « Valeur du fichier : … » or « Aucune valeur dans le fichier. ».
 - Key: write-only, never rendered. Status line « Clé enregistrée. » (database), « Clé du fichier .env utilisée. » (file only) or « Aucune clé. ». With a stored key: radios `key_action` « Garder » (default), « Remplacer », « Effacer » (only then); « Remplacer » reveals `aiport-cle` (`type="password"`, `autocomplete="new-password"`) by CSS `:has()`. No stored key: the password input is shown directly; typing a key means replace. The note on backups is always shown under the group.
 - Saved: slot « Réglages aiport enregistrés. », `#annonce`, key input empty, check result cleared out of band. Refused: `200`, messages under fields, first invalid focused, typed key not re-rendered (D-050). Failure: D-053.
-- « Tester la connexion » (`section[data-request-scope]`, slot first): `POST …/verification`, result in `#aiport-verification` (`role="status"`, always in the page), two lines « Analyse de texte » and « Dictée vocale »; each failure line `role="alert"`. Outcomes: success, wrong key, unknown alias, unknown profile, unreachable host, timeout, busy, unreadable answer, incomplete settings, no profile (neutral). The check uses the saved settings and makes no paid call.
+- « Tester la connexion » (`section[data-request-scope]`, slot first): `POST …/verification`, result in `#aiport-verification` (`role="status"`, always in the page), two lines « Analyse de texte » and « Dictée vocale »; each failure line `role="alert"`. Outcomes: success, wrong key, unknown alias, unknown profile, unreachable host, timeout, busy, unreadable answer, incomplete settings, no profile (neutral); a voice-only setup (URL, key, profile, no alias) shows « incomplete » on the text line and still checks its profile (R4). The check uses the saved settings and makes no paid call.
 - Tab order: back link, URL, alias, key group (radios one stop, then the new key when shown), STT profile, STT language, timeout, « Enregistrer », « Tester la connexion ».
 
 ### A2 — Settings page link (`templates/settings.html`)
@@ -3013,3 +3032,14 @@ Section « aiport » between « Estimation du 1RM » and « Données »: muted i
 ### A2 — Strings (`web/locales/fr.json`)
 
 Added: `settings.aiport_heading`, every `aiport_settings.*` key (`section_intro`, `summary_ready` / `_missing`, `link`, `title`, `intro`, `saved`, `url_*`, `model_*`, `key_*`, `stt_profile_*`, `stt_language_*`, `timeout_*`, `default_value` / `_none`, `check_*`, `check.<outcome>` with outcomes `ok`, `stt_ok`, `wrong_key`, `unknown_alias`, `unknown_profile`, `unreachable`, `timeout`, `busy`, `failed`, `incomplete`, `no_profile`, `not_run`, plus the line labels `check.llm_label` / `check.stt_label`) and the refusal texts `catalog.error.bad_url`, `bad_alias`, `timeout_range`, `bad_language`, `key_required`, `bad_key`. Reused: `action.save`, `form.optional`, `catalog.error.too_long`, `invalid_choice`, `settings.title`. The French texts are the values in `fr.json`.
+
+## S1 — Voice memo import (`/repas-texte`, `/seance-texte`; D-290 to D-295)
+
+Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/architecture/2026-12-19-s1-speech-to-text.md`, « UI design ». Roadmap S1, no approval needed; no new dependency, script, colour, token or breakpoint. The V1 dictation hint stays.
+
+- **Control**: separate form `#memo-formulaire` between the intro and the capture form (never nested), on both pages, absent when no STT profile is set. Status slot first, label « Importer un mémo vocal », native file input (48 px, picker button styled as a secondary button), hint « Fichier audio (m4a, mp3, wav), au plus 25 Mo. Il n’est pas conservé : seul le texte est ajouté ci-dessous. ». No submit button: choosing the file starts the upload (htmx multipart, `ignore:json-enc`).
+- **Loading**: « Transcription en cours. Un long mémo peut prendre plusieurs minutes. Gardez cette page ouverte. » (`role=status`, `.loading`); file input, text field and « Analyser » disabled meanwhile. No spinner.
+- **Success**: the transcription is appended to the text (new line after a typed start), « Transcription ajoutée au texte. Relisez-la avant d’analyser. » in the slot and `#annonce`; focus on the text field. Over 2 000 characters: « Transcription ajoutée, mais le texte dépasse 2 000 caractères. Raccourcissez-le avant d’analyser. ». Date and meal chosen are kept.
+- **Errors** (slot `kind="error"` + `#annonce`, focus on the file input, text untouched, nothing stored): too large with the limit, unsupported format, no or empty file, profile not allowed, file refused, silence (« Aucune parole détectée dans ce mémo. Votre texte n’a pas changé. »), not configured, upload failure (413 / 415 / network / timeout, from the slot `data-message`), and the existing aiport messages (`ai_auth`, `ai_busy`, `ai_unavailable`, `ai_timeout`, `ai_unreachable`, `ai_failed`).
+- **Strings**: `voice_memo.label`, `.hint`, `.size` (« {mebibytes} Mo », the file limit in the hint and errors), `.loading`, `.done`, `.done_too_long`; `ai_input.error.stt_too_large`, `stt_unsupported`, `stt_no_file`, `stt_profile`, `stt_rejected`, `stt_empty`, `stt_not_configured`, `stt_upload_failed`; the table with all texts is in the design note.
+- **Style**: `.memo` and `.input--file` in `components.css`, tokens only; checked at 360 and 1280 px, light and dark, no horizontal scroll with a long file name.

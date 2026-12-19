@@ -1,0 +1,15 @@
+{# The voice memo form (S1, D-294): a sibling of the capture form, never nested. The page wraps it in a
+   `hx-disabled-elt` element (inherited) that also disables the text field and the capture buttons. Choosing a file starts
+   the upload (multipart, not JSON); the answer is this form again, with its slot filled. #}
+{% from "_form_status.html" import form_status %}
+{% set size = show.file_size(voice_memo.max_bytes) %}
+<form id="memo-formulaire" class="memo" hx-post="/memo-vocal" hx-ext="ignore:json-enc" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-include="#texte-saisie" hx-request='{"timeout": {{ voice_memo.timeout_ms }}}' hx-trigger="change from:#memo-fichier">
+  {{ form_status(message or "", kind or "", t("ai_input.error.stt_upload_failed", size=size)) }}
+  <input type="hidden" name="cible" value="{{ voice_memo.subject }}">
+  <div class="field">
+    <label class="field__label" for="memo-fichier">{{ t("voice_memo.label") }}</label>
+    <input class="input input--file" id="memo-fichier" name="file" type="file" accept="{{ voice_memo.accept }}" aria-describedby="memo-aide"{% if kind == "error" %} autofocus{% endif %}>
+    <p id="memo-aide" class="field__hint">{{ t("voice_memo.hint", size=size) }}</p>
+  </div>
+  <p class="loading" role="status">{{ t("voice_memo.loading") }}</p>
+</form>

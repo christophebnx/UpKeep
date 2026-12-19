@@ -1,0 +1,9 @@
+{# The answer of POST /memo-vocal (S1, D-294): the memo form again, on success the text field wrapper
+   out of band with the merged text, and the announcement. #}
+{% from "_fields.html" import oob_announce %}
+{% include "voice_memo_form.html" %}
+{% if merged is not none %}
+{% set oob = true %}{% set subject = voice_memo.subject %}{% set values = {"text": merged} %}
+{% include "voice_memo_text.html" %}
+{% endif %}
+{{ oob_announce(message) }}

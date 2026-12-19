@@ -19,6 +19,7 @@ from upkeep.domain import energy, units
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.sessions import Item, SessionError
 from upkeep.domain.text import is_digits
+from upkeep.domain.vocabulary import SESSION_LOCATIONS
 from upkeep.services import energy as energy_service
 from upkeep.services import sessions
 from upkeep.services.energy import SessionBlock
@@ -243,7 +244,7 @@ def start_session(request: Request, body: StartBody) -> Response:
         )
     except CatalogError as error:
         page = sessions.start_page(requests.engine(request), user)
-        location = body.location if body.location in ("gym", "home") else page.location
+        location = body.location if body.location in SESSION_LOCATIONS else page.location
         errors = _errors(request, error, {}, START_ERROR_ID)
         return render(request, "home_start_form.html", {"page": page, "location": location, "errors": errors})
     return Response(status_code=204, headers={"HX-Redirect": f"{SESSIONS}/{session_id}#{PLAN_ID}"})
@@ -273,7 +274,6 @@ def show_session(
             found,
             closed_notice=terminee == "1",
             page_title=_title(request, found.session.title),
-            section="history",
         )
         context.update(_energy_context(request, session_id))
         return render(request, "session_summary.html", context)

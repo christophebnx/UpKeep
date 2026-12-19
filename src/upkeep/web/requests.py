@@ -10,7 +10,7 @@ from fastapi import Request
 from sqlalchemy.engine import Engine
 
 from upkeep.domain.sessions import local_start
-from upkeep.services.aiport_settings import AiportRuntime
+from upkeep.services.aiport_settings import AiportRuntime, SttSettings
 from upkeep.services.llm import LlmPort
 
 
@@ -32,6 +32,14 @@ def llm(request: Request) -> LlmPort | None:
 
     user = optional_device_user(request)
     return None if user is None else aiport(request).llm(user)
+
+
+def stt(request: Request) -> SttSettings | None:
+    """The transcription settings of the paired user; `None` without a profile or a paired device (S1)."""
+    from upkeep.web.auth import optional_device_user  # auth imports errors, which import this module
+
+    user = optional_device_user(request)
+    return None if user is None else aiport(request).stt(user)
 
 
 def ai_enabled(request: Request) -> bool:

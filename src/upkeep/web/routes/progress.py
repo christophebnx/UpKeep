@@ -26,7 +26,6 @@ from upkeep.web.rendering import render
 
 router = APIRouter()
 
-SECTION = "progress"
 TEXT_MAX = 200
 RM_FORM_IDS = {"n": "rm-n", "weight": "rm-weight", "date": "rm-date"}
 # main series key → (axis key, unit key or None); a duration axis and tooltip read m:ss (D-029)
@@ -61,7 +60,7 @@ def _show(request: Request) -> Display:
 def progress_index(request: Request) -> HTMLResponse:
     """Exercises with history, most recent first."""
     items = progress.progress_index(requests.engine(request), device_user(request))
-    context = {"items": items, "title_key": "progress.title", "section": SECTION}
+    context = {"items": items, "title_key": "progress.title"}
     return render(request, "progress_index.html", context)
 
 
@@ -84,9 +83,7 @@ def exercise_progress(request: Request, exercise_id: RowId) -> HTMLResponse:
     view = progress.exercise_progress(requests.engine(request), device_user(request), exercise_id)
     dates = aligned(view.series)[0]
     chart = {"days": len(dates), "first": dates[0] if dates else "", "last": dates[-1] if dates else ""}
-    context = _rm_context(
-        request, view.rm, view=view, chart=chart, page_title=view.exercise.name, section=SECTION
-    )
+    context = _rm_context(request, view.rm, view=view, chart=chart, page_title=view.exercise.name)
     return render(request, "progress.html", context)
 
 

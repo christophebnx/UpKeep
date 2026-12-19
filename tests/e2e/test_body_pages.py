@@ -5,11 +5,12 @@ and the drawn chart. Skipped when the browser engine is not installed."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import LiveApp
+from conftest import LiveApp, settled
 from playwright.sync_api import Page, expect
 from test_pages import Watched
 from test_variables import WIDER_THAN_VIEWPORT, assert_clean, watched  # noqa: F401
@@ -75,25 +76,19 @@ def test_full_page_is_clean_flagged_and_drawn(watched: Watched, seeded: LiveApp)
         assert_clean(watched)
 
 
-def test_header_tracking_list_fits_and_targets_are_large(watched: Watched, seeded: LiveApp) -> None:  # noqa: F811
+def test_progress_menu_holds_body_and_targets_are_large(watched: Watched, seeded: LiveApp) -> None:  # noqa: F811
     page = watched.page
     page.goto(seeded.url + "/corps")
-    tops = page.evaluate(
-        "() => [...document.querySelectorAll('.site-nav__list--tracking a')]"
-        ".map((a) => Math.round(a.getBoundingClientRect().top))"
-    )
-    # N3 header (docs/ui-spec.md "N3 — Header"): five links; 360 px = three then two, 1280 px = one line
-    width = page.viewport_size["width"] if page.viewport_size else 0
-    if width < 640:
-        assert len(tops) == 5 and len(set(tops[:3])) == 1 and len(set(tops[3:])) == 1, tops
-        assert tops[3] > tops[0], tops
-    else:
-        assert len(set(tops)) == 1, tops
+    # U2 header: the « Progression » menu marks the current section and opens on « Corps »
+    summary = page.locator(".site-nav__summary", has_text=TEXT("nav.menu.progress"))
+    expect(summary).to_have_class(re.compile("site-nav__summary--current"))
+    summary.click()
     heights = page.evaluate(
-        "() => [...document.querySelectorAll('.site-nav__list--tracking a')]"
+        "() => [...document.querySelectorAll('.site-nav__menu[open] .site-nav__link')]"
         ".map((a) => a.getBoundingClientRect().height)"
     )
-    assert min(heights) >= 48, heights
+    assert len(heights) == 3 and min(heights) >= 48, heights
+    expect(page.locator('.site-nav__link[href="/corps"]')).to_have_attribute("aria-current", "page")
     for selector in ("#corps-poids-moins", "#corps-poids-plus", "#corps-enregistrer"):
         box = page.locator(selector).bounding_box()
         assert box is not None and box["height"] >= 48
@@ -127,7 +122,7 @@ def test_refusal_create_and_delete_focus(watched: Watched, seeded: LiveApp) -> N
     expect(page.locator("#mesure-precisions")).not_to_have_attribute("open", "")
     page.locator("#mesure-valeur").fill("abc")
     page.get_by_role("button", name=TEXT("measurement.create")).click()
-    expect(page.locator("#mesure-valeur-erreur")).to_be_visible()
+    settled(page.locator("#mesure-valeur-erreur"))  # the refused form's triggers are bound again
     expect(page.locator("#mesure-valeur")).to_be_focused()
     page.locator("#mesure-valeur").fill("30")
     page.locator("#mesure-precisions summary").click()
@@ -135,6 +130,7 @@ def test_refusal_create_and_delete_focus(watched: Watched, seeded: LiveApp) -> N
     page.get_by_role("button", name=TEXT("measurement.create")).click()
     page.wait_for_url("**/corps?enregistree=body.body_fat")
     page.goto(seeded.url + "/corps/mesures")
-    page.locator("a.row--measurement").first.click()
+    with page.expect_navigation(wait_until="load"):  # htmx bound before « Supprimer »
+        page.locator("a.row--measurement").first.click()
     page.locator("#mesure-supprimer").click()
     expect(page.locator("#mesure-suppression-annuler")).to_be_focused()

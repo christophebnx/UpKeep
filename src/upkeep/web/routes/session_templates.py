@@ -99,7 +99,7 @@ def _list_context(request: Request, show_archived: bool) -> dict[str, Any]:
 def list_templates(request: Request, archivees: str | None = None) -> HTMLResponse:
     """The templates in the order the session start offers them; archived ones apart on demand."""
     context = _list_context(request, archivees == "1")
-    context.update({"title_key": "templates.title", "section": "templates", "focus": None, "announce": None})
+    context.update({"title_key": "templates.title", "focus": None, "announce": None})
     return render(request, "session_templates.html", context)
 
 
@@ -157,7 +157,7 @@ def _form_context(
 def new_template(request: Request) -> HTMLResponse:
     """The create form."""
     context = _form_context(None, _form_values())
-    context.update({"title_key": "template.new_title", "section": "templates"})
+    context.update({"title_key": "template.new_title"})
     return render(request, "session_template_new.html", context)
 
 
@@ -184,7 +184,7 @@ def show_template(request: Request, template_id: RowId) -> HTMLResponse:
     detail = _detail(request, template_id)
     context = _form_context(detail, _form_values(detail))
     context.update(_slots_context(request, detail))
-    context.update({"page_title": detail.draft.name, "section": "templates", "announce": None})
+    context.update({"page_title": detail.draft.name, "announce": None})
     context.update({"archive_focus": None, "oob_state": False})
     return render(request, "session_template.html", context)
 

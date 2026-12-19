@@ -25,7 +25,6 @@ from upkeep.web.rendering import render
 
 router = APIRouter()
 
-SECTION = "body"
 BODY = "/corps"
 MEASUREMENTS = "/corps/mesures"
 TEXT_MAX = 200
@@ -137,7 +136,6 @@ def body_page(request: Request, metrique: str | None = None, enregistree: str | 
         "announce": None,
         "focus": None,
         "title_key": "body.title",
-        "section": SECTION,
     }
     return render(request, "body.html", context)
 
@@ -257,7 +255,6 @@ def _chooser(request: Request, retour: str) -> HTMLResponse:
         "metrics": metrics.of_family(metrics.BODY),
         "retour": retour,
         "title_key": "measurement.new_title",
-        "section": SECTION,
     }
     return render(request, "body_measurement_new.html", context)
 
@@ -284,7 +281,6 @@ def measurements(
         "metrics": metrics.of_family(metrics.BODY),
         "deleted": supprimee == "1",
         "title_key": "body.measurements.title",
-        "section": SECTION,
     }
     return render(request, "body_measurements.html", context)
 
@@ -300,7 +296,7 @@ def new_measurement(request: Request, metrique: str | None = None, retour: str |
     if metric is None:
         return _chooser(request, back)
     context = _form_context(request, metric, None, _texts(None, requests.local_today(request)), back)
-    context.update({"title_key": "measurement.new_title", "section": SECTION})
+    context.update({"title_key": "measurement.new_title"})
     return render(request, "body_measurement_new.html", context)
 
 
@@ -311,7 +307,7 @@ def measurement_page(request: Request, measurement_id: RowId) -> HTMLResponse:
     context = _form_context(
         request, view.metric, view, _texts(view, requests.local_today(request)), MEASUREMENTS
     )
-    context.update({"title_key": "measurement.edit_title", "section": SECTION})
+    context.update({"title_key": "measurement.edit_title"})
     return render(request, "body_measurement.html", context)
 
 

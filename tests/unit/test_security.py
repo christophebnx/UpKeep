@@ -14,6 +14,7 @@ from upkeep.web.security import (
     COMMON_HEADERS,
     HSTS,
     MAX_BODY_BYTES,
+    MAX_UPLOAD_BYTES,
     SecurityMiddleware,
     hostname,
 )
@@ -250,3 +251,59 @@ def test_non_http_scopes_pass_through_untouched() -> None:
     app, sent = _call({"type": "lifespan"})
     assert [scope["type"] for scope, _ in app.calls] == ["lifespan"]
     assert sent == []
+
+
+MULTIPART = (b"content-type", b"multipart/form-data; boundary=x")
+HTMX = (b"hx-request", b"true")
+
+
+def test_the_upload_path_takes_a_large_multipart_body_with_htmx() -> None:
+    chunks: list[Message] = [{"type": "http.request", "body": b"a" * MAX_UPLOAD_BYTES, "more_body": False}]
+    app, sent = _call(_scope("POST", "/memo-vocal", [MULTIPART, HTMX]), chunks)
+    assert _status(sent) == 200
+    assert len(app.calls) == 1
+
+
+def test_the_upload_has_its_own_cap() -> None:
+    chunks: list[Message] = [
+        {"type": "http.request", "body": b"a" * MAX_UPLOAD_BYTES, "more_body": True},
+        {"type": "http.request", "body": b"b", "more_body": False},
+    ]
+    app, sent = _call(_scope("POST", "/memo-vocal", [MULTIPART, HTMX]), chunks)
+    assert _status(sent) == 413 and app.calls == []
+    length = str(MAX_UPLOAD_BYTES + 1).encode()
+    _, sent = _call(_scope("POST", "/memo-vocal", [MULTIPART, HTMX, (b"content-length", length)]))
+    assert _status(sent) == 413
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "with_htmx"),
+    [
+        ("POST", "/memo-vocal", False),
+        ("PUT", "/memo-vocal", True),
+        ("PATCH", "/memo-vocal", True),
+        ("DELETE", "/memo-vocal", True),
+        ("POST", "/memo-vocal/", True),
+        ("POST", "/memo-vocal/x", True),
+        ("POST", "/memo-vocalx", True),
+        ("POST", "/MEMO-VOCAL", True),
+        ("POST", "/repas-texte", True),
+    ],
+)
+def test_multipart_is_refused_everywhere_else(method: str, path: str, with_htmx: bool) -> None:
+    headers = [MULTIPART, *([HTMX] if with_htmx else [])]
+    app, sent = _call(_scope(method, path, headers))
+    assert _status(sent) == 415 and app.calls == []
+
+
+def test_json_on_the_upload_path_keeps_the_small_limit() -> None:
+    _, sent = _call(
+        _scope("POST", "/memo-vocal", [JSON_TYPE, (b"content-length", str(MAX_BODY_BYTES + 1).encode())])
+    )
+    assert _status(sent) == 413
+
+
+def test_the_upload_keeps_the_origin_check() -> None:
+    headers = [MULTIPART, HTMX, (b"sec-fetch-site", b"cross-site")]
+    app, sent = _call(_scope("POST", "/memo-vocal", headers))
+    assert _status(sent) == 403 and app.calls == []

@@ -281,7 +281,9 @@ def test_the_quick_form_renders_clean(watched: Watched, food_app: LiveApp) -> No
     page.locator("#rapide-dinner-energie").fill("600")
     page.locator("#rapide-dinner-confirmer").click()
     expect(page.locator("#repas-dinner")).to_contain_text("Saisie rapide")
+    expect(page.locator(".htmx-added, .htmx-settling")).to_have_count(0)  # the meal swap settled
     check_page(watched)
-    page.locator("#repas-dinner details.entry summary").last.click()  # the edit form
+    # the edit form loads on « toggle once », a trigger bound when the swap above settled
+    page.locator("#repas-dinner details[id^='rapide-'] summary").last.click()
     expect(page.locator("#repas-dinner form.quick-form")).to_be_visible()
     check_page(watched)
