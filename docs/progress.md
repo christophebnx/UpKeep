@@ -10,7 +10,7 @@ Built like 2.1.0: one sub-session per milestone, coordinated by the main session
 |---|---|---|---|
 | U2 Grouped navigation menus | in progress | | Sub-session, branch `claude/upkeep-u2` |
 | A2 aiport settings screen | in progress | | Sub-session, branch `claude/upkeep-a2` |
-| L7 Log a session after the fact | in progress | | Sub-session, branch `claude/upkeep-l7` |
+| L7 Log a session after the fact | done | 2c425b4 | Built in sub-session (branch `claude/upkeep-l7`): « Saisir une séance passée » (`/seance-passee`) from home and history; a past session is inserted closed with the chosen times (`services/sessions.record_session_in`, shared with the dictated report), then filled in a « past mode » of the session page; « Ajouter des séries » on a closed summary. No revision. D-280–D-286.<br>Tests: 5105 passed, 346 skipped; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: « Ajouter des séries » on every closed session; a session crossing midnight refused; date defaults to yesterday. |
 | S1 Speech-to-text from an audio file | todo | | After A2 |
 | R4 Release 2.2.0 | todo | | |
 
