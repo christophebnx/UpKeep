@@ -2,6 +2,7 @@
    expanded. The fragment answered by pick, add and change. #}
 {% from "_fields.html" import oob_announce %}
 {% set sid = view.session.id %}
+{% set past_q = "&saisie=1" if view.session.closed else "" %}
 <ol class="session-plan" id="seance-plan">
   {% for item in view.items %}
   {% if item == view.current %}
@@ -15,7 +16,7 @@
   {% if card.set_count %}{% set _ = meta.append(t("session.item_sets", count=card.set_count)) %}{% endif %}
   {% if card.record_count %}{% set _ = meta.append(t("session.item_records", count=card.record_count)) %}{% endif %}
   <li>
-    <a class="row session-card" id="carte-exercice-{{ card.id }}" href="/seances/{{ sid }}?exercice={{ card.id }}#exercice-{{ card.id }}">
+    <a class="row session-card" id="carte-exercice-{{ card.id }}" href="/seances/{{ sid }}?exercice={{ card.id }}{{ past_q }}#exercice-{{ card.id }}">
       <span class="session-card__number">{{ loop.index }}</span>
       <span class="session-card__body">
         <span class="row__title">{{ card.exercise.name }}{% if card.exercise.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span>
@@ -27,7 +28,7 @@
   {% set menu = view.menus[item.menu_slot_id] %}
   {% set target = show.target(menu.target) %}
   <li>
-    <a class="row session-card" id="carte-menu-{{ menu.slot_id }}" href="/seances/{{ sid }}?menu={{ menu.slot_id }}#menu-{{ menu.slot_id }}">
+    <a class="row session-card" id="carte-menu-{{ menu.slot_id }}" href="/seances/{{ sid }}?menu={{ menu.slot_id }}{{ past_q }}#menu-{{ menu.slot_id }}">
       <span class="session-card__number">{{ loop.index }}</span>
       <span class="session-card__body">
         <span class="row__title">{{ menu.label }}<span class="tag">{{ t("template.tag_menu") }}</span></span>

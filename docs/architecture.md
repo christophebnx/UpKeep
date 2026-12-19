@@ -112,7 +112,13 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Raw input life cycle for any subject: store, `ask` with one retry, outcome, reprocess, discard, `live` by subject, skippable correction, commit precondition `check_committable` (V1, D-211; R3) | `services/ai_inputs` (`AiInputError`) |
 | Text meal operations (submit, reprocess, draft, row, search, estimate, commit, discard) | `services/meal_text` |
 | Session report operations (submit, reprocess, draft, search, commit in one transaction) | `services/session_text` |
-| One set written on a caller's connection (the body of `confirm_set`); the row of an exercise; a session recorded on a day; the open session | `services/sessions.record_set_in`, `row_for_exercise_in`, `record_session_in`, `open_session_in` |
+| One set written on a caller's connection (the body of `confirm_set`); the row of an exercise; a session recorded on a day (`ended_at` given: closed at creation; optional `template_id`); the open session | `services/sessions.record_set_in`, `row_for_exercise_in`, `record_session_in`, `open_session_in` |
+| Time of day typed in a form (ASCII `HH:MM`; the one time field parser, L7) | `domain/catalog.time_input` |
+| Times of a session logged after the fact (date, start, optional end; every problem at once; `PastTimes`, L7, D-281) | `domain/sessions.past_times` |
+| Completion time of a set: now on an open session, the session's start on a closed one (D-283) | `domain/sessions.set_time` (used by `confirm_set` and `session_text._target_session`) |
+| A session logged after the fact: inserted closed at creation, a live open session untouched (D-280); the start choices shared with `start_page`; the plan rows shared with `start` | `services/sessions.start_past`, `past_page`, `_start_choices`, `_insert_plan` |
+| Past mode: a closed session logged like a live one (`?saisie=1`, header `X-Upkeep-Past`, `past=` keyword of the logging services, D-282) | `services/sessions` (`past=`), `web/routes/sessions._past` |
+| Past session form (`/seance-passee`) | `web/routes/session_past`, `session_past.html`, `session_past_form.html`, `_start_choices.html` macro (shared with the home start form) |
 | Exercise alias on a caller's connection | `services/exercises.add_alias_in` |
 | AI route dependency (404 without aiport), long htmx timeout, shared form helpers (`text`, `first_message`, `FIELD_MAX`, `CAPTURE_BODY_MAX`) | `web/ai` |
 | Text meal routes (404 without aiport) | `web/routes/meal_text` |

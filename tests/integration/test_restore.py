@@ -144,6 +144,17 @@ def test_restore_on_a_blank_instance_yields_identical_data(
             "SELECT count(*) FROM raw_input WHERE subject = 'session' AND status = 'committed' "
             "AND session_id IN (SELECT id FROM session)"
         ).fetchone() == (1,)
+        # L7: the session logged after the fact keeps its times and its sets' completion time
+        past = connection.execute(
+            "SELECT id, started_at, ended_at, status FROM session WHERE local_date = '2026-11-02'"
+        ).fetchone()
+        assert past[1:] == ("2026-11-02T17:00:00Z", "2026-11-02T18:15:00Z", "closed")
+        completed = connection.execute(
+            "SELECT DISTINCT completed_at FROM set_entry WHERE session_exercise_id IN "
+            "(SELECT id FROM session_exercise WHERE session_id = ?)",
+            (past[0],),
+        ).fetchall()
+        assert completed == [("2026-11-02T17:00:00Z",)]
     finally:
         connection.close()
     connection = sqlite3.connect(restored)

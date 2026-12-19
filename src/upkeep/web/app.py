@@ -32,6 +32,7 @@ from upkeep.web.routes import (
     pairing,
     progress,
     recipes,
+    session_past,
     session_templates,
     session_text,
     sessions,
@@ -80,6 +81,7 @@ def create_app(
     app.state.templates.globals["ai_enabled"] = llm is not None
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(home.router)
+    app.include_router(session_past.router)
     app.include_router(pairing.router)
     app.include_router(variables.router)
     app.include_router(exercises.router)

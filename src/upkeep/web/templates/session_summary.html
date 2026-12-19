@@ -9,7 +9,11 @@
 <div class="session">
   <h1>{{ page_title }}</h1>
   <p class="muted">{{ t("session.summary_meta", location=t(LOCATION_KEYS[info.location])) }}</p>
+  {% if info.ended_at == info.started_at %}
+  <p class="muted">{{ t("session.summary_when_start", date=show.local_date(info.local_date), start=show.local_time(info.started_at, info.time_zone)) }}</p>
+  {% else %}
   <p class="muted">{{ t("session.summary_when", date=show.local_date(info.local_date), start=show.local_time(info.started_at, info.time_zone), end=show.local_time(info.ended_at, info.time_zone), duration=show.elapsed(info.started_at, info.ended_at)) }}</p>
+  {% endif %}
   {% if closed_notice %}<p class="form-status" data-kind="error" role="alert">{{ t("session.closed_notice") }}</p>{% endif %}
   {% if summary.rows %}
   {% include "session_totals.html" %}
@@ -19,6 +23,7 @@
   {% endif %}
   {% include "session_energy.html" %}
   <div class="actions">
+    <a class="button" href="/seances/{{ info.id }}?saisie=1">{{ t("session.add_sets") }}</a>
     <a class="button button--primary" href="/">{{ t("action.home") }}</a>
   </div>
   {% include "session_delete.html" %}

@@ -2964,3 +2964,32 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 ### N5 — Strings (`web/locales/fr.json`)
 
 Additive except `food_log.partial_hint`: `food_log.quick_*` and `catalog.error.quick_energy_too_high` / `quick_nutrient_too_large`; the table with French texts is in the design note, « UI design », « Strings ».
+
+## L7 — Past session (`/seance-passee`, D-280 to D-286; design note `docs/architecture/2026-12-19-l7-past-session.md`)
+
+Task: the user trained earlier (usually yesterday) and did not log it: enter it in a few taps, then log sets as in a live session. No new component: native `<input type="date">` and `<input type="time">`, the chips and template buttons of home, `.field`, `.input`, `.tag`, `.button`.
+
+### L7 — Entry points
+
+- Home, session open: secondary `a.button` « Saisir une séance passée » under « Reprendre la séance » (the only primary button). No session open: last item of `home_start_form.html`, a link, not a submitter.
+- History: `a.button` in the page head (under the `h1` at 360 px) and beside « Démarrer une séance » in the empty state.
+- Closed summary: `a.button` « Ajouter des séries » in `.actions`, before « Accueil », to `/seances/{id}?saisie=1`, on every closed session, no confirmation.
+- `_nav.html` is not touched.
+
+### L7 — Form (`GET /seance-passee`, `session_past.html`, `session_past_form.html`)
+
+- Order: « Accueil » back link, h1, status slot, then `.form__row` (date, start, end: stacked at 360 px, three columns from 40rem; the rule is in `components.css`), the location chips and the template buttons or « Séance libre » (macro `_start_choices.html`, shared with the home form). The buttons submit (`hx-post="/seance-passee"`, `hx-disabled-elt`), so the times come first.
+- Date `id="passee-date"`, `required`, `max` = today (a picker helper; the server decides), prefilled with yesterday. Start `id="passee-debut"`, `required`, never prefilled (a default would be a false fact). End `id="passee-fin"`, optional, hint `past.end_hint` by `aria-describedby`.
+- Refusal: `200`, the form re-rendered with the typed values, every problem at once under its input, `#annonce` announces the first, `autofocus` on the first invalid field. Success: `204` + `HX-Redirect: /seances/{id}?saisie=1#seance-plan`.
+- Errors (`catalog.error.*`): `bad_time` « Heure invalide. Écrivez-la comme 18:30. »; `start_in_future` « L’heure de début est dans le futur. »; `end_in_future` « L’heure de fin est dans le futur. »; `past_end_before_start` « La fin doit être après le début, le même jour. » (`end_before_start` stays the plan period's message); `required`, `bad_date`, `date_in_future` and `template_unavailable` are the existing keys.
+
+### L7 — Past mode (`GET /seances/{id}?saisie=1`, `session.html`)
+
+- The live logging page of a closed session, unchanged in layout, steppers and ✓. A `.tag` « Saisie passée » followed by the date and times (`session.past_notice`; start only, `session.past_notice_start`, when `ended_at == started_at`) replaces the « commencée à » line. Static text, not a live region.
+- « Terminer la saisie » (`session.close_past`) replaces « Terminer la séance » in the action bar and the close confirmation, which adds « Les heures saisies sont conservées. » (`session.close_past_note`); closing keeps the typed times and lands on the summary.
+- Plan links and « Suivant » carry `saisie=1`; the page root has `hx-headers='{"X-Upkeep-Past": "1"}'`. A live session open elsewhere shows nothing here.
+
+### L7 — Summary and strings
+
+- With `ended_at == started_at` the time line is `session.summary_when_start` « 18/12/2026 à 18:00 », with no « 0 min »; otherwise `session.summary_when` as before.
+- Added keys: `home.past_session`, `past.title`, `past.date_label`, `past.start_label`, `past.end_label`, `past.end_hint`, `session.past_tag`, `session.past_notice`, `session.past_notice_start`, `session.close_past`, `session.close_past_note`, `session.add_sets`, `session.summary_when_start` and the four error keys above. Texts: `fr.json`.

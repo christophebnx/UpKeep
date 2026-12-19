@@ -1,0 +1,30 @@
+{# The past-session form (docs/ui-spec.md "L7 — Past session"): date, start, optional end, then the
+   place and the template buttons, which submit. Context: page (StartPage), location, values (date,
+   start, end), today, errors (FormErrors). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, optional, oob_announce %}
+{% from "_start_choices.html" import start_choices %}
+<form class="start" id="passee" hx-post="/seance-passee" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#passee button">
+  {{ form_status() }}
+  <div class="form__row">
+    <div class="field">
+      <label class="field__label" for="passee-date">{{ t("past.date_label") }}</label>
+      <input class="input" type="date" id="passee-date" name="date" required max="{{ today }}" value="{{ values.date }}"{{ described("passee-date", errors, hint=false) }}>
+      {{ field_error("passee-date", errors) }}
+    </div>
+    <div class="field">
+      <label class="field__label" for="passee-debut">{{ t("past.start_label") }}</label>
+      <input class="input" type="time" id="passee-debut" name="start" required value="{{ values.start }}"{{ described("passee-debut", errors, hint=false) }}>
+      {{ field_error("passee-debut", errors) }}
+    </div>
+    <div class="field">
+      <label class="field__label" for="passee-fin">{{ t("past.end_label") }}{{ optional() }}</label>
+      <input class="input" type="time" id="passee-fin" name="end" value="{{ values.end }}"{{ described("passee-fin", errors) }}>
+      {{ field_error("passee-fin", errors) }}
+      {{ field_hint("passee-fin", t("past.end_hint")) }}
+    </div>
+  </div>
+  {{ field_error("passee-lieu", errors) }}
+  {{ start_choices(page, location, errors, "passee-modele") }}
+</form>
+{{ oob_announce(errors.first_message) }}

@@ -372,7 +372,8 @@ def test_close_flow_summary_and_closed_redirects(client: TestClient, seeded: Eng
     assert_secure_page(summary, 200)
     html = summary.text
     assert TEXT("session.summary_meta", location="Salle") in html
-    assert "03/11/2026 · 19:04\u201319:04 · 0" in html.replace(NBSP, " ")
+    assert "03/11/2026 à 19:04" in html.replace(NBSP, " ")
+    assert "19:04\u201319:04" not in html
     assert TEXT("session.summary.volume", value=f"480{NBSP}kg") in html
     assert TEXT("session.summary.warmups", count=1) in html
     assert TEXT("session.closed_notice") not in html

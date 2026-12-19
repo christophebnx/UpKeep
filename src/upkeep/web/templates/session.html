@@ -4,12 +4,19 @@
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/session.css">{% endblock %}
 {% block content %}
 {% set info = view.session %}
-<div class="session">
+<div class="session"{% if info.closed %} hx-headers='{"X-Upkeep-Past": "1"}'{% endif %}>
   <h1>{{ page_title }}</h1>
+  {% if info.closed %}
+  {% set date = show.local_date(info.local_date) %}
+  {% set start = show.local_time(info.started_at, info.time_zone) %}
+  <p class="muted"><span class="tag">{{ t("session.past_tag") }}</span> {% if info.ended_at == info.started_at %}{{ t("session.past_notice_start", date=date, start=start) }}{% else %}{{ t("session.past_notice", date=date, start=start, end=show.local_time(info.ended_at, info.time_zone)) }}{% endif %}</p>
+  {% else %}
   <p class="muted">{{ t("session.meta", location=t(LOCATION_KEYS[info.location]), time=show.local_time(info.started_at, info.time_zone)) }}</p>
+  {% endif %}
   {% include "session_plan.html" %}
   {% include "session_search.html" %}
   {% if ai_enabled %}<p class="session-dictate"><a class="button" href="/seance-texte">{{ t("session_text.entry_session") }}</a></p>{% endif %}
+  {% set past = info.closed %}
   {% include "session_close.html" %}
   {% include "session_delete.html" %}
 </div>

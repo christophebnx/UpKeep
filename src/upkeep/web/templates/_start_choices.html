@@ -1,0 +1,30 @@
+{# Location chips and template buttons shared by the home start form and the past-session form
+   (docs/ui-spec.md "L4 — Home", "L7 — Past session"). The buttons are the form's submitters; the
+   chips filter them by CSS :has() (`.start`). `error_id` is the input id of a refused template. #}
+{% from "_fields.html" import field_error %}
+{% from "_labels.html" import LOCATION_KEYS %}
+{% macro start_choices(page, location, errors, error_id) -%}
+<fieldset class="chips">
+  <legend class="field__label">{{ t("home.location_legend") }}</legend>
+  {% for place in ("gym", "home") %}
+  <label class="chip"><input class="chip__input" type="radio" name="location" value="{{ place }}" id="lieu-{{ place }}"{% if place == location %} checked{% endif %}>{{ t(LOCATION_KEYS[place]) }}</label>
+  {% endfor %}
+</fieldset>
+<h2 id="start-templates" class="field__label">{{ t("home.templates_heading") }}</h2>
+{{ field_error(error_id, errors) }}
+<div class="start__templates" aria-labelledby="start-templates" role="group">
+  {% for template in page.templates %}
+  <button class="button start__template" name="template_id" value="{{ template.id }}" data-location="{{ template.location }}"{% if errors.first_id == error_id and loop.first %} autofocus{% endif %}>
+    <span class="start__name">{{ template.name }}</span>
+    {% if template.last_used %}<span class="tag">{{ t("home.last_used") }}</span>{% endif %}
+  </button>
+  {% endfor %}
+  {% for place, key in (("gym", "home.no_template_gym"), ("home", "home.no_template_home")) %}
+  {% if not page.offered(place) %}
+  <p class="muted start__none" data-location="{{ place }}">{{ t(key) }} <a href="/seances-types/nouvelle">{{ t("templates.new") }}</a></p>
+  {% endif %}
+  {% endfor %}
+</div>
+<button class="button start__free" name="template_id" value="" aria-describedby="demarrer-libre-aide">{{ t("home.free_session") }}</button>
+<p id="demarrer-libre-aide" class="field__hint">{{ t("home.free_session_hint") }}</p>
+{%- endmacro %}

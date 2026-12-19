@@ -2,5 +2,5 @@
 {% from "_form_status.html" import form_status %}
 <section id="fin-de-seance" class="section session-close" data-request-scope>
   {{ form_status() }}
-  <button type="button" class="button session-close__button" id="terminer" hx-get="/seances/{{ session_id }}/cloture" hx-target="#fin-de-seance" hx-swap="outerHTML show:#fin-de-seance:bottom" hx-disabled-elt="#fin-de-seance button"{% if focus == "terminer" %} autofocus{% endif %}>{{ t("session.close") }}</button>
+  <button type="button" class="button session-close__button" id="terminer" hx-get="/seances/{{ session_id }}/cloture" hx-target="#fin-de-seance" hx-swap="outerHTML show:#fin-de-seance:bottom" hx-disabled-elt="#fin-de-seance button"{% if focus == "terminer" %} autofocus{% endif %}>{{ t("session.close_past" if past else "session.close") }}</button>
 </section>

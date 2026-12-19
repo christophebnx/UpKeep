@@ -10,11 +10,11 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, time
 
 from upkeep.domain import units
 from upkeep.domain.errors import DomainError
-from upkeep.domain.text import normalise, slug
+from upkeep.domain.text import is_digits, normalise, slug
 from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import (
     CORE_QUANTITIES,
@@ -130,6 +130,22 @@ def date_input(
         problems.append(Problem(name, "date_in_future"))
         return None
     return day.isoformat()
+
+
+def time_input(problems: list[Problem], name: str, raw: str | None, *, required: bool = True) -> time | None:
+    """A time of day typed in field `name`, ASCII `HH:MM` (00:00 to 23:59) as `<input type="time">`
+    sends it: the time, or None with `required` (blank and `required`) or `bad_time`."""
+    text = (raw or "").strip()
+    if not text:
+        if required:
+            problems.append(Problem(name, "required"))
+        return None
+    hours, separator, minutes = text.partition(":")
+    shaped = separator and len(hours) == 2 and len(minutes) == 2 and is_digits(hours) and is_digits(minutes)
+    if shaped and int(hours) < 24 and int(minutes) < 60:
+        return time(int(hours), int(minutes))
+    problems.append(Problem(name, "bad_time"))
+    return None
 
 
 def unit_input(

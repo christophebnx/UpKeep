@@ -13,6 +13,7 @@
   <p class="muted">{{ t("home.open_counts", exercises=page.open.exercises, sets=page.open.sets) }}</p>
   <div class="actions actions--thumb">
     <a class="button button--primary" id="reprendre" href="/seances/{{ info.id }}">{{ t("home.resume") }}</a>
+    <a class="button" href="/seance-passee">{{ t("home.past_session") }}</a>
   </div>
 </div>
 {% else %}

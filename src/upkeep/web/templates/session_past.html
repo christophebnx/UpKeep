@@ -1,0 +1,9 @@
+{# Log a session after the fact (docs/ui-spec.md "L7 — Past session"). #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/home.css">{% endblock %}
+{% block content %}
+<p><a class="inline-link" href="/">{{ t("action.home") }}</a></p>
+<h1>{{ t("past.title") }}</h1>
+{% include "session_past_form.html" %}
+{% endblock %}
