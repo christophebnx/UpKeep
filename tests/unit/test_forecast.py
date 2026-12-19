@@ -83,3 +83,51 @@ def test_rate_and_weeks_are_rounded_by_the_domain() -> None:
     found = forecast.Eta(forecast.RANGE, 0, 0, None, 8, 15, None, None, None)
     assert (found.weeks_min, found.weeks_max) == (2, 3)
     assert forecast.Eta(forecast.REACHED, 0, 0, None, None, None, None, None, None).weeks_min is None
+
+
+# --- the logged balance (N8, D-342, D-343)
+
+
+def _day(offset: int, *, complete: bool = True, eaten: int | None = 2000, spent: int | None = 2700):
+    return forecast.BalanceDay(date(2026, 11, 21) + timedelta(days=offset), complete, eaten, spent)
+
+
+def test_day_reason_and_balance_per_reason() -> None:
+    assert forecast.day_reason(_day(0)) == forecast.COUNTED
+    assert forecast.day_balance(_day(0)) == -700
+    assert forecast.day_reason(_day(0, complete=False)) == forecast.INCOMPLETE
+    assert forecast.day_reason(_day(0, eaten=None)) == forecast.NO_INTAKE
+    assert forecast.day_reason(_day(0, spent=None)) == forecast.NO_EXPENDITURE
+    assert forecast.day_balance(_day(0, spent=None)) is None
+    assert forecast.day_balance(_day(0, eaten=0)) == -2700
+
+
+def test_estimated_fat_g() -> None:
+    assert forecast.estimated_fat_g(-14_000) == -1_818
+    assert forecast.estimated_fat_g(7_700) == 1_000
+    assert forecast.estimated_fat_g(0) == 0
+    assert forecast.estimated_fat_g(4) == 1  # 0.519 g
+    assert forecast.estimated_fat_g(-3) == 0  # -0.39 g
+
+
+def test_cumulative_balance_of_twenty_days() -> None:
+    found = forecast.cumulative_balance([_day(offset) for offset in range(20)])
+    assert (found.total_kcal, found.estimated_g, found.counted) == (-14_000, -1_818, 20)
+    assert found.uncounted_total == 0
+    assert found.points[0].cumulative_kcal == -700
+    assert found.points[-1].cumulative_kcal == -14_000
+    assert [p.local_date for p in found.points] == sorted(p.local_date for p in found.points)
+
+
+def test_cumulative_balance_counts_uncounted_days_per_reason() -> None:
+    days = [_day(0), _day(1, complete=False), _day(2, complete=False), _day(3, eaten=None)]
+    days += [_day(4, spent=None), _day(5)]
+    found = forecast.cumulative_balance(days)
+    assert found.counted == 2 and found.total_kcal == -1_400
+    assert dict(found.uncounted) == {"incomplete": 2, "no_intake": 1, "no_expenditure": 1}
+    assert found.uncounted_total == 4
+
+
+def test_cumulative_balance_empty() -> None:
+    found = forecast.cumulative_balance([])
+    assert (found.points, found.total_kcal, found.estimated_g, found.uncounted_total) == ((), 0, 0, 0)

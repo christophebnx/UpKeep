@@ -38,10 +38,12 @@ DRY = ("Lentilles vertes, sèches", "raw", "353", {"protein": "24,6", "fibre": "
 COOKED = ("Lentilles vertes, cuites", "cooked", "116", {"protein": "8,9", "fibre": "7,9"})
 
 
-def check_page(watched: Watched) -> None:  # noqa: F811
+def check_page(watched: Watched, *, overflow: str = WIDER_THAN_VIEWPORT, inline: str = INLINE) -> None:  # noqa: F811
+    """The shared page checks; `overflow` and `inline` are the scripts a page may swap (N8: its day
+    table scrolls inside its wrapper, Chart.js sizes its canvas through the CSSOM)."""
     assert_clean(watched)
-    assert watched.page.evaluate(WIDER_THAN_VIEWPORT) == []
-    assert watched.page.evaluate(INLINE) == {"styles": 0, "scripts": 0, "styleAttributes": 0}
+    assert watched.page.evaluate(overflow) == []
+    assert watched.page.evaluate(inline) == {"styles": 0, "scripts": 0, "styleAttributes": 0}
     assert watched.page.evaluate(SMALL_TARGETS) == []
 
 

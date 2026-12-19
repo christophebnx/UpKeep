@@ -83,7 +83,7 @@
         borderWidth: 2,
         texts: item.texts,
         showLine: !points,
-        spanGaps: true,
+        spanGaps: item.gaps !== true,
         colourIndex: (index % SHAPES.length) + 1
       };
     });

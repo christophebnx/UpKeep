@@ -7,18 +7,21 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from upkeep.domain import body, metrics, units
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.forecast import Reliability
 from upkeep.domain.goal_progress import GoalProgress
+from upkeep.domain.indicators import LINE, Point, Series
 from upkeep.services import goal_progress, goals
+from upkeep.services.goal_progress import GoalBalance
 from upkeep.services.goals import GoalDetail, GoalForm, GoalFormView, GoalView
 from upkeep.web import requests
 from upkeep.web.auth import device_user
+from upkeep.web.charts import chart_json
 from upkeep.web.display import Display
 from upkeep.web.forms import NO_ERRORS, FormErrors, RowId, form_errors, select_id
 from upkeep.web.rendering import render
@@ -204,6 +207,30 @@ def _page(request: Request, goal_id: int) -> tuple[GoalDetail, GoalProgress, Rel
     return goal_progress.goal_page(requests.engine(request), device_user(request), goal_id, today)
 
 
+def _balance(request: Request, goal_id: int) -> GoalBalance | None:
+    """The logged energy balance of a body goal (N8), None for another metric."""
+    return goal_progress.goal_balance(
+        requests.engine(request), device_user(request), goal_id, requests.today(request), requests.tz(request)
+    )
+
+
+def _by_day(change: body.Change | None) -> dict[str, int]:
+    """A measured change by ISO date, the baseline (zero) included."""
+    if change is None:
+        return {}
+    return {point.local_date: point.value for point in change.series}
+
+
+def _balance_context(found: GoalBalance | None) -> dict[str, Any]:
+    """The context of `goal_balance.html`; the chart is drawn from two days and one counted day."""
+    return {
+        "balance": found,
+        "balance_chart": found is not None and len(found.rows) >= 2 and found.balance.counted > 0,
+        "balance_weight": _by_day(found.weight if found else None),
+        "balance_fat": _by_day(found.fat if found else None),
+    }
+
+
 @router.get(GOALS + "/{goal_id}", response_class=HTMLResponse)
 def goal_page(request: Request, goal_id: RowId) -> HTMLResponse:
     """The edit page of a goal: form, status, delete."""
@@ -211,7 +238,41 @@ def goal_page(request: Request, goal_id: RowId) -> HTMLResponse:
     context = _form_context(request, detail.form, detail.goal, _texts(detail.goal, detail.form))
     context.update({"title_key": "goal.edit_title", **_status_context(detail.goal)})
     context.update({"progress": found, "reliability": reliability})
+    context.update(_balance_context(_balance(request, goal_id)))
     return render(request, "goal.html", context)
+
+
+def _series(found: GoalBalance) -> list[Series]:
+    """The chart series (grams of change): the cumulative estimate, the measured weight and fat mass."""
+
+    estimate = tuple(Point(p.local_date.isoformat(), p.estimated_g) for p in found.balance.points)
+    series = [Series("estimate", units.WEIGHT, estimate, LINE)]
+    for key, change in (("weight", found.weight), ("fat", found.fat)):
+        if change is not None and change.points:
+            series.append(Series(key, units.WEIGHT, change.series, LINE))
+    return series
+
+
+@router.get("/api/objectifs/{goal_id}/bilan")
+def balance_chart(request: Request, goal_id: RowId) -> JSONResponse:
+    """The JSON of the balance chart of a weight or body-fat goal (`no-store`, same origin only:
+    D-047); any other goal is a 404."""
+    found = _balance(request, goal_id)
+    if found is None:
+        raise HTTPException(status_code=404)
+    catalog = request.app.state.catalog
+    data = chart_json(
+        Display(catalog),
+        catalog,
+        _series(found) if found.rows else [],
+        axis_key="goal.balance.chart_axis",
+        unit_key="unit.kg",
+        label_of=lambda item: catalog.text(f"goal.balance.series.{item.key}"),
+        step_of=lambda item: body.STEP_BY_KIND[units.WEIGHT],
+        dates=[row.local_date.isoformat() for row in reversed(found.rows)],
+        gaps={"estimate"},
+    )
+    return JSONResponse(data)
 
 
 @router.patch(GOALS + "/{goal_id}", response_class=HTMLResponse)
@@ -252,6 +313,7 @@ def _status_context(goal: GoalView, **extra: Any) -> dict[str, Any]:
         "status_saved": None,
         "status_announce": None,
         "progress_refresh": False,
+        "balance": None,
     }
     context.update(extra)
     return context
@@ -279,6 +341,7 @@ def set_goal_status(request: Request, goal_id: RowId, body: StatusBody) -> HTMLR
         progress=found,
         reliability=reliability,
         progress_refresh=True,
+        **_balance_context(_balance(request, goal_id)),
     )
     return render(request, "goal_status.html", context)
 

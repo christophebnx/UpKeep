@@ -66,3 +66,21 @@ def test_chart_json_carries_the_separators_in_both_shapes() -> None:
     assert (full["group"], full["decimal"]) == ("\u202f", ",")
     assert "1\u202f234,5" in full["series"][0]["texts"][0]
     assert full["series"][0]["values"] == [1234.5, 1000.0]
+
+
+def test_dates_and_gaps_are_additive() -> None:
+    show, catalog = _show()
+    series = (Series("a", "weight", (Point("2026-12-01", -100), Point("2026-12-03", -200))),)
+
+    def build(**extra: object) -> dict:
+        return charts.chart_json(
+            show, catalog, series, axis_key="progress.axis.weight", unit_key="unit.kg",
+            label_of=lambda s: s.key, **extra,
+        )  # fmt: skip
+
+    plain = build()
+    assert plain["labels"] == ["01/12", "03/12"] and "gaps" not in plain["series"][0]
+    wide = build(dates=["2026-12-01", "2026-12-02", "2026-12-03"], gaps={"a"})
+    assert wide["labels"] == ["01/12", "02/12", "03/12"]
+    assert wide["series"][0]["values"][1] is None and wide["series"][0]["gaps"] is True
+    assert "gaps" not in build(dates=["2026-12-01"], gaps={"other"})["series"][0]
