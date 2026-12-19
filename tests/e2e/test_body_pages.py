@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import LiveApp
+from conftest import LiveApp, settled
 from playwright.sync_api import Page, expect
 from test_pages import Watched
 from test_variables import WIDER_THAN_VIEWPORT, assert_clean, watched  # noqa: F401
@@ -122,7 +122,7 @@ def test_refusal_create_and_delete_focus(watched: Watched, seeded: LiveApp) -> N
     expect(page.locator("#mesure-precisions")).not_to_have_attribute("open", "")
     page.locator("#mesure-valeur").fill("abc")
     page.get_by_role("button", name=TEXT("measurement.create")).click()
-    expect(page.locator("#mesure-valeur-erreur")).to_be_visible()
+    settled(page.locator("#mesure-valeur-erreur"))  # the refused form's triggers are bound again
     expect(page.locator("#mesure-valeur")).to_be_focused()
     page.locator("#mesure-valeur").fill("30")
     page.locator("#mesure-precisions summary").click()
@@ -130,6 +130,7 @@ def test_refusal_create_and_delete_focus(watched: Watched, seeded: LiveApp) -> N
     page.get_by_role("button", name=TEXT("measurement.create")).click()
     page.wait_for_url("**/corps?enregistree=body.body_fat")
     page.goto(seeded.url + "/corps/mesures")
-    page.locator("a.row--measurement").first.click()
+    with page.expect_navigation(wait_until="load"):  # htmx bound before « Supprimer »
+        page.locator("a.row--measurement").first.click()
     page.locator("#mesure-supprimer").click()
     expect(page.locator("#mesure-suppression-annuler")).to_be_focused()
