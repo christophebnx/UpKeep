@@ -207,6 +207,10 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | 7 700 kcal/kg rule, reliability (complete days of the last 14), rate (`Rate.rounded_kcal_per_day`), ETA range (`Eta.weeks_min` / `weeks_max`) (G1, D-181, D-182) | `domain/forecast` |
 | Best qualifying pace set (distance at least the minimum), longest set | `domain/indicators.best_pace_set`, `longest_set` |
 | Goal progress, goals overview, goal page data, home summary (one read snapshot, batched window reads; D-184) | `services/goal_progress` |
+| Each day of a range with totals, energy, plan and judgement, in one read on a caller's connection (N7, G1; D-331) | `services/nutrition_days.nutrition_days_in` |
+| Macro rules: the four macros, percent of a target, week total over counted days, the week of a day (N7, D-332, D-333); week start | `domain/macros`; `domain/indicators.monday` |
+| Macro page views (day, week) | `services/macros` |
+| Macro routes (day, week, chart JSON; D-330) and menu entry (D-335) | `web/routes/macros`; `web/navigation.MENUS` |
 | Food totals of a range on a caller's connection | `services/food_log.day_totals_in` |
 | Formula, history and RM rows on a caller's connection | `services/progress.formula_in`, `history_in`, `rm_rows_in` |
 | Live goals, one goal, goal detail on a caller's connection | `services/goals.live_goals_in`, `goal_in`, `detail_in` |
@@ -274,8 +278,9 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Word of a core quantity (quantity → string key) | `web/display.QUANTITY_KEYS` (`show.quantity` in templates) |
 | Refused catalog input → messages per input | `web/forms.form_errors` |
 | Show a failed htmx request (« Non enregistré, réessayer », focus back) | `web/static/js/request-errors.js` + `web/templates/_form_status.html` |
-| Draw a progress chart from its JSON (no text, no rule, no conversion); value-axis ticks through `number` with the separators of the chart JSON (D-200) | `web/static/js/progress-chart.js` (Chart.js vendored) |
+| Draw a progress chart from its JSON (no text, no rule, no conversion; line, points, bars and target kinds); value-axis ticks through `number` with the separators of the chart JSON (D-200) | `web/static/js/progress-chart.js` (Chart.js vendored) |
 | Chart JSON shape (labels, display numbers, French labels), shared by progress and body | `web/charts.chart_json` |
+| Category chart JSON: bars and target markers per label, hollow open bars, horizontal option (macros; D-334) | `web/charts.category_json`, `web/charts.CategorySeries` |
 | Computed values, table cells, formula names, series labels, RM origin text (L5) | `web/display.Display.rate`, `cell`, `formula`, `series_label`, `rm_origin` |
 | Today's local date in a route; the engine, AI runtime and adapter, catalog text and clock of a request | `web/requests` (`today`, `local_today` through `domain/sessions.local_start`, `local_now`, `now`, `tz`, `engine`, `aiport`, `llm`, `stt`, `ai_enabled`, `text`) |
 | HTTP error → error page or JSON code; « Réessayer » link of a 5xx page (path and query kept) | `web/errors` (`_retry_path`) |
