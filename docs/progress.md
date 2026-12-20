@@ -2,6 +2,15 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
+## Release 2.4.0 (in progress, user request 2026-12-20)
+
+Order N9 → R6; decision ranges and revision in `docs/roadmap.md` (section « Release 2.4.0 »). Base: `main` dbb6536 (release 2.3.0 merged).
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| N9 Saved macro sets | in progress | | Sub-session, branch `claude/upkeep-n9` |
+| R6 Release 2.4.0 | todo | | |
+
 ## Release 2.3.0 (done, user request 2026-12-19)
 
 Order N6 ∥ N7 ∥ N8 → R5; decision ranges and revision in `docs/roadmap.md` (section « Release 2.3.0 »). Base: `main` 30cbe00 (release 2.2.0 merged).
@@ -98,9 +107,9 @@ None.
 ## User validations pending
 
 Release 2.3.0:
-- N6 (D-311, D-313, D-314, defaults to confirm): grams = portion grams × count rounded half up; 0 < count ≤ 50, step 0,5, starts at 1; a later portion weight change leaves past entries and ingredients unchanged; count 1 reads as before (« un bol · 200 g »); legend « Quantité ». Log « 3 × une tranche » and a recipe ingredient by count on the iPhone (360 px checked by e2e only).
-- N7 (D-330 to D-335, defaults to confirm): plan panel wording « Restant : 700 kcal » / « Dépassé de 200 kcal »; week total over the days with entries and a target only; bars in % of target; incomplete days hollow; paths `/macros`, `/macros/semaine`. Look at the day and week charts on the iPhone.
-- N8 (D-340 to D-346, defaults to confirm): start = goal creation date, end = status date; today only once complete; an empty complete day counts as 0 kcal; the measured weight is the trend. Check « Bilan énergétique » on a real weight goal.
+- N6 (D-311, D-313, D-314, defaults confirmed by the user on 2026-12-20): grams = portion grams × count rounded half up; 0 < count ≤ 50, step 0,5, starts at 1; a later portion weight change leaves past entries and ingredients unchanged; count 1 reads as before (« un bol · 200 g »); legend « Quantité ». Log « 3 × une tranche » and a recipe ingredient by count on the iPhone (360 px checked by e2e only).
+- N7 (D-330 to D-335, defaults confirmed by the user on 2026-12-20): plan panel wording « Restant : 700 kcal » / « Dépassé de 200 kcal »; week total over the days with entries and a target only; bars in % of target; incomplete days hollow; paths `/macros`, `/macros/semaine`. Look at the day and week charts on the iPhone.
+- N8 (D-340 to D-346, defaults confirmed by the user on 2026-12-20): start = goal creation date, end = status date; today only once complete; an empty complete day counts as 0 kcal; the measured weight is the trend. Check « Bilan énergétique » on a real weight goal.
 - WebKit run (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e`).
 - Tag `main` with `v2.3.0` after the merge.
 

@@ -1,5 +1,28 @@
 # Roadmap
 
+# Release 2.4.0 (in progress)
+
+Scope chosen by the user on 2026-12-20: keep a named set of macros for one particular thing (« pizza au resto »), next to recipes. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N9 → R6**. Decision ranges: N9 D-350–D-359, R6 D-360–D-369. Alembic: N9 takes `0013` if it needs one.
+
+## N9 — Saved macro sets
+
+Today a quick entry (N5, D-230 to D-234) types the macros of one thing eaten without a food, and must be typed again each time. The user wants to keep a named set of macros for a particular thing, typically a restaurant dish with no recipe and no weight (« Pizza 4 fromages — Da Mario »: 1 100 kcal, 45 g protein…), and log it again in a few taps (user request, 2026-12-20).
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- A saved set holds a name (unique among live sets after normalisation), the whole-item values of every `metrics.NUTRIENTS` key the quick form takes (energy required, others optional, same plausible ranges as D-232) and nothing per 100 g: it is not a food.
+- Created from the quick entry form (« Enregistrer pour plus tard » / save as a set) and from a management page in the « Nutrition » menu (list, create, edit, archive, never physically deleted, invariant 8).
+- Logged from the day's add panel (the sets appear in search and recent items, marked as such) with a count (N6 stepper: step 0,5, start 1), producing a quick entry whose values are the set's × count; the quick entry keeps its own values (editing a set later never changes past days, unlike recipes, D-141) and may record which set it came from.
+- Included in the export (format_version unchanged if only tables and columns are added, D-234).
+
+Done when:
+- A set is created, edited, archived and restored; logging it on a day adds a quick entry with the right totals, also with a count of 0,5 and 2.
+- The day totals, macros charts (N7), energy and goal balance (N8) count it like any quick entry.
+- Unit, integration and e2e tests (360 px), docs, decisions and the UI spec are updated.
+
+## R6 — Release 2.4.0
+
+`/audit`, upgrade test 2.3.0 → 2.4.0 and restore round trip, CLAUDE.md and deployment guides, version 2.4.0, CHANGELOG. Planned stop: the user merges and tags.
+
 # Release 2.3.0 (done)
 
 Scope chosen by the user on 2026-12-19: quantities by portion count, in recipes and in the day log, and charts of the macros eaten against the day's targets. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N6 ∥ N7 ∥ N8 → R5** (N7 and N8 added by the user on 2026-12-19). Decision ranges: N6 D-310–D-319, N7 D-330–D-339, N8 D-340–D-349, R5 D-320–D-329. Alembic: N6 takes `0012` if it needs one; N7 needs none.
