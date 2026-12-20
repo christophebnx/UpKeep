@@ -8,7 +8,7 @@ Built like 2.1.0: one sub-session per milestone, coordinated by the main session
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
-| V2 Session report from an audio file | todo | | User request, 2026-12-18. Design note `docs/architecture/2026-12-18-audio-session-report.md`, decisions D-250 to D-257 (D-250 supersedes D-210 in part, D-256 the D-212 text limit; D-251 is the one multipart exception to invariant 11). Revision 0011 (down 0010). Defaults to confirm: 25 MiB cap, STT timeout 300 s, language `fr`, 6 000-character report text, correction by a new text report, upload form on `/seance-texte`. |
+| V2 Session report from an audio file | done, pending user validation on iPhone | | Implemented, uncommitted at the time of writing; D-256 confirmed by the user on 2026-12-20, with the CLAUDE.md edits. Open: the WebKit e2e was not run in this container; the Safari behaviour of the disabled file input (`hx-disabled-elt`) is unchecked; the live STT test (`UPKEEP_LIVE_AIPORT_STT_PROFILE`) was not run; the iPhone check (Voice Memo saved to Files, upload, commit) is the user's. User request, 2026-12-18. Design note `docs/architecture/2026-12-18-audio-session-report.md`, decisions D-250 to D-257 (D-250 supersedes D-210 in part, D-256 the D-212 text limit; D-251 is the one multipart exception to invariant 11). Revision 0011 (down 0010). Defaults to confirm: 25 MiB cap, STT timeout 300 s, language `fr`, 6 000-character report text, correction by a new text report, upload form on `/seance-texte`. |
 | R4 Release 2.2.0 | todo | | Audit, round trip with the 2.2 columns, guides (STT profile and grant), CLAUDE.md overview, version 2.2.0, CHANGELOG, upgrade test 0010 → 0011. |
 
 ## Release 2.1.0 (done, user request 2026-12-17)

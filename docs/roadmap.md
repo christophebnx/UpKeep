@@ -6,6 +6,8 @@ Scope chosen by the user on 2026-12-18: sessions are often logged after the fact
 
 ## V2 — Session report from an audio file
 
+Status: implemented; the *(user validation)* item below is open (see `docs/progress.md`).
+
 On the session report capture page (`/seance-texte`), the user picks an existing audio file (`<input type="file" accept="audio/*">`, for example an m4a) and a day. Upkeep sends it to aiport's speech-to-text (contract v1, `POST /api/stt/transcriptions`, the profile set in `aiport.stt_profile`) and keeps only the transcript, never the audio. The transcript then goes through the V1 pipeline unchanged: `session-v1`, draft, corrections, commit into the open session or a new session on the chosen day, past days included (D-216).
 
 The upload is the one `multipart/form-data` route, a written exception to invariant 11 with the same security checks plus a required `Origin`, a required `Content-Length` and a 25 MiB cap. `python-multipart` becomes a runtime dependency. The transcript is shown on the report and can be corrected through a prefilled text report. Session report texts may run to 6 000 characters. Revision `0011` adds the `audio_transcript` kind. Decisions D-250 to D-257; design note `docs/architecture/2026-12-18-audio-session-report.md`.

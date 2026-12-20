@@ -4,6 +4,13 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+- Session report from an audio file (V2, release 2.2.0, `aiport.stt_profile` set): on `/seance-texte`, send an existing recording (an iPhone Voice Memo saved to Files, m4a, mp3, wav…, up to 25 MiB) and a day; aiport transcribes it, and the transcript goes through the dictated-report pipeline unchanged (draft, corrections, commit into the open session or a session on a past day). Only the transcript is kept, never the audio. The transcript is shown on the report, « Corriger le texte » opens the text form prefilled with it (a new report; the transcript is never rewritten), and recent reports tagged « Audio ». A refusal or an aiport error stores nothing and keeps the form; an LLM error after the transcript leaves it stored and retryable (D-250 to D-257).
+- Written exception to invariant 11 (D-251): `POST /seance-texte/audio` is the one route taking `multipart/form-data`, with a required same-origin `Origin`, a required `Content-Length` (411 otherwise) and its own cap (25 MiB plus an envelope); every other non-GET request stays JSON. New runtime dependency `python-multipart`.
+- New `aiport:` keys `stt_profile`, `stt_language` (default `fr`) and `stt_timeout_seconds` (default 300); Upkeep's aiport key needs the grant `stt:<profile>`. Without `stt_profile` nothing is shown and the route is 404.
+- Session report texts may run to 6 000 characters, typed or transcribed (was 2 000, D-256; meals keep 2 000); the over-limit message of a typed report is `report_too_long`.
+- New revision `0011` (`raw_input` kind `audio_transcript`, nullable `stt_profile` and `stt_id`); the export gains the columns and keeps format version 2; the downgrade is refused while an audio report exists.
+- Tests: a `live` STT test against a real aiport (`UPKEEP_LIVE_AIPORT_STT_PROFILE`); the live aiport tests now skip when their variables are absent instead of erroring at setup (the `external_network` marker reason is passed by keyword).
+
 ## [2.1.0] - 2026-12-17
 
 - Release checks (R3, `docs/architecture/2026-12-17-audit.md`): the meal and session-report capture forms share one text rule (`ai_answer.captured_text`, 2 000 characters) and one commit precondition (`ai_inputs.check_committable`); dictated reps of 1 000 or more are grouped like every number (« 1 000 »). New tests: the upgrade of a 2.0.0 database (head 0008) to 2.1.0 (head 0010) by `upkeep migrate` and `upkeep restore`, the export and restore round trip with quick entries and session reports, the A1 estimate retry and failures, both nested commit bodies, and a direct unit test for every public domain function. The deployment guides are written for 2.1.0 and say what an update from 2.0.0 applies.
