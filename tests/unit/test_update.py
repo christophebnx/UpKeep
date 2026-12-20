@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import signal
 import subprocess
 import sys
@@ -12,7 +13,7 @@ import pytest
 
 from upkeep import cli
 from upkeep.ops.errors import OpsError
-from upkeep.ops.update import UpdateTools, run_command, update
+from upkeep.ops.update import UpdateTools, _inside, _status_entries, run_command, update
 
 PYTHON = "/venv/bin/python"
 UV = "/bin/uv"
@@ -68,7 +69,7 @@ def test_full_sequence_and_restart(repo: Path) -> None:
     config = str((repo / "settings.yaml").resolve())
     assert run.runner.calls == [
         ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-        ["git", "status", "--porcelain"],
+        ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
         ["git", "rev-parse", "HEAD"],
         ["git", "pull", "--ff-only"],
         ["git", "rev-parse", "HEAD"],
@@ -116,7 +117,7 @@ def test_no_supervisor_is_a_message_not_an_error(repo: Path) -> None:
     "answers",
     [
         {"git rev-parse --abbrev-ref HEAD": (0, "dev\n")},
-        {"git status --porcelain": (0, " M src/x.py\n")},
+        {"git status --porcelain -z --untracked-files=all": (0, " M src/x.py\0")},
     ],
 )
 def test_refused_off_main_or_with_local_changes(repo: Path, answers: dict[str, tuple[int, str]]) -> None:
@@ -154,7 +155,7 @@ def test_a_failing_step_stops_without_restart(repo: Path, failing: str) -> None:
 
 
 def test_failing_git_query_is_an_error(repo: Path) -> None:
-    run = Run(FakeRunner({"git status --porcelain": (128, "")}))
+    run = Run(FakeRunner({"git status --porcelain -z --untracked-files=all": (128, "")}))
     with pytest.raises(OpsError, match="exit 128"):
         run(repo)
 
@@ -186,6 +187,160 @@ def test_cli_update_maps_errors_to_exit_1(
     assert data_dir == settings_file.parent / "data"
 
 
+# --- data folder inside the clone (R6, D-362) -------------------------------------------------------
+
+STATUS = "git status --porcelain -z --untracked-files=all"
+GENERIC = "the deployed clone must be on main with no local changes"
+SPECIFIC = r"the data folder .* is inside the clone .*Move the data folder out of the clone"
+
+
+def _refuse(repo: Path, data_dir: Path, status: str, branch: str = "main\n") -> tuple[Run, OpsError]:
+    run = Run(FakeRunner({STATUS: (0, status), "git rev-parse --abbrev-ref HEAD": (0, branch)}))
+    with pytest.raises(OpsError) as caught:
+        update(repo, repo / "settings.yaml", data_dir, run.tools)
+    assert ["git", "pull", "--ff-only"] not in run.runner.calls
+    assert run.signals == []
+    return run, caught.value
+
+
+DATA_STATUS = "?? upkeep.sqlite\0?? upkeep.sqlite-wal\0?? backups/a.sqlite\0?? logs/upkeep.log\0"
+
+
+def test_data_folder_equal_to_the_clone_gets_the_specific_message(repo: Path) -> None:
+    _, error = _refuse(repo, repo, DATA_STATUS)
+    assert re.search(SPECIFIC, str(error))
+    assert str(repo) in str(error)
+    assert "docs/deployment/mac.md" in str(error)
+
+
+def test_data_folder_below_the_clone_gets_the_specific_message(repo: Path) -> None:
+    (repo / "data" / "backups").mkdir(parents=True)
+    status = "?? data/upkeep.sqlite\0?? data/backups/x.sqlite\0"
+    _, error = _refuse(repo, repo / "data", status)
+    assert re.search(SPECIFIC, str(error))
+    assert str(repo / "data") in str(error)
+
+
+def test_data_folder_reached_through_a_symlink_gets_the_specific_message(repo: Path, tmp_path: Path) -> None:
+    link = tmp_path.parent / f"{tmp_path.name}-link"
+    link.symlink_to(repo)
+    try:
+        _, error = _refuse(repo, link, DATA_STATUS)
+    finally:
+        link.unlink()
+    assert re.search(SPECIFIC, str(error))
+
+
+def test_data_folder_symlinked_inside_the_clone_gets_the_specific_message(repo: Path, tmp_path: Path) -> None:
+    real = tmp_path.parent / f"{tmp_path.name}-real"
+    real.mkdir()
+    (repo / "data").symlink_to(real)
+    try:
+        # git reports the path as seen in the clone, the folder is the symlink's target
+        _, error = _refuse(repo, real, "?? data\0")
+    finally:
+        (repo / "data").unlink()
+        real.rmdir()
+    assert re.search(SPECIFIC, str(error))
+
+
+def test_untracked_data_plus_a_modified_tracked_file_is_generic(repo: Path) -> None:
+    _, error = _refuse(repo, repo, " M install.sh\0?? upkeep.sqlite\0")
+    assert str(error) == GENERIC
+
+
+def test_a_staged_or_deleted_tracked_file_is_generic(repo: Path) -> None:
+    for code in ("A ", "D ", "UU", "MM"):
+        _, error = _refuse(repo, repo, f"{code} src/x.py\0")
+        assert str(error) == GENERIC
+
+
+def test_an_untracked_file_outside_the_data_folder_is_generic(repo: Path) -> None:
+    (repo / "data").mkdir()
+    _, error = _refuse(repo, repo / "data", "?? data/upkeep.sqlite\0?? stray.txt\0")
+    assert str(error) == GENERIC
+    _, error = _refuse(repo, repo / "data", "?? stray.txt\0")
+    assert str(error) == GENERIC
+
+
+def test_a_data_folder_outside_the_clone_with_untracked_files_is_generic(repo: Path, tmp_path: Path) -> None:
+    outside = tmp_path.parent / f"{tmp_path.name}-outside"
+    outside.mkdir()
+    try:
+        _, error = _refuse(repo, outside, "?? upkeep.sqlite\0")
+    finally:
+        outside.rmdir()
+    assert str(error) == GENERIC
+
+
+def test_a_data_folder_above_the_clone_is_generic(repo: Path) -> None:
+    _, error = _refuse(repo, repo.parent, "?? foo.txt\0")  # e.g. data_dir: $HOME, clone ~/upkeep
+    assert str(error) == GENERIC
+
+
+def test_a_missing_data_folder_is_generic(repo: Path) -> None:
+    _, error = _refuse(repo, repo / "absent" / "data", "?? upkeep.sqlite\0")
+    assert str(error) == GENERIC
+
+
+def test_off_main_is_generic_whatever_the_status(repo: Path) -> None:
+    for status in ("", DATA_STATUS, " M x\0"):
+        _, error = _refuse(repo, repo, status, branch="dev\n")
+        assert str(error) == GENERIC
+
+
+def test_a_clean_status_with_the_data_folder_inside_the_clone_proceeds(repo: Path) -> None:
+    (repo / ".local" / "dev-data").mkdir(parents=True)  # gitignored: status is empty
+    run = Run(FakeRunner())
+    update(repo, repo / "settings.yaml", repo / ".local" / "dev-data", run.tools)
+    assert ["git", "pull", "--ff-only"] in run.runner.calls
+    assert run.signals == [(77, signal.SIGHUP)]
+
+
+def test_rename_records_are_parsed_and_the_source_skipped(repo: Path) -> None:
+    # the source `upkeep.sqlite` would count as data if it were read as an entry of its own
+    assert _status_entries("R  new.py\0upkeep.sqlite\0?? a\0") == [("R ", "new.py"), ("??", "a")]
+    assert _status_entries("C  copy.py\0orig.py\0 M b\0") == [("C ", "copy.py"), (" M", "b")]
+    assert _status_entries(" R x\0y\0") == [(" R", "x")]
+
+
+def test_a_rename_into_the_data_folder_is_not_untracked_so_generic(repo: Path) -> None:
+    _, error = _refuse(repo, repo, "R  upkeep.sqlite\0old.sqlite\0")
+    assert str(error) == GENERIC
+
+
+def test_status_parser_edge_cases() -> None:
+    assert _status_entries("") == []
+    assert _status_entries("\0") == []
+    assert _status_entries("?? a b.txt\0") == [("??", "a b.txt")]  # spaces, no quoting with -z
+    assert _status_entries("?? caf\u00e9\\n\0") == [("??", "caf\u00e9\\n")]
+    assert _status_entries("?? a\0?? b") == [("??", "a"), ("??", "b")]  # no trailing NUL
+    assert _status_entries("R  only-new\0") == [("R ", "only-new")]  # truncated rename
+
+
+def test_inside_helper(tmp_path: Path) -> None:
+    folder = tmp_path / "d"
+    (folder / "sub").mkdir(parents=True)
+    assert _inside(folder / "sub" / "gone.txt", folder, tmp_path)
+    assert _inside(folder, folder, tmp_path)
+    assert not _inside(tmp_path / "other" / "x", folder, tmp_path)
+    assert not _inside(tmp_path / "x", tmp_path / "missing", tmp_path)  # missing folder: False
+
+
+def test_inside_stops_at_the_repo(tmp_path: Path) -> None:
+    repo = tmp_path / "upkeep"
+    repo.mkdir()
+    assert not _inside(repo / "foo.txt", tmp_path, repo)  # a data folder above the clone never matches
+
+
+def test_inside_is_true_on_a_case_insensitive_disk(tmp_path: Path) -> None:
+    (tmp_path / "Folder").mkdir()
+    if (tmp_path / "folder").exists():
+        assert _inside(tmp_path / "FOLDER" / "x", tmp_path / "folder", tmp_path)
+    else:
+        pytest.skip("this disk is case-sensitive")
+
+
 # --- edge cases -------------------------------------------------------------------------------------
 
 
@@ -194,7 +349,7 @@ def test_cli_update_maps_errors_to_exit_1(
     [
         {"git rev-parse --abbrev-ref HEAD": (0, "HEAD\n")},  # detached HEAD
         {"git rev-parse --abbrev-ref HEAD": (0, "main-old\n")},
-        {"git status --porcelain": (0, "?? stray.txt\n")},  # untracked file
+        {"git status --porcelain -z --untracked-files=all": (0, "?? stray.txt\0")},  # untracked file
     ],
 )
 def test_refused_on_detached_head_similar_branch_or_untracked_file(
@@ -203,7 +358,7 @@ def test_refused_on_detached_head_similar_branch_or_untracked_file(
     run = Run(FakeRunner(answers))
     with pytest.raises(OpsError, match="must be on main"):
         run(repo)
-    assert run.runner.calls[-1] == ["git", "status", "--porcelain"]
+    assert run.runner.calls[-1] == ["git", "status", "--porcelain", "-z", "--untracked-files=all"]
 
 
 def test_pyproject_missing_is_not_a_clone(repo: Path) -> None:
