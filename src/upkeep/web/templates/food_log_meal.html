@@ -33,7 +33,7 @@
     <li>
       <details class="entry" id="rapide-{{ quick.id }}"{% if is_open %} open{% else %} hx-get="/nutrition/{{ local_date }}/rapide?repas={{ key }}&amp;entree={{ quick.id }}" hx-trigger="toggle once" hx-target="#rapide-{{ quick.id }}-edition" hx-swap="innerHTML"{% endif %}>
         <summary class="entry__summary" aria-label="{{ show.quick_aria(quick) }}"{% if focus == "rapide-" ~ quick.id %} autofocus{% endif %}>
-          <span class="entry__name">{{ show.quick_label(quick.label) }}<span class="tag">{{ t("food_log.quick_tag") }}</span></span>
+          <span class="entry__name">{{ show.quick_label(quick.label, quick.count) }}<span class="tag">{{ t("food_log.quick_tag") }}</span></span>
           <span class="entry__energy">{{ show.energy_of(quick.amounts) }}</span>
           <span class="entry__line">{{ show.quick_line(quick) }}</span>
         </summary>
@@ -51,7 +51,7 @@
   <div id="ajout-{{ key }}" class="meal__add">
     {% if add_meal == key and add_ctx %}
     {% set fctx = add_ctx %}
-    {% if add_ctx.kind == "form" %}{% include "food_log_entry_form.html" %}{% elif add_ctx.kind == "quick" %}{% set qctx = add_ctx %}{% include "food_log_quick_form.html" %}{% else %}{% include "food_log_add.html" %}{% endif %}
+    {% if add_ctx.kind == "form" %}{% include "food_log_entry_form.html" %}{% elif add_ctx.kind == "quick" %}{% set qctx = add_ctx %}{% include "food_log_quick_form.html" %}{% elif add_ctx.kind == "set" %}{% set sctx = add_ctx %}{% include "food_log_set_form.html" %}{% else %}{% include "food_log_add.html" %}{% endif %}
     {% else %}
     {% include "food_log_add_button.html" %}
     {% endif %}

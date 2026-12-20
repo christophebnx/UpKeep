@@ -423,3 +423,25 @@ def test_a_removed_portion_alone_is_refused_unless_stored() -> None:
         stored=foods.Counted(100, 4, 200),
     )
     assert result is None and [(p.field, p.code) for p in found] == [("portion", "portion_unavailable")]
+
+
+# --- the count reader shared by portions and saved sets (N9, D-311)
+
+
+@pytest.mark.parametrize(
+    ("raw", "count", "code"),
+    [
+        ("1", 100, None),
+        ("0,5", 50, None),
+        ("50", 5000, None),
+        ("", None, "required"),
+        ("abc", None, "not_a_number"),
+        ("1,234", None, "too_many_decimals"),
+        ("0", None, "portion_count_range"),
+        ("50,5", None, "portion_count_range"),
+    ],
+)
+def test_count_input(raw: str, count: int | None, code: str | None) -> None:
+    found: list[Problem] = []
+    assert foods.count_input(found, raw) == count
+    assert [(p.field, p.code) for p in found] == ([] if code is None else [("count", code)])

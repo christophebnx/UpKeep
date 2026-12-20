@@ -37,7 +37,7 @@ from upkeep.storage import backup, db, migrate, schema
 from upkeep.storage import export as contents
 
 TWO_ONE_HEAD = "0010"
-TWO_TWO_HEAD = "0012"  # the head the upgrade reaches (0011 shipped in 2.2.0, 0012 adds portion counts)
+TWO_TWO_HEAD = "0013"  # the head the upgrade reaches (0011 shipped in 2.2.0, 0012 adds portion counts)
 KEY = "sk-aiport-r4-sentinel-9876543210"
 REPORT = "développé couché 1 fois 5 à 70 kg"
 MEAL = "50 g de pain au levain"
@@ -109,13 +109,15 @@ def _with_0012(name: str, rows: list[tuple[object, ...]]) -> list[tuple[object, 
         return [(*row, 100 if row[7] is not None else None) for row in rows]
     if name == "recipe_item":
         return [(*row, None, None) for row in rows]
+    if name == "quick_entry":  # 0013 appends the set link, NULL on every older row
+        return [(*row, None, None) for row in rows]
     return rows
 
 
 def _assert_2_1_rows_kept(before: dict[str, list[tuple[object, ...]]], after_path: Path) -> None:
     after = _rows(after_path)
-    assert set(after) == set(before) | {"aiport_setting"}
-    assert after["aiport_setting"] == []
+    assert set(after) == set(before) | {"aiport_setting", "macro_set"}
+    assert after["aiport_setting"] == [] and after["macro_set"] == []
     for name, rows in before.items():
         assert after[name] == _with_0012(name, rows), name
     assert before["quick_entry"] and before["raw_input"] and before["set_entry"]

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/foods.css"><link rel="stylesheet" href="/static/css/pages/food_log.css"><link rel="stylesheet" href="/static/css/pages/macro_sets.css">{% endblock %}
+{% block content %}
+<h1><span id="plat-titre">{{ macro_set.name }}</span> <span id="plat-etat">{% if macro_set.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span></h1>
+<div class="set-layout">
+  {% include "macro_set_values.html" %}
+  {% include "macro_set_edit.html" %}
+  {% include "macro_set_archive.html" %}
+</div>
+{% endblock %}

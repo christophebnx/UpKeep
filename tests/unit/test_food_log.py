@@ -9,7 +9,7 @@ from fractions import Fraction
 import pytest
 
 from upkeep.domain import food_log, foods, recipes
-from upkeep.domain.catalog import CatalogError
+from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.foods import UNKNOWN, Nutrients
 from upkeep.domain.vocabulary import MEALS
 
@@ -467,3 +467,30 @@ def test_the_count_stepper_leaves_other_fields_and_ignores_a_missing_count() -> 
     texts = food_log.step_texts("120", None, "count:up", "1")
     assert texts["grams"] == "120" and float((texts["count"] or "").replace(",", ".")) == 1.5
     assert "count" not in food_log.step_texts("120", None, "grams:up")
+
+
+# --- whole items shared with saved sets (N9)
+
+
+def test_whole_nutrients_requires_a_positive_energy() -> None:
+    found: list[Problem] = []
+    food_log.whole_nutrients(found, {"energy": "0"})
+    assert [(p.field, p.code) for p in found] == [("energy", "must_be_positive")]
+    found = []
+    assert food_log.whole_nutrients(found, {"energy": "850"}).of("energy") == 850
+    assert found == []
+
+
+def test_a_quick_draft_saved_as_a_set_needs_a_label() -> None:
+    with pytest.raises(CatalogError) as refused:
+        food_log.quick_draft("lunch", " ", {"energy": "850"}, local_date=TODAY, today=TODAY, save_as_set=True)
+    assert {(p.field, p.code) for p in refused.value.problems} == {("label", "required")}
+    kept = food_log.quick_draft(
+        "lunch", "Kebab", {"energy": "850"}, local_date=TODAY, today=TODAY, save_as_set=True
+    )
+    assert kept.label == "Kebab"
+
+
+def test_a_set_link_is_kept_only_while_the_nutrients_are_unchanged() -> None:
+    assert food_log.keeps_set_link(ENERGY, Nutrients.from_mapping({"energy": 100}))
+    assert not food_log.keeps_set_link(ENERGY, Nutrients.from_mapping({"energy": 101}))

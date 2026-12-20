@@ -7,14 +7,14 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import body, energy, food_log, foods, forecast, metrics, units
+from upkeep.domain import body, energy, food_log, foods, forecast, macro_sets, metrics, units
 from upkeep.domain import goal_progress as progress_rules
 from upkeep.domain import nutrition_plans as plans
 from upkeep.domain.ai_answer import exact_decimal
 from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.energy import Basal, ExerciseEnergy, SessionEnergy
 from upkeep.domain.exclusions import Match
-from upkeep.domain.foods import Amounts
+from upkeep.domain.foods import Amounts, Nutrients
 from upkeep.domain.forecast import CumulativeBalance, Eta, Rate, Reliability
 from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, NutritionDays
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
@@ -430,16 +430,31 @@ class Display:
             return self._catalog.text("nutrient.unknown")
         return self.amount("energy", amounts)
 
-    def quick_label(self, label: str | None) -> str:
-        """The name of a quick entry: its label, else « Saisie rapide »."""
-        return label or self._catalog.text("food_log.quick_default_label")
+    def quick_label(self, label: str | None, count: int | None = None) -> str:
+        """The name of a quick entry: its label, else « Saisie rapide »; "2 x Pizza" when it was
+        logged from a saved set with a count other than 1 (N9, hundredths)."""
+        name = label or self._catalog.text("food_log.quick_default_label")
+        if count is None or count == macro_sets.COUNT_ONE:
+            return name
+        return self._catalog.text("food_log.quick_counted", count=self.count(count), label=name)
 
-    def _quick_macros(self, entry: QuickEntryView, prefix: str) -> str:
+    def _quick_macros(self, nutrients: Nutrients, prefix: str) -> str:
         """The known macros of a quick entry (`prefix` picks the string family), none for an unknown one."""
         return "".join(
             self._catalog.text(f"{prefix}.{key}", value=self.nutrient(key, value))
             for key in QUICK_MACROS
-            if (value := entry.nutrients.of(key)) is not None
+            if (value := nutrients.of(key)) is not None
+        )
+
+    def set_macros(self, nutrients: Nutrients) -> str:
+        """The known macros of a saved set (N9): « P 45 g · G 120 g · L 50 g », empty when none."""
+        return self._quick_macros(nutrients, "food_log.quick_macro").removeprefix(" · ")
+
+    def set_values(self, nutrients: Nutrients) -> str:
+        """The energy then the known macros of one saved set or of a scaled total (N9):
+        « 1 100 kcal · P 45 g · G 120 g · L 50 g »."""
+        return self.nutrient("energy", nutrients.of("energy")) + self._quick_macros(
+            nutrients, "food_log.quick_macro"
         )
 
     def quick_line(self, entry: QuickEntryView) -> str:
@@ -447,16 +462,16 @@ class Display:
         return self._catalog.text(
             "food_log.quick_line",
             precision=self.precision(food_log.QUICK_PRECISION),
-            macros=self._quick_macros(entry, "food_log.quick_macro"),
+            macros=self._quick_macros(entry.nutrients, "food_log.quick_macro"),
         )
 
     def quick_aria(self, entry: QuickEntryView) -> str:
         """The accessible name of a quick entry's summary."""
         return self._catalog.text(
             "food_log.quick_aria",
-            label=self.quick_label(entry.label),
+            label=self.quick_label(entry.label, entry.count),
             energy=self.energy_of(entry.amounts),
-            macros=self._quick_macros(entry, "food_log.quick_aria_macro"),
+            macros=self._quick_macros(entry.nutrients, "food_log.quick_aria_macro"),
         )
 
     # --- text meal parsing (A1, docs/ui-spec.md "A1 — Strings")

@@ -1,0 +1,46 @@
+{# The saved set form (docs/ui-spec.md "N9 — Saved macro sets"): create (`creating`) or edit
+   (`macro_set`). Reads `form` (`name`, `nutrients` by key), `errors`, `ids`, `others`, `more_open`.
+   A saved edit also refreshes the title and the values out of band. #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, oob_announce %}
+{% macro nutrient_field(key) -%}
+{% set input_id = ids[key] %}
+<div class="field">
+  <label class="field__label" for="{{ input_id }}">{{ t("food.label_kcal" if key == "energy" else "food.label_g", nutrient=show.nutrient_label(key)) }}</label>
+  <input class="input" id="{{ input_id }}" name="{{ key }}" type="text" value="{{ form.nutrients.get(key) or '' }}" maxlength="12" inputmode="{{ 'numeric' if key == 'energy' else 'decimal' }}" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="next"{% if key == "energy" %} required{% endif %}{{ described(input_id, errors, hint=false) }}>
+  {{ field_error(input_id, errors) }}
+</div>
+{%- endmacro %}
+<form id="plat-formulaire" class="form quick-form set-form" {% if creating %}hx-post="/plats"{% else %}hx-patch="/plats/{{ macro_set.id }}"{% endif %} hx-target="this" hx-swap="outerHTML" hx-disabled-elt="#plat-formulaire button">
+  {{ form_status(message=t("macro_sets.saved") if saved else "", kind="ok" if saved else "") }}
+  <p class="muted">{{ t("macro_sets.form_intro") }}</p>
+  <div class="field">
+    <label class="field__label" for="plat-nom">{{ t("macro_sets.name_label") }}</label>
+    <input class="input" id="plat-nom" name="name" type="text" value="{{ form.name }}" maxlength="60" required autocomplete="off" autocapitalize="sentences"{{ described("plat-nom", errors, hint=false) }}{% if creating and not errors.first_id %} autofocus{% endif %}>
+    {{ field_error("plat-nom", errors) }}
+  </div>
+  {{ nutrient_field("energy") }}
+  <div class="quick-form__macros">
+    {{ nutrient_field("protein") }}
+    {{ nutrient_field("carbohydrate") }}
+    {{ nutrient_field("fat") }}
+  </div>
+  <details class="quick-form__more"{% if more_open %} open{% endif %}>
+    <summary class="button">{{ t("food_log.quick_more") }}</summary>
+    <div class="quick-form__others">
+      {% for key in others %}{{ nutrient_field(key) }}{% endfor %}
+    </div>
+  </details>
+  <div class="actions">
+    <button class="button button--primary" type="submit" id="plat-enregistrer"{% if saved %} autofocus{% endif %}>{{ t("action.save") if not creating else t("macro_sets.create") }}</button>
+    {% if creating %}<a class="button" href="/plats">{{ t("action.cancel") }}</a>{% endif %}
+  </div>
+</form>
+{% if refresh %}
+<span id="plat-titre" hx-swap-oob="true">{{ macro_set.name }}</span>
+{% set oob = true %}
+{% include "macro_set_values.html" %}
+{{ oob_announce(announce) }}
+{% elif announce %}
+{{ oob_announce(announce) }}
+{% endif %}

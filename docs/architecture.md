@@ -158,6 +158,13 @@ One responsibility, one implementation (CLAUDE.md invariant 2). Check here befor
 | Food entry, quick entry, recent foods and completed-day queries | `storage/food_log` |
 | Recipe operations | `services/recipes` |
 | Food log operations; the day view and range totals read by N4, E1, G1; entry commit used by A1 | `services/food_log` (quick entries counted in `day` / `day_totals`; `add_quick`, `update_quick`, `delete_quick`; `day`, `day_totals`, `add_entries`; `add_entries_in` on a caller's connection, refusal `EntriesRefusedError`) |
+| Saved macro set rules (draft, live-name uniqueness, set × count, log draft; D-350 to D-353) | `domain/macro_sets` |
+| Saved macro set schema and queries (revision `0013`) | `storage/schema.macro_set`, `storage/macro_sets`, `storage/migrations/versions/0013_macro_set.py` |
+| Saved macro set operations (list, create, edit, archive, restore, loggable sets) | `services/macro_sets` |
+| Logging a saved set as a quick entry; set count form | `services/food_log` (`log_set`, `set_form`) |
+| Saved set routes (`/plats`); set rows of the add panel | `web/routes/macro_sets`; `food_log_results.html`, `food_log_set_form.html` |
+| Nutrients scaled to a whole count (`within` limits, `counted` for set × count) | `domain/foods.within`, `domain/foods.counted`; `domain/food_log.whole_nutrients` (shared by `quick_draft` and the set log draft) |
+| Count text input read (shared by `by_portion` and the set count) | `domain/foods.count_input` |
 | Alias and portion writes on a caller's connection (one transaction with the entries, A1) | `services/foods.add_alias_in`, `add_portion_in`, `update_portion_in` |
 | Food log and recipe routes; the day view's panel list | `web/routes/food_log` (`day_panels`, adds the `food_log_plan.html` panel when a plan is active), `web/routes/recipes` |
 | Local date typed in a form (optional or `required=`; the one date field parser) | `domain/catalog.date_input` (over `timestamps.parse_day`) |

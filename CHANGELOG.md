@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Saved macro sets (N9, `docs/architecture/2026-12-20-n9-saved-macro-sets.md`, D-350 to D-355): a « Plats enregistrés » page (`/plats`, third link of « Nutrition ») to keep an estimated whole dish (energy required, protein, carbohydrate, fat optional), edit, archive and restore it. In the day's add panel the sets appear above the foods (tag « Plat », chip « 1 × » logs one in a tap, or a count form with step 0,5); logging creates a quick entry with the set's values times the count, so editing a set never changes past days. The quick form can save its entry as a set (« Enregistrer comme plat »). Migration `0013` adds the `macro_set` table; export gains it (`format_version` stays 2, `schema_revision` `0013`). Shared code: `foods.count_input`, `foods.within`, `foods.counted`, `food_log.whole_nutrients`.
+
 ## [2.3.0] - 2026-12-19
 
 - Release checks (R5, `docs/architecture/2026-12-19-audit-2.3.0.md`, D-320, D-321): whole-tree audit and its fixes. The day view's energy and plan panels read the one judged-day composition shared with « Macros » and the goals (`services/nutrition_days`, D-320; no visible change); on a goal page, the « Bilan énergétique » chart is drawn again right after a status change instead of after a reload (D-321); upgrade from 2.2.0 tested (`tests/integration/test_upgrade_2_2_to_2_3.py`); deployment guides written for 2.3.0 (head 0012).

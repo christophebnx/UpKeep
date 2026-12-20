@@ -3,6 +3,27 @@
 {% from "_fields.html" import oob_announce %}
 {% set key = meal.key %}
 {% set query = fctx.q.strip() %}
+{% if fctx.sets %}
+<h4 class="add-panel__recent">{{ t("food_log.sets_heading") }}</h4>
+<ul class="rows rows--pick">
+  {% for item in fctx.sets %}
+  {% set sid = "ajout-" ~ key ~ "-plat-" ~ item.id %}
+  <li>
+    <form id="{{ sid }}" class="pick" hx-post="/nutrition/{{ local_date }}/plats" hx-target="#repas-{{ key }}" hx-swap="outerHTML" hx-disabled-elt="#{{ sid }} button">
+      <input type="hidden" name="meal" value="{{ key }}">
+      <input type="hidden" name="macro_set_id" value="{{ item.id }}">
+      <button class="row__pick" type="button" hx-get="/nutrition/{{ local_date }}/plat?repas={{ key }}&amp;plat={{ item.id }}" hx-target="#ajout-{{ key }}" hx-swap="innerHTML" aria-label="{{ t('food_log.set_pick_aria', name=item.name) }}">
+        <span class="row__title">{{ item.name }}<span class="tag">{{ t("food_log.tag_set") }}</span></span>
+        <span class="row__meta pick__energy">{{ show.nutrient("energy", item.energy) }}</span>
+      </button>
+      <div class="chips chips--actions">
+        <button class="chip" type="submit" name="count" value="1" aria-label="{{ t('food_log.set_chip_aria', name=item.name, meal=show.meal(key).lower()) }}">{{ t("food_log.set_chip") }}</button>
+      </div>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
 {% if fctx.foods %}
 {% if not query %}<h4 class="add-panel__recent">{{ t("food_log.recent") }}</h4>{% endif %}
 <ul class="rows rows--pick">
@@ -32,7 +53,7 @@
   </li>
   {% endfor %}
 </ul>
-{% elif query %}
+{% elif query and not fctx.sets %}
 <div class="empty">
   <p class="empty__title">{{ t("food_log.no_match", query=query) }}</p>
   <p class="muted">{{ t("food_log.no_match_hint") }}</p>
@@ -41,9 +62,9 @@
     <a class="button" href="/recettes/nouvelle">{{ t("food_log.new_recipe") }}</a>
   </div>
 </div>
-{% else %}
+{% elif not fctx.sets and not query %}
 <p class="muted">{{ t("food_log.recent_empty") }}</p>
 {% endif %}
 {% if announce_count is defined and announce_count %}
-{{ oob_announce(t("foods.results", count=fctx.foods | length)) }}
+{{ oob_announce(t("foods.results", count=(fctx.foods | length) + (fctx.sets | length))) }}
 {% endif %}
