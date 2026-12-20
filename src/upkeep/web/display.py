@@ -17,15 +17,15 @@ from upkeep.domain.exclusions import Match
 from upkeep.domain.foods import Amounts, Nutrients
 from upkeep.domain.forecast import CumulativeBalance, Eta, Rate, Reliability
 from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, NutritionDays
-from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
-from upkeep.domain.macros import WeekTotal
+from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume, monday
+from upkeep.domain.macros import DayMacros, PeriodTotal, week_fits
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.report_resolution import QUANTITIES, grams_of
 from upkeep.domain.session_report import ReportedSets
 from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
-from upkeep.domain.timestamps import from_text
+from upkeep.domain.timestamps import from_text, month_text
 from upkeep.services.food_log import QuickEntryView
 from upkeep.services.goal_progress import GoalBalance
 from upkeep.services.goals import GoalView
@@ -851,9 +851,80 @@ class Display:
             date=self.short_date(local_date_text),
         )
 
-    def macro_basis(self, total: WeekTotal) -> str:
-        """What a week total counts: « Sur 4 jours avec saisie et cible · 1 journée non terminée »;
-        empty when no day counted."""
+    def period_state(self, day: DayMacros) -> str:
+        """The state key of a day: `empty` (no entry), `complete` or `open` (`macros.state.*`)."""
+        if day.eaten is None:
+            return "empty"
+        return "complete" if day.complete else "open"
+
+    def state_text(self, day: DayMacros) -> str:
+        """The state of a day as words: « terminée », « non terminée », « sans saisie »."""
+        return self._catalog.text(f"macros.state.{self.period_state(day)}")
+
+    def month_mark(self, day: DayMacros) -> str:
+        """The mark of a month cell: « ✓ » complete, « … » open, nothing without an entry."""
+        state = self.period_state(day)
+        return "" if state == "empty" else self._catalog.text(f"food_log.month_mark.{state}")
+
+    def entry_days_text(self, count: int) -> str:
+        """« Sur 2 jours avec saisie »: the divisor of an eaten-only daily average."""
+        number = "one" if count == 1 else "other"
+        return self._catalog.text(f"food_log.period.average_entry_days.{number}", count=count)
+
+    def day_macros_line(self, amounts: Amounts) -> str:
+        """The three macros eaten on a day: « P 120 g · G 200 g · L 60 g », « partiel » after an
+        incomplete one (N10)."""
+        pieces = []
+        for key in QUICK_MACROS:
+            text = self._quick_macros(
+                Nutrients.from_mapping({key: amounts.values[key]}), "food_log.quick_macro"
+            )
+            if key in amounts.incomplete:
+                text += " " + self._catalog.text("food_log.partial")
+            pieces.append(text)
+        return "".join(pieces).removeprefix(VALUE_SEPARATOR)
+
+    def month_cell(self, day: DayMacros) -> str:
+        """The accessible name of a month grid cell: « mar. 15/12 : 1 850 kcal, non terminée »."""
+        label = self.macro_day_label(day.local_date.isoformat())
+        if day.eaten is None:
+            return self._catalog.text("food_log.month_cell_empty", date=label)
+        return self._catalog.text(
+            "food_log.month_cell",
+            date=label,
+            energy=self.nutrient("energy", day.eaten.values["energy"]),
+            state=self.state_text(day),
+        )
+
+    def view_switch(self, current: str, anchor: date) -> list[tuple[str, str, str | None]]:
+        """The « Jour · Semaine · Mois » switch of the day log (D-371): (key, label, href) with no
+        href for the current view; the targets are those of `anchor`'s day, week and month."""
+        week_start = monday(anchor)
+        targets: dict[str, str | None] = {
+            "day": f"/nutrition/{anchor.isoformat()}",
+            "week": f"/nutrition/semaine/{week_start.isoformat()}" if week_fits(week_start) else None,
+            "month": f"/nutrition/mois/{month_text(anchor)}",
+        }
+        return [
+            (key, self._catalog.text(f"food_log.view.{key}"), None if key == current else href)
+            for key, href in targets.items()
+        ]
+
+    def month_path_text(self, day: date) -> str:
+        """The `YYYY-MM` text of a day's month, for month links (`domain.timestamps.month_text`)."""
+        return month_text(day)
+
+    def month_legend(self) -> str:
+        """The legend of the month grid marks, built from the `food_log.month_mark.*` marks."""
+        return self._catalog.text(
+            "food_log.month_legend",
+            complete=self._catalog.text("food_log.month_mark.complete"),
+            open=self._catalog.text("food_log.month_mark.open"),
+        )
+
+    def macro_basis(self, total: PeriodTotal) -> str:
+        """What a period (week or month) total counts: « Sur 4 jours avec saisie et cible · 1 journée
+        non terminée »; empty when no day counted."""
         if not total.counted:
             return ""
         number = "one" if total.counted == 1 else "other"

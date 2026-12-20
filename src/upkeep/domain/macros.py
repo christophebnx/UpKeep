@@ -1,6 +1,7 @@
 """Macro rules (N7, D-332, D-333): the four macros of the Macros page, eaten in percent of a target,
-the week total over the « counted days », and the week of a day. Pure: values in, values out; the
-judgement of a day is `domain.nutrition_plans.judge`, reused on the week's sums."""
+the total over the « counted days » of any period (week or month) and its daily average, the week
+and month calendars, and the week of a day. Pure: values in, values out; the
+judgement of a day is `domain.nutrition_plans.judge`, reused on the period's sums."""
 
 from __future__ import annotations
 
@@ -35,6 +36,11 @@ def _per(eaten: int, target: int, scale: int) -> int:
     return rounded_ratio(eaten * scale, target)
 
 
+def week_fits(monday: date) -> bool:
+    """True when the week starting on `monday` ends inside the calendar (on or before `date.max`)."""
+    return (date.max - monday).days >= WEEK_DAYS - 1
+
+
 def week_of(day: date) -> tuple[date, ...]:
     """The seven dates, Monday to Sunday, of `day`'s ISO week (`day` is a local date, D-065)."""
     first = monday(day)
@@ -53,10 +59,11 @@ class DayMacros:
 
 
 @dataclass(frozen=True)
-class WeekTotal:
-    """One macro over a week: `judgement` of the sums over the counted days (None when no day is
+class PeriodTotal:
+    """One macro over a period (D-372): `judgement` of the sums over the counted days (None when no day is
     counted), `eaten_only` (the eaten sum when no day is counted but some have entries), `partial`,
-    how many days counted, how many of those are not marked complete, and the days left out."""
+    how many days counted, how many of those are not marked complete, the days with an entry
+    (`entry_days`) and the days left out."""
 
     key: str
     judgement: Judgement | None
@@ -66,6 +73,7 @@ class WeekTotal:
     open_days: int
     without_entries: tuple[date, ...]
     without_target: tuple[date, ...]
+    entry_days: int
 
 
 def _counted(key: str, day: DayMacros) -> bool:
@@ -81,18 +89,27 @@ def _sum_judgement(key: str, counted: Sequence[DayMacros]) -> Judgement:
     return found
 
 
-def week_total(key: str, days: Sequence[DayMacros]) -> WeekTotal:
-    """The week total of macro `key` (D-332): the sums run over the counted days only (an entry and a
-    target for `key` that day); the others are named, not summed."""
+def period_total(key: str, days: Sequence[DayMacros]) -> PeriodTotal:
+    """The total of macro `key` over any period (D-332, D-372): the sums run over the counted days
+    only (an entry and a target for `key` that day); the others are named, not summed."""
     counted = [day for day in days if _counted(key, day)]
     with_entries = [day for day in days if day.eaten is not None]
     without_entries = tuple(day.local_date for day in days if day.eaten is None)
     without_target = tuple(day.local_date for day in with_entries if key not in day.judgements)
     open_days = sum(1 for day in counted if not day.complete)
+    entry_days = len(with_entries)
     if counted:
         found = _sum_judgement(key, counted)
-        return WeekTotal(
-            key, found, None, found.partial, len(counted), open_days, without_entries, without_target
+        return PeriodTotal(
+            key,
+            found,
+            None,
+            found.partial,
+            len(counted),
+            open_days,
+            without_entries,
+            without_target,
+            entry_days,
         )
     eaten = None
     partial = False
@@ -100,4 +117,57 @@ def week_total(key: str, days: Sequence[DayMacros]) -> WeekTotal:
         amounts = [day.eaten for day in with_entries if day.eaten is not None]
         eaten = sum(item.values[key] for item in amounts)
         partial = any(key in item.incomplete for item in amounts)
-    return WeekTotal(key, None, eaten, partial, 0, 0, without_entries, without_target)
+    return PeriodTotal(key, None, eaten, partial, 0, 0, without_entries, without_target, entry_days)
+
+
+@dataclass(frozen=True)
+class DailyAverage:
+    """The per-day average of a `PeriodTotal` (D-372): `judgement` over the counted days, or
+    `eaten_only` over the days with an entry when no day is counted; `days` is the divisor."""
+
+    key: str
+    judgement: Judgement | None
+    eaten_only: int | None
+    partial: bool
+    days: int
+
+
+def daily_average(total: PeriodTotal) -> DailyAverage | None:
+    """The average per day of `total`, half up once from the exact sums; None without any entry."""
+    if total.judgement is not None:
+        key = total.key
+        eaten = rounded_ratio(total.judgement.eaten, total.counted)
+        target = rounded_ratio(total.judgement.target, total.counted)
+        unknown = frozenset([key]) if total.partial else frozenset()
+        (found,) = judge(Nutrients.from_mapping({key: target}), Amounts({key: eaten}, unknown))
+        return DailyAverage(key, found, None, total.partial, total.counted)
+    if total.eaten_only is not None and total.entry_days:
+        average = rounded_ratio(total.eaten_only, total.entry_days)
+        return DailyAverage(total.key, None, average, total.partial, total.entry_days)
+    return None
+
+
+def month_of(first: date) -> tuple[date, ...]:
+    """Every date of the month of `first` (a local date, D-065), without overflow at 9999-12."""
+    day = first.replace(day=1)
+    found = []
+    while day.month == first.month:
+        found.append(day)
+        if day == date.max:
+            break
+        day += timedelta(days=1)
+    return tuple(found)
+
+
+def month_weeks(first: date) -> tuple[tuple[date | None, ...], ...]:
+    """The month of `first` as rows of seven, Monday first; None for the neighbouring months' days."""
+    days = month_of(first)
+    lead = days[0].weekday()
+    cells: list[date | None] = [None] * lead + list(days)
+    cells += [None] * (-len(cells) % WEEK_DAYS)
+    return tuple(tuple(cells[start : start + WEEK_DAYS]) for start in range(0, len(cells), WEEK_DAYS))
+
+
+def period_anchor(days: Sequence[date], today: date) -> date:
+    """`today` when it lies in the period `days`, else the period's first day (D-371)."""
+    return today if today in days else days[0]

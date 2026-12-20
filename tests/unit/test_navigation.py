@@ -24,6 +24,8 @@ from upkeep.web.navigation import MENUS, Current, current
         ("/variables/nouvelle", "sport", "variables"),
         ("/nutrition", "nutrition", "journal"),
         ("/nutrition/2026-11-03", "nutrition", "journal"),
+        ("/nutrition/semaine", "nutrition", "journal"),
+        ("/nutrition/mois/2026-12", "nutrition", "journal"),
         ("/repas-texte/4", "nutrition", "journal"),
         ("/aliments", "nutrition", "foods"),
         ("/recettes/5", "nutrition", "recipes"),

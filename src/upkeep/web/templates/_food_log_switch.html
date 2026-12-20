@@ -1,0 +1,7 @@
+{# Day / week / month switch of the day log (docs/ui-spec.md "N10"): context `switch_current`
+   (day, week or month) and `anchor` (the date whose day, week and month the links reach). #}
+<nav class="view-switch" aria-label="{{ t('food_log.view_nav') }}">
+  {% for key, label, href in show.view_switch(switch_current, anchor) %}
+  {% if href %}<a class="view-switch__link" href="{{ href }}">{{ label }}</a>{% else %}<span class="view-switch__current" aria-current="page">{{ label }}</span>{% endif %}
+  {% endfor %}
+</nav>

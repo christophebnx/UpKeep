@@ -40,3 +40,26 @@ def test_parse_day_reads_only_iso_ascii_dates() -> None:
     assert parse_day("2026-12-16") == date(2026, 12, 16)
     for bad in ("", "2026-13-01", "2026-02-30", "16/12/2026", "2026-1-1", "٢٠٢٦-١٢-١٦", "20261216"):
         assert parse_day(bad) is None
+
+
+def test_parse_month_reads_only_iso_ascii_months() -> None:
+    from datetime import date
+
+    from upkeep.domain.timestamps import parse_month
+
+    assert parse_month("2026-12") == date(2026, 12, 1)
+    assert parse_month("0001-01") == date(1, 1, 1)
+    assert parse_month("9999-12") == date(9999, 12, 1)
+    for bad in ("", "2026-13", "2026-00", "2026-1", "2026-12-01", "٢٠٢٦-١٢", "0000-01"):
+        assert parse_month(bad) is None
+
+
+def test_month_text_is_the_inverse_of_parse_month() -> None:
+    from datetime import date
+
+    from upkeep.domain.timestamps import month_text, parse_month
+
+    assert month_text(date(2026, 12, 15)) == "2026-12"
+    for first in (date(1, 1, 1), date(9, 3, 1), date(2026, 2, 1), date(9999, 12, 1)):
+        assert parse_month(month_text(first)) == first
+    assert month_text(date(1, 1, 1)) == "0001-01"

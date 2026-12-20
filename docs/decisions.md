@@ -1003,6 +1003,33 @@ Rejected: reading the set's values live (the past would move, and it would add a
 **D-355 — The export keeps `format_version` 2 (D-234: an added table and nullable columns). `schema_revision` `0013` announces `macro_set` and the two `quick_entry` columns (trailing in `quick_entry.csv`). `tests/support/populated.py` holds a full live set, an archived energy-only set and a quick entry logged from a set at count 1,5, so the JSON / CSV round trips and the restore cover them; `test_migration_0013.py` covers the upgrade from `0012`.**
 Refines D-234 and D-072.
 
+### Day log by day, week and month (N10, design note `docs/architecture/2026-12-20-n10-day-log-periods.md`)
+
+Architect decisions, 2026-12-20 (roadmap N10, user request of the same day), settled in autonomous mode from the coordinator's defaults. They extend D-146, D-330 and D-332 and supersede none. Items marked « default, to confirm » are reversible without migration.
+
+**D-370 — The Journal week and month are `GET /nutrition/semaine` (this week), `/nutrition/semaine/{date}` (a valid date that is not a Monday redirects 303 to its Monday; an invalid date, or a week ending past `date.max`, is a 404), `GET /nutrition/mois` (this month) and `/nutrition/mois/{YYYY-MM}` (anything else, a full date included, is a 404; parsed by the new `domain/timestamps.parse_month`). They live in a new read-only router `web/routes/food_log_periods`, included in `web/app.py` before `food_log.router` so the bare paths are not taken by `/nutrition/{date}`.**
+Default, to confirm: the paths and the strict month format. Rejected: date-only paths (a typed `/nutrition/semaine` would 404 while `/macros/semaine` works), adding the routes to `routes/food_log.py` (the day view and every write already live there).
+
+**D-371 — A « Jour · Semaine · Mois » switch (`_food_log_switch.html`, links, the current one `aria-current="page"`) sits under the h1 of the day, week and month views; the day view is otherwise unchanged. From a day it opens that day's week and month; from a week or a month, « Jour » and the other period open from the anchor day (`domain/macros.period_anchor`: today when it lies in the period, else its first day).**
+As built: the « Semaine » item is not a link when the week would leave the calendar (December 9999, `domain/macros.week_fits` through `Display.view_switch`). The h1 stays « Nutrition » (`food_log.title`) as on the day view.
+Default, to confirm: placement and anchor rule.
+
+**D-372 — The total of a macro over any period is the N7 rule (D-332), renamed `domain/macros.period_total` / `PeriodTotal` (formerly `week_total` / `WeekTotal`, no alias), which gains `entry_days`. The daily average (`daily_average(total)`) divides the total's eaten and target sums by its counted days, each rounded half up once (`indicators.rounded_ratio`), judged by `nutrition_plans.judge` so it reads like the plan panel; with entries but no counted day, the eaten sum is divided by the days with entries; with no entry there is no average.**
+Default, to confirm: the average's divisor. Rejected: dividing by every day of the period (an unlogged day halves the average), dividing by the days with entries while the total uses the counted days (total ÷ average would not give the counted days).
+
+**D-373 — The Journal week (Monday to Sunday) shows one row per day — « lun. 14/12 » linking to `/nutrition/{date}`, energy eaten / the day's energy target when it has one (else eaten only, « — » without entries), the protein, carbohydrate and fat eaten, the state (terminée, non terminée, sans saisie) — then, for each of the four macros, the total and the daily average with the N7 basis and exclusion lines, and a link « Graphiques des macros » to `/macros/semaine/{monday}`. Its data is `services/macros.week_macros`, so its totals equal the « Macros » week by construction.**
+Default, to confirm: the four macros in the summary.
+
+**D-374 — The Journal month is a calendar table, Monday first, rows from `domain/macros.month_weeks`; a day cell links to its day view and shows the day number, the energy eaten as a grouped number without unit (« — » without entries, « ~ » before a partial energy) and the day's state as a class plus a full accessible name; days of the neighbouring months are blank and not read. Below: the total and daily average of the four macros over the month's counted days, and a link « Graphiques des macros » to the Macros week of the anchor day. At 360 px the grid spans the viewport so every cell link is at least 48 × 48 px.**
+As built: the weekday column headers are `show.weekday` without `abbr`. Templates cannot build dynamic keys, so `Display` carries the helpers `state_text`, `month_mark`, `entry_days_text`, `month_path_text` and `month_legend`.
+Default, to confirm: the cell content, blank neighbouring days, the « ~ » mark.
+
+**D-375 — Interfaces: `domain/macros` gains `DailyAverage`, `daily_average`, `month_of(first)`, `month_weeks(first)`, `period_anchor(days, today)`; `domain/timestamps` gains `parse_month(text) -> date | None` (the one month parser); `services/macros` gains `MacrosMonth(first, days, weeks, totals, previous_month, next_month)` and `month_macros(engine, user_id, first)` (`ValueError` unless the 1st of a month; neighbours None at 0001-01 and 9999-12), sharing a private `_period(first, last)` with `week_macros` (no behaviour change). `week_fits(monday)` (formerly a private `_fits` in `services/macros`) moves to `domain/macros` and is also used by `Display.view_switch`. No new service module.**
+Rejected: a `services/food_log_periods` (a second path to the same totals).
+
+**D-376 — The week and month views are read only and store nothing (invariant 9, no migration, export unchanged); each page reads once through `nutrition_days_in` (D-331) whatever the range and renders under 1 s (median) for a month over a year of data (`tests/integration/test_food_log_periods_performance.py`).**
+Same target as D-071 and N7.
+
 ### Data folder out of the clone (R6, design note `docs/architecture/2026-12-20-r6-data-folder-out-of-clone.md`)
 
 **D-360 — `install.sh` writes the data folder `$HOME/upkeep-data` into a new settings file by default (formerly `$HOME/Upkeep`).**

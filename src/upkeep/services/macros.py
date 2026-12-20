@@ -12,7 +12,17 @@ from datetime import date, timedelta
 from sqlalchemy.engine import Engine
 
 from upkeep.domain.energy import DayEnergy
-from upkeep.domain.macros import MACROS, WEEK_DAYS, DayMacros, WeekTotal, week_of, week_total
+from upkeep.domain.macros import (
+    MACROS,
+    WEEK_DAYS,
+    DayMacros,
+    PeriodTotal,
+    month_of,
+    month_weeks,
+    period_total,
+    week_fits,
+    week_of,
+)
 from upkeep.services.nutrition_days import NutritionDay, nutrition_day, nutrition_days_in
 from upkeep.services.nutrition_plans import PlanView
 from upkeep.storage import db
@@ -36,9 +46,22 @@ class MacrosWeek:
 
     monday: date
     days: tuple[DayMacros, ...]
-    totals: Mapping[str, WeekTotal]
+    totals: Mapping[str, PeriodTotal]
     previous_monday: date | None
     next_monday: date | None
+
+
+@dataclass(frozen=True)
+class MacrosMonth:
+    """A calendar month: its days, the grid (rows of seven, None outside the month), the total of each
+    macro and the neighbouring months' first days (None at the ends of the calendar)."""
+
+    first: date
+    days: tuple[DayMacros, ...]
+    weeks: tuple[tuple[DayMacros | None, ...], ...]
+    totals: Mapping[str, PeriodTotal]
+    previous_month: date | None
+    next_month: date | None
 
 
 def macros_of(found: NutritionDay) -> DayMacros:
@@ -56,9 +79,14 @@ def day_macros(engine: Engine, user_id: int, local_date: date) -> MacrosDay:
     return MacrosDay(macros_of(found), found.plan, found.energy, previous, following)
 
 
-def _fits(monday: date, days_after: int) -> bool:
-    """True when the week starting `days_after` days after `monday` ends before the calendar does."""
-    return (date.max - monday).days >= days_after + WEEK_DAYS - 1
+def _period(
+    engine: Engine, user_id: int, first: date, last: date
+) -> tuple[tuple[DayMacros, ...], dict[str, PeriodTotal]]:
+    """The days `first` to `last` read in one snapshot, and the total of each macro over them."""
+    with db.read_transaction(engine) as connection:
+        found = nutrition_days_in(connection, user_id, first, last)
+    days = tuple(macros_of(found[day]) for day in sorted(found))
+    return days, {key: period_total(key, days) for key in MACROS}
 
 
 def week_macros(engine: Engine, user_id: int, monday: date) -> MacrosWeek:
@@ -66,11 +94,29 @@ def week_macros(engine: Engine, user_id: int, monday: date) -> MacrosWeek:
     `OverflowError` when the week would end past the calendar)."""
     if monday.weekday() != 0:
         raise ValueError("a week starts on a Monday")
-    last = week_of(monday)[-1]
-    with db.read_transaction(engine) as connection:
-        found = nutrition_days_in(connection, user_id, monday, last)
-    days = tuple(macros_of(found[day]) for day in sorted(found))
-    totals = {key: week_total(key, days) for key in MACROS}
+    days, totals = _period(engine, user_id, monday, week_of(monday)[-1])
     previous = None if monday == date.min else monday - timedelta(days=WEEK_DAYS)
-    following = monday + timedelta(days=WEEK_DAYS) if _fits(monday, WEEK_DAYS) else None
+    following = None
+    if (date.max - monday).days >= WEEK_DAYS and week_fits(monday + timedelta(days=WEEK_DAYS)):
+        following = monday + timedelta(days=WEEK_DAYS)
     return MacrosWeek(monday, days, totals, previous, following)
+
+
+def month_macros(engine: Engine, user_id: int, first: date) -> MacrosMonth:
+    """The month starting `first` (the 1st: `ValueError` otherwise). Only the month's own days are
+    read; the blank cells of the grid stay None."""
+    if first.day != 1:
+        raise ValueError("a month starts on the 1st")
+    dates = month_of(first)
+    days, totals = _period(engine, user_id, dates[0], dates[-1])
+    by_date = {day.local_date: day for day in days}
+    weeks = tuple(
+        tuple(None if cell is None else by_date[cell] for cell in row) for row in month_weeks(first)
+    )
+    previous = (
+        None
+        if first.year == date.min.year and first.month == 1
+        else (first - timedelta(days=1)).replace(day=1)
+    )
+    following = None if dates[-1] == date.max else dates[-1] + timedelta(days=1)
+    return MacrosMonth(first, days, weeks, totals, previous, following)

@@ -35,6 +35,7 @@ uv run pytest -q tests/integration/test_goals_performance.py   # time the goals 
 uv run pytest -q tests/integration/test_goal_balance_performance.py   # time the goal page and its balance chart JSON over a year alone (median < 1 s, N8)
 uv run pytest -q tests/integration/test_body_performance.py   # time the « Corps » page and its chart JSON on three years alone (median < 1 s, D-071)
 uv run pytest -q tests/integration/test_macros_performance.py   # time the macros day and week pages and chart JSON over a year alone (median < 1 s, N7)
+uv run pytest -q tests/integration/test_food_log_periods_performance.py   # time the day log month and week pages over a year alone (median < 1 s, N10)
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
 uv run upkeep --version                                  # the CLI

@@ -25,6 +25,7 @@ from upkeep.web.routes import (
     exclusions,
     exercises,
     food_log,
+    food_log_periods,
     foods,
     goals,
     history,
@@ -92,6 +93,7 @@ def create_app(
     app.include_router(exercises.router)
     app.include_router(foods.router)
     app.include_router(recipes.router)
+    app.include_router(food_log_periods.router)  # before food_log: /nutrition/semaine and /mois (D-370)
     app.include_router(food_log.router)
     app.include_router(meal_text.router)
     app.include_router(session_text.router)
