@@ -61,7 +61,7 @@ Always pass `--config config.example.yaml` in development: the default `config.y
 8. **History is never physically deleted.** Exercises, variables and templates are archived; sessions and sets are soft-deleted with `deleted_at` (D-021). A variable linked to exercises with history cannot be deleted.
 9. **Facts are stored, indicators computed.** Last performance, e1RM, records and volume are computed from stored facts, never stored themselves; one write per fact (D-021, D-033). Provenance on a fact is optional; lean mass, trends, energy and forecasts are computed too (D-085).
 10. **Schema changes go through Alembic migrations**, SQL kept Postgres-compatible, `user_id` on root tables (D-016, D-017).
-11. **Every non-GET request is JSON** and passes the security middleware; no form-encoded body, no inline script or style, no external resource in pages (D-034).
+11. **Every non-GET request is JSON** and passes the security middleware; no form-encoded body, no inline script or style, no external resource in pages (D-034). One written exception: `POST /seance-texte/audio` takes `multipart/form-data`, with a required same-origin `Origin`, a required `Content-Length` and its own body cap (D-251).
 12. **No French text in code.** User-facing strings come from `locales/fr.json` (D-036).
 
 ## Language convention
@@ -107,6 +107,6 @@ Release 2.1.0 keeps the exclusions of release 2.0.0 (brief `docs/release-2.0.0-b
 - HTTPS and reverse proxy (D-013).
 - Rest timer, work / rest ratio of intervals, unit switch (D-028, D-041, D-029).
 - Every external integration: Garmin (scale, watch, Connect), Apple Health, Strava, OpenFoodFacts (D-084). Body and energy data are typed by hand.
-- Audio recording, speech-to-text endpoints, photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later); text parsing through aiport (meals, and session reports dictated with the keyboard microphone) is the only AI feature (D-086, D-210).
+- Audio recording in the browser, photo input, OCR, meal generation, adaptive TDEE, AI coaching (2.x or later). AI features: text parsing through aiport (meals, session reports typed or dictated with the keyboard microphone) and the transcription by aiport of an uploaded audio file for session reports (D-086, D-210, D-250).
 - AI providers in Upkeep: every AI call goes through aiport; no provider setting, SDK, key or model name here (D-086).
 - Excel import, %1RM targets, exercise variants (2.x); actual multi-user; social; auto-progression programs.

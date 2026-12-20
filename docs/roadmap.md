@@ -1,6 +1,39 @@
 # Roadmap
 
-# Release 2.1.0 (in progress)
+# Release 2.2.0 (in progress)
+
+Scope chosen by the user on 2026-12-18: sessions are often logged after the fact, so a session report can come from an audio file the user uploads (for example an iOS Voice Memo). This lifts the « audio » part of the 2.x exclusion (D-250 supersedes D-210 in part). Recording in the browser stays out of scope. The rules are the same as for 2.1.0: `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **V2 → R4**.
+
+## V2 — Session report from an audio file
+
+On the session report capture page (`/seance-texte`), the user picks an existing audio file (`<input type="file" accept="audio/*">`, for example an m4a) and a day. Upkeep sends it to aiport's speech-to-text (contract v1, `POST /api/stt/transcriptions`, the profile set in `aiport.stt_profile`) and keeps only the transcript, never the audio. The transcript then goes through the V1 pipeline unchanged: `session-v1`, draft, corrections, commit into the open session or a new session on the chosen day, past days included (D-216).
+
+The upload is the one `multipart/form-data` route, a written exception to invariant 11 with the same security checks plus a required `Origin`, a required `Content-Length` and a 25 MiB cap. `python-multipart` becomes a runtime dependency. The transcript is shown on the report and can be corrected through a prefilled text report. Session report texts may run to 6 000 characters. Revision `0011` adds the `audio_transcript` kind. Decisions D-250 to D-257; design note `docs/architecture/2026-12-18-audio-session-report.md`.
+
+Done when:
+- With fake STT and LLM adapters, uploading an m4a describing « développé couché 3 séries de 8 à 80 kg, puis tractions 3 fois 10 » for yesterday gives a draft of 6 sets on two resolved exercises. Committing it creates a closed session on that day, exactly as a typed report would.
+- No audio byte is written by Upkeep: no file is left in the data folder or the temp folder, and the raw input holds the transcript (`kind = 'audio_transcript'`, the STT profile and id).
+- The transcript is visible on the draft. « Corriger le texte » opens the capture form prefilled with it, and submitting creates a new text report.
+- Each aiport STT error (unreachable, timeout, auth, profile not granted or unknown, engine unavailable, file too large, unsupported file) and an empty transcript give a readable message on the upload form and store nothing. An LLM failure after transcription leaves the transcript stored and reprocessable.
+- The security middleware accepts multipart only on `POST /seance-texte/audio`, only with a same-origin `Origin` and a `Content-Length` under the cap. Every other route still refuses non-JSON bodies, and the 64 KiB cap elsewhere is unchanged.
+- Without `aiport.stt_profile`, the upload form is absent and the route is 404. Without `aiport`, everything behaves as in 2.1.0.
+- Migration `0010` → `0011` and back are tested (the downgrade is refused while an audio report exists), and the export round trip and restore include an audio report.
+- A `live` STT test against a real aiport exists and is excluded by default. *(user validation)* Record a Voice Memo after a session, upload it from Safari on the iPhone, and commit the draft on that day.
+
+## R4 — Release 2.2.0
+
+Steps:
+- `/audit` on the whole tree, and fixes inside scope. The R3 audit suggestions (`_engine` defined 15 times, small display duplications, unclosed test connections) are closed or kept as open points with a reason.
+- Export and restore round trip with the 2.2 columns.
+- Deployment guides (STT profile and `stt:<profile>` grant for Upkeep's key) and CLAUDE.md true for 2.2: the overview names release 2.2.0, and invariant 11 and « Out of scope » match D-251 and D-250.
+- Version 2.2.0, a `CHANGELOG.md` 2.2.0 entry (it names the new dependency `python-multipart`), and a local annotated tag `v2.2.0` in the build container only (the user tags `main` after the merge).
+
+Done when:
+- `/audit` reports no blocking finding and no docs drift left open.
+- Tests green (`not live`), ruff clean, duplicate-code 10/10, `upkeep --version` prints 2.2.0.
+- An upgrade from a 2.1.0 database (head 0010) to 2.2.0 (head 0011) is tested.
+
+# Release 2.1.0 (done)
 
 Scope chosen by the user on 2026-12-17: the thousands separator and voice input, both taken from the 2.x list of `docs/release-2.0.0-brief.md` §3. Same rules as 2.0.0 (below): `/feature` per milestone, built in sub-sessions coordinated from the main session, acceptance criteria checked locally. Order: **U1 → N5 ∥ V1 → R3** (N5 added by the user on 2026-12-17; voice is iOS keyboard dictation, user choice 2026-12-17, so the former V2 is merged into V1) .
 
