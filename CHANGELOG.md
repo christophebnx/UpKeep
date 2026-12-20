@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- Data folder inside the clone (R6, `docs/architecture/2026-12-20-r6-data-folder-out-of-clone.md`, D-360 to D-364): `install.sh` now defaults the data folder to `~/upkeep-data` (it was `~/Upkeep`, the same folder as the clone `~/upkeep` on a case-insensitive Mac) and refuses, before writing anything, a data folder that is the clone or inside it (an existing `config.yaml` skips the check). `upkeep update` names the cause when the only local changes are untracked data files inside the data folder, instead of the generic refusal. New guide section « Move the data folder out of the clone » in `docs/deployment/mac.md`, linked from the NAS and Jelastic guides. Existing installs keep working; nothing is moved automatically.
+
 ## [2.3.0] - 2026-12-19
 
 - Release checks (R5, `docs/architecture/2026-12-19-audit-2.3.0.md`, D-320, D-321): whole-tree audit and its fixes. The day view's energy and plan panels read the one judged-day composition shared with « Macros » and the goals (`services/nutrition_days`, D-320; no visible change); on a goal page, the « Bilan énergétique » chart is drawn again right after a status change instead of after a reload (D-321); upgrade from 2.2.0 tested (`tests/integration/test_upgrade_2_2_to_2_3.py`); deployment guides written for 2.3.0 (head 0012).

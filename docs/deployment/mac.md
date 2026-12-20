@@ -4,7 +4,7 @@ Run Upkeep on a Mac: alone (use it from the Mac's browser) or as the server for 
 
 ## Quick install
 
-Sections 1 to 4 and 7 in one command (git must be installed: `xcode-select --install`). It installs uv, clones `main` into `~/upkeep`, runs `uv sync --frozen`, creates the settings file with the data folder `~/Upkeep`, creates the database, and with the options below registers the start-at-login agent and prints a pairing code:
+Sections 1 to 4 and 7 in one command (git must be installed: `xcode-select --install`). It installs uv, clones `main` into `~/upkeep`, runs `uv sync --frozen`, creates the settings file with the data folder `~/upkeep-data` (it refuses a data folder that is the clone or inside it, also when only the case of the names differs), creates the database, and with the options below registers the start-at-login agent and prints a pairing code:
 
 ```bash
 curl -LsSf https://raw.githubusercontent.com/christophebnx/upkeep/main/install.sh | bash -s -- --service --pair Mac
@@ -44,7 +44,7 @@ open -e config.yaml                                  # TextEdit
 
 Change:
 
-- `storage: data_dir`: a folder for your real data outside the clone, e.g. `"~/Upkeep"`. Never a synced folder (iCloud Drive, Dropbox, OneDrive): syncing a live SQLite file can corrupt it.
+- `storage: data_dir`: a folder for your real data outside the clone, e.g. `"~/upkeep-data"`. Never `~/Upkeep`: on the Mac's case-insensitive disk it is the clone `~/upkeep`. Never a synced folder (iCloud Drive, Dropbox, OneDrive): syncing a live SQLite file can corrupt it.
 - Keep `calendar: time_zone: "Europe/Brussels"` unless you train elsewhere.
 - For the Mac alone, keep `host: "127.0.0.1"` and `public_host: "localhost"`. For the iPhone, see section 6.
 
@@ -120,9 +120,33 @@ cd ~/upkeep
 uv run upkeep update         # with upkeep supervise running: pull main, sync, migrate, restart (D-052)
 ```
 
-Without the supervisor: `git pull --ff-only && uv sync --frozen && uv run upkeep migrate`, then restart `upkeep serve`. Each migration takes a snapshot first. Never edit files in this clone: `upkeep update` refuses a clone with local changes.
+Without the supervisor: `git pull --ff-only && uv sync --frozen && uv run upkeep migrate`, then restart `upkeep serve`. Each migration takes a snapshot first. Never edit files in this clone: `upkeep update` refuses a clone with local changes. When the only changes are your data files because the data folder is inside the clone, it says so and points to « Move the data folder out of the clone » below.
 
 From 2.0.0 to 2.1.0 the update applies two revisions, `0009` (quick entries) and `0010` (session reports), after the backup; every 2.0.0 row is kept and nothing needs re-entering (tested by `tests/integration/test_upgrade_2_0_to_2_1.py`). From 2.1.0 to 2.2.0 it applies one revision, `0011` (the `aiport_setting` table of the « aiport » settings page), after the backup; every 2.1.0 row is kept (tested by `tests/integration/test_upgrade_2_1_to_2_2.py`). The update also installs the new `python-multipart` dependency through `uv sync`. Existing `aiport:` settings and the `.env` key keep working: the page only overrides them, field by field. From 2.2.0 to 2.3.0 it applies one revision, `0012` (portion counts on day entries and recipe ingredients), after the backup; every 2.2.0 row is kept and an entry logged with a portion reads as one portion (tested by `tests/integration/test_upgrade_2_2_to_2_3.py`).
+
+## Move the data folder out of the clone
+
+Needed when `upkeep update` says « the data folder … is inside the clone … ». Cause: `install.sh` before this fix (R6) wrote the default data folder `~/Upkeep`, and on a case-insensitive disk (macOS APFS) `~/Upkeep` is the clone `~/upkeep`, so the database, `backups/` and `logs/` sit in the clone and show as local changes. Until you move them the app works as usual (serve, supervise, backups); only `upkeep update` refuses. Nothing is moved for you.
+
+1. Stop the server so no file is open: `launchctl bootout gui/$(id -u)/dev.upkeep` (a plain kill is restarted by `KeepAlive`), or Ctrl-C on a hand-started `upkeep serve`.
+2. Take a backup: `cd ~/upkeep && uv run upkeep backup --config config.yaml`.
+3. Create the new folder: `mkdir ~/upkeep-data`.
+4. Move the data entries by name, from the old data folder (the current `data_dir`, `~/Upkeep` here) to the new one. Never move the folder itself, which may be your clone. Paste this as is in Terminal (it runs in `bash`, so it behaves the same from the default `zsh`):
+
+   ```bash
+   bash -c 'shopt -s nullglob; cd "$1" || exit 1
+   for f in upkeep.sqlite* .tmp-upkeep.sqlite-* .tmp-supervise.pid-* .tmp-restore-* backups logs supervise.lock supervise.pid; do
+     if [ -e "$f" ]; then mv -v "$f" "$2"/; fi
+   done' move ~/Upkeep ~/upkeep-data
+   ```
+
+   It moves everything Upkeep writes in its data folder: the database and its side files (`upkeep.sqlite`, `-wal`, `-shm`, `-journal`, and the `upkeep.sqlite.before-restore-*` copies a restore keeps aside), the leftovers of an interrupted write (`.tmp-*`), the snapshots (`backups/`), the logs (`logs/`) and the supervisor's `supervise.lock` and `supervise.pid`. Missing entries are skipped; each moved entry is printed.
+5. In `~/upkeep/config.yaml`, set `storage: data_dir:` to the absolute path, e.g. `"/Users/<you>/upkeep-data"`.
+6. `uv run upkeep migrate --config config.yaml` must print `database … at revision …` for your existing revision. If it creates a new empty database, stop and check step 4: the files are not in `~/upkeep-data`.
+7. Restart: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.upkeep.plist`, or `uv run upkeep serve`. Open the app: your exercises and sessions are there.
+8. `git status` shows nothing and `uv run upkeep update --config config.yaml` runs.
+
+**Check**: `git -C ~/upkeep status --porcelain` → empty; the app shows your data. If `git status` still lists files, they are not your data: do not delete them, and ask.
 
 ## 9. Backups, export, restore
 
