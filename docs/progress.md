@@ -4,11 +4,12 @@ Maintained by the `/build-roadmap` skill. Branch: the session's designated branc
 
 ## Release 2.4.0 (in progress, user request 2026-12-20)
 
-Order N9 → R6; decision ranges and revision in `docs/roadmap.md` (section « Release 2.4.0 »). Base: `main` dbb6536 (release 2.3.0 merged).
+Order N9 ∥ N10 → R6; decision ranges and revision in `docs/roadmap.md` (section « Release 2.4.0 »). Base: `main` dbb6536 (release 2.3.0 merged).
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | N9 Saved macro sets | done | 3a2d9ab | Built in sub-session (branch `claude/upkeep-n9`): « Plats enregistrés » (`/plats`, « Nutrition » menu: list, create, edit, archive, restore); a set holds whole-item macros, is logged from the add panel (« Plat » tag, « 1 × » chip, N6 count stepper) as one ordinary quick entry with values = set × count (editing a set never changes past days); « Enregistrer comme plat » on the quick form. Migration 0013 (`macro_set`, `quick_entry.macro_set_id` / `macro_set_count`); export `format_version` 2. D-350–D-355.<br>Merged after the data folder fix (changelog and decisions only). Tests after merge: 5885 passed, 396 skipped; ruff clean; duplicate-code 10/10.<br>Defaults to confirm (D-352–D-354): name « Plats enregistrés » and `/plats`; names unique among live sets (restoring onto a taken name refused); quick-entry limits apply to set × count; four most recent sets on an empty search; the link to the set dropped when the entry's nutrients are edited. Open: WebKit not run; no perf case with 50 sets. |
+| N10 Day log by day, week and month | in progress | | Sub-session, branch `claude/upkeep-n10` |
 | R6 Release 2.4.0 | todo | | Done ahead of the release (user request 2026-12-20, sub-session branch `claude/upkeep-datadir-fix`, ed9bb0f): the data folder no longer lands inside the clone on macOS. `install.sh` defaults to `~/upkeep-data` and refuses a data folder equal to or inside the clone (case-insensitive, resolved); `upkeep update` names the problem (`DATA_IN_CLONE`) and points to the guide section « Move the data folder out of the clone » (`docs/deployment/mac.md`). D-360–D-364; defaults to confirm: the name `upkeep-data` (D-360), case-insensitive comparison everywhere (D-361). Tests after merge: 5729 passed, 389 skipped. |
 
 ## Release 2.3.0 (done, user request 2026-12-19)
