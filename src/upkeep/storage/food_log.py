@@ -36,6 +36,7 @@ def insert_entries(
             "grams": draft.grams,
             "servings": draft.servings,
             "portion_id": draft.portion_id,
+            "portion_count": draft.count,
             "precision": draft.precision,
             "created_at": created_at,
         }
@@ -54,7 +55,7 @@ def get_entry(connection: sa.Connection, user_id: int, entry_id: int) -> sa.Row 
 
 
 def update_entry(connection: sa.Connection, entry_id: int, draft: EntryDraft) -> None:
-    """Rewrite an entry's meal, quantity, portion and precision; its food and date stay."""
+    """Rewrite an entry's meal, quantity, portion, count and precision; its food and date stay."""
     connection.execute(
         sa.update(food_entry)
         .where(food_entry.c.id == entry_id)
@@ -63,6 +64,7 @@ def update_entry(connection: sa.Connection, entry_id: int, draft: EntryDraft) ->
             grams=draft.grams,
             servings=draft.servings,
             portion_id=draft.portion_id,
+            portion_count=draft.count,
             precision=draft.precision,
         )
     )

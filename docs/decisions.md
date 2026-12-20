@@ -384,7 +384,7 @@ Architect decision, 2026-12-16. Items 5 (energy required) and 4 (source kept on 
 Rejected: CIQUAL foods read-only for aliases and portions (A1 needs them), names unique across CIQUAL foods (a personal copy starts with the CIQUAL name), physical deletion of an unused food.
 
 **D-122 — Aliases and portions: `food_alias` with a stored `alias_normalised`, unique per food; `food_portion` with label, `label_key` (normalised, stop-words removed), whole grams (1–5 000), soft delete; a log entry stores its grams, so editing a portion never rewrites the past; new unit kind `GRAMS`.**
-Architect decision, 2026-12-16.
+Architect decision, 2026-12-16. Extended by D-313 (a portion weight change leaves recipe ingredients unchanged too).
 - Refines D-054 (aliases through `catalog.alias_draft`) and D-058 (soft-deleted referenced rows).
 - `label_key` is `domain/foods.portion_key` (`text.normalise`, then `search.STOP_WORDS` dropped: « un bol » → « bol »). It is the uniqueness key among a food's live portions (`portion_taken`) and the key A1 matches.
 - `units.GRAMS` is whole grams typed and shown in g (`unit.g`); N3 reuses it.
@@ -458,7 +458,7 @@ Architect decision, 2026-12-16. Refines the roadmap criterion: the real file is 
 ### Recipes and food log (N3, design note `docs/architecture/2026-12-16-n3-recipes-and-food-log.md`)
 
 **D-140 — A recipe is a food: a `food` row (source `manual`; state, confidence and nutrient columns `NULL`) with one `recipe` row (servings 1–100, optional cooked weight) and `recipe_item` rows (a non-recipe food, whole grams, position, soft delete); its nutrients are computed from the ingredients through `amounts`, scaled by an exact fraction.**
-Architect decision, 2026-12-16.
+Architect decision, 2026-12-16. Amended by D-310 to D-315: an ingredient is also typed as a count of one of the food's portions; its grams stay the fact.
 - Refines D-120, D-121 and D-124.
 - Reuse: search, aliases, archiving and name uniqueness come from the food row. `services/foods.search` finds recipes, except for ingredient search. Entries, N4 exclusions and A1 resolution point to one `food_id`.
 - The kind is the presence of the `recipe` row. There is no `kind` column, so `food` is not altered.
@@ -482,7 +482,7 @@ Architect decision, 2026-12-16; the roadmap default, kept.
 Rejected: a per-entry nutrient snapshot (a stored derived value), recipe versions (copies and a version table for one user).
 
 **D-142 — Food log entries: one `food_entry` row (revision 0005) per item eaten, with the local date (D-065), the meal, `food_id` (food or recipe), exactly one quantity (whole grams, or hundredths of a serving for a recipe), an optional display `portion_id`, a precision, `created_at` and `deleted_at`.**
-Architect decision, 2026-12-16. Refines D-021, D-065 and D-122.
+Architect decision, 2026-12-16. Refines D-021, D-065 and D-122. Amended by D-310 to D-314: an entry takes a portion and a count (« 3 × une tranche »); grams stay the fact.
 - A portion copies its grams into the entry. An edit keeps `portion_id` only while the grams equal the portion's stored grams. The portion label is read even when soft-deleted.
 - Servings use `units.DECIMAL` scale 2 (« 0,5 » → 50), up to 20.
 - Grams go from 1 to 5 000 per entry.
@@ -659,7 +659,7 @@ Default, to confirm (gross reading of the override, see D-170). Arithmetic is ex
 Default, to confirm (missing data). No weight on or before the day: no estimate, no basal, the target is the plan base flagged « sans l'exercice », and the panel asks for a weight. A weight but no basal (profile incomplete, no body fat): an estimate has no net, a measured value counts in full without resting share, flagged. A `per_km` exercise without distance counts 0 and says so. A soft-deleted session never counts.
 
 **D-176 — UI: a `food_log_energy.html` panel added by `web/routes/food_log.day_panels` (`day_plan(..., energy=)` carries the adjusted target into the plan panel); an « Énergie » section on a closed session page (and its history detail) with the override form `PATCH /seances/{id}/energie` (JSON `{measured_kcal, source}`, an empty value clears; open sessions are accepted by the server); « Méthode énergétique » and « Valeur MET » on the exercise form. `/` is unchanged.**
-Default, to confirm: the form on closed sessions only (the logging path stays untouched), the home page without a card (Nutrition is one tap away in the header), the MET field shown only for `met`. No A1 template is edited.
+Default, to confirm: the form on closed sessions only (the logging path stays untouched), the home page without a card (Nutrition is one tap away in the header), the MET field shown only for `met`. No A1 template is edited. Amended by D-320: the target reaches the plan panel through `services/nutrition_days`.
 
 **D-177 — API for G1: `services/energy.days_energy(connection, user_id, first, last) -> dict[date, DayEnergy]` (five queries for any range) and `domain/energy.balance(eaten, expenditure)`; `DayEnergy` carries `expenditure`, `target`, `exercise_net`, `basal` and `plan_base`. G1 applies the 7 700 kcal rule itself; E1 adds no ETA code.**
 
@@ -894,3 +894,81 @@ Release decision (R4 audit), 2026-12-19. Amends D-274: since S1 a voice-only set
 
 **D-302 — Routes no longer pass a `section` key to the templates: the current menu and link come from the request path only (D-260). The `section` parameter of `web/ai.base_context` is removed.**
 Release decision (R4 audit), 2026-12-19. Completes D-260; no visible change. The brand's `aria-current` on home still comes from the `current` key of the home route (kept: one page, one key).
+
+## Release 2.3.0
+
+### Quantities by portion count (N6, design note `docs/architecture/2026-12-19-n6-portion-count.md`)
+
+Architect decisions, 2026-12-19 (roadmap N6, user request of the same day). They refine D-122, D-140, D-142 and D-234 and supersede none. Items marked « default, to confirm » are reversible.
+
+**D-310 — Storage: `food_entry.portion_count` and `recipe_item.portion_id` (FK `food_portion`) + `portion_count`, nullable integers in hundredths of the portion (« 1,5 » → 150), `CHECK portion_count > 0` and a pair check (`portion_id` and `portion_count` both set or both `NULL`) on each table; revision `0012` (down `0011`), columns appended after the existing ones. The upgrade sets `portion_count = 100` on every entry holding a `portion_id`. The downgrade clears `portion_id` where the count is not 100, then drops the columns.**
+The backfill is exact: D-142 kept `portion_id` only while the grams equalled the portion's grams, so every stored portion was one portion. Portions are never physically deleted, so the foreign keys keep the default `ON DELETE` behaviour. The grams (the facts) survive a downgrade; the counts do not. Rejected: grams computed from portion × count on read (a portion edit would rewrite the past), a `NULL` count read as one portion (two encodings, no pair check), a shared quantity table.
+
+**D-311 — Grams of a count = portion grams × count / 100, rounded half up to whole grams once at write time (`domain/foods.counted_grams` through `indicators.half_up`), and stored as the fact used by every total (invariant 7, D-145). A count is above 0 and at most 50 portions (`COUNT_MAX` 5 000 hundredths), with at most two decimals; else `portion_count_range` (with `max`), `too_many_decimals` or `not_a_number` on field `count`. Grams rounding to 0 are `must_be_positive`; the result is capped by the existing 5 000 g per entry (`entry_too_large`) and 20 000 g per ingredient (`ingredient_too_large`).**
+Default, to confirm: the maximum of 50 and the half-up rounding (« 1,5 × 25 g » → 38 g).
+
+**D-312 — One shared rule for entries and ingredients: `domain/foods.resolve_quantity`, with `by_portion` (the count to grams) under it. `PortionRef` and `Counted(grams, portion_id, count)` live in `domain/foods`. `domain/food_log.entry_draft` / `edit_draft` and `domain/recipes.item_quantity` are thin callers. The modes: a count needs a portion and excludes typed grams (`quantity_both`; no portion: `portion_required`); a portion alone is one portion (`_portion_alone`: the chip, two taps, unchanged); typed grams keep the portion, at count 1, only when equal to its grams, else grams only (D-142's rule, kept for « Au poids » and A1). A count without a portion falls back to the stored portion on edit, otherwise `portion_required`: identical for entries and ingredients. Recipe entries in the day log keep servings (D-142).**
+A1 sends no count (not in the roadmap); its single-portion rows get count 1 through the grams rule. Rejected: inferring a count from grams (ambiguous, and wrong after a weight change).
+
+**D-313 — A later change of a portion's weight, or its removal, does not change the grams of past entries or recipe ingredients (extends D-122 to `recipe_item`; recipe nutrients do not move either, since D-141 concerns ingredient edits). An unchanged portion and count, or a PATCH with neither count nor grams, keeps the stored grams, even when the portion was removed or its weight changed. A changed count recomputes from the portion's current grams. A removed portion stays shown, is offered as the checked chip tagged « supprimée » in the edit form and can be kept unchanged; a changed count on it is `portion_unavailable` (field `portion`, shown by the chips in both forms). `services/food_log.portion_ref(live=…)` is the one loader of the portion (live, or the stored one even if removed), used by entries and ingredients.**
+Default, to confirm. Rejected: recomputing on every save (changing only the meal would move the grams).
+
+**D-314 — Day log UI: in the quantity form, a checked portion chip shows a count stepper (`step_texts` gains a `count` field through `sessions.step_values`, step 0,5, start 1) and the result in grams (« Soit 90 g »), re-rendered by `GET …/saisie` with no write; « Au poids » shows the grams stepper as before. `POST` / `PATCH` bodies gain `count`. The row reads « 2 × un bol · 400 g »; a count of exactly 1 reads as before (« un bol · 200 g »), through one `Display.entry_quantity`; the count reads « 1,5 » (`Display.count`). The legend « Quantité » is shared with the A1 meal-text row. The `depuis` GET parameter (the portion just left) prefills « Au poids » with the grams of the count just left. `forms.tapped_control` with `autofocus` keeps focus on the tapped stepper or chip after a re-render.**
+Default, to confirm: step, start and the count-1 text. The chips of the add panel are unchanged (one portion in two taps).
+
+**D-315 — Recipe UI: the ingredient form (add in a result row, edit in the item's `<details>`) becomes one template, `recipe_item_form.html`, with the portion chips of the food, the count stepper or the « Poids (g) » input, and the result line, re-rendered by the new `GET /recettes/{id}/ingredients/saisie` (no write). The stepper and portion chips are macros of the new `_quantity_fields.html`, shared with `food_log_entry_form.html` (invariant 2); the re-render takes the same `depuis` and `pas` parameters as the day form. `services/recipes.search_ingredients` returns each food with its live portions (`IngredientChoice`); `add_form` / `item_form` build the form views through `food_log.quantity_texts`; `add_item` / `update_item` take `portion_id` and `raw_count`. The line reads « 2 × un œuf · 100 g · 140 kcal ».**
+Default, to confirm: a new ingredient opens « Au poids » (today's behaviour). Rejected: inputs toggled by CSS `:has()` (json-enc sends hidden inputs, so both quantities would arrive).
+
+**D-316 — The export keeps `format_version` 2 (D-234: added nullable columns); `schema_revision` `0012` announces the columns, which follow schema order in the JSON and as trailing columns of `food_entry.csv` and `recipe_item.csv` (empty cell for `NULL`). Versions 1 and 2 stay readable, so a 2.2.0 export still reads. `tests/support/populated.py` holds a day entry and a recipe ingredient by count, so the round trips and the restore cover them; `test_migration_0012.py` covers the upgrade and its backfill.**
+Refines D-234 and D-072.
+
+### Macro charts (N7, design note `docs/architecture/2026-12-19-n7-macro-charts.md`)
+
+**D-330 — The page « Macros »: `GET /macros` (today), `/macros/{date}`, `/macros/semaine` (this week), `/macros/semaine/{date}` (a date that is not a Monday redirects 303 to its Monday; an invalid date is a 404), chart JSON `GET /api/macros/jour/{date}` and `GET /api/macros/semaine/{monday}?nutriment=` (unknown nutrient or non-Monday: 404). `services/macros.day_macros` / `week_macros` read in one snapshot; neighbours are None at the ends of the calendar. Nothing is stored (invariant 9).**
+Architect decision, 2026-12-19. Paths are the default, to confirm. Refines D-068, D-145, D-175.
+
+**D-331 — `services/nutrition_days.nutrition_days_in(connection, user_id, first, last)` is the one read of « each day of a range with its food totals, energy, covering plan and judgements » (`NutritionDay`), batched (`food_log.day_totals_in`, `energy.days_energy`, `nutrition_plans.plans_between` once each, then `domain.nutrition_plans.judge` per day with the day's raised energy target). G1 (`goal_progress._window_in`, adherence, today's view) and the Macros page (N7) both read through it; G1's behaviour is unchanged. The Macros page says what the plan panel says (« 1 800 / 2 500 kcal », « Restant : 700 kcal » / « Dépassé de 200 kcal »: `plan.progress`, `judgement.*`): default, to confirm. `domain/indicators._monday` becomes the public `monday`.**
+Architect decision, 2026-12-19. Refines D-087, D-145, D-175, D-180. The composition lived inline in G1; a second copy in N7 would be a second implementation (invariant 2). The day view (`routes/food_log.day_panels` / `nutrition_plans.day_plan`) keeps its own one-day call (same `judge`); a test pins the equality. Amended by D-320: the day view reads through it too. Rejected: a copy in `services/macros`, a home in `services/nutrition_plans` (import cycle with `services/energy`) or `services/food_log` (no plan or energy there).
+
+**D-332 — The week total of a macro sums eaten and target over the « counted days » only: a day with at least one entry and a target for that macro that day (the energy target already raised by the day's exercise, D-087). Days without entries and days without a target are named under the total, days not marked complete are counted and their number is said. The total is judged by the one rule, `nutrition_plans.judge`, on the sums. A week with entries but no counted day shows the eaten sum only. The week runs Monday to Sunday in `calendar.time_zone` (D-065), `indicators.monday`.**
+Architect decision, 2026-12-19, default, to confirm. Rejected: summing the target over all seven days (an unlogged or future day would show a large « remaining »), zero for days without entries.
+
+**D-333 — The day chart shows one horizontal bar per macro at eaten / target in percent with a marker at 100 %; the absolute numbers are in the text rows, the tooltips (« 1 800 / 2 500 kcal (72 %) ») and the data table. A day without a plan, or without an entry, has no bars.**
+Architect decision, 2026-12-19, default, to confirm. Rejected: absolute units with one chart per macro (four charts on a phone).
+
+**D-334 — Chart JSON for categories: `web/charts.category_json(catalog, *, labels, titles, series, axis_key, unit_key, horizontal=False)` over `CategorySeries(label, kind, unit_kind, values, texts, open)` shares the frame of `chart_json` (`_frame`: separators, unit, axis, tooltip, scale) and adds `index_axis` (`x`, or `y` for horizontal bars) and `zero` (the value axis starts at 0). Kinds `bars` and `target` join `line` and `points`; `null` is nothing drawn, never 0 (a day without entry is empty, not zero). `open[i]` draws bar i hollow (a day not marked complete, N3): default, to confirm. `domain/units.chart_number` reads `NUTRIENT` as grams (one decimal), `charts.SCALES` gives it `decimal`. `static/js/progress-chart.js` draws these in place (no parallel script): `bar` chart when a series is `bars`, `target` as a line-style point marker (rotated for horizontal bars), per-point transparent fill for `open`; still no text, rule or conversion in the script, CSP unchanged.**
+Architect decision, 2026-12-19. Refines D-068, D-113. Rejected: `chart_json` with all seven dates (its axis comes from the points, an empty day would vanish), a separate `macros-chart.js`.
+
+**D-335 — « Macros » is the fourth link of the « Progression » menu (`/macros` prefix; `/api/macros/…` marks no menu), and the Nutrition plan panel gains the link « Graphiques des macros » to `/macros/{date}` (`food_log_plan.html`, shown with and without a plan).**
+Architect decision, 2026-12-19. Refines D-260.
+
+### Logged energy balance on the goal page (N8, design note `docs/architecture/2026-12-19-n8-logged-energy-balance.md`)
+
+**D-340 — The logged energy balance (N8) is a section of the goal page `/objectifs/{id}` of `body.weight` and `body.body_fat` goals only (any status), after « Progression », with its chart at `GET /api/objectifs/{id}/bilan` (404 for another metric). Girth, performance and nutrition goals show nothing; the catalogue has no fat-mass metric, the fat mass shown is derived from weight and body fat.**
+Architect decision, 2026-12-19 (N8, user choice of 2026-12-19: body goal page only). Design note `docs/architecture/2026-12-19-n8-logged-energy-balance.md`. Default to confirm: the two eligible metrics.
+
+**D-341 — The balance range runs from the local date (D-065) of the goal's `created_at` to today, or to the local date of `status_changed_at` for a closed goal (capped at today). Today is in the range only once it counts; an uncounted today is neither drawn nor counted as « non compté ».**
+Architect decision, 2026-12-19 (N8). Defaults to confirm: creation date as the start (goals have no start field), status date as the end, today only when counted.
+
+**D-342 — A day counts when it is marked complete (N3), its energy intake is known (`"energy"` not in the totals' `incomplete`) and it has an expenditure (E1); its balance is `energy.balance(eaten, expenditure)` (negative: a deficit). Other days are counted by reason: `incomplete`, `no_intake`, `no_expenditure`. The rule is `domain/forecast.day_reason` / `day_balance`, also used by G1's recent rate (its private copy in `services/goal_progress` is replaced, no behaviour change). A complete day with no entry counts as 0 kcal eaten.**
+Architect decision, 2026-12-19 (N8, user choice: complete days only). Defaults to confirm: excluding rather than estimating uncounted days; an empty complete day counts.
+
+**D-343 — The cumulative balance is the exact sum of the counted days' whole-kcal balances (the numbers of each day's energy panel); the estimated fat change is `half_up(cumulative × 1 000 / forecast.KCAL_PER_KG)` grams at each point (never a sum of rounded grams), shown to 0,1 kg with a sign (U+2212 / « + »); kcal are grouped (D-200). Text: « Déficit cumulé : −14 000 kcal ≈ −1,8 kg de gras estimé », « Excédent cumulé : +… », « Bilan cumulé : 0 kcal ».**
+Architect decision, 2026-12-19 (N8, user choice: 7 700 kcal/kg, the forecast constant, one value, no setting). Final wording by the ui-designer.
+
+**D-344 — The measured change uses B1's « now » rule (`body.value_on`: trend from two days, else raw): baseline = the value as of the start day, else the first reading in the range; points on reading days after the baseline. The fat-mass change is `body.composition(weight, body fat).fat_g` as of each day, shown only when both are known.**
+Architect decision, 2026-12-19 (N8). Defaults to confirm: trend rather than raw readings; the baseline fallback.
+
+**D-345 — The balance chart has one x label per day of the range, three `weight` series in kg (display step 0,1 kg): the cumulative estimate with gaps on uncounted days, the measured weight change and the fat-mass change. `web/charts.chart_json` gains two optional keywords, `dates` (the axis) and `gaps` (series keys drawn with breaks, JSON key `"gaps": true`); `progress-chart.js` sets `spanGaps: item.gaps !== true`. Without them the JSON is unchanged. Drawn when the range has two days and one counted day; otherwise the empty state « Aucun jour complet depuis le début de l’objectif. ».**
+Architect decision, 2026-12-19 (N8). Extends D-068 and D-113 additively (one builder, one script, CSP unchanged). Amended by D-321 (the chart is redrawn after a status change).
+
+**D-346 — Nothing of the balance is stored and no migration is added (invariant 9, D-085); `services/goal_progress.goal_balance` reads in one snapshot, in under 20 statements whatever the range; the goal page and the chart JSON each render under 1 s (median) for a goal started a year ago (`tests/integration/test_goal_balance_performance.py`).**
+Architect decision, 2026-12-19 (N8). Same target as D-071 and G1.
+
+### Release checks (R5)
+
+**D-320 — The day view panels read through the one judged-day composition: `web/routes/food_log.day_panels` takes the energy, the covering plan and the judgements from `services/nutrition_days.nutrition_day(engine, user_id, date)` (one read transaction over `nutrition_days_in`, D-331), as the Macros day page does. `services/nutrition_plans.day_plan` is removed (its tests read `nutrition_day`, or `active_on` and `domain.nutrition_plans.judge`); `DayPlanView` stays the plan panel's context. No visible change.**
+Release decision (R5 audit), 2026-12-19. Amends D-331 (the day view no longer keeps its own one-day call) and D-176 (the plan panel's raised energy target now comes from `nutrition_days`). Kept: `nutrition_plans.active_on` and `energy.day_energy`, small tested reads used as references by the tests.
+
+**D-321 — `static/js/progress-chart.js` also draws a chart canvas that htmx swaps into the page (`htmx:load`, each canvas started once, `data-chart-state` `loading` while it loads). The goal page re-renders the « Bilan énergétique » section out of band with its chart after a status change (formerly without it, so the chart was missing until reload), and loads Chart.js and the chart script whenever the section is shown, so a reopened goal whose chart becomes drawable is drawn too.**
+Release decision (R5), 2026-12-19. Amends D-345 (N8 open item). CSP unchanged, no inline script.

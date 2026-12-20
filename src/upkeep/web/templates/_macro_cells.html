@@ -1,0 +1,11 @@
+{# Cells shared by the Macros day and week views (docs/ui-spec.md "N7 — Macros"): the eaten and
+   target texts and the gap of one macro of one day, the same words as the plan panel. #}
+{% macro eaten_text(key, day) -%}
+{% if day.eaten is none %}—{% else %}{{ show.amount(key, day.eaten) }}{% if key in day.eaten.incomplete %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}{% endif %}
+{%- endmacro %}
+{% macro target_text(key, day) -%}
+{% if key in day.judgements %}{{ show.plan_target(key, day.judgements[key].target) }}{% else %}—{% endif %}
+{%- endmacro %}
+{% macro gap_text(key, day) -%}
+{% if day.eaten is not none and key in day.judgements %}{{ show.judgement(day.judgements[key]) }}{% else %}—{% endif %}
+{%- endmacro %}

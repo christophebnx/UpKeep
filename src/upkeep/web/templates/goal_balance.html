@@ -1,0 +1,94 @@
+{# The « Bilan énergétique » section of a body goal page (docs/ui-spec.md "N8 — "): the cumulative
+   energy balance of the counted days, the estimated fat change next to the measured changes, the
+   uncounted days and why, the chart and its table. Static, read-only. Context: balance
+   (services.goal_progress.GoalBalance), balance_chart (the chart is drawn), balance_weight and
+   balance_fat (measured change by ISO date); `oob` swaps it in place from a status change
+   (chart included: `progress-chart.js` draws a canvas swapped in by htmx, R5). #}
+{% set found = balance.balance %}
+{% set weight = balance.weight if balance.weight and balance.weight.points else none %}
+{% set fat = balance.fat if balance.fat and balance.fat.points else none %}
+{% set note = show.balance_uncounted(found) %}
+<section class="section" id="objectif-bilan" aria-labelledby="objectif-bilan-titre"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
+  <h2 id="objectif-bilan-titre">{{ t("goal.balance.title") }}</h2>
+  {% if found.counted %}
+  <p class="energy-remaining goal-balance__headline">{{ show.balance_summary(found) }}</p>
+  <p class="energy-remaining__label">{{ show.balance_counted(balance) }}</p>
+  {% else %}
+  <p class="muted">{{ t("goal.balance.empty") }}</p>
+  <p><a class="inline-link" href="/nutrition">{{ t("goal.balance.complete_log") }}</a></p>
+  {% endif %}
+  <dl class="goal-facts">
+    {% if found.counted %}<dt>{{ t("goal.balance.row_estimate") }}</dt><dd>{{ show.signed_mass(found.estimated_g) }}</dd>{% endif %}
+    {% if weight %}
+    <dt>{{ t("goal.balance.row_weight") }}</dt><dd>{{ show.measured_change(weight) }}</dd>
+    {% if fat %}<dt>{{ t("goal.balance.row_fat") }}</dt><dd>{{ show.measured_change(fat) }}</dd>{% endif %}
+    {% else %}
+    <dt>{{ t("goal.balance.row_weight") }}</dt><dd class="muted">{{ t("goal.balance.no_weighing") }}</dd>
+    {% endif %}
+  </dl>
+  {% if weight %}<p class="muted">{{ show.measured_span(weight) }}</p>{% else %}<p><a class="inline-link" href="/corps">{{ t("goal.balance.add_weighing") }}</a></p>{% endif %}
+  {% if note %}
+  <p class="goal-balance__note">{{ note }}</p>
+  <p><a class="inline-link" href="/nutrition">{{ t("goal.balance.open_log") }}</a>{% if found.uncounted.get("no_expenditure") %} · <a class="inline-link" href="/corps">{{ t("energy.add_weight") }}</a> · <a class="inline-link" href="/reglages">{{ t("energy.complete_profile") }}</a>{% endif %}</p>
+  {% endif %}
+  {% if balance_chart %}
+  <ul class="chart-legend">
+    <li class="chart-legend__item chart-legend__item--1">{{ t("goal.balance.series.estimate") }}</li>
+    {% if weight %}<li class="chart-legend__item chart-legend__item--2">{{ t("goal.balance.series.weight") }}</li>{% endif %}
+    {% if fat %}<li class="chart-legend__item chart-legend__item--{{ 3 if weight else 2 }}">{{ t("goal.balance.series.fat") }}</li>{% endif %}
+  </ul>
+  <figure class="chart-figure">
+    <div class="chart" hidden><canvas data-chart-src="/api/objectifs/{{ goal.id }}/bilan" role="img" aria-labelledby="objectif-bilan-titre objectif-bilan-resume"></canvas></div>
+    <p class="chart__error" data-chart-error hidden>{{ t("goal.balance.chart_error") }}</p>
+    <figcaption id="objectif-bilan-resume" class="muted">{{ t("goal.balance.chart_span", first=show.short_date(balance.first.isoformat()), count=balance.rows | length) }}</figcaption>
+  </figure>
+  {% endif %}
+  {% if found.counted %}
+  <details class="chart-data">
+    <summary class="chart-data__summary">{{ t("goal.balance.table_toggle") }}</summary>
+    <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="objectif-bilan-legende">
+      <table class="data-table">
+        <caption id="objectif-bilan-legende" class="visually-hidden">{{ t("goal.balance.table_caption") }}</caption>
+        <thead><tr>
+          <th scope="col">{{ t("goal.balance.col.date") }}</th>
+          <th scope="col" class="num">{{ t("progress.col.with_unit", label=t("goal.balance.col.eaten"), unit=t("unit.kcal")) }}</th>
+          <th scope="col" class="num">{{ t("progress.col.with_unit", label=t("goal.balance.col.spent"), unit=t("unit.kcal")) }}</th>
+          <th scope="col" class="num">{{ t("progress.col.with_unit", label=t("goal.balance.col.day"), unit=t("unit.kcal")) }}</th>
+          <th scope="col" class="num">{{ t("progress.col.with_unit", label=t("goal.balance.col.cumul"), unit=t("unit.kcal")) }}</th>
+          <th scope="col" class="num">{{ t("progress.col.with_unit", label=t("goal.balance.col.estimate"), unit=t("unit.kg")) }}</th>
+          <th scope="col" class="num">{{ t("progress.col.with_unit", label=t("goal.balance.col.weight"), unit=t("unit.kg")) }}</th>
+          {% if fat %}<th scope="col" class="num">{{ t("progress.col.with_unit", label=t("goal.balance.col.fat"), unit=t("unit.kg")) }}</th>{% endif %}
+        </tr></thead>
+        <tbody>
+          {% for row in balance.rows %}
+          {% set iso = row.local_date.isoformat() %}
+          <tr>
+            <th scope="row">{{ show.local_date(iso) }}</th>
+            {% if row.point %}
+            <td class="num">{{ show.number(row.eaten_kcal) }}</td>
+            <td class="num">{{ show.number(row.expenditure) }}</td>
+            <td class="num">{{ show.signed_kcal(row.point.day_kcal) }}</td>
+            <td class="num">{{ show.signed_kcal(row.point.cumulative_kcal) }}</td>
+            <td class="num">{{ show.signed_mass(row.point.estimated_g, unit=false) }}</td>
+            {% else %}
+            <td class="num goal-balance__reason" colspan="5">{{ show.balance_reason(row.reason) }}</td>
+            {% endif %}
+            <td class="num">{% if iso in balance_weight %}{{ show.signed_mass(balance_weight[iso], unit=false) }}{% else %}—{% endif %}</td>
+            {% if fat %}<td class="num">{% if iso in balance_fat %}{{ show.signed_mass(balance_fat[iso], unit=false) }}{% else %}—{% endif %}</td>{% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
+  <details class="goal-how">
+    <summary>{{ t("goal.how") }}</summary>
+    <ul class="goal-how__list">
+      <li>{{ t("goal.balance.how_day") }}</li>
+      <li>{{ t("goal.balance.how_counted") }}</li>
+      <li>{{ t("goal.balance.how_fat") }}</li>
+      <li>{{ t("goal.balance.how_measured") }}</li>
+    </ul>
+  </details>
+</section>

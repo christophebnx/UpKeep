@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from typing import Protocol
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
@@ -24,8 +25,8 @@ from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError, Problem
 from upkeep.domain.errors import NotFoundError
 from upkeep.domain.exclusions import Match
-from upkeep.domain.food_log import EntryDraft, PortionRef, Source
-from upkeep.domain.foods import UNKNOWN, Amounts, Nutrients
+from upkeep.domain.food_log import EntryDraft, Source
+from upkeep.domain.foods import UNKNOWN, Amounts, Counted, Nutrients, PortionRef
 from upkeep.domain.recipes import Composition
 from upkeep.domain.text import normalise
 from upkeep.domain.timestamps import to_text
@@ -52,6 +53,7 @@ class EntryInput:
     grams: str | None = None
     servings: str | None = None
     precision: str | None = None
+    count: str | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,7 @@ class EntryView:
     grams: int | None
     servings: int | None
     portion_label: str | None
+    portion_count: int | None
     precision: str
     amounts: Amounts
     exclusion: Match | None = None
@@ -143,6 +146,30 @@ class PortionChip:
     id: int
     label: str
     grams: int
+    removed: bool = False
+
+
+class _PortionLike(Protocol):
+    id: int
+    label: str
+    grams: int
+
+
+def portion_chip(portion: _PortionLike) -> PortionChip:
+    """The one builder of a `PortionChip` (from a portion row or a `PortionFact`); a row with a
+    `deleted_at` stamp is flagged `removed`."""
+    removed = getattr(portion, "deleted_at", None) is not None
+    return PortionChip(portion.id, portion.label, portion.grams, removed=removed)
+
+
+def row_chip(row: sa.Row | None) -> PortionChip | None:
+    """The chip of a stored portion row, live or removed (None: no row, grams only)."""
+    return None if row is None else portion_chip(row)
+
+
+def counted_of(row: sa.Row) -> Counted:
+    """The one reading of a stored quantity (entry or ingredient row) as a `Counted`."""
+    return Counted(row.grams, row.portion_id, row.portion_count)
 
 
 @dataclass(frozen=True)
@@ -174,6 +201,8 @@ class EntryFormView:
     precision: str
     meal: str | None
     exclusion: Match | None = None
+    count: str | None = None
+    count_grams: int | None = None
 
 
 # --- reading
@@ -204,6 +233,7 @@ def _entry_views(
                 row.grams,
                 row.servings,
                 labels.get(row.portion_id) if row.portion_id else None,
+                row.portion_count,
                 row.precision,
                 food_rules.amounts(parts[row.id]),
                 excluded.get(row.food_id),
@@ -297,7 +327,7 @@ def _entry_draft(
         source = food_service.sources(connection, user_id, [row.id]).get(row.id)
         if not isinstance(source, Composition) or source.is_empty:
             raise CatalogError([Problem("food", "recipe_empty")])
-    portion = _portion(connection, item.food_id, item.portion_id, live=True)
+    portion = portion_ref(connection, item.food_id, item.portion_id, live=True, field="portion")
     return rules.entry_draft(
         item.meal,
         item.food_id,
@@ -308,20 +338,23 @@ def _entry_draft(
         portion=portion,
         local_date=local_date,
         today=today,
+        raw_count=item.count,
     )
 
 
-def _portion(
-    connection: sa.Connection, food_id: int, portion_id: int | None, *, live: bool
+def portion_ref(
+    connection: sa.Connection, food_id: int, portion_id: int | None, *, live: bool, field: str
 ) -> PortionRef | None:
+    """The portion of this food (None when no id); a removed one is refused under `field` when
+    `live`, else returned flagged `removed` (the stored one: an unchanged count keeps it, D-313)."""
     if portion_id is None:
         return None
     row = food_queries.get_portion_any(connection, food_id, portion_id)
     if row is None:
         raise NotFoundError(f"no portion {portion_id} on food {food_id}")
     if live and row.deleted_at is not None:
-        raise CatalogError([Problem("portion", "portion_unavailable")])
-    return PortionRef(row.id, row.grams)
+        raise CatalogError([Problem(field, "portion_unavailable")])
+    return PortionRef(row.id, row.grams, row.deleted_at is not None)
 
 
 class EntriesRefusedError(CatalogError):
@@ -385,7 +418,8 @@ def update_entry(engine: Engine, user_id: int, entry_id: int, item: EntryInput, 
         food_row = food_queries.get(connection, user_id, row.food_id)
         assert food_row is not None
         picked = item.portion_id if item.portion_id is not None else row.portion_id
-        portion = _portion(connection, row.food_id, picked, live=False)
+        portion = portion_ref(connection, row.food_id, picked, live=picked != row.portion_id, field="portion")
+        stored = counted_of(row) if row.grams is not None else None
         if item.portion_id is not None and portion is None:
             raise NotFoundError(f"no portion {item.portion_id}")
         draft = rules.edit_draft(
@@ -397,6 +431,8 @@ def update_entry(engine: Engine, user_id: int, entry_id: int, item: EntryInput, 
             is_recipe=food_row.is_recipe,
             portion=portion,
             today=today,
+            raw_count=item.count,
+            stored=stored,
         )
         queries.update_entry(connection, entry_id, draft)
     return _change(row, draft.meal, food_row.name)
@@ -502,7 +538,7 @@ def _loggable(connection: sa.Connection, user_id: int, summaries: Sequence[sa.Ro
             row.name,
             row.is_recipe,
             _energy_of(sources.get(row.id), row.energy),
-            tuple(PortionChip(p.id, p.label, p.grams) for p in portions.get(row.id, [])),
+            tuple(portion_chip(p) for p in portions.get(row.id, [])),
             excluded.get(row.id),
         )
         for row in summaries
@@ -542,6 +578,92 @@ def _initial(row: sa.Row | None) -> tuple[str | None, str | None]:
     return grams, servings
 
 
+@dataclass(frozen=True)
+class QuantityTexts:
+    """The grams / count part of a quantity form, texts as displayed (shared by the day log and
+    the recipe ingredient form): the portions offered (a removed stored one included), the chosen
+    portion, the grams or count text and the grams a count gives (None when unreadable)."""
+
+    portions: tuple[PortionChip, ...]
+    portion_id: int | None
+    grams: str | None
+    count: str | None
+    count_grams: int | None
+
+
+def stored_chip(connection: sa.Connection, food_id: int, portion_id: int | None) -> PortionChip | None:
+    """The portion an entry or ingredient was stored with, live or removed (None: grams only)."""
+    if portion_id is None:
+        return None
+    return row_chip(food_queries.get_portion_any(connection, food_id, portion_id))
+
+
+def _count_grams(
+    chosen: PortionChip | None, count: str | None, stored: Counted | None, max_grams: int, code: str
+) -> int | None:
+    if chosen is None or count is None:
+        return None
+    counted = food_rules.by_portion(
+        [],
+        count,
+        PortionRef(chosen.id, chosen.grams, chosen.removed),
+        max_grams=max_grams,
+        too_large_code=code,
+        stored=stored,
+    )
+    return None if counted is None else counted.grams
+
+
+def quantity_texts(
+    live: Sequence[PortionChip],
+    stored_portion: PortionChip | None,
+    stored: Counted | None,
+    texts: Mapping[str, str | None],
+    portion_id: int | None,
+    step: str | None,
+    *,
+    first: bool,
+    default_grams: str | None,
+    max_grams: int,
+    too_large_code: str,
+    previous: int | None = None,
+) -> QuantityTexts:
+    """The one assembly of a portion / grams quantity form after a re-render (D-314, D-315). `first`
+    is true when nothing was typed yet (the stored quantity is shown); a chosen portion shows its
+    count (typed, else the stored one for the same portion, else 1), « au poids » the grams
+    (typed, else the grams of the `previous` portion's count just left, else `default_grams`);
+    `step` (`count:up`) moves a stepper."""
+    portions = tuple(live)
+    if stored_portion is not None and all(p.id != stored_portion.id for p in portions):
+        portions += (stored_portion,)
+    chosen = next((p for p in portions if p.id == portion_id), None)
+    if chosen is None and first and stored is not None:
+        chosen = next((p for p in portions if p.id == stored.portion_id), None)
+    grams, count = texts.get("grams"), texts.get("count")
+    if first and stored is not None:
+        grams = units.input_text(units.GRAMS, stored.grams)
+        count = _count_text(stored.count)
+    if chosen is None:
+        left = next((p for p in portions if p.id == previous), None)
+        carried = _count_grams(left, count, stored, max_grams, too_large_code)
+        carried_text = None if carried is None else units.input_text(units.GRAMS, carried)
+        grams, count = grams or carried_text or default_grams, None
+    else:
+        same = stored is not None and stored.portion_id == chosen.id
+        grams, count = (
+            None,
+            count if count is not None else (_count_text(stored.count) if same else None) or "1",
+        )
+    moved = rules.step_texts(grams, None, step, count)
+    count = moved.get("count")
+    shown = _count_grams(chosen, count, stored, max_grams, too_large_code)
+    return QuantityTexts(portions, chosen.id if chosen is not None else None, moved["grams"], count, shown)
+
+
+def _count_text(count: int | None) -> str | None:
+    return None if count is None else units.decimal_text(count, food_rules.COUNT_SCALE)
+
+
 def entry_form(
     engine: Engine,
     user_id: int,
@@ -550,10 +672,12 @@ def entry_form(
     texts: Mapping[str, str | None],
     step: str | None,
     portion_id: int | None = None,
+    previous: int | None = None,
 ) -> EntryFormView:
-    """The quantity form after a re-render (no write): a picked portion puts its grams in the
-    field, `step` (`grams:up`) moves a stepper (`domain/food_log.step_texts`), nothing typed starts
-    at 100 g or 1 serving (an edit at the stored quantity)."""
+    """The quantity form after a re-render (no write): a picked portion shows its count (1, or the
+    stored one), « au poids » the grams, `step` (`count:up`) moves a stepper
+    (`domain/food_log.step_texts`), nothing typed starts at 100 g or 1 serving (an edit at the
+    stored quantity)."""
     with db.read_transaction(engine) as connection:
         row = food_queries.get(connection, user_id, food_id)
         if row is None:
@@ -561,34 +685,51 @@ def entry_form(
         stored = _stored(connection, user_id, entry_id) if entry_id is not None else None
         if stored is not None and stored.food_id != food_id:
             raise NotFoundError(f"no entry {entry_id} of food {food_id}")
-        portions = tuple(
-            PortionChip(p.id, p.label, p.grams)
-            for p in food_queries.portions_for(connection, [food_id]).get(food_id, [])
+        live = tuple(
+            portion_chip(p) for p in food_queries.portions_for(connection, [food_id]).get(food_id, [])
         )
+        chip = stored_chip(connection, food_id, stored.portion_id) if stored is not None else None
         excluded = exclusion_service.matches(connection, user_id, [food_id]).get(food_id)
-    grams, servings = (texts.get("grams"), texts.get("servings"))
-    first = grams is None and servings is None
-    if first:
-        grams, servings = _initial(stored)
-    chosen = next((p for p in portions if p.id == portion_id), None)
-    if chosen is not None:
-        grams, servings = str(chosen.grams), None
-    elif first and stored is not None and stored.portion_id is not None:
-        chosen = next((p for p in portions if p.id == stored.portion_id), None)
-    if not (grams or servings):
-        grams, servings = (None, DEFAULT_SERVINGS) if row.is_recipe else (DEFAULT_GRAMS, None)
-    moved = rules.step_texts(grams, servings, step)
+    precision = texts.get("precision") or (
+        stored.precision if stored is not None else rules.DEFAULT_PRECISION
+    )
+    meal = texts.get("meal") or (stored.meal if stored is not None else None)
+    typed = (texts.get("grams"), texts.get("servings"), texts.get("count"))
+    first = all(text is None for text in typed)
+    common = (food_id, row.name, row.is_recipe, row.archived_at is not None, entry_id)
+    if row.is_recipe:
+        grams, servings = _initial(stored) if first else (typed[0], typed[1])
+        if not (grams or servings):
+            grams, servings = None, DEFAULT_SERVINGS
+        moved = rules.step_texts(grams, servings, step)
+        return EntryFormView(
+            *common, live, None, moved["grams"], moved["servings"], precision, meal, excluded
+        )
+    counted = None
+    if stored is not None and stored.grams is not None:
+        counted = counted_of(stored)
+    quantity = quantity_texts(
+        live,
+        chip,
+        counted,
+        texts,
+        portion_id,
+        step,
+        first=first,
+        default_grams=DEFAULT_GRAMS,
+        max_grams=rules.ENTRY_MAX_G,
+        too_large_code="entry_too_large",
+        previous=previous,
+    )
     return EntryFormView(
-        food_id,
-        row.name,
-        row.is_recipe,
-        row.archived_at is not None,
-        entry_id,
-        portions,
-        chosen.id if chosen is not None else None,
-        moved["grams"],
-        moved["servings"],
-        texts.get("precision") or (stored.precision if stored is not None else rules.DEFAULT_PRECISION),
-        texts.get("meal") or (stored.meal if stored is not None else None),
+        *common,
+        quantity.portions,
+        quantity.portion_id,
+        quantity.grams,
+        None,
+        precision,
+        meal,
         excluded,
+        quantity.count,
+        quantity.count_grams,
     )

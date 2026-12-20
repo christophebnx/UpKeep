@@ -241,3 +241,52 @@ def test_value_on_follows_the_b1_now_rule_as_of_a_day() -> None:
     assert body.value_on(days, shown, "2026-12-09") == shown[1]
     assert body.value_on(days, shown, "2026-12-31") == shown[2]
     assert body.value_on(days[:1], (), "2026-12-31") == days[0]
+
+
+# --- measured change since a date (N8, D-344)
+
+
+def _points(*pairs: tuple[str, int]) -> tuple[Point, ...]:
+    return tuple(Point(day, value) for day, value in pairs)
+
+
+def test_weight_changes_baseline_before_the_start_uses_the_trend() -> None:
+    days = _points(("2026-11-18", 90_000), ("2026-11-20", 90_000), ("2026-11-25", 89_000))
+    trended = body.trend(days)
+    found = body.weight_changes(days, trended, "2026-11-21", "2026-12-01")
+    assert found is not None
+    assert found.baseline == trended[1]
+    assert [p.local_date for p in found.points] == ["2026-11-25"]
+    assert found.points[0].value == trended[2].value - trended[1].value
+
+
+def test_weight_changes_baseline_inside_the_range_and_raw_single_day() -> None:
+    days = _points(("2026-11-25", 90_000))
+    found = body.weight_changes(days, (), "2026-11-21", "2026-12-01")
+    assert found is not None and found.baseline == Point("2026-11-25", 90_000) and found.points == ()
+    assert body.weight_changes(days, (), "2026-11-01", "2026-11-10") is None
+    assert body.weight_changes((), (), "2026-11-01", "2026-11-10") is None
+
+
+def test_weight_changes_stop_at_the_last_day() -> None:
+    days = _points(("2026-11-20", 90_000), ("2026-11-22", 89_000), ("2026-12-05", 85_000))
+    found = body.weight_changes(days, (), "2026-11-21", "2026-12-01")
+    assert found is not None and [p.local_date for p in found.points] == ["2026-11-22"]
+
+
+def test_fat_mass_changes_through_composition() -> None:
+    weight = _points(("2026-11-20", 100_000), ("2026-11-25", 98_000))
+    fat = _points(("2026-11-20", 300), ("2026-11-25", 290))
+    found = body.fat_mass_changes(weight, (), fat, (), "2026-11-21", "2026-12-01")
+    assert found is not None
+    before = body.composition(100_000, 300).fat_g
+    after = body.composition(98_000, 290).fat_g
+    assert found.points == (Point("2026-11-25", after - before),)
+
+
+def test_fat_mass_changes_skip_days_without_body_fat() -> None:
+    weight = _points(("2026-11-20", 100_000), ("2026-11-25", 98_000))
+    assert body.fat_mass_changes(weight, (), (), (), "2026-11-21", "2026-12-01") is None
+    fat = _points(("2026-11-25", 290))
+    found = body.fat_mass_changes(weight, (), fat, (), "2026-11-21", "2026-12-01")
+    assert found is not None and found.points == ()

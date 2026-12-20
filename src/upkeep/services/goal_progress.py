@@ -11,27 +11,27 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, tzinfo
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
 from upkeep.domain import body, energy, forecast, metrics
 from upkeep.domain import goal_progress as rules
-from upkeep.domain import nutrition_plans as plan_rules
+from upkeep.domain import sessions as session_rules
 from upkeep.domain.energy import DayEnergy
 from upkeep.domain.foods import Amounts
-from upkeep.domain.forecast import Reliability
+from upkeep.domain.forecast import BalanceDay, BalancePoint, CumulativeBalance, Reliability
 from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence
 from upkeep.domain.goals import ACTIVE, GoalGroup, grouped
 from upkeep.domain.indicators import STRENGTH, LoggedSet, best_estimate
-from upkeep.domain.timestamps import parse_day
+from upkeep.domain.timestamps import from_text, parse_day
 from upkeep.services import body as body_service
-from upkeep.services import energy as energy_service
-from upkeep.services import food_log, nutrition_plans, progress
 from upkeep.services import goals as goal_service
+from upkeep.services import progress
 from upkeep.services.food_log import DayTotals
 from upkeep.services.goals import GoalDetail, GoalView
+from upkeep.services.nutrition_days import NutritionDay, nutrition_days_in
 from upkeep.services.nutrition_plans import PlanView
 from upkeep.storage import db
 from upkeep.storage import exercises as exercise_queries
@@ -78,51 +78,46 @@ class _Window:
     """The last 14 days read once: food totals, energy, plans, reliability and the rate."""
 
     today: date
-    totals: dict[date, DayTotals]
-    energy: dict[date, DayEnergy]
-    plans: list[PlanView]
+    days: dict[date, NutritionDay]
     reliability: Reliability
     rate: forecast.Rate | None
 
     @property
-    def complete_days(self) -> list[date]:
+    def complete_days(self) -> list[NutritionDay]:
         """The complete days of the window, ascending."""
-        return [day for day, found in self.totals.items() if found.complete]
+        return [found for found in self.days.values() if found.totals.complete]
 
 
-def _recent_balances(totals: Mapping[date, DayTotals], days: Mapping[date, DayEnergy]) -> list[int]:
-    """The balance of each complete day with a known energy intake and an expenditure."""
-    found: list[int] = []
-    for day, total in totals.items():
-        if not total.complete or "energy" in total.amounts.incomplete:
-            continue
-        balance = energy.balance(total.amounts.values["energy"], days[day].expenditure)
-        if balance is not None:
-            found.append(balance)
-    return found
+def _balance_day(day: date, total: DayTotals, expenditure: int | None) -> BalanceDay:
+    """A day as the counted-day rule (`forecast.day_reason`) reads it; the intake is unknown when the
+    day's energy is partial."""
+    partial = "energy" in total.amounts.incomplete
+    return BalanceDay(day, total.complete, None if partial else total.amounts.values["energy"], expenditure)
+
+
+def _recent_balances(days: Mapping[date, NutritionDay]) -> list[int]:
+    """The balance of each complete day with a known energy intake and an expenditure (the
+    counted-day rule of `forecast.day_balance`, shared with the goal page balance, N8)."""
+    found = (
+        forecast.day_balance(_balance_day(day, found.totals, found.energy.expenditure))
+        for day, found in days.items()
+    )
+    return [balance for balance in found if balance is not None]
 
 
 def _window_in(connection: sa.Connection, user_id: int, today: date) -> _Window:
     first, last = forecast.window(today)
-    totals = food_log.day_totals_in(connection, user_id, first, last)
-    days = energy_service.days_energy(connection, user_id, first, last)
-    plans = nutrition_plans.plans_between(connection, user_id, first, last)
-    reliable = forecast.reliability([day for day, found in totals.items() if found.complete], today)
-    now = days[today]
+    days = nutrition_days_in(connection, user_id, first, last)
+    reliable = forecast.reliability([day for day, found in days.items() if found.totals.complete], today)
+    now = days[today].energy
     planned = energy.balance(now.target, now.expenditure) if now.target is not None else None
-    rate = forecast.rate(_recent_balances(totals, days), planned, reliable)
-    return _Window(today, totals, days, plans, reliable, rate)
+    rate = forecast.rate(_recent_balances(days), planned, reliable)
+    return _Window(today, days, reliable, rate)
 
 
 def _adherence(window: _Window) -> tuple[tuple[NutrientAdherence, ...], int]:
     """The adherence of the plan over the complete days of the window, and how many days had a plan."""
-    judged = []
-    for day in window.complete_days:
-        plan = plan_rules.plan_on(window.plans, day)
-        if plan is not None:
-            judged.append(
-                plan_rules.judge(plan.targets, window.totals[day].amounts, energy=window.energy[day].target)
-            )
+    judged = [day.judgements for day in window.complete_days if day.plan is not None]
     return rules.adherence(judged), len(judged)
 
 
@@ -183,7 +178,7 @@ def _performance_progress(
 
 
 def _nutrition_progress(views: Sequence[GoalView], window: _Window) -> dict[int, GoalProgress]:
-    days = [window.totals[day].amounts for day in window.complete_days]
+    days = [day.totals.amounts for day in window.complete_days]
     return {
         view.id: rules.nutrition_goal_progress(
             view.id, view.metric_key.split(".", 1)[1], view.comparator, view.target_value, days
@@ -242,9 +237,7 @@ def goals_overview(engine: Engine, user_id: int, today: date) -> GoalsOverview:
         window = _window_in(connection, user_id, today)
         computed = _progress_in(connection, user_id, active, today, window)
     held, days = _adherence(window)
-    return GoalsOverview(
-        grouped(views), computed, window.reliability, plan_rules.plan_on(window.plans, today), held, days
-    )
+    return GoalsOverview(grouped(views), computed, window.reliability, window.days[today].plan, held, days)
 
 
 def _goal_in(
@@ -280,10 +273,11 @@ def goal_page(
 
 def _today_view(window: _Window) -> TodayView:
     today = window.today
-    day, found = window.energy[today], window.totals[today]
-    eaten = found.amounts.values["energy"]
+    found = window.days[today]
+    day, totals = found.energy, found.totals
+    eaten = totals.amounts.values["energy"]
     remaining = None if day.target is None else day.target - eaten
-    return TodayView(found.amounts, found.complete, day, remaining)
+    return TodayView(totals.amounts, totals.complete, day, remaining)
 
 
 def home_summary(engine: Engine, user_id: int, today: date) -> HomeSummary:
@@ -297,3 +291,92 @@ def home_summary(engine: Engine, user_id: int, today: date) -> HomeSummary:
     pairs = tuple((view, computed[view.id]) for view in active)
     eta_goal = next((pair for pair in pairs if pair[0].metric_key == BODY_WEIGHT), None)
     return HomeSummary(pairs, _today_view(window), eta_goal, window.reliability)
+
+
+# --- the logged energy balance of a body goal (N8, D-340 to D-346)
+
+
+@dataclass(frozen=True)
+class BalanceRow:
+    """One day of the balance table: its reason (`forecast.COUNTED` or why not), the energy eaten
+    and spent and, when counted, its cumulative point."""
+
+    local_date: date
+    reason: str
+    eaten_kcal: int | None
+    expenditure: int | None
+    point: BalancePoint | None
+
+
+@dataclass(frozen=True)
+class GoalBalance:
+    """The balance since the goal started: the range (`last` None when empty), the cumulative
+    balance, the measured weight and fat-mass changes and every day of the range, newest first."""
+
+    first: date
+    last: date | None
+    balance: CumulativeBalance
+    weight: body.Change | None
+    fat: body.Change | None
+    rows: tuple[BalanceRow, ...]
+
+
+def _local_day(text: str, tz: tzinfo) -> date:
+    return date.fromisoformat(session_rules.local_start(from_text(text), tz)[0])
+
+
+def _range_end(view: GoalView, today: date, tz: tzinfo) -> date:
+    """Today, or the local date of the status change of a closed goal (never after today)."""
+    if view.status == ACTIVE or view.status_changed_at is None:
+        return today
+    return min(today, _local_day(view.status_changed_at, tz))
+
+
+def _balance_days(
+    first: date, end: date, today: date, connection: sa.Connection, user_id: int
+) -> list[BalanceDay]:
+    found = nutrition_days_in(connection, user_id, first, end)
+    days = [_balance_day(day, found[day].totals, found[day].energy.expenditure) for day in sorted(found)]
+    if days and days[-1].local_date == today and forecast.day_reason(days[-1]) != forecast.COUNTED:
+        days.pop()
+    return days
+
+
+def _rows(days: Sequence[BalanceDay], found: CumulativeBalance) -> tuple[BalanceRow, ...]:
+    points = {point.local_date: point for point in found.points}
+    rows = [
+        BalanceRow(
+            day.local_date,
+            forecast.day_reason(day),
+            day.eaten_kcal,
+            day.expenditure,
+            points.get(day.local_date),
+        )
+        for day in days
+    ]
+    return tuple(reversed(rows))
+
+
+def goal_balance(engine: Engine, user_id: int, goal_id: int, today: date, tz: tzinfo) -> GoalBalance | None:
+    """The logged energy balance of a weight or body-fat goal since it started, read in one
+    snapshot (`NotFoundError` as `goal_progress`); None for any other metric. Nothing is stored."""
+    with db.read_transaction(engine) as connection:
+        view = goal_service.goal_in(connection, user_id, goal_id)
+        if view.metric_key not in body.TREND_METRICS:
+            return None
+        first = _local_day(view.created_at, tz)
+        end = _range_end(view, today, tz)
+        days = _balance_days(first, end, today, connection, user_id) if first <= end else []
+        series = body_service.series_in(connection, user_id)
+    found = forecast.cumulative_balance(days)
+    last = days[-1].local_date if days else None
+    since, until = first.isoformat(), (last or first).isoformat()
+    weight, fat = series[body.WEIGHT], series[body.BODY_FAT]
+    return GoalBalance(
+        first,
+        last,
+        found,
+        body.weight_changes(weight.days, weight.trend, since, until),
+        body.fat_mass_changes(weight.days, weight.trend, fat.days, fat.trend, since, until),
+        _rows(days, found),
+    )

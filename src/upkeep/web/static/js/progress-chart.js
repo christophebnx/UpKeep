@@ -3,7 +3,9 @@
  * canvas[data-chart-src], fetches the chart JSON (same origin) and draws it with the vendored
  * Chart.js. Values, labels, tooltip titles and values, axis title, scale, tick step and tooltip
  * text come from the server, already in display units and in French; colours and fonts come
- * from the CSS tokens. Only the ticks of a duration axis are written here, m:ss / h:mm:ss
+ * from the CSS tokens. Series kinds: line (default), points, bars (a bar chart; a bar whose
+ * open[i] is true is drawn hollow), target (a marker per category, no line, D-334); index_axis
+ * "y" draws horizontal bars and zero starts the value axis at 0 (N7). Only the ticks of a duration axis are written here, m:ss / h:mm:ss
  * (D-029, formatting only); counts get whole ticks; decimal and count ticks go through number() with the separators of the chart JSON (D-200, formatting only). On success the canvas gets data-chart-state="ready" and data-chart-ms
  * (time since navigation start); on failure the box is hidden again, the server-rendered
  * [data-chart-error] text is shown and the canvas gets data-chart-state="error". No user-facing
@@ -71,21 +73,36 @@
     canvas.dataset.chartState = "error";
   }
 
-  function datasets(series) {
+  function datasets(series, horizontal) {
     return series.map(function (item, index) {
       var points = item.kind === "points";
+      var bars = item.kind === "bars";
+      var target = item.kind === "target";
       return {
+        type: bars ? "bar" : "line",
         label: item.label,
         data: item.values,
-        pointStyle: SHAPES[index % SHAPES.length],
-        pointRadius: points ? 5 : 4,
-        pointHoverRadius: points ? 6 : 5,
+        pointStyle: target ? "line" : SHAPES[index % SHAPES.length],
+        pointRadius: target ? 14 : points ? 5 : 4,
+        pointHoverRadius: target ? 14 : points ? 6 : 5,
+        pointRotation: target && horizontal ? 90 : 0,
         borderWidth: 2,
         texts: item.texts,
-        showLine: !points,
-        spanGaps: true,
+        open: item.open,
+        showLine: !points && !target,
+        spanGaps: item.gaps !== true,
         colourIndex: (index % SHAPES.length) + 1
       };
+    });
+  }
+
+  // a bar of a day not marked complete: transparent fill, the series colour as its border
+  function fills(dataset, colour) {
+    if (!dataset.open) {
+      return colour;
+    }
+    return dataset.open.map(function (hollow) {
+      return hollow ? "transparent" : colour;
     });
   }
 
@@ -95,7 +112,7 @@
     chart.data.datasets.forEach(function (dataset) {
       var colour = token("--chart-" + dataset.colourIndex);
       dataset.borderColor = colour;
-      dataset.backgroundColor = colour;
+      dataset.backgroundColor = fills(dataset, colour);
     });
     ["x", "y"].forEach(function (axis) {
       var scale = chart.options.scales[axis];
@@ -116,15 +133,31 @@
     var style = getComputedStyle(box);
     Chart.defaults.font.family = style.fontFamily;
     Chart.defaults.font.size = parseFloat(style.fontSize);
+    var horizontal = data.index_axis === "y";
+    var bars = data.series.some(function (item) {
+      return item.kind === "bars";
+    });
+    var valueAxis = {
+      ticks: valueTicks(data),
+      grid: {},
+      beginAtZero: Boolean(data.zero),
+      title: { display: true, text: data.axis }
+    };
+    var indexAxis = {
+      ticks: { autoSkip: true, autoSkipPadding: 12, maxRotation: 0 },
+      grid: {},
+      title: { display: false }
+    };
     var chart = new Chart(canvas, {
-      type: "line",
-      data: { labels: data.labels, datasets: datasets(data.series) },
+      type: bars ? "bar" : "line",
+      data: { labels: data.labels, datasets: datasets(data.series, horizontal) },
       options: {
+        indexAxis: horizontal ? "y" : "x",
         animation: false,
         responsive: true,
         maintainAspectRatio: false,
         locale: document.documentElement.lang || undefined,
-        interaction: { mode: "index", intersect: false },
+        interaction: { mode: "index", intersect: false, axis: horizontal ? "y" : "x" },
         plugins: {
           legend: { display: false },
           tooltip: {
@@ -142,14 +175,7 @@
             }
           }
         },
-        scales: {
-          x: {
-            ticks: { autoSkip: true, autoSkipPadding: 12, maxRotation: 0 },
-            grid: {},
-            title: { display: false }
-          },
-          y: { ticks: valueTicks(data), grid: {}, title: { display: true, text: data.axis } }
-        }
+        scales: horizontal ? { x: valueAxis, y: indexAxis } : { x: indexAxis, y: valueAxis }
       }
     });
     paint(chart);
@@ -163,6 +189,10 @@
   }
 
   function start(canvas) {
+    if (canvas.dataset.chartState) {
+      return;
+    }
+    canvas.dataset.chartState = "loading";
     var box = canvas.closest(".chart");
     if (box) {
       box.hidden = false;
@@ -188,5 +218,18 @@
       });
   }
 
-  document.querySelectorAll("canvas[data-chart-src]").forEach(start);
+  function startIn(root) {
+    if (root.matches && root.matches("canvas[data-chart-src]")) {
+      start(root);
+    }
+    if (root.querySelectorAll) {
+      root.querySelectorAll("canvas[data-chart-src]").forEach(start);
+    }
+  }
+
+  startIn(document);
+  // A canvas swapped in by htmx (the goal page's balance section after a status change, R5).
+  document.addEventListener("htmx:load", function (event) {
+    startIn(event.detail.elt);
+  });
 })();

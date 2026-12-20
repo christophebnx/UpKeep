@@ -15,9 +15,10 @@ from upkeep.domain.catalog import BOOL, ENUM, TEXT
 from upkeep.domain.energy import Basal, ExerciseEnergy, SessionEnergy
 from upkeep.domain.exclusions import Match
 from upkeep.domain.foods import Amounts
-from upkeep.domain.forecast import Eta, Rate, Reliability
+from upkeep.domain.forecast import CumulativeBalance, Eta, Rate, Reliability
 from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, NutritionDays
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume
+from upkeep.domain.macros import WeekTotal
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.report_resolution import QUANTITIES, grams_of
@@ -26,6 +27,7 @@ from upkeep.domain.sessions import FieldValue, SetFacts
 from upkeep.domain.templates import Target
 from upkeep.domain.timestamps import from_text
 from upkeep.services.food_log import QuickEntryView
+from upkeep.services.goal_progress import GoalBalance
 from upkeep.services.goals import GoalView
 from upkeep.services.nutrition_plans import PlanView
 from upkeep.services.session_text import Reason
@@ -34,6 +36,8 @@ from upkeep.web.locale import Catalog
 
 VALUE_SEPARATOR = " · "
 SERVINGS_SCALE = food_log.SERVINGS_SCALE
+COUNT_SCALE = foods.COUNT_SCALE
+COUNT_START = foods.COUNT_START
 QUICK_MACROS = ("protein", "carbohydrate", "fat")  # shown on a quick entry's row
 SERVINGS_PLURAL_FROM = 200  # hundredths: « 1,5 portion », « 2 portions »
 TARGET_PART_SEPARATOR = " / "
@@ -381,11 +385,29 @@ class Display:
             "food_log.servings_other" if plural else "food_log.servings_one", number=number
         )
 
-    def entry_quantity(self, grams: int | None, servings: int | None) -> str:
-        """The quantity of an entry: « 200 g » or « 1,5 portion »."""
-        if grams is not None:
-            return self.value(units.GRAMS, grams)
-        return self.servings(servings or 0)
+    def count(self, hundredths: int) -> str:
+        """A portion count given in hundredths: « 1,5 », « 2 » (grouped, not padded)."""
+        return units.grouped(units.decimal_text(hundredths, COUNT_SCALE))
+
+    def entry_quantity(
+        self,
+        grams: int | None,
+        servings: int | None,
+        portion_label: str | None = None,
+        count: int | None = None,
+    ) -> str:
+        """The quantity of an entry or ingredient: « 200 g », « 1,5 portion », « un bol · 200 g »
+        (one portion) or the counted form of another count."""
+        if grams is None:
+            return self.servings(servings or 0)
+        shown = self.value(units.GRAMS, grams)
+        if portion_label is None:
+            return shown
+        if count is None or count == COUNT_START:
+            return self._catalog.text("food_log.chip_text", portion=portion_label, grams=shown)
+        return self._catalog.text(
+            "food_log.counted_text", count=self.count(count), portion=portion_label, grams=shown
+        )
 
     def day_title(self, day: date) -> str:
         """A local day as « Mardi 16 décembre 2026 »."""
@@ -670,8 +692,7 @@ class Display:
 
     def mass(self, grams: float) -> str:
         """A derived mass (lean, fat, a change or a rate) without sign, to the display step: « 69,0 kg »."""
-        step = body.STEP_BY_KIND[units.WEIGHT]
-        return self.value(units.WEIGHT, body.rounded_to_step(abs(grams), step))
+        return self.value(units.WEIGHT, self._mass_step(grams))
 
     def derived_metric_value(self, key: str, value: int) -> str:
         """A derived value (a trend) of the body metric `key`, to the display step of its kind."""
@@ -701,13 +722,25 @@ class Display:
             )
         return self._catalog.text(
             "body.coherence.change_other",
-            weight=self._signed_mass(verdict.weight_change_g),
-            fat=self._signed_mass(verdict.fat_change_g),
-            lean=self._signed_mass(verdict.lean_change_g),
+            weight=self.signed_mass(verdict.weight_change_g),
+            fat=self.signed_mass(verdict.fat_change_g),
+            lean=self.signed_mass(verdict.lean_change_g),
         )
 
-    def _signed_mass(self, grams: int) -> str:
-        return ("+" if grams > 0 else "\u2212" if grams < 0 else "") + self.mass(grams)
+    def signed_mass(self, grams: int, *, unit: bool = True) -> str:
+        """A derived mass change with its sign (« + » / U+2212) to the display step
+        (« 1,8 kg » signed; `unit=False`: the number only, for a table column)."""
+        text = self.mass(grams) if unit else units.format(units.WEIGHT, self._mass_step(grams)).number_text
+        return self._signed(grams, text)
+
+    @staticmethod
+    def _signed(value: float, text: str) -> str:
+        """`text` prefixed with « + » or U+2212 by the sign of `value` (none for zero)."""
+        return ("+" if value > 0 else "\u2212" if value < 0 else "") + text
+
+    @staticmethod
+    def _mass_step(grams: float) -> int:
+        return body.rounded_to_step(abs(grams), body.STEP_BY_KIND[units.WEIGHT])
 
     def coherence_text(self, verdict: body.Coherence) -> str:
         """The reason of a verdict with its numbers (D-112), from the state's catalog text."""
@@ -792,6 +825,32 @@ class Display:
         """The state of a judged nutrient with its amount: « Restant : 560 kcal »."""
         amount = self.nutrient(judged.key, judged.amount)
         return self._catalog.text(f"judgement.{judged.state}", amount=amount)
+
+    # --- macro charts (N7)
+
+    def macro_day_label(self, local_date_text: str) -> str:
+        """A day of the week table and tooltip: « lun. 14/12 »."""
+        return self._catalog.text(
+            "macros.chart.day_label",
+            weekday=self.weekday(local_date_text),
+            date=self.short_date(local_date_text),
+        )
+
+    def macro_basis(self, total: WeekTotal) -> str:
+        """What a week total counts: « Sur 4 jours avec saisie et cible · 1 journée non terminée »;
+        empty when no day counted."""
+        if not total.counted:
+            return ""
+        number = "one" if total.counted == 1 else "other"
+        parts = [self._catalog.text(f"macros.week_basis.{number}", count=total.counted)]
+        if total.open_days:
+            number = "one" if total.open_days == 1 else "other"
+            parts.append(self._catalog.text(f"macros.week_open_days.{number}", count=total.open_days))
+        return " · ".join(parts)
+
+    def macro_excluded(self, days: Sequence[date]) -> str:
+        """The weekdays left out of a total: « sam., dim. »."""
+        return ", ".join(self.weekday(day.isoformat()) for day in days)
 
     def exclusion_kind(self, key: str) -> str:
         """« Refusé », « À limiter »."""
@@ -1079,6 +1138,69 @@ class Display:
         number = units.format(units.ENERGY, abs(kcal)).number_text
         return self._catalog.text(
             "forecast.rate_negative" if kcal < 0 else "forecast.rate_positive", kcal=number
+        )
+
+    # --- logged energy balance of a goal (N8, D-343)
+
+    def signed_kcal(self, kcal: int) -> str:
+        """Whole kcal with sign and grouping, no unit: « 14 000 » signed, « 0 »."""
+        number = units.format(units.ENERGY, abs(kcal)).number_text
+        return self._signed(kcal, number)
+
+    def balance_summary(self, found: CumulativeBalance) -> str:
+        """The verdict line: deficit, surplus or an even balance, with the estimated fat change."""
+        if found.total_kcal == 0:
+            return self._catalog.text("goal.balance.even")
+        key = "deficit" if found.total_kcal < 0 else "surplus"
+        return self._catalog.text(
+            f"goal.balance.{key}",
+            kcal=self.signed_kcal(found.total_kcal),
+            mass=self.signed_mass(found.estimated_g),
+        )
+
+    def balance_counted(self, page: GoalBalance) -> str:
+        """« sur 20 jours comptés du 21/11 au 19/12 » (the goal's range)."""
+        count = page.balance.counted
+        return self._catalog.text(
+            "goal.balance.counted_range." + ("one" if count < 2 else "other"),
+            count=count,
+            first=self.short_date(page.first.isoformat()),
+            last=self.short_date((page.last or page.first).isoformat()),
+        )
+
+    def balance_uncounted(self, found: CumulativeBalance) -> str:
+        """« 8 jours non comptés : 6 non marqués complets, … » (zero reasons left out); empty when
+        every day counts."""
+        total = found.uncounted_total
+        if total == 0:
+            return ""
+        reasons = ", ".join(
+            self._catalog.text(
+                f"goal.balance.reason.{reason}." + ("one" if found.uncounted[reason] < 2 else "other"),
+                count=found.uncounted[reason],
+            )
+            for reason in (forecast.INCOMPLETE, forecast.NO_INTAKE, forecast.NO_EXPENDITURE)
+            if found.uncounted.get(reason)
+        )
+        return self._catalog.text(
+            "goal.balance.uncounted." + ("one" if total < 2 else "other"), count=total, reasons=reasons
+        )
+
+    def balance_reason(self, reason: str) -> str:
+        """The table text of an uncounted day: « Non marqué complet », « Énergie partielle »…"""
+        return self._catalog.text(f"goal.balance.row.{reason}")
+
+    def measured_change(self, change: body.Change) -> str:
+        """The latest signed change of a measured series: signed, « 1,2 kg » with its sign."""
+        return self.signed_mass(change.points[-1].value if change.points else 0)
+
+    def measured_span(self, change: body.Change) -> str:
+        """« entre le 21/11 et le 18/12 »: from the baseline to the last reading day."""
+        last = change.points[-1].local_date if change.points else change.baseline.local_date
+        return self._catalog.text(
+            "goal.balance.measured_span",
+            first=self.short_date(change.baseline.local_date),
+            last=self.short_date(last),
         )
 
     def rate_text(self, rate: Rate) -> str:

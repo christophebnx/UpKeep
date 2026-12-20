@@ -22,4 +22,5 @@
 {{ oob_announce(status_announce) }}
 {% if progress_refresh %}
 {% with oob=true, goal=status_goal %}{% include "goal_progress.html" %}{% endwith %}
+{% if balance %}{% with oob=true, goal=status_goal %}{% include "goal_balance.html" %}{% endwith %}{% endif %}
 {% endif %}

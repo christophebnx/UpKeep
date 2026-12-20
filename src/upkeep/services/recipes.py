@@ -7,6 +7,7 @@ refuses changes.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -17,9 +18,11 @@ from upkeep.domain import foods as food_rules
 from upkeep.domain import recipes as rules
 from upkeep.domain.catalog import sort_key
 from upkeep.domain.errors import NotFoundError
-from upkeep.domain.foods import Amounts
+from upkeep.domain.foods import Amounts, Counted
 from upkeep.domain.timestamps import to_text
+from upkeep.services import food_log as food_log_service
 from upkeep.services import foods as food_service
+from upkeep.services.food_log import PortionChip
 from upkeep.services.foods import AliasView, FoodSummary
 from upkeep.storage import db
 from upkeep.storage import foods as food_queries
@@ -48,6 +51,33 @@ class ItemView:
     archived: bool
     grams: int
     amounts: Amounts
+    portion_label: str | None = None
+    portion_count: int | None = None
+    form: ItemFormView | None = None
+    """The edit form at the stored quantity."""
+
+
+@dataclass(frozen=True)
+class IngredientChoice:
+    """A search result that can be an ingredient, with its live portion chips (D-315)."""
+
+    summary: FoodSummary
+    portions: tuple[PortionChip, ...]
+
+
+@dataclass(frozen=True)
+class ItemFormView:
+    """One ingredient's quantity form (add, or edit when `item_id` is set); texts as displayed."""
+
+    recipe_id: int
+    food_id: int
+    name: str
+    item_id: int | None
+    portions: tuple[PortionChip, ...]
+    portion_id: int | None
+    grams: str | None
+    count: str | None
+    count_grams: int | None
 
 
 @dataclass(frozen=True)
@@ -126,6 +156,9 @@ def get(engine: Engine, user_id: int, food_id: int) -> RecipeView:
     with db.read_transaction(engine) as connection:
         row = _recipe(connection, user_id, food_id)
         composition = queries.compositions(connection, [food_id])[food_id]
+        rows = queries.items_of(connection, row.recipe_id)
+        stored_portions = food_queries.portions_any(connection, [i.portion_id for i in rows if i.portion_id])
+        live = food_queries.portions_for(connection, [i.id for i in rows])
         items = tuple(
             ItemView(
                 item.item_id,
@@ -134,8 +167,22 @@ def get(engine: Engine, user_id: int, food_id: int) -> RecipeView:
                 item.archived_at is not None,
                 item.grams,
                 food_rules.amounts([(food_queries.nutrients_of(item), item.grams)]),
+                stored_label.label if (stored_label := stored_portions.get(item.portion_id)) else None,
+                item.portion_count,
+                _form_view(
+                    food_id,
+                    item.id,
+                    item.name,
+                    item.item_id,
+                    _chips(live.get(item.id, [])),
+                    food_log_service.row_chip(stored_portions.get(item.portion_id)),
+                    food_log_service.counted_of(item),
+                    {},
+                    None,
+                    None,
+                ),
             )
-            for item in queries.items_of(connection, row.recipe_id)
+            for item in rows
         )
         aliases = tuple(AliasView(a.id, a.alias) for a in food_queries.aliases_of(connection, food_id))
     return RecipeView(
@@ -177,17 +224,28 @@ def list_recipes(engine: Engine, user_id: int, *, archived: bool = False) -> lis
 # --- ingredients
 
 
-def add_item(engine: Engine, user_id: int, recipe_food_id: int, food_id: int, raw_grams: str | None) -> int:
-    """Add an ingredient (a non-recipe, live food) and return its id."""
-    grams = rules.item_grams(raw_grams)
+def add_item(
+    engine: Engine,
+    user_id: int,
+    recipe_food_id: int,
+    food_id: int,
+    raw_grams: str | None,
+    *,
+    portion_id: int | None = None,
+    raw_count: str | None = None,
+) -> int:
+    """Add an ingredient (a non-recipe, live food), by grams or by a count of one of its live
+    portions (D-315), and return its id."""
     with engine.begin() as connection:
         row = _editable(connection, user_id, recipe_food_id)
         ingredient = food_queries.get(connection, user_id, food_id)
         if ingredient is None:
             raise NotFoundError(f"no food {food_id}")
+        portion = food_log_service.portion_ref(connection, food_id, portion_id, live=True, field="portion")
+        quantity = rules.item_quantity(raw_grams, raw_count, portion)
         live = [item.id for item in queries.items_of(connection, row.recipe_id)]
         rules.check_ingredient(ingredient.is_recipe, ingredient.archived_at is not None, food_id, live)
-        return queries.insert_item(connection, row.recipe_id, food_id, grams)
+        return queries.insert_item(connection, row.recipe_id, food_id, quantity)
 
 
 def _item(connection: sa.Connection, recipe_id: int, item_id: int) -> sa.Row:
@@ -198,14 +256,26 @@ def _item(connection: sa.Connection, recipe_id: int, item_id: int) -> sa.Row:
 
 
 def update_item(
-    engine: Engine, user_id: int, recipe_food_id: int, item_id: int, raw_grams: str | None
+    engine: Engine,
+    user_id: int,
+    recipe_food_id: int,
+    item_id: int,
+    raw_grams: str | None,
+    *,
+    portion_id: int | None = None,
+    raw_count: str | None = None,
 ) -> None:
-    """Change an ingredient's grams."""
-    grams = rules.item_grams(raw_grams)
+    """Change an ingredient's quantity (grams, or a count of a portion). The stored portion is
+    allowed even when removed; « au poids » keeps it while the grams equal its grams (D-313)."""
     with engine.begin() as connection:
         row = _editable(connection, user_id, recipe_food_id)
-        _item(connection, row.recipe_id, item_id)
-        queries.update_item(connection, item_id, grams)
+        item = _item(connection, row.recipe_id, item_id)
+        picked = portion_id if portion_id is not None else item.portion_id
+        portion = food_log_service.portion_ref(
+            connection, item.food_id, picked, live=picked != item.portion_id, field="portion"
+        )
+        quantity = rules.item_quantity(raw_grams, raw_count, portion, food_log_service.counted_of(item))
+        queries.update_item(connection, item_id, quantity)
 
 
 def remove_item(engine: Engine, user_id: int, recipe_food_id: int, item_id: int, now: datetime) -> None:
@@ -216,6 +286,100 @@ def remove_item(engine: Engine, user_id: int, recipe_food_id: int, item_id: int,
         queries.soft_delete_item(connection, item_id, to_text(now))
 
 
-def search_ingredients(engine: Engine, user_id: int, query: str) -> list[FoodSummary]:
-    """Foods that can be ingredients matching `query`: no recipe, no archived food."""
-    return food_service.search(engine, user_id, query, include_recipes=False)
+def search_ingredients(engine: Engine, user_id: int, query: str) -> list[IngredientChoice]:
+    """Foods that can be ingredients matching `query` (no recipe, no archived food), with their
+    live portions."""
+    found = food_service.search(engine, user_id, query, include_recipes=False)
+    with db.read_transaction(engine) as connection:
+        portions = food_queries.portions_for(connection, [summary.id for summary in found])
+    return [IngredientChoice(summary, _chips(portions.get(summary.id, []))) for summary in found]
+
+
+def add_form(recipe_food_id: int, choice: IngredientChoice) -> ItemFormView:
+    """A search result's quantity form as first shown: « au poids », nothing typed."""
+    return ItemFormView(
+        recipe_food_id, choice.summary.id, choice.summary.name, None, choice.portions, None, None, None, None
+    )
+
+
+def _chips(portions: Sequence[sa.Row]) -> tuple[PortionChip, ...]:
+    return tuple(food_log_service.portion_chip(p) for p in portions)
+
+
+def _form_view(
+    recipe_food_id: int,
+    food_id: int,
+    name: str,
+    item_id: int | None,
+    live: tuple[PortionChip, ...],
+    chip: PortionChip | None,
+    stored: Counted | None,
+    texts: Mapping[str, str | None],
+    step: str | None,
+    portion_id: int | None,
+    previous: int | None = None,
+) -> ItemFormView:
+    first = texts.get("grams") is None and texts.get("count") is None
+    quantity = food_log_service.quantity_texts(
+        live,
+        chip,
+        stored,
+        texts,
+        portion_id,
+        step,
+        first=first,
+        default_grams=None,
+        max_grams=rules.ITEM_MAX_G,
+        too_large_code="ingredient_too_large",
+        previous=previous,
+    )
+    return ItemFormView(
+        recipe_food_id,
+        food_id,
+        name,
+        item_id,
+        quantity.portions,
+        quantity.portion_id,
+        quantity.grams,
+        quantity.count,
+        quantity.count_grams,
+    )
+
+
+def item_form(
+    engine: Engine,
+    user_id: int,
+    recipe_food_id: int,
+    food_id: int,
+    item_id: int | None,
+    texts: Mapping[str, str | None],
+    step: str | None,
+    portion_id: int | None = None,
+    previous: int | None = None,
+) -> ItemFormView:
+    """One ingredient's quantity form after a re-render (no write), the counterpart of
+    `food_log.entry_form`: nothing typed shows the stored quantity (edit) or « au poids »."""
+    with db.read_transaction(engine) as connection:
+        recipe_row = _recipe(connection, user_id, recipe_food_id)
+        item = _item(connection, recipe_row.recipe_id, item_id) if item_id is not None else None
+        if item is not None and item.food_id != food_id:
+            raise NotFoundError(f"no ingredient {item_id} of food {food_id}")
+        ingredient = food_queries.get(connection, user_id, food_id)
+        if ingredient is None:
+            raise NotFoundError(f"no food {food_id}")
+        live = _chips(food_queries.portions_for(connection, [food_id]).get(food_id, []))
+        chip = food_log_service.stored_chip(connection, food_id, item.portion_id) if item else None
+    stored = food_log_service.counted_of(item) if item is not None else None
+    return _form_view(
+        recipe_food_id,
+        food_id,
+        ingredient.name,
+        item_id,
+        live,
+        chip,
+        stored,
+        texts,
+        step,
+        portion_id,
+        previous,
+    )

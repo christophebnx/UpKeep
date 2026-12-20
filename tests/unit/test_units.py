@@ -328,6 +328,8 @@ def test_format_computed_values(kind: str, value: int, shown: Display) -> None:
         ("int", 12, 12.0),
         ("percent", 310, 31.0),
         ("length", 955, 95.5),
+        ("nutrient", 120_000, 120.0),
+        ("nutrient", 12_345, 12.3),
     ],
 )
 def test_chart_number(kind: str, value: int, number: float) -> None:

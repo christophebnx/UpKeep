@@ -12,6 +12,7 @@ from itertools import count
 from zoneinfo import ZoneInfo
 
 import pytest
+import sqlalchemy as sa
 from conftest import LiveApp, _served, pairing_code, settled
 from playwright.sync_api import Browser, BrowserContext, Page, expect
 from sqlalchemy.engine import Engine
@@ -23,6 +24,7 @@ from upkeep.services import devices, food_log, foods, recipes
 from upkeep.services.food_log import EntryInput
 from upkeep.services.foods import FoodForm
 from upkeep.services.recipes import RecipeForm
+from upkeep.storage import schema
 from upkeep.web.app import CATALOG
 from upkeep.web.auth import COOKIE_NAME
 from upkeep.web.locale import load_catalog
@@ -123,6 +125,13 @@ def test_the_lentil_bowl_is_two_taps_from_the_day_view_with_totals_in_place(
     expect(phone.locator("#repas-lunch")).to_contain_text("232" + NBSP + "kcal")
     expect(phone.locator("dl.totals .totals__row--energy dd")).to_contain_text("387")  # 155 + 232, in place
     assert phone.evaluate(STILL_THERE) == "same document"  # no navigation, no reload
+    with food_app.engine.connect() as connection:  # the chip logs one portion: count 1 (N6, D-314)
+        stored = connection.execute(
+            sa.select(schema.food_entry.c.grams, schema.food_entry.c.portion_count).where(
+                schema.food_entry.c.meal == "lunch", schema.food_entry.c.local_date == today().isoformat()
+            )
+        ).all()
+    assert [tuple(row) for row in stored][:1] == [(200, 100)]
     expect(phone.locator("#annonce")).to_contain_text(LENTILS)
     expect(phone.locator("#ajouter-lunch")).to_be_focused()  # the add button comes back with the focus
     assert phone.evaluate(ON_TEXT_FIELD) is False
@@ -287,3 +296,48 @@ def test_the_quick_form_renders_clean(watched: Watched, food_app: LiveApp) -> No
     page.locator("#repas-dinner details[id^='rapide-'] summary").last.click()
     expect(page.locator("#repas-dinner form.quick-form")).to_be_visible()
     check_page(watched)
+
+
+def test_two_bowls_by_count_at_360_px_read_2_times_a_bowl_without_horizontal_scroll(
+    phone: Page, food_app: LiveApp
+) -> None:
+    """N6: name, « un bol », « + » twice (1 → 2), save: « 2 x un bol · 400 g »; steppers 48 px."""
+    phone.goto(food_app.url + "/nutrition")
+    phone.wait_for_load_state("load")
+    phone.evaluate(MARK)
+    phone.locator("#ajouter-breakfast").click()
+    name = phone.get_by_role("button", name=LENTILS).first
+    settled(name)
+    name.click()
+    form = phone.locator("#saisie-breakfast-formulaire")
+    settled(form)
+    form.get_by_text("un bol · 200" + NBSP + "g").click()  # the chip: count mode, starting at 1
+    count = phone.locator("#saisie-breakfast-nombre")
+    settled(count)
+    expect(count).to_have_value("1")
+    expect(phone.locator(".quantity__result")).to_contain_text("200" + NBSP + "g")
+    plus = phone.locator("#saisie-breakfast-nombre-plus")
+    plus.click()
+    expect(count).to_have_value("1,5")
+    settled(count)
+    phone.locator("#saisie-breakfast-nombre-plus").click()
+    expect(count).to_have_value("2")
+    settled(count)
+    for button in ("#saisie-breakfast-nombre-plus", "#saisie-breakfast-nombre-moins"):
+        box = phone.locator(button).bounding_box()
+        assert box is not None and box["width"] >= 48 and box["height"] >= 48
+    expect(phone.locator(".quantity__result")).to_contain_text("400" + NBSP + "g")
+    form.get_by_role("button", name=TEXT("action.add")).click()
+    expect(phone.locator("#repas-breakfast")).to_contain_text("2 \u00d7 un bol · 400" + NBSP + "g")
+    assert phone.evaluate(STILL_THERE) == "same document"
+    with food_app.engine.connect() as connection:
+        row = connection.execute(
+            sa.select(schema.food_entry.c.grams, schema.food_entry.c.portion_count).where(
+                schema.food_entry.c.meal == "breakfast", schema.food_entry.c.grams == 400
+            )
+        ).one()
+    assert tuple(row) == (400, 200)
+    overflow = phone.evaluate(
+        "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    )
+    assert overflow <= 0

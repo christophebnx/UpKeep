@@ -11,7 +11,7 @@ Upkeep is a personal tracker for a single user: training (strength, kettlebell, 
 3. Log a session fast: prefilled sets and settings, steppers, one tap per unchanged set.
 4. Track progress: history, records, RM measured or estimated, charts.
 
-Release 2.2.0 (current) groups the header into four dropdown menus (U2), puts the aiport connection on a settings page stored in the database (A2, `/reglages/aiport`), logs a session after the fact (L7, `/seance-passee`) and imports a voice memo (an audio file) into the meal and session text pages through aiport speech-to-text (S1, `POST /memo-vocal`); its milestones and criteria are in `docs/roadmap.md` (section « Release 2.2.0 »). Release 2.1.0 (done) added the thousands separator (U1), quick macro entry (N5) and voice input by iOS keyboard dictation (V1). Release 2.0.0 (done) extended the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
+Release 2.3.0 (current) logs quantities by portion count in recipes and in the day log (N6, « 3 × une tranche », grams stay the fact), adds a « Macros » page charting the energy, protein, carbohydrate and fat eaten against the day's targets (N7, `/macros`) and a logged energy balance on the page of a weight or body-fat goal (N8); its milestones and criteria are in `docs/roadmap.md` (section « Release 2.3.0 »). Release 2.2.0 (done) grouped the header into four dropdown menus (U2), put the aiport connection on a settings page stored in the database (A2, `/reglages/aiport`), logged a session after the fact (L7, `/seance-passee`) and imported a voice memo into the meal and session text pages through aiport speech-to-text (S1, `POST /memo-vocal`). Release 2.1.0 (done) added the thousands separator (U1), quick macro entry (N5) and voice input by iOS keyboard dictation (V1). Release 2.0.0 (done) extended the training module with body, nutrition, goals, energy and forecast modules: scope and settled questions in `docs/release-2.0.0-brief.md` (approved 2026-12-16). The product was renamed Upkeep in milestone F0 (D-080); the app starts with no seed data (D-083). Release 1.0.0 (training only, done): `docs/release-1.0.0-brief.md`. Read next: `docs/architecture.md` (how), `docs/decisions.md` (why), `docs/roadmap.md` (what to build, in order), `docs/progress.md` (where the build stands).
 
 ## Commands
 
@@ -32,7 +32,9 @@ UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=�
 UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=… UPKEEP_LIVE_AIPORT_STT_PROFILE=… [UPKEEP_LIVE_AIPORT_STT_AUDIO=PATH] uv run pytest -q -m live tests/live/test_aiport_live.py   # real speech-to-text (S1); without an audio path a silent WAV is sent
 uv run pytest -q tests/integration/test_energy_performance.py   # time days_energy over a year and the day view alone
 uv run pytest -q tests/integration/test_goals_performance.py   # time the goals pages and home alone (median < 1 s)
+uv run pytest -q tests/integration/test_goal_balance_performance.py   # time the goal page and its balance chart JSON over a year alone (median < 1 s, N8)
 uv run pytest -q tests/integration/test_body_performance.py   # time the « Corps » page and its chart JSON on three years alone (median < 1 s, D-071)
+uv run pytest -q tests/integration/test_macros_performance.py   # time the macros day and week pages and chart JSON over a year alone (median < 1 s, N7)
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src
 uv run upkeep --version                                  # the CLI
@@ -102,7 +104,7 @@ Always pass `--config config.example.yaml` in development: the default `config.y
 
 ## Out of scope (do not build unless asked)
 
-Release 2.2.0 keeps the exclusions of release 2.0.0 (brief `docs/release-2.0.0-brief.md` section 3.2; the thousands separator and voice input by keyboard dictation came out of that list in 2.1.0, the import of an audio file transcribed by aiport in 2.2.0):
+Release 2.3.0 keeps the exclusions of release 2.0.0 (brief `docs/release-2.0.0-brief.md` section 3.2; the thousands separator and voice input by keyboard dictation came out of that list in 2.1.0, the import of an audio file transcribed by aiport in 2.2.0):
 
 - Offline mode, PWA, service worker, separate mobile app (D-015).
 - HTTPS and reverse proxy (D-013).

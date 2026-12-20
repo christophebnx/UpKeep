@@ -158,7 +158,8 @@ def test_the_stepper_writes_nothing(client: TestClient, migrated_engine: Engine)
     assert 'value="100"' in client.get(base, headers=HTMX).text
     assert 'value="110"' in client.get(base + "&grammes=100&pas=grams:up", headers=HTMX).text
     assert 'value="90"' in client.get(base + "&grammes=100&pas=grams:down", headers=HTMX).text
-    assert 'value="200"' in client.get(base + f"&portion_id={portion}", headers=HTMX).text
+    counted = client.get(base + f"&portion_id={portion}", headers=HTMX).text
+    assert 'name="count"' in counted and 'value="1"' in counted and "Soit 200" in counted
     assert entry_ids(migrated_engine) == []
 
 

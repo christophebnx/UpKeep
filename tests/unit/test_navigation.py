@@ -78,13 +78,13 @@ def test_menus_order_labels_and_links() -> None:
     assert [m.label_key for m in MENUS] == [
         "nav.menu.sport", "nav.menu.nutrition", "nav.menu.progress", "nav.menu.config",
     ]  # fmt: skip
-    assert [len(m.links) for m in MENUS] == [4, 5, 3, 2]
+    assert [len(m.links) for m in MENUS] == [4, 5, 4, 2]
     assert [link.href for m in MENUS for link in m.links][-2:] == ["/reglages", "/reglages/aiport"]
 
 
 def test_hrefs_and_keys_are_unique_and_labels_exist() -> None:
     links = [link for m in MENUS for link in m.links]
-    assert len({link.href for link in links}) == len(links) == 14
+    assert len({link.href for link in links}) == len(links) == 15
     assert len({link.key for link in links}) == len(links)
     text = load_catalog(CATALOG).text
     for key in [m.label_key for m in MENUS] + [link.label_key for link in links]:
@@ -96,3 +96,14 @@ def test_every_link_is_current_on_its_own_href() -> None:
     for menu in MENUS:
         for link in menu.links:
             assert current(link.href) == Current(menu.key, link.key)
+
+
+@pytest.mark.parametrize(
+    "path", ["/macros", "/macros/2026-12-19", "/macros/semaine", "/macros/semaine/2026-12-14"]
+)
+def test_macros_pages_mark_progress_macros(path: str) -> None:
+    assert current(path) == Current("progress", "macros")
+
+
+def test_the_macros_chart_api_marks_no_menu() -> None:
+    assert current("/api/macros/jour/2026-12-19") is None

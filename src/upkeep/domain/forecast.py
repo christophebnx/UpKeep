@@ -4,11 +4,12 @@ once, at output. Nothing is read or stored (invariant 9)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from fractions import Fraction
 
+from upkeep.domain import energy
 from upkeep.domain.goal_progress import gap
 from upkeep.domain.indicators import half_up
 from upkeep.domain.metrics import AT_MOST
@@ -166,3 +167,94 @@ def eta(
         latest,
         _deadline_balance(kcal, comparator, today, deadline, latest),
     )
+
+
+# --- the logged energy balance (N8, D-342, D-343)
+
+COUNTED = "counted"
+INCOMPLETE = "incomplete"
+NO_INTAKE = "no_intake"
+NO_EXPENDITURE = "no_expenditure"
+
+
+@dataclass(frozen=True)
+class BalanceDay:
+    """One day for the logged balance: whether it is marked complete, the energy eaten (None when
+    the day's energy is partial) and the expenditure (None without a basal)."""
+
+    local_date: date
+    complete: bool
+    eaten_kcal: int | None
+    expenditure: int | None
+
+
+def day_reason(day: BalanceDay) -> str:
+    """Why the day counts (`COUNTED`) or not: `INCOMPLETE` (not marked complete), `NO_INTAKE`
+    (complete but its energy is partial) or `NO_EXPENDITURE`. The one counted-day rule."""
+    if not day.complete:
+        return INCOMPLETE
+    if day.eaten_kcal is None:
+        return NO_INTAKE
+    if day.expenditure is None:
+        return NO_EXPENDITURE
+    return COUNTED
+
+
+def day_balance(day: BalanceDay) -> int | None:
+    """The day's balance (eaten minus expenditure, negative a deficit) when it counts, else None."""
+    if day_reason(day) != COUNTED:
+        return None
+    assert day.eaten_kcal is not None
+    return energy.balance(day.eaten_kcal, day.expenditure)
+
+
+def estimated_fat_g(kcal: int) -> int:
+    """The fat change in grams a balance of `kcal` implies (signed), half up, at `KCAL_PER_KG`."""
+    return half_up(Fraction(kcal * 1000, KCAL_PER_KG))
+
+
+@dataclass(frozen=True)
+class BalancePoint:
+    """A counted day: its balance, the cumulative balance up to it and the fat change it implies."""
+
+    local_date: date
+    day_kcal: int
+    cumulative_kcal: int
+    estimated_g: int
+
+
+@dataclass(frozen=True)
+class CumulativeBalance:
+    """The counted days in order, the uncounted days per reason, the total and its estimated fat."""
+
+    points: tuple[BalancePoint, ...]
+    uncounted: Mapping[str, int]
+    total_kcal: int
+    estimated_g: int
+
+    @property
+    def counted(self) -> int:
+        """The number of counted days."""
+        return len(self.points)
+
+    @property
+    def uncounted_total(self) -> int:
+        """The number of days left out."""
+        return sum(self.uncounted.values())
+
+
+def cumulative_balance(days: Sequence[BalanceDay]) -> CumulativeBalance:
+    """The cumulative balance of `days` (ascending): exact whole-kcal sums, grams from each
+    cumulative total (never a sum of rounded grams); uncounted days counted per reason."""
+    points: list[BalancePoint] = []
+    uncounted: dict[str, int] = {}
+    total = 0
+    for day in days:
+        balance = day_balance(day)
+        if balance is None:
+            reason = day_reason(day)
+            uncounted[reason] = uncounted.get(reason, 0) + 1
+            continue
+        total += balance
+        points.append(BalancePoint(day.local_date, balance, total, estimated_fat_g(total)))
+    return CumulativeBalance(tuple(points), uncounted, total, estimated_fat_g(total))

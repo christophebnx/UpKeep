@@ -353,7 +353,7 @@ def test_entry_form_has_no_write_and_follows_steppers(
         food_log.entry_form(migrated_engine, USER, food_id, None, {"grams": "100"}, "grams:up").grams == "110"
     )
     chosen = food_log.entry_form(migrated_engine, USER, food_id, None, {"grams": "100"}, None, portion)
-    assert (chosen.grams, chosen.portion_id) == ("200", portion)
+    assert (chosen.grams, chosen.portion_id, chosen.count, chosen.count_grams) == (None, portion, "1", 200)
     recipe_form = food_log.entry_form(migrated_engine, USER, bolo, None, {}, "servings:up")
     assert (recipe_form.servings, recipe_form.grams, recipe_form.is_recipe) == ("1,50", None, True)
     (entry,) = add(migrated_engine, EntryInput("snack", food_id, grams="150", precision="weighed"))

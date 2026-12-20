@@ -20,8 +20,7 @@ from upkeep.domain.catalog import CatalogError
 from upkeep.domain.foods import nutrient_kind
 from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import MEALS
-from upkeep.services import energy as energy_service
-from upkeep.services import food_log, nutrition_plans
+from upkeep.services import food_log, nutrition_days
 from upkeep.services.food_log import (
     DayView,
     EntryChange,
@@ -30,6 +29,7 @@ from upkeep.services.food_log import (
     QuickEntryView,
     QuickInput,
 )
+from upkeep.services.nutrition_plans import DayPlanView
 from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.display import Display
@@ -41,6 +41,7 @@ from upkeep.web.forms import (
     nutrient_body,
     row_id,
     select_id,
+    tapped_control,
 )
 from upkeep.web.rendering import render
 
@@ -52,6 +53,8 @@ GENERAL_ID = "saisie-general"
 # problem field -> input id of the quantity form (prefixed per form)
 FORM_FIELDS = {
     "grams": "grammes",
+    "count": "nombre",
+    "portion": "portion",
     "servings": "portions",
     "quantity": "quantite",
     "meal": "repas",
@@ -83,13 +86,14 @@ class DayPanel:
 
 def day_panels(request: Request, view: DayView) -> list[DayPanel]:
     """The panels beside the meals. N3: the day totals; E1: the day's energy; N4: the day judged
-    against its plan; G1 (goal summary) appends its own here, without touching the day template."""
-    engine, user = requests.engine(request), device_user(request)
-    energy = energy_service.day_energy(engine, user, view.date)
-    plan = nutrition_plans.day_plan(engine, user, view.date, view.totals, energy=energy.target)
+    against its plan; G1 (goal summary) appends its own here, without touching the day template.
+    Energy and plan come from the one judged-day composition (`nutrition_days`, D-331), as on the
+    macros page; R5 (D-320)."""
+    found = nutrition_days.nutrition_day(requests.engine(request), device_user(request), view.date)
+    plan = DayPlanView(found.plan, found.judgements)
     return [
         DayPanel("food_log_totals.html"),
-        DayPanel("food_log_energy.html", {"energy": energy, "eaten": view.totals}),
+        DayPanel("food_log_energy.html", {"energy": found.energy, "eaten": view.totals}),
         DayPanel("food_log_plan.html", {"plan": plan}),
     ]
 
@@ -103,11 +107,12 @@ class EntryBody(BaseModel):
     grams: str | None = Field(default=None, max_length=TEXT_MAX)
     servings: str | None = Field(default=None, max_length=TEXT_MAX)
     precision: str | None = Field(default=None, max_length=TEXT_MAX)
+    count: str | None = Field(default=None, max_length=TEXT_MAX)
 
     def entry(self, food_id: int) -> EntryInput:
         """The service input for `food_id`."""
         portion = select_id(None if self.portion_id is None else str(self.portion_id))
-        return EntryInput(self.meal, food_id, portion, self.grams, self.servings, self.precision)
+        return EntryInput(self.meal, food_id, portion, self.grams, self.servings, self.precision, self.count)
 
     @property
     def is_chip(self) -> bool:
@@ -266,10 +271,13 @@ def entry_form(
     grammes: str | None = None,
     servings: str | None = None,
     portions: str | None = None,
+    count: str | None = None,
+    nombre: str | None = None,
     precision: str | None = None,
     meal: str | None = None,
     portion_id: str | None = None,
     pas: str | None = None,
+    depuis: str | None = None,
 ) -> HTMLResponse:
     """The quantity form (add, or edit with `entree`), re-rendered for a portion change or a
     stepper tap (`pas`); nothing is written."""
@@ -280,6 +288,7 @@ def entry_form(
     texts = {
         "grams": grams if grams is not None else grammes,
         "servings": servings if servings is not None else portions,
+        "count": count if count is not None else nombre,
         "precision": precision,
         "meal": meal,
     }
@@ -291,9 +300,12 @@ def entry_form(
         texts,
         pas,
         select_id(portion_id),
+        select_id(depuis),
     )
     view = _view(request, local_date)
-    context = _context(request, view, fctx=_form_ctx(form, section_meal))
+    context = _context(
+        request, view, fctx=_form_ctx(form, section_meal), focus=tapped_control(pas, portion_id)
+    )
     return render(request, "food_log_entry_form.html", context)
 
 
@@ -381,7 +393,12 @@ def _refusal(
             device_user(request),
             food_id,
             None,
-            {"grams": body.grams or "", "servings": body.servings or "", "precision": body.precision},
+            {
+                "grams": body.grams or "",
+                "servings": body.servings or "",
+                "count": body.count or "",
+                "precision": body.precision,
+            },
             None,
             select_id(None if body.portion_id is None else str(body.portion_id)),
         )
@@ -414,7 +431,7 @@ def add_entry(request: Request, day_text: str, body: EntryBody) -> HTMLResponse:
         request,
         "food_log.added",
         food=entry.name,
-        quantity=show.entry_quantity(entry.grams, entry.servings),
+        quantity=show.entry_quantity(entry.grams, entry.servings, entry.portion_label, entry.portion_count),
         meal=show.meal(meal).lower(),
     )
     if entry.exclusion is not None:
@@ -453,6 +470,7 @@ def _edit_refusal(
         {
             "grams": body.grams or "",
             "servings": body.servings or "",
+            "count": body.count or "",
             "precision": body.precision,
             "meal": body.meal,
         },

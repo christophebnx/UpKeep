@@ -2,6 +2,17 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
+## Release 2.3.0 (done, user request 2026-12-19)
+
+Order N6 ∥ N7 ∥ N8 → R5; decision ranges and revision in `docs/roadmap.md` (section « Release 2.3.0 »). Base: `main` 30cbe00 (release 2.2.0 merged).
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| N6 Quantities by portion count | done | b088ace | Built in sub-session (branch `claude/upkeep-n6`): a recipe ingredient and a day entry take a portion and a count (« 2 × un œuf ») or a weight in grams, with an explicit « Au poids » switch; grams stay the fact, `food_entry.portion_count` and `recipe_item.portion_id` / `portion_count` added by migration 0012 (old portion entries backfilled to 1); one rule `domain/foods.resolve_quantity`; export `format_version` 2, `schema_revision` 0012. D-310–D-316.<br>Merged after N7 and N8: doc conflicts only (changelog, decisions, web `CLAUDE.md`), both sides kept. Tests after merge: 5666 passed, 384 skipped; food log, macros and balance performance tests green; ruff clean; duplicate-code 10/10. `tests/e2e/test_pairing.py::test_right_code_pairs_and_opens_home` flakes under full e2e load on the base too (passes alone).<br>Defaults to confirm: grams = portion grams × count rounded half up; 0 < count ≤ 50, step 0,5, starts at 1; a later portion weight change leaves past entries and ingredients unchanged; count 1 reads as before (« un bol · 200 g »); legend « Quantité ». Open: 360 px rendering checked by e2e only. |
+| N7 Macro charts: eaten against available | done | c50664a | Built in sub-session (branch `claude/upkeep-n7`): « Macros » page (`/macros`, `/macros/{date}`, `/macros/semaine[/{date}]`, JSON under `/api/macros/`) in the Progression menu and linked from the plan panel; day chart in % of target with absolute texts, week chart per macro with daily targets and week totals; one composition `services/nutrition_days.nutrition_days_in` shared with G1; `web/charts.category_json`. D-330–D-335.<br>Tests after merge: 5521 passed, 377 skipped; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: plan panel wording « Restant : 700 kcal » / « Dépassé de 200 kcal »; week total counts only days with entries and a target; bars in % of target; incomplete days hollow. For R5: fold `day_panels` onto `nutrition_days_in`. |
+| N8 Logged energy balance on the goal page | done | 61fa9f2 | Built in sub-session (branch `claude/upkeep-n8`): « Bilan énergétique » section on weight and body-fat goal pages (`GET /api/objectifs/{id}/bilan` chart): cumulative balance of counted days converted at 7 700 kcal/kg next to the measured trend; the counted-day rule in `domain/forecast` shared with G1. D-340–D-346.<br>Merged after N7: code conflicts in `goal_progress` (G1 window and N8 balance days now both read through `nutrition_days_in`), `web/charts`, `progress-chart.js` and tests resolved by combining both. Tests after merge: 5555 passed, 383 skipped; performance tests of goals, balance and macros green; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: start = goal creation date, end = status date; today only once complete; an empty complete day counts as 0 kcal; trend for measured weight. Open: chart missing after a status change until reload. |
+| R5 Release 2.3.0 | done | a390ab4 | Built in sub-session (branch `claude/upkeep-r5`): `/audit` (`docs/architecture/2026-12-19-audit-2.3.0.md`: 0 blocking, 9 to fix, all fixed, 11 suggestions); the day view panels read through `nutrition_days.nutrition_day`, `nutrition_plans.day_plan` removed (D-320, the N7 open item); the goal balance chart is drawn again after a status change (`progress-chart.js` on `htmx:load`, D-321, the N8 open item); `domain/macros.percent`; upgrade test 2.2.0 → 2.3.0 (`test_upgrade_2_2_to_2_3.py`, chip entries backfilled to one portion); restore round trip already covers portion counts (N6); architecture flows, `web/CLAUDE.md`, decision back-pointers, deployment guides for 2.3.0; version 2.3.0. D-320, D-321.<br>Tests: 5676 passed, 388 skipped; ruff clean; duplicate-code 10/10; `upkeep --version` 2.3.0.<br>Open (audit suggestions, one `/fix` after the release): plans read twice per range (`nutrition_days` and `energy.days_energy`); « is a Monday » checked in the macros route and service; quantity form input ids written twice; one path-date → 404 helper per router; count step hard-coded in `_quantity_fields.html`; two signed-kcal formatters; « intake known » rule in `goal_progress._balance_day`; the goal page reads two snapshots; N7 / N8 strings missing from `docs/ui-spec.md`; `quantity_texts` and a few public functions tested through routes only; integration test file names for `nutrition_days` and `macros`. |
+
 ## Release 2.2.0 (done, user request 2026-12-19)
 
 Built like 2.1.0: one sub-session per milestone, coordinated by the main session. Order U2 ∥ A2 ∥ L7 → S1 → R4; decision ranges and Alembic revisions in `docs/roadmap.md` (section « Release 2.2.0 »). Base: `claude/peaceful-shannon-xu71b3` a0327a9 (2.1.0 plus the audit fixes of PR #12).
@@ -86,13 +97,20 @@ None.
 
 ## User validations pending
 
+Release 2.3.0:
+- N6 (D-311, D-313, D-314, defaults to confirm): grams = portion grams × count rounded half up; 0 < count ≤ 50, step 0,5, starts at 1; a later portion weight change leaves past entries and ingredients unchanged; count 1 reads as before (« un bol · 200 g »); legend « Quantité ». Log « 3 × une tranche » and a recipe ingredient by count on the iPhone (360 px checked by e2e only).
+- N7 (D-330 to D-335, defaults to confirm): plan panel wording « Restant : 700 kcal » / « Dépassé de 200 kcal »; week total over the days with entries and a target only; bars in % of target; incomplete days hollow; paths `/macros`, `/macros/semaine`. Look at the day and week charts on the iPhone.
+- N8 (D-340 to D-346, defaults to confirm): start = goal creation date, end = status date; today only once complete; an empty complete day counts as 0 kcal; the measured weight is the trend. Check « Bilan énergétique » on a real weight goal.
+- WebKit run (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e`).
+- Tag `main` with `v2.3.0` after the merge.
+
 Release 2.2.0:
 - U2: the four menus on the iPhone in Safari (one row at 360 px, opening one menu closes the other).
 - A2 (D-273, defaults to confirm): STT profile name follows the model alias pattern; language pattern (2–3 letters). Set the aiport settings on the page and press « Tester la connexion ».
 - L7 (D-286, default to confirm): the prefill of a past session may come from a session later than its date.
 - S1 (D-293, D-294, defaults to confirm): the transcription is appended to the text; the upload starts when a file is chosen; 25 MiB upper bound. Import a real iPhone Voice Memo.
 - Live tests against your aiport (LLM and STT, `tests/live/test_aiport_live.py`); WebKit run.
-- Tag `main` with `v2.2.0` after the merge.
+- Tag `main` with `v2.2.0` (merge commit 30cbe00).
 
 
 Release 2.0.0:

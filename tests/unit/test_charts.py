@@ -66,3 +66,66 @@ def test_chart_json_carries_the_separators_in_both_shapes() -> None:
     assert (full["group"], full["decimal"]) == ("\u202f", ",")
     assert "1\u202f234,5" in full["series"][0]["texts"][0]
     assert full["series"][0]["values"] == [1234.5, 1000.0]
+
+
+def test_category_json_keeps_null_open_and_the_axis_flags() -> None:
+    _, catalog = _show()
+    eaten = charts.CategorySeries("Mangé", "bars", "energy", [1800, None, 2100], open=[False, False, True])
+    target = charts.CategorySeries("Cible", "target", "energy", [2500, 2500, None], texts=["a", "b", None])
+    data = charts.category_json(
+        catalog,
+        labels=["lun.", "mar.", "mer."],
+        titles=["lun. 14/12", "mar. 15/12", "mer. 16/12 · non terminée"],
+        series=(eaten, target),
+        axis_key="progress.axis.weight",
+        unit_key="unit.kcal",
+    )
+    assert (data["index_axis"], data["zero"], data["scale"], data["step"]) == ("x", True, "count", None)
+    assert data["labels"] == ["lun.", "mar.", "mer."] and data["titles"][2].endswith("non terminée")
+    assert data["tooltip"] == "{label}\u00a0: {value}\u00a0kcal"
+    first, second = data["series"]
+    assert first["values"] == [1800.0, None, 2100.0] and first["open"] == [False, False, True]
+    assert first["texts"] == ["1\u202f800", None, "2\u202f100"]
+    assert second["texts"] == ["a", "b", None] and "open" not in second
+
+
+def test_category_json_horizontal_percent_and_empty() -> None:
+    _, catalog = _show()
+    bars = charts.CategorySeries("Mangé", "bars", "percent", [720, 800], texts=["x", "y"])
+    data = charts.category_json(
+        catalog,
+        labels=["a", "b"],
+        titles=["a", "b"],
+        series=(bars,),
+        axis_key="progress.axis.weight",
+        unit_key=None,
+        horizontal=True,
+    )
+    assert (
+        data["index_axis"] == "y"
+        and data["scale"] == "decimal"
+        and data["tooltip"] == "{label}\u00a0: {value}"
+    )
+    assert data["series"][0]["values"] == [72.0, 80.0]
+    none = charts.category_json(
+        catalog, labels=[], titles=[], series=(), axis_key="progress.axis.weight", unit_key=None
+    )
+    assert none["series"] == [] and none["scale"] == "count"
+
+
+def test_dates_and_gaps_are_additive() -> None:
+    show, catalog = _show()
+    series = (Series("a", "weight", (Point("2026-12-01", -100), Point("2026-12-03", -200))),)
+
+    def build(**extra: object) -> dict:
+        return charts.chart_json(
+            show, catalog, series, axis_key="progress.axis.weight", unit_key="unit.kg",
+            label_of=lambda s: s.key, **extra,
+        )  # fmt: skip
+
+    plain = build()
+    assert plain["labels"] == ["01/12", "03/12"] and "gaps" not in plain["series"][0]
+    wide = build(dates=["2026-12-01", "2026-12-02", "2026-12-03"], gaps={"a"})
+    assert wide["labels"] == ["01/12", "02/12", "03/12"]
+    assert wide["series"][0]["values"][1] is None and wide["series"][0]["gaps"] is True
+    assert "gaps" not in build(dates=["2026-12-01"], gaps={"other"})["series"][0]

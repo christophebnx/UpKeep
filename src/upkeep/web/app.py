@@ -29,6 +29,7 @@ from upkeep.web.routes import (
     goals,
     history,
     home,
+    macros,
     meal_text,
     nutrition_plans,
     pairing,
@@ -104,6 +105,7 @@ def create_app(
     app.include_router(aiport_settings.router)
     app.include_router(goals.router)
     app.include_router(body.router)
+    app.include_router(macros.router)
     # Starlette: the last middleware added is the outermost
     app.add_middleware(DeviceAuthMiddleware, engine=engine, clock=clock, https=settings.server.https)
     errors.install(app)

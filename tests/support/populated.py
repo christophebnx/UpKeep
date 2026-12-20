@@ -276,16 +276,22 @@ def _food_log(engine: Engine, lentils: int) -> None:
     recipes.add_item(engine, USER, recipe, lentils, "300")
     recipes.add_item(engine, USER, recipe, pain, "100")
     recipes.remove_item(engine, USER, recipe, recipes.add_item(engine, USER, recipe, spare, "20"), NOW)
+    egg = foods.create(engine, USER, FoodForm("Oeuf dur", "cooked", None, {"energy": "140"}), NOW)
+    egg_portion = foods.add_portion(engine, USER, egg, "un œuf", "50")
+    recipes.add_item(
+        engine, USER, recipe, egg, None, portion_id=egg_portion, raw_count="2"
+    )  # 2 portions of 50 g
     day = today = date(2026, 11, 3)
     bowl = next(p.id for p in foods.get_detail(engine, USER, lentils).portions)
     inputs = [
         EntryInput("lunch", lentils, portion_id=bowl),
+        EntryInput("lunch", lentils, portion_id=bowl, count="1,5"),  # 300 g
         EntryInput("dinner", recipe, servings="1", precision="weighed"),
         EntryInput("snack", pain, grams="40"),
         EntryInput("breakfast", stale, grams="30"),
     ]
     ids = food_log.add_entries(engine, USER, day, inputs, NOW, today)
-    food_log.delete_entry(engine, USER, ids[2], NOW)
+    food_log.delete_entry(engine, USER, ids[3], NOW)
     foods.set_archived(engine, USER, stale, NOW)
     every = dict.fromkeys(("protein", "carbohydrate", "sugars", "fat", "saturated_fat", "fibre", "salt"), "5")
     food_log.add_quick(

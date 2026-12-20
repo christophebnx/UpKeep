@@ -632,6 +632,13 @@ textarea.input {
   text-align: center;
 }
 
+/* N6: the grams a portion count gives, under the count stepper (day log and ingredient forms). */
+.quantity__result {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
 /* E1: the day energy panel and the session energy section (docs/ui-spec.md "E1 — "). */
 .energy-remaining {
   margin: 0;

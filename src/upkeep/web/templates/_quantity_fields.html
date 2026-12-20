@@ -1,0 +1,34 @@
+{# The quantity controls shared by the day log entry form and the recipe ingredient form
+   (docs/ui-spec.md "N6 — Quantity fields"): the L4 stepper and the portion chips with « Au poids ».
+   A tap re-renders the form with a GET (`step_url`) into `#form_id`; nothing is written. #}
+{# Imported `with context`: `focus` (`<field>:<up|down>` of a stepper tap, `portion:<id>` of a chip
+   change, from the GET re-render) gives `autofocus` to the tapped control, so it keeps focus. #}
+{% from "_fields.html" import described, field_error, field_hint %}
+{% macro stepper(id, name, value, label_text, step_text, step_url, form_id, disabled, errors, hint="") -%}
+<div class="stepper">
+  <label class="field__label" for="{{ id }}">{{ label_text }}</label>
+  <div class="stepper__row">
+    <button type="button" class="button stepper__button" id="{{ id }}-moins" name="pas" value="{{ name }}:down"{% if focus is defined and focus == name ~ ":down" %} autofocus{% endif %} hx-get="{{ step_url }}" hx-include="closest form" hx-target="#{{ form_id }}" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#{{ disabled }}" aria-label="{{ t('session.step_down', field=label_text, step=step_text) }}">−</button>
+    <input class="input stepper__input" id="{{ id }}" name="{{ name }}" type="text" inputmode="{{ 'decimal' if name in ('servings', 'count') else 'numeric' }}" value="{{ value or '' }}" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="done"{{ described(id, errors, hint=hint != "") }}>
+    <button type="button" class="button stepper__button" id="{{ id }}-plus" name="pas" value="{{ name }}:up"{% if focus is defined and focus == name ~ ":up" %} autofocus{% endif %} hx-get="{{ step_url }}" hx-include="closest form" hx-target="#{{ form_id }}" hx-swap="outerHTML" hx-sync="closest form:replace" hx-disabled-elt="#{{ disabled }}" aria-label="{{ t('session.step_up', field=label_text, step=step_text) }}">+</button>
+  </div>
+  {{ field_error(id, errors) }}
+  {% if hint %}{{ field_hint(id, hint) }}{% endif %}
+</div>
+{%- endmacro %}
+{% macro portion_chips(prefix, portions, chosen, step_url, form_id, errors) -%}
+{% if portions %}
+<fieldset class="chips" id="{{ prefix }}-portion" hx-get="{{ step_url }}{% if chosen is not none %}&amp;depuis={{ chosen }}{% endif %}" hx-trigger="change" hx-include="closest form" hx-target="#{{ form_id }}" hx-swap="outerHTML" hx-sync="closest form:replace">
+  <legend class="field__label">{{ t("food_log.portion_legend") }}</legend>
+  {% for p in portions %}
+  <label class="chip"><input class="chip__input" type="radio" name="portion_id" value="{{ p.id }}"{% if chosen == p.id %} checked{% endif %}{% if focus is defined and focus == "portion:" ~ p.id %} autofocus{% endif %}>{{ t("food_log.chip_text", portion=p.label, grams=show.value("grams", p.grams)) }}{% if p.removed %}<span class="tag">{{ t("food_log.portion_removed") }}</span>{% endif %}</label>
+  {% endfor %}
+  <label class="chip"><input class="chip__input" type="radio" name="portion_id" value=""{% if chosen is none %} checked{% endif %}{% if focus is defined and focus == "portion:" %} autofocus{% endif %}>{{ t("food_log.by_weight") }}</label>
+</fieldset>
+{% endif %}
+{{ field_error(prefix ~ "-portion", errors) }}
+{%- endmacro %}
+{% macro count_block(id, value, count_grams, step_url, form_id, disabled, errors) -%}
+{{ stepper(id, "count", value, t("food_log.count_label"), show.count(50), step_url, form_id, disabled, errors, t("food_log.count_hint")) }}
+{% if count_grams is not none %}<p class="quantity__result">{{ t("food_log.count_result", grams=show.value("grams", count_grams)) }}</p>{% endif %}
+{%- endmacro %}

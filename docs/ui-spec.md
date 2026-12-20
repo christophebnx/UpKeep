@@ -2307,7 +2307,7 @@ Additive. Reused: `action.add`, `action.save`, `action.cancel`, `action.remove`,
 | `food_log.pick_aria` | Choisir la quantité de {food} |
 | `food_log.form_heading` | Quantité : {food} |
 | `food_log.edit_heading` | Modifier l’entrée |
-| `food_log.portion_legend` | Portion |
+| `food_log.portion_legend` | Quantité |
 | `food_log.by_weight` | Au poids |
 | `food_log.grams_label` | Quantité (g) |
 | `food_log.servings_label` | Portions |
@@ -2950,6 +2950,25 @@ Design reasons, wireframes at 360 and 1280 px, states and the full string table:
 
 Additive keys `goal.progress.*`, `goal.basis.*`, `goal.how`, `forecast.*`, `reliability.*`, `adherence.*`, `home.summary.*`; the table is in the design note, « UI design » §7.
 
+## N8 — Logged energy balance on the goal page
+
+Design reasons, wireframes at 360 and 1280 px, states and the full string table: design note `docs/architecture/2026-12-19-n8-logged-energy-balance.md`, « UI design ». Covered by roadmap N8 and D-340 to D-346; the defaults marked there stay « default, to confirm ». No new dependency, script, colour, token, breakpoint or stylesheet (rules in `pages/goals.css`; `goal.html` also loads `progress.css` for the chart box, legend and data table, as `body.html` does). Read-only: no form, no non-GET request.
+
+### N8 — Section « Bilan énergétique » (`goal_balance.html`, after « Progression » in `goal.html`; `body.weight` and `body.body_fat` goals only)
+
+- `h2` « Bilan énergétique », then the verdict line (large): « Déficit cumulé : −14 000 kcal ≈ −1,8 kg de gras estimé » (surplus « Excédent cumulé : +… », zero « Bilan cumulé : 0 kcal »), muted « sur 20 jours comptés du 21/11 au 19/12 ».
+- `dl.goal-facts`: « Estimé (bilan du journal) », « Mesuré, poids (tendance) », « Mesuré, masse grasse » (only when known), then the measured span. No weight change: « Pas assez de pesées sur la période » and « Ajouter une pesée » (`/corps`).
+- Note « 8 jours non comptés : 6 non marqués complets, 1 énergie partielle, 1 sans dépense (poids ou profil manquant). » (zero reasons omitted), link « Ouvrir le journal », and E1's profile and weight links when days lack an expenditure.
+- Chart (drawn from two days and one counted day): legend (colour and marker shape), estimated cumulative change (broken on uncounted days), measured weight and fat mass (span gaps), axis « Variation (kg) »; error text keeps the table as the fallback. `<details>` « Voir les valeurs en tableau »: every day of the range, newest first, kcal and kg columns, a reason in place of numbers on an uncounted day. `<details>` « Comment c’est calculé » (reuses `goal.how`).
+- Empty state (no counted day): « Aucun jour complet depuis le début de l’objectif. » and « Compléter le journal » (`/nutrition`); no chart, no table; the measured rows and the uncounted note remain when they exist.
+- Closed goal: the range ends at the status date. A status change swaps the section out of band, without the legend and chart (the chart script runs on page load only); the table stays and the chart is back on the next load.
+- Accepted deviations: plural keys are `.one` / `.other`; direct links `/corps` and `/reglages` (E1 texts) instead of the `_energy_notes` macro; the fat-mass column and row exist only when a fat-mass change is known.
+- Checked at 360 and 1280 px, light and dark: no horizontal page scroll (the table scrolls in its wrapper), targets at least 48 px, focus ring visible, no series told by colour alone.
+
+### N8 — Strings
+
+Additive keys `goal.balance.*`; the table is in the design note, « UI design ».
+
 ## V1 — Voice dictation: session reports (`/seance-texte`) and dictation-friendly meal field
 
 Design reasons, wireframes at 360 and 1280 px, states, focus and every string: design note `docs/architecture/2026-12-17-v1-voice-dictation.md`, « UI design » (the strings table there is the V1 addition to `fr.json`). No approval needed: no new dependency, script, colour, token or breakpoint; reuses the A1 draft classes and the L4 steppers; new file `pages/session_text.css`. Every route is 404 without aiport settings and the entry links are not rendered. Voice is the keyboard's microphone typing into a text field: no audio, no microphone permission, no script of ours.
@@ -2983,6 +3002,23 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 ### N5 — Strings (`web/locales/fr.json`)
 
 Additive except `food_log.partial_hint`: `food_log.quick_*` and `catalog.error.quick_energy_too_high` / `quick_nutrient_too_large`; the table with French texts is in the design note, « UI design », « Strings ».
+
+## N6 — Quantities by portion count (D-310 to D-316; design note `docs/architecture/2026-12-19-n6-portion-count.md`, « UI design »)
+
+Task: say « 2 œufs » or « 1,5 tranche » instead of grams, in the day log and in recipe ingredients. No new dependency, script, colour, token or breakpoint. Defaults (step 0,5, start 1, max 50, count 1 shown as before) stay « default, to confirm » (D-311, D-314).
+
+### N6 — Quantity fields (`_quantity_fields.html`, shared by `food_log_entry_form.html` and `recipe_item_form.html`)
+
+- Portion radio chips « {portion} · {grams} » plus « Au poids » last (only when the food has live portions). A checked portion shows the count stepper « Nombre de portions » (step 0,5, start 1, L4 stepper markup, `inputmode="decimal"`, hint « Par ex. 2 ou 1,5. ») and a muted result line « Soit 100 g. »; « Au poids » shows the grams stepper (day log), « Poids (g) » plain input (ingredient), or servings for a recipe. One quantity at a time; a chip or stepper tap re-renders with `GET`, nothing written.
+- Switching to « Au poids » prefills the grams just computed (GET parameter `depuis` = the portion left); switching to a portion starts at count 1 (or the stored count for the stored portion). A removed stored portion on edit is the checked chip with the tag « supprimée »: unchanged count (or nothing typed) saves with the stored grams, changed count is refused « Cette portion n’existe plus. » (field `portion`, shown by the chips in both forms).
+- The fieldset legend is « Quantité » (shared with the A1 meal-text row); the count reads « 1,5 ». After a re-render the tapped stepper button or chip keeps focus (`autofocus`, `forms.tapped_control`). Ingredient form re-render: `GET /recettes/{id}/ingredients/saisie` (no write).
+- Day view: the two-taps rule holds (« Ajouter un aliment », then a portion chip logs one portion, count 1, row « un bol · 200 g »). Row texts: count 1 « un bol · 200 g », other count « 2 × un bol · 400 g », grams « 200 g ». Ingredient list: « 2 × un œuf · 100 g · 140 kcal ».
+- Refusals (`200`, typed text kept, `aria-invalid`, focus on the count field, ids `…-nombre`): 0, negative or above 50 → « Indiquez un nombre de portions supérieur à 0 et de 50 au plus. »; not a number; more than two decimals; grams rounding to 0; above 5 000 g (entry) or 20 000 g (ingredient).
+- 360 px: single column, chips wrap, stepper row `− input +` with 48 px buttons, no horizontal scroll; ingredient submit full width under the stepper, beside it from 40rem.
+
+### N6 — Strings (`web/locales/fr.json`)
+
+`food_log.count_label`, `count_hint`, `count_result`, `counted_text`, `portion_removed`; `recipe.item_line` placeholder renamed `{quantity}`; `catalog.error.portion_count_range`, `portion_required`, `not_a_number.count`, `too_many_decimals.count`, `must_be_positive.count`. Texts in the design note, « UI design », « Strings ». Style: `.quantity__result` in `components.css`, count-mode row in `recipes.css`.
 
 ## L7 — Past session (`/seance-passee`, D-280 to D-286; design note `docs/architecture/2026-12-19-l7-past-session.md`)
 
@@ -3043,3 +3079,14 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 - **Errors** (slot `kind="error"` + `#annonce`, focus on the file input, text untouched, nothing stored): too large with the limit, unsupported format, no or empty file, profile not allowed, file refused, silence (« Aucune parole détectée dans ce mémo. Votre texte n’a pas changé. »), not configured, upload failure (413 / 415 / network / timeout, from the slot `data-message`), and the existing aiport messages (`ai_auth`, `ai_busy`, `ai_unavailable`, `ai_timeout`, `ai_unreachable`, `ai_failed`).
 - **Strings**: `voice_memo.label`, `.hint`, `.size` (« {mebibytes} Mo », the file limit in the hint and errors), `.loading`, `.done`, `.done_too_long`; `ai_input.error.stt_too_large`, `stt_unsupported`, `stt_no_file`, `stt_profile`, `stt_rejected`, `stt_empty`, `stt_not_configured`, `stt_upload_failed`; the table with all texts is in the design note.
 - **Style**: `.memo` and `.input--file` in `components.css`, tokens only; checked at 360 and 1280 px, light and dark, no horizontal scroll with a long file name.
+
+## N7 — Macros (`GET /macros`, `/macros/{date}`, `/macros/semaine`, `/macros/semaine/{monday}`; `macros_day.html`, `macros_week.html`; D-330 to D-335)
+
+Design reasons, wireframes at 360 and 1280 px, states, focus, string table: design note `docs/architecture/2026-12-19-n7-macro-charts.md`, « UI design ». In roadmap N7 (user request 2026-12-19): no approval needed for the page; the points below marked « default, to confirm » are reversible by text or CSS. No new dependency, script, colour, token or breakpoint; new file `pages/macros.css`.
+
+- **Entry points**: « Macros » in the « Progression » menu (after « Corps »); link « Graphiques des macros » first in the plan panel links of the day view (`food_log_plan.html`).
+- **Day**: day title and `.day-nav`; links « Voir la semaine » and « Journal du jour »; one `.plan-row` per macro (energy, protein, carbohydrate, fat): « 1 800 / 2 500 kcal », « Restant : 700 kcal » / « Dépassé de … » (same texts and thousands separator as the plan panel), « partiel » when incomplete, « Pas de cible » without target, « dont 300 kcal d’exercice » under energy. An excess stays neutral (words, not colour). Chart only with a plan and an entry: four horizontal bars in percent of the target, marker at 100 %; table « Voir les données » under it.
+- **Week**: « Semaine du 14/12 au 20/12 », links « Semaine précédente » / « Cette semaine » / « Semaine suivante »; per macro a section: total of the week against the sum of targets over counted days, basis line (« Sur 4 jours avec saisie et cible · 1 journée non terminée »), exclusions (« Sans saisie : sam., dim. », « Sans plan : lun. »), seven bars with a target marker per day; a day without entry has no bar (empty, never zero); a day not marked complete is a hollow bar, « non terminée » in the tooltip and the table; a day without plan shows eaten only. Table: Jour (link to the day), Mangé, Cible, Écart, État.
+- **States**: empty day and empty week (muted lines, no chart), no plan (« Aucun plan pour ce jour. » and « Définir un plan »), chart load failure (message, table stays), invalid date 404. Page readable without scripts.
+- **Accessibility**: canvas `role="img"` with a summary; the table is the equivalent; no colour-only meaning (hollow style, legend, « État » column); every link and button 48 px; no horizontal scroll at 360 px.
+- **Strings**: keys `nav.macros`, `macros.*`, `plan.macros_link` (table in the design note); everything else reused.

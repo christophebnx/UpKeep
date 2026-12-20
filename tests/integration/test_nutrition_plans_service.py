@@ -12,6 +12,7 @@ from upkeep.domain import nutrition_plans as rules
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.errors import NotFoundError
 from upkeep.domain.foods import Amounts
+from upkeep.services import nutrition_days
 from upkeep.services import nutrition_plans as plans
 from upkeep.services.nutrition_plans import PlanForm
 from upkeep.storage import db, schema
@@ -131,12 +132,13 @@ def test_a_past_day_is_judged_against_the_plan_active_that_day(migrated_engine: 
     plans.create(migrated_engine, USER, form(day(-30), energy="2000"), NOW)
     plans.create(migrated_engine, USER, form(day(-10), energy="2600"), NOW)
     eaten = Amounts({"energy": 2300}, frozenset())
-    old = plans.day_plan(migrated_engine, USER, day(-20), eaten)
-    new = plans.day_plan(migrated_engine, USER, day(-5), eaten)
-    assert (old.judgements[0].target, old.judgements[0].state) == (2000, "exceeded")
-    assert (new.judgements[0].target, new.judgements[0].state) == (2600, "remaining")
-    none = plans.day_plan(migrated_engine, USER, day(-40), eaten)
+    old = rules.judge(plans.active_on(migrated_engine, USER, day(-20)).targets, eaten)  # type: ignore[union-attr]
+    new = rules.judge(plans.active_on(migrated_engine, USER, day(-5)).targets, eaten)  # type: ignore[union-attr]
+    assert (old[0].target, old[0].state) == (2000, "exceeded")
+    assert (new[0].target, new[0].state) == (2600, "remaining")
+    none = nutrition_days.nutrition_day(migrated_engine, USER, day(-40))
     assert none.plan is None and none.judgements == ()
+    assert nutrition_days.nutrition_day(migrated_engine, USER, day(-5)).judgements[0].key == "energy"
 
 
 def test_active_on_at_the_bounds(migrated_engine: Engine) -> None:
