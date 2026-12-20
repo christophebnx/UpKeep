@@ -250,3 +250,48 @@ def test_non_http_scopes_pass_through_untouched() -> None:
     app, sent = _call({"type": "lifespan"})
     assert [scope["type"] for scope, _ in app.calls] == ["lifespan"]
     assert sent == []
+
+
+# --- the one multipart upload route (D-251)
+
+UPLOAD = "/seance-texte/audio"
+MULTIPART = (b"content-type", b"multipart/form-data; boundary=x")
+ORIGIN = (b"origin", b"http://upkeep")
+
+
+def _upload(
+    *extra: tuple[bytes, bytes], length: int | None = 3, path: str = UPLOAD, method: str = "POST"
+) -> int:
+    headers = [MULTIPART, *extra]
+    if length is not None:
+        headers.append((b"content-length", str(length).encode()))
+    _, sent = _call(
+        _scope(method, path, headers), [{"type": "http.request", "body": b"abc", "more_body": False}]
+    )
+    return _status(sent)
+
+
+def test_the_upload_route_takes_multipart_with_origin_and_length() -> None:
+    assert _upload(ORIGIN) == 200
+
+
+@pytest.mark.parametrize(
+    ("extra", "length", "status"),
+    [
+        ((), 3, 403),
+        ((ORIGIN, (b"sec-fetch-site", b"none")), 3, 403),
+        ((ORIGIN, (b"sec-fetch-site", b"cross-site")), 3, 403),
+        ((ORIGIN,), None, 411),
+        ((ORIGIN,), 10**9, 413),
+    ],
+)
+def test_the_upload_route_refusals(
+    extra: tuple[tuple[bytes, bytes], ...], length: int | None, status: int
+) -> None:
+    assert _upload(*extra, length=length) == status
+
+
+def test_the_exception_is_one_exact_route() -> None:
+    assert _upload(ORIGIN, path="/seance-texte/audio/x") == 415
+    assert _upload(ORIGIN, path="/seance-texte") == 415
+    assert _upload(ORIGIN, method="PUT") == 415

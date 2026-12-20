@@ -10,6 +10,8 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from upkeep.domain.ai_answer import TEXT_MAX
+from upkeep.domain.session_report import REPORT_TEXT_MAX
 from upkeep.web.display import Display
 from upkeep.web.locale import Catalog
 
@@ -18,7 +20,8 @@ TEMPLATES = Path(__file__).resolve().parent / "templates"
 
 def create_environment(catalog: Catalog) -> Environment:
     """The Jinja2 environment of the app: templates folder, autoescape, strict undefined, `t()`,
-    `show` (value display, `web.display.Display`)."""
+    `show` (value display, `web.display.Display`), the capture text limits `meal_text_max` and
+    `report_text_max` (the textareas' `maxlength`)."""
     environment = Environment(
         loader=FileSystemLoader(TEMPLATES),
         autoescape=True,
@@ -28,6 +31,8 @@ def create_environment(catalog: Catalog) -> Environment:
     )
     environment.globals["t"] = catalog.text
     environment.globals["show"] = Display(catalog)
+    environment.globals["meal_text_max"] = TEXT_MAX
+    environment.globals["report_text_max"] = REPORT_TEXT_MAX
     return environment
 
 

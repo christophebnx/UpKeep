@@ -10,10 +10,21 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from upkeep.domain.ai_answer import SYSTEM, USER, Message, Strict, captured_text, read_model, schema_text
+from upkeep.domain.ai_answer import (
+    AUDIO_MAX_BYTES,
+    SYSTEM,
+    USER,
+    Message,
+    Strict,
+    captured_text,
+    read_model,
+    schema_text,
+)
 from upkeep.domain.catalog import Problem, date_input, raise_if
 
 PROMPT_VERSION = "session-v1"
+REPORT_TEXT_MAX = 6000
+"""The longest session report, typed or transcribed (D-256)."""
 EXERCISES_MAX = 20
 LINES_MAX = 20
 COUNT_MAX = 20
@@ -105,10 +116,35 @@ class ReportCapture:
 
 
 def capture_draft(raw_text: str | None, raw_date: str | None, today: str) -> ReportCapture:
-    """Validate the capture form: text 1 to 2 000 characters, a date not in the future."""
+    """Validate the capture form: text 1 to `REPORT_TEXT_MAX` characters, a date not in the future."""
     problems: list[Problem] = []
-    text = captured_text(problems, raw_text)
+    text = captured_text(problems, raw_text, REPORT_TEXT_MAX, "report_too_long")
     local_date = date_input(problems, "local_date", raw_date, today)
     raise_if(problems)
     assert text is not None and local_date is not None
     return ReportCapture(text, local_date)
+
+
+@dataclass(frozen=True)
+class AudioCapture:
+    """A validated audio upload form: the media type to forward and the day."""
+
+    media_type: str
+    local_date: str
+
+
+def capture_audio(media_type: str | None, size: int, raw_date: str | None, today: str) -> AudioCapture:
+    """Validate the audio form before any call: a non-empty file of at most `AUDIO_MAX_BYTES`, typed
+    `audio/*` or `application/octet-stream` (empty reads as octet-stream), a date not in the future."""
+    problems: list[Problem] = []
+    kind = (media_type or "").split(";")[0].strip().lower() or "application/octet-stream"
+    if size <= 0:
+        problems.append(Problem("audio", "audio_required"))
+    elif size > AUDIO_MAX_BYTES:
+        problems.append(Problem("audio", "audio_too_large"))
+    elif not (kind.startswith("audio/") or kind == "application/octet-stream"):
+        problems.append(Problem("audio", "audio_unsupported"))
+    local_date = date_input(problems, "local_date", raw_date, today)
+    raise_if(problems)
+    assert local_date is not None
+    return AudioCapture(kind, local_date)

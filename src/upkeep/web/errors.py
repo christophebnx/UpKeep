@@ -16,7 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from upkeep.domain.errors import NotFoundError
 from upkeep.web.rendering import render
-from upkeep.web.security import PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE
+from upkeep.web.security import LENGTH_REQUIRED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +27,7 @@ CODES: dict[int, str] = {
     403: "forbidden",
     404: "not_found",
     405: "method_not_allowed",
+    411: LENGTH_REQUIRED,
     413: PAYLOAD_TOO_LARGE,
     415: UNSUPPORTED_MEDIA_TYPE,
     422: "invalid_request",
@@ -39,6 +40,7 @@ MESSAGE_KEYS: dict[str, str] = {
     "internal": "error.internal",
     "invalid_request": "error.invalid_request",
     "method_not_allowed": "error.method_not_allowed",
+    LENGTH_REQUIRED: "error.length_required",
     PAYLOAD_TOO_LARGE: "error.payload_too_large",
     UNSUPPORTED_MEDIA_TYPE: "error.unsupported_media_type",
 }

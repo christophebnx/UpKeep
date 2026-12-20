@@ -106,7 +106,7 @@ def test_capture_draft_validates_text_and_day() -> None:
     [
         (None, "2026-11-03", "text", "text_required"),
         ("   ", "2026-11-03", "text", "text_required"),
-        ("x" * 2001, "2026-11-03", "text", "text_too_long"),
+        ("x" * 6001, "2026-11-03", "text", "report_too_long"),
         ("a", "2026-11-04", "local_date", "date_in_future"),
         ("a", "nope", "local_date", "bad_date"),
         ("a", "", "local_date", "required"),

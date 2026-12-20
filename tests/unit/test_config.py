@@ -343,3 +343,47 @@ def test_a_missing_key_names_the_secret_and_never_a_value(tmp_path: Path) -> Non
     assert "aip_hidden" not in str(caught.value)
     with pytest.raises(ConfigError, match="'AIPORT_API_KEY'"):
         load_settings(with_secret(tmp_path, AIPORT, "AIPORT_API_KEY=\n"))
+
+
+# --- speech-to-text keys of the aiport section (V2, D-254)
+
+
+def test_the_stt_keys_default_to_no_profile_french_and_300_seconds(tmp_path: Path) -> None:
+    found = load_settings(with_secret(tmp_path, aiport())).aiport
+    assert found is not None
+    assert (found.stt_profile, found.stt_language, found.stt_timeout_seconds) == (None, "fr", 300)
+
+
+def test_the_stt_keys_are_read(tmp_path: Path) -> None:
+    text = aiport(stt_profile='"whisper-fr"', stt_language='"en"', stt_timeout_seconds="10")
+    found = load_settings(with_secret(tmp_path, text)).aiport
+    assert found is not None
+    assert (found.stt_profile, found.stt_language, found.stt_timeout_seconds) == ("whisper-fr", "en", 10)
+
+
+def test_an_empty_stt_language_sends_none_and_a_profile_alone_keeps_the_defaults(tmp_path: Path) -> None:
+    found = load_settings(with_secret(tmp_path, aiport(stt_profile='"w"', stt_language='""'))).aiport
+    assert found is not None and found.stt_language is None
+    found = load_settings(with_secret(tmp_path, aiport(stt_profile='"w"', stt_timeout_seconds="1800"))).aiport
+    assert found is not None and found.stt_language == "fr" and found.stt_timeout_seconds == 1800
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"stt_language": '"en"'}, "aiport.stt_language needs aiport.stt_profile"),
+        ({"stt_timeout_seconds": "60"}, "aiport.stt_timeout_seconds needs aiport.stt_profile"),
+        ({"stt_language": '""'}, "aiport.stt_language needs aiport.stt_profile"),
+        ({"stt_profile": '"Bad Name"'}, "aiport.stt_profile must be an aiport STT profile name"),
+        ({"stt_profile": "4"}, "aiport.stt_profile must be of type str"),
+        ({"stt_profile": '"w"', "stt_language": '"FR"'}, "aiport.stt_language must be a language code"),
+        ({"stt_profile": '"w"', "stt_language": '"french"'}, "aiport.stt_language must be a language code"),
+        ({"stt_profile": '"w"', "stt_language": '"f"'}, "aiport.stt_language must be a language code"),
+        ({"stt_profile": '"w"', "stt_timeout_seconds": "9"}, "aiport.stt_timeout_seconds must be between"),
+        ({"stt_profile": '"w"', "stt_timeout_seconds": "1801"}, "aiport.stt_timeout_seconds must be between"),
+        ({"stt_profile": '"w"', "stt_timeout_seconds": '"60"'}, "aiport.stt_timeout_seconds must be of type"),
+    ],
+)
+def test_a_bad_stt_setting_is_refused(tmp_path: Path, values: dict[str, str | None], message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_settings(with_secret(tmp_path, aiport(**values)))

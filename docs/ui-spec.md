@@ -2964,3 +2964,15 @@ Design reasons, wireframes at 360 and 1280 px, states, focus: design note `docs/
 ### N5 — Strings (`web/locales/fr.json`)
 
 Additive except `food_log.partial_hint`: `food_log.quick_*` and `catalog.error.quick_energy_too_high` / `quick_nutrient_too_large`; the table with French texts is in the design note, « UI design », « Strings ».
+
+## V2 — Session report from an audio file (`/seance-texte`)
+
+Design reasons, wireframes at 360 and 1280 px, states, focus and every string: design note `docs/architecture/2026-12-18-audio-session-report.md`, « UI design ». Covered by D-250 to D-257 and the written exception to invariant 11 (approved 2026-12-20, with the 6 000-character limit). No new dependency in the UI, script, colour, token or breakpoint; rules in `pages/session_text.css`. No audio is recorded or stored: the user picks an existing file.
+
+- **Entry**: the capture page `/seance-texte`, under the text form, section « Ou envoyer un enregistrement »; an inline link « Envoyer un enregistrement » under the intro jumps to it (native fragment). Rendered only with an aiport `stt_profile`; no navigation or home change; absent in correction mode.
+- **Form**: file input « Enregistrement audio » (`accept="audio/*"`, 48 px native button), hint on formats, 25 Mo and, on iPhone, saving the Voice Memo to Fichiers first; « Jour de la séance » (`type="date"`, not in the future, today by default; a past day creates a closed session at 12:00, D-216); primary « Transcrire et analyser ».
+- **Waiting**: button and file disabled, `p.loading` « Envoi, transcription puis analyse en cours… Gardez la page ouverte et l'écran allumé. »; request timeout 430 s with the default settings. No progress bar.
+- **Refusals**: field errors under the file or date (`audio_required`, `audio_too_large`, `audio_unsupported`, `transcript_empty`, `transcript_too_long`; a typed report over 6 000 characters: `report_too_long`); aiport errors in a notice with « Votre fichier n'a pas été conservé. Choisissez-le à nouveau. »; transport failures in the status slot « Envoi non confirmé… rechargez la page et regardez les rapports récents avant de renvoyer le fichier ».
+- **Transcript**: heading « Transcription de votre enregistrement »; on non-committed reports a link « Corriger le texte » opens the capture page prefilled (`?depuis=`), which creates a new typed report; the original stays and can be deleted. The recent list tags audio reports « Audio ».
+- **Text limit**: session reports accept 6 000 characters (meals keep 2 000).
+- Strings: table in the design note, « UI design », « Exact strings ».

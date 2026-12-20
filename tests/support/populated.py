@@ -20,6 +20,7 @@ from sqlalchemy.engine import Engine
 
 from support.catalog import build_catalog
 from support.fake_llm import FakeLlm
+from support.fake_stt import FakeStt
 from upkeep.domain.catalog import ValueInput
 from upkeep.domain.ciqual import CiqualFood
 from upkeep.domain.foods import Nutrients
@@ -337,6 +338,9 @@ def _session_reports(engine: Engine) -> None:
     body = ReportCommitBody("new", "2026-10-20", "gym", (ExercisePick("0", press, False, sets),))
     session_text.commit(engine, USER, committed, body, NOW, today, ZoneInfo("Europe/Brussels"))
     session_text.submit(engine, FakeLlm(LlmError("ai_timeout", "provider_timeout")), USER, form, NOW, today)
+    audio = session_text.AudioReportForm("audio/x-m4a", b"\x00" * 2048, "2026-10-21")
+    transcript = FakeStt("développé couché 1 fois 8 à 60 kg")
+    session_text.submit_audio(engine, transcript, FakeLlm(), USER, audio, NOW, today)
 
 
 def _optional_columns(engine: Engine, press: int) -> None:

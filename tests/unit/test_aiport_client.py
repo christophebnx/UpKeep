@@ -16,7 +16,7 @@ MESSAGES = [LlmMessage("system", "rules"), LlmMessage("user", "un yaourt")]
 
 
 def client(handler: httpx.MockTransport, base_url: str = "http://nas.local:8080") -> AiportClient:
-    return AiportClient(base_url, "fast", 30, KEY, transport=handler)
+    return AiportClient(base_url, "fast", 30, KEY, stt_timeout_seconds=300, transport=handler)
 
 
 def ok(request: httpx.Request) -> httpx.Response:

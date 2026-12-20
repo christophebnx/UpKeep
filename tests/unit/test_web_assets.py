@@ -55,6 +55,9 @@ def test_templates_have_no_inline_script_or_style(path: Path) -> None:
     assert not re.search(r"""(?:src|href)=["'](?:https?:)?//""", text)
 
 
+AUDIO_FORM_ID = "audio-formulaire-form"
+
+
 @pytest.mark.parametrize("path", TEMPLATE_FILES, ids=lambda path: path.name)
 def test_forms_disable_every_button_by_their_own_id(path: Path) -> None:
     """htmx's `find button` disables only the first button (docs/ui-spec.md "L6 — Forms disable
@@ -67,4 +70,7 @@ def test_forms_disable_every_button_by_their_own_id(path: Path) -> None:
             continue
         form_id = re.search(r'\bid="([^"]+)"', tag)
         assert form_id is not None, tag
-        assert disabled.group(1) == f"#{form_id.group(1)} button", tag
+        expected = f"#{form_id.group(1)} button"
+        if form_id.group(1) == AUDIO_FORM_ID:  # the one upload form also disables its file input (D-251)
+            expected += ", #audio-fichier"
+        assert disabled.group(1) == expected, tag

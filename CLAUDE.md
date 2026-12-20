@@ -28,7 +28,7 @@ uv run pytest -q tests/integration/test_food_search_performance.py   # time the 
 uv run pytest -q tests/integration/test_ciqual_import_performance.py   # time the import of a generated release of the real size alone (< 60 s, D-136)
 uv run pytest -q tests/integration/test_food_log_performance.py   # time the day view and one-year day_totals alone (median < 1 s, N3)
 uv run pytest -q tests/integration/test_meal_text_performance.py   # time the 10-item draft page at CIQUAL size alone (median < 1 s, A1)
-UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=… uv run pytest -q -m live tests/live/test_aiport_live.py   # real aiport, your shell's env only (skipped when absent)
+UPKEEP_LIVE_AIPORT_URL=… UPKEEP_LIVE_AIPORT_MODEL=… UPKEEP_LIVE_AIPORT_KEY=… UPKEEP_LIVE_AIPORT_STT_PROFILE=… uv run pytest -q -m live tests/live/test_aiport_live.py   # real aiport, your shell's env only (skipped when absent)
 uv run pytest -q tests/integration/test_energy_performance.py   # time days_energy over a year and the day view alone
 uv run pytest -q tests/integration/test_goals_performance.py   # time the goals pages and home alone (median < 1 s)
 uv run pytest -q tests/integration/test_body_performance.py   # time the « Corps » page and its chart JSON on three years alone (median < 1 s, D-071)

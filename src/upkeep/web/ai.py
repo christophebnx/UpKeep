@@ -10,8 +10,9 @@ from typing import Any
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
-from upkeep.domain.ai_answer import TEXT_MAX
+from upkeep.config import AIPORT_STT_DEFAULT_TIMEOUT
 from upkeep.domain.catalog import CatalogError
+from upkeep.domain.session_report import REPORT_TEXT_MAX
 from upkeep.services.ai_inputs import AiInputError
 from upkeep.web.forms import NO_ERRORS, FormErrors, form_errors
 
@@ -19,9 +20,9 @@ DEFAULT_TIMEOUT_S = 60
 LLM_CALLS = 2
 LLM_MARGIN_S = 10
 FIELD_MAX = 200
-CAPTURE_BODY_MAX = TEXT_MAX * 4
+CAPTURE_BODY_MAX = REPORT_TEXT_MAX * 4
 """The longest capture text a request body takes: above the domain limit, so a text a little too
-long gets the readable `text_too_long` rather than a 422."""
+long gets the readable `text_too_long` rather than a 422 (24 000 characters, under 64 KiB, D-256)."""
 
 
 def require_llm(request: Request) -> None:
@@ -30,11 +31,19 @@ def require_llm(request: Request) -> None:
         raise HTTPException(status_code=404)
 
 
-def timeout_ms(request: Request) -> int:
-    """The htmx timeout of a control that calls the AI: two calls and a margin (D-162)."""
+def require_stt(request: Request) -> None:
+    """404 on a route when no speech-to-text adapter is configured (no `aiport.stt_profile`)."""
+    if request.app.state.stt is None:
+        raise HTTPException(status_code=404)
+
+
+def timeout_ms(request: Request, *, audio: bool = False) -> int:
+    """The htmx timeout of a control that calls the AI: two calls and a margin (D-162); with
+    `audio`, the transcription's own timeout comes first (D-255)."""
     aiport = request.app.state.settings.aiport
     seconds = aiport.timeout_seconds if aiport else DEFAULT_TIMEOUT_S
-    return (LLM_CALLS * seconds + LLM_MARGIN_S) * 1000
+    stt = (aiport.stt_timeout_seconds if aiport else AIPORT_STT_DEFAULT_TIMEOUT) if audio else 0
+    return (stt + LLM_CALLS * seconds + LLM_MARGIN_S) * 1000
 
 
 def redirect(url: str) -> Response:

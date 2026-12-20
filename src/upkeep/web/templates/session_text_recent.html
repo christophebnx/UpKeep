@@ -7,6 +7,7 @@
       <a class="row row--raw" href="/seance-texte/{{ item.id }}">
         <span class="row__title">{{ show.short_date(item.local_date) }}</span>
         <span class="tag">{{ show.report_status(item.status) }}</span>
+        {% if item.kind == "audio_transcript" %}<span class="tag">{{ t("session_text.kind.audio_transcript") }}</span>{% endif %}
         <span class="row__meta">« {{ item.snippet }} »</span>
         {% if item.exercise_count is not none %}<span class="row__meta">{{ show.report_summary(item.exercise_count, item.set_count) }}</span>{% endif %}
       </a>

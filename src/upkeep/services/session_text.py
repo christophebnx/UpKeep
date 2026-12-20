@@ -18,8 +18,8 @@ from sqlalchemy.engine import Engine
 from upkeep.domain import report_resolution as resolution
 from upkeep.domain import session_report as rules
 from upkeep.domain import sessions as session_rules
-from upkeep.domain.ai_answer import HIGH, alias_to_offer
-from upkeep.domain.catalog import CatalogError, Problem
+from upkeep.domain.ai_answer import HIGH, alias_to_offer, captured_text
+from upkeep.domain.catalog import CatalogError, Problem, raise_if
 from upkeep.domain.errors import NotFoundError
 from upkeep.domain.report_resolution import (
     CommitBody,
@@ -33,7 +33,7 @@ from upkeep.domain.timestamps import to_text
 from upkeep.services import ai_inputs
 from upkeep.services import exercises as exercise_services
 from upkeep.services import sessions as session_services
-from upkeep.services.llm import LlmPort
+from upkeep.services.llm import AudioClip, LlmError, LlmPort, SttPort
 from upkeep.services.sessions import FieldInfo, SessionInfo
 from upkeep.storage import db
 from upkeep.storage import exercises as exercise_queries
@@ -56,6 +56,15 @@ class ReportForm:
 
 
 @dataclass(frozen=True)
+class AudioReportForm:
+    """The audio upload form as received: the file's media type and bytes, and the day."""
+
+    media_type: str | None
+    data: bytes | None
+    local_date: str | None
+
+
+@dataclass(frozen=True)
 class ReportSummary:
     """One line of the recent list."""
 
@@ -66,6 +75,7 @@ class ReportSummary:
     status: str
     exercise_count: int | None
     set_count: int | None
+    kind: str = "text"
 
 
 @dataclass(frozen=True)
@@ -155,6 +165,7 @@ class ReportDraft:
     session_id: int | None = None
     session_live: bool = False
     session_date: str | None = None
+    kind: str = "text"
 
 
 @dataclass(frozen=True)
@@ -198,6 +209,59 @@ def submit(engine: Engine, llm: LlmPort, user_id: int, form: ReportForm, now: da
     return raw_id
 
 
+def submit_audio(
+    engine: Engine,
+    stt: SttPort,
+    llm: LlmPort,
+    user_id: int,
+    form: AudioReportForm,
+    now: datetime,
+    today: date,
+) -> int:
+    """Validate the upload, transcribe it (outside any transaction; the audio is never kept, D-252),
+    store the transcript as `pending` and parse it. A refusal (`CatalogError`, `AiInputError`) stores
+    nothing; an AI failure after the transcript is a stored state. Returns the raw input id."""
+    data = form.data or b""
+    capture = rules.capture_audio(form.media_type, len(data), form.local_date, today.isoformat())
+    try:
+        transcript = stt.transcribe(AudioClip(data, capture.media_type))
+    except LlmError as error:
+        raise ai_inputs.AiInputError(error.code, error.upstream_code) from None
+    problems: list[Problem] = []
+    text = captured_text(
+        problems,
+        transcript.text,
+        rules.REPORT_TEXT_MAX,
+        "transcript_too_long",
+        field="audio",
+        required="transcript_empty",
+    )
+    raise_if(problems)
+    assert text is not None
+    raw_id = ai_inputs.store(
+        engine,
+        user_id,
+        SUBJECT,
+        text,
+        capture.local_date,
+        None,
+        rules.PROMPT_VERSION,
+        now,
+        kind="audio_transcript",
+        stt_profile=transcript.profile,
+        stt_id=transcript.stt_id,
+    )
+    ai_inputs.parse_stored(engine, llm, raw_id, rules.report_messages(text), rules.read_report, now)
+    return raw_id
+
+
+def capture_from(engine: Engine, user_id: int, raw_id: int) -> ReportForm:
+    """The capture form prefilled from a live report (« Corriger le texte », D-257)."""
+    with db.read_transaction(engine) as connection:
+        row = ai_inputs.live(connection, user_id, raw_id, SUBJECT)
+    return ReportForm(row.text, row.local_date)
+
+
 def reprocess(engine: Engine, llm: LlmPort, user_id: int, raw_id: int, now: datetime) -> None:
     """Parse the text again (not once committed); the previous parse is replaced."""
     ai_inputs.reprocess(
@@ -229,7 +293,7 @@ def recent(engine: Engine, user_id: int, limit: int = RECENT_LIMIT) -> list[Repo
             else (len(report.exercises), sum(e.set_count for e in report.exercises))
         )
         summaries.append(
-            ReportSummary(r.id, r.created_at, r.local_date, r.text[:SNIPPET_CHARS], r.status, *counts)
+            ReportSummary(r.id, r.created_at, r.local_date, r.text[:SNIPPET_CHARS], r.status, *counts, r.kind)
         )
     return summaries
 
@@ -427,7 +491,17 @@ def draft(
         row = _live(connection, user_id, raw_id)
         if row.parse_json is None:
             return ReportDraft(
-                row.id, row.text, row.local_date, row.status, row.error_code, (), None, 0, 0, False
+                row.id,
+                row.text,
+                row.local_date,
+                row.status,
+                row.error_code,
+                (),
+                None,
+                0,
+                0,
+                False,
+                kind=row.kind,
             )
         report = SessionReport.model_validate_json(row.parse_json)
         ref = _reference(connection, user_id, report, {k: c.exercise_id for k, c in picks.items()})
@@ -458,6 +532,7 @@ def draft(
         session_id,
         live,
         session_date,
+        row.kind,
     )
 
 

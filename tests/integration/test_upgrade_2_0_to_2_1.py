@@ -33,7 +33,7 @@ from upkeep.storage import backup, db, migrate, schema
 from upkeep.storage import export as contents
 
 TWO_ZERO_HEAD = "0008"
-TWO_ONE_HEAD = "0010"
+TWO_ONE_HEAD = "0011"
 SETTINGS = """\
 server:
   host: "0.0.0.0"
@@ -100,8 +100,10 @@ def _assert_2_0_rows_kept(before: dict[str, list[tuple[object, ...]]], after_pat
     assert set(after) == set(before) | {"quick_entry"}
     assert after["quick_entry"] == []
     for name, rows in before.items():
-        if name == "raw_input":  # 0010 appends `session_id`, NULL on every 2.0 (meal) row
-            assert after[name] == [(*row, None) for row in rows]
+        if (
+            name == "raw_input"
+        ):  # 0010 and 0011 append `session_id`, `stt_profile`, `stt_id`, NULL on every 2.0 row
+            assert after[name] == [(*row, None, None, None) for row in rows]
         else:
             assert after[name] == rows, name
     assert before["raw_input"], "the 2.0 database holds meal raw inputs"

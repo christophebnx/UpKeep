@@ -3,7 +3,18 @@
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/session_text.css">{% endblock %}
 {% block content %}
 <h1>{{ t("session_text.title") }}</h1>
+{% if from_text %}
+<p class="muted">{{ t("session_text.from_hint") }}</p>
+{% else %}
 <p class="muted">{{ t("session_text.intro") }}</p>
+{% if audio_enabled %}<p><a class="inline-link" href="#audio-formulaire">{{ t("session_text.audio_link") }}</a></p>{% endif %}
+{% endif %}
 {% include "session_text_form.html" %}
+{% if audio_enabled and not from_text %}
+<section class="section" id="audio-formulaire">
+  <h2>{{ t("session_text.audio_heading") }}</h2>
+  {% include "session_text_audio_form.html" %}
+</section>
+{% endif %}
 {% include "session_text_recent.html" %}
 {% endblock %}

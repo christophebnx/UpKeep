@@ -15,15 +15,23 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
 
 from upkeep.domain import report_resolution as resolution
-from upkeep.domain.ai_answer import KEY_PATTERN
+from upkeep.domain.ai_answer import AUDIO_MAX_BYTES, KEY_PATTERN
 from upkeep.domain.catalog import CatalogError
 from upkeep.domain.report_resolution import CommitBody, ExercisePick, SetPick
 from upkeep.domain.vocabulary import SESSION_LOCATIONS
 from upkeep.services import session_text as service
 from upkeep.services.ai_inputs import AiInputError
-from upkeep.services.session_text import ReportChoice, ReportDraft, ReportForm, ReportRow
+from upkeep.services.session_text import (
+    AudioReportForm,
+    ReportChoice,
+    ReportDraft,
+    ReportForm,
+    ReportRow,
+)
 from upkeep.web.ai import (
     CAPTURE_BODY_MAX,
     FIELD_MAX,
@@ -32,10 +40,12 @@ from upkeep.web.ai import (
     redirect,
     reprocess_response,
     require_llm,
+    require_stt,
     text,
+    timeout_ms,
 )
 from upkeep.web.auth import device_user
-from upkeep.web.forms import RowId, as_list, checked, form_errors, row_id, select_id
+from upkeep.web.forms import NO_ERRORS, RowId, as_list, checked, form_errors, row_id, select_id
 from upkeep.web.rendering import render
 from upkeep.web.routes.history import local_today
 
@@ -189,14 +199,22 @@ def _choices(params: Mapping[str, Any], includes: list[str]) -> dict[str, Report
 
 
 @router.get(BASE, response_class=HTMLResponse)
-def capture_page(request: Request, date: str | None = None) -> HTMLResponse:
-    """The capture form and the recent reports."""
+def capture_page(request: Request, date: str | None = None, depuis: RowId | None = None) -> HTMLResponse:
+    """The capture form, the upload form and the recent reports; `depuis` prefills the text form
+    from an earlier report (« Corriger le texte », D-257, no upload form then)."""
     user = device_user(request)
     day = service.capture_day(_engine(request), user, date, _today(request))
+    values = {"text": "", "local_date": day}
+    if depuis is not None:
+        earlier = service.capture_from(_engine(request), user, depuis)
+        values = {"text": earlier.text or "", "local_date": earlier.local_date or day}
     context = _context(
         request,
         title_key="session_text.title",
-        values={"text": "", "local_date": day},
+        values=values,
+        from_text=depuis is not None,
+        notice="",
+        timeout_ms_audio=timeout_ms(request, audio=True),
         today=local_today(request),
         recent=service.recent(_engine(request), user),
     )
@@ -224,6 +242,56 @@ def submit(request: Request, body: CaptureBody) -> Response:
             request, values=values, today=local_today(request), errors=errors, announce=errors.first_message
         )
         return render(request, "session_text_form.html", context)
+    return redirect(f"{BASE}/{raw_id}")
+
+
+def _audio_refusal(request: Request, values: dict[str, str], **overrides: Any) -> Response:
+    """The upload form re-rendered `200` (D-050) with its messages."""
+    errors = overrides.pop("errors", NO_ERRORS)
+    overrides.setdefault("notice", "")
+    announce = "" if overrides["notice"] else errors.first_message
+    context = _context(
+        request,
+        values=values,
+        today=local_today(request),
+        errors=errors,
+        announce=announce,
+        timeout_ms_audio=timeout_ms(request, audio=True),
+        **overrides,
+    )
+    return render(request, "session_text_audio_form.html", context)
+
+
+@router.post(BASE + "/audio", response_class=HTMLResponse, dependencies=[Depends(require_stt)])
+async def submit_audio(request: Request) -> Response:
+    """Transcribe an uploaded audio file, then parse the transcript → its draft page (D-251, D-255).
+    The one multipart route; the audio lives in memory for this request only (D-252). A refusal
+    re-renders the upload form, nothing stored."""
+    async with request.form(max_files=1, max_fields=2, max_part_size=FIELD_MAX) as form:
+        upload = form.get("audio")
+        raw_date = text(form.get("local_date"))
+        media_type, data = None, None
+        if isinstance(upload, UploadFile):
+            media_type = upload.content_type
+            data = await upload.read(AUDIO_MAX_BYTES + 1)
+    values = {"local_date": raw_date or local_today(request)}
+    try:
+        raw_id = await run_in_threadpool(
+            service.submit_audio,
+            _engine(request),
+            request.app.state.stt,
+            _llm(request),
+            device_user(request),
+            AudioReportForm(media_type, data, raw_date),
+            _now(request),
+            _today(request),
+        )
+    except CatalogError as error:
+        ids = {"audio": "audio-fichier", "local_date": "audio-date"}
+        errors = form_errors(request.app.state.catalog, error, ids, "audio-fichier")
+        return _audio_refusal(request, values, errors=errors)
+    except AiInputError as error:
+        return _audio_refusal(request, values, notice=_t(request, f"ai_input.error.{error.code}"))
     return redirect(f"{BASE}/{raw_id}")
 
 

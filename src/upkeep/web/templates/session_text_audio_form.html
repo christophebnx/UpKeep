@@ -1,0 +1,27 @@
+{# The audio upload form (docs/ui-spec.md "V2 — Upload"): one file and the day. The only multipart
+   request of the app (D-251): `hx-ext="ignore:json-enc"` switches the body extension off. The
+   transcription and the analysis last minutes, so the request carries a long timeout. The file is
+   never kept (D-252). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import described, field_error, field_hint, oob_announce %}
+<form id="audio-formulaire-form" class="form" hx-post="/seance-texte/audio" hx-encoding="multipart/form-data" hx-ext="ignore:json-enc" hx-target="this" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms_audio }}}' hx-disabled-elt="#audio-formulaire-form button, #audio-fichier">
+  {{ form_status(data_message=t("session_text.audio_not_sent")) }}
+  {% if notice %}
+  <div class="notice" role="alert"><p>{{ notice }}</p><p>{{ t("session_text.audio_pick_again") }}</p></div>
+  {% endif %}
+  <div class="field">
+    <label class="field__label" for="audio-fichier">{{ t("session_text.audio_label") }}</label>
+    <input class="input input--file" id="audio-fichier" name="audio" type="file" accept="audio/*" required aria-describedby="{% if errors.get('audio-fichier') %}audio-fichier-erreur {% endif %}audio-fichier-aide"{% if errors.get("audio-fichier") %} aria-invalid="true"{% endif %}{% if notice or errors.get("audio-fichier") %} autofocus{% endif %}>
+    {{ field_error("audio-fichier", errors) }}
+    <p id="audio-fichier-aide" class="field__hint">{{ t("session_text.audio_hint") }}</p>
+  </div>
+  <div class="field">
+    <label class="field__label" for="audio-date">{{ t("session_text.audio_date_label") }}</label>
+    <input class="input" id="audio-date" name="local_date" type="date" value="{{ values.local_date }}" max="{{ today }}" required{{ described("audio-date", errors) }}>
+    {{ field_error("audio-date", errors) }}
+    {{ field_hint("audio-date", t("session_text.audio_date_hint")) }}
+  </div>
+  <p class="loading loading--present" role="status">{{ t("session_text.audio_loading") }}</p>
+  <button class="button button--primary" type="submit">{{ t("session_text.audio_submit") }}</button>
+</form>
+{{ oob_announce(announce) }}

@@ -34,8 +34,12 @@
       {% endfor %}
     </fieldset>
   </details>
-  <h2>{{ t("session_text.your_text") }}</h2>
+  <h2>{{ t("session_text.audio_transcript_title" if view.kind == "audio_transcript" else "session_text.your_text") }}</h2>
   <blockquote class="raw-text">{{ view.text }}</blockquote>
+  {% if view.status != "committed" %}
+  <p class="muted">{{ t("session_text.correct_hint") }}</p>
+  <p><a class="button" href="/seance-texte?depuis={{ view.id }}">{{ t("session_text.correct_text") }}</a></p>
+  {% endif %}
   {% if view.rows %}
   <p class="muted">{{ t("session_text.draft_intro") }}</p>
   {% for row in view.rows %}

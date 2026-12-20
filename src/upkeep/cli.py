@@ -193,7 +193,20 @@ def _llm(settings: Settings) -> AiportClient | None:
     aiport = settings.aiport
     if aiport is None:
         return None
-    return AiportClient(aiport.base_url, aiport.model, aiport.timeout_seconds, aiport.api_key)
+    return AiportClient(
+        aiport.base_url,
+        aiport.model,
+        aiport.timeout_seconds,
+        aiport.api_key,
+        stt_profile=aiport.stt_profile,
+        stt_language=aiport.stt_language,
+        stt_timeout_seconds=aiport.stt_timeout_seconds,
+    )
+
+
+def _stt_on(settings: Settings) -> bool:
+    """Whether audio upload is configured (an `aiport.stt_profile`)."""
+    return settings.aiport is not None and settings.aiport.stt_profile is not None
 
 
 def run_serve(settings: Settings, args: argparse.Namespace) -> None:
@@ -201,7 +214,8 @@ def run_serve(settings: Settings, args: argparse.Namespace) -> None:
     del args
     engine = _open_current_database(settings)
     configure_logging()
-    app = create_app(settings, engine, clock=_now, llm=_llm(settings))
+    client = _llm(settings)
+    app = create_app(settings, engine, clock=_now, llm=client, stt=client if _stt_on(settings) else None)
     uvicorn.run(
         app,
         host=settings.server.host,

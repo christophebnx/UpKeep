@@ -137,3 +137,18 @@ def test_captured_text_strips_and_renames_the_problems() -> None:
     problems.clear()
     captured_text(problems, "x" * (TEXT_MAX + 1))
     assert [(p.field, p.code) for p in problems] == [("text", "text_too_long")]
+
+
+def test_captured_text_names_the_field_and_the_codes_of_its_caller() -> None:
+    from upkeep.domain.ai_answer import captured_text
+    from upkeep.domain.catalog import Problem
+
+    problems: list[Problem] = []
+    kwargs = {"field": "audio", "required": "transcript_empty"}
+    assert captured_text(problems, " x ", 5, "transcript_too_long", **kwargs) == "x"
+    assert captured_text(problems, " ", 5, "transcript_too_long", **kwargs) is None
+    assert captured_text(problems, "x" * 6, 5, "transcript_too_long", **kwargs) == "x" * 6
+    assert [(p.field, p.code) for p in problems] == [
+        ("audio", "transcript_empty"),
+        ("audio", "transcript_too_long"),
+    ]

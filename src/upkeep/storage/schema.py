@@ -525,6 +525,8 @@ raw_input = sa.Table(
     _text("committed_at", nullable=True),
     _text("deleted_at", nullable=True),
     sa.Column("session_id", sa.Integer, sa.ForeignKey("session.id"), nullable=True),
+    _text("stt_profile", nullable=True),
+    _text("stt_id", nullable=True),
     _one_of("kind", vocabulary.RAW_INPUT_KINDS),
     _one_of("subject", vocabulary.RAW_INPUT_SUBJECTS),
     _one_of("meal", vocabulary.MEALS),
@@ -537,6 +539,11 @@ raw_input = sa.Table(
     ),
     sa.CheckConstraint(
         "session_id IS NULL OR (subject = 'session' AND status = 'committed')", name="session_link"
+    ),
+    sa.CheckConstraint(
+        "(kind = 'audio_transcript' AND subject = 'session' AND stt_profile IS NOT NULL) OR "
+        "(kind <> 'audio_transcript' AND stt_profile IS NULL AND stt_id IS NULL)",
+        name="audio_fields",
     ),
     sa.CheckConstraint("status NOT IN ('parsed', 'committed') OR parse_json IS NOT NULL", name="parsed"),
     sa.CheckConstraint("status <> 'failed' OR error_code IS NOT NULL", name="failed"),

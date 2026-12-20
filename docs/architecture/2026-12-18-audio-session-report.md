@@ -10,6 +10,13 @@ Status: APPROVED FOR AUTONOMOUS MODE. The scope comes from user decisions taken 
 5. When transcription fails, nothing is stored and the user picks the file again (D-255).
 6. The upload form sits on the existing capture page `/seance-texte`, under the text form. There is no new entry point on home (D-257).
 
+**Final code (2026-12-20).** The user confirmed D-256 (6 000 characters) and the CLAUDE.md edits (invariant 11, out of scope) on 2026-12-20. Where the text below differs, the code and this list win:
+- No `captured_transcript`. `ai_answer.captured_text(problems, raw, limit=TEXT_MAX, too_long="text_too_long", *, field="text", required="text_required")` is the one capture rule; `capture_draft` calls it with `REPORT_TEXT_MAX` and `report_too_long` (« Le texte ne dépasse pas 6 000 caractères »), and the transcript check calls it on field `audio` with `transcript_empty` and `transcript_too_long`. Meals keep `text_too_long` (2 000).
+- `AIPORT_STT_DEFAULT_TIMEOUT` (300) lives in `config.py` next to `AIPORT_DEFAULT_TIMEOUT`; `AiportClient` takes `stt_timeout_seconds` without a default and `web/ai` reads it from the settings.
+- aiport 422 on STT maps to `audio_unsupported` (an invalid file part), not `ai_config`; `_STT_STATUS_CODES` overlays 413, 415 and 422 on the chat map.
+- The audio route sits under the router-level `require_llm` and the route-level `require_stt`.
+- The waiting text is `p.loading.loading--present` (always visible text `role="status"`, in `components.css`), as the status of the upload form while the request runs.
+
 ## Context
 
 The user's request (2026-12-18): sessions are often logged after the fact. The user wants to upload an existing audio recording, such as an iOS Voice Memo (`.m4a`), in which they describe the session. Upkeep then turns it into sets the same way it turns a dictated text report into sets (V1).
@@ -80,7 +87,7 @@ Revision `0011_audio_transcript.py` (`down_revision = "0010"`), through `op.batc
 - `SttPort(Protocol)`: `stt_profile: str`, and `transcribe(clip: AudioClip) -> Transcript`, which raises `LlmError` (the port's one error class: same `code` / `upstream_code` shape, codes from `STT_ERROR_CODES`).
 
 **`services/aiport.AiportClient`** (the same class, which now also satisfies `SttPort`; still the only httpx importer):
-- Constructor: `AiportClient(base_url, model, timeout_seconds, api_key, *, stt_profile=None, stt_language=None, stt_timeout_seconds=STT_DEFAULT_TIMEOUT, transport=None)`. `transcribe` on a client without `stt_profile` raises `LlmError("ai_config")`, but the app never calls it then.
+- Constructor: `AiportClient(base_url, model, timeout_seconds, api_key, *, stt_profile=None, stt_language=None, stt_timeout_seconds, transport=None)`. `transcribe` on a client without `stt_profile` raises `LlmError("ai_config")`, but the app never calls it then.
 - `run` and `transcribe` share one private `_post(url, timeout, **request_kwargs) -> httpx.Response`. It holds the one transport-error mapping (`ai_timeout`, `ai_unreachable`, `ai_failed`) and `_failure`. `run` keeps its body and behaviour byte for byte.
 - `transcribe(clip)` sends `POST {base_url}/api/stt/transcriptions`:
   - headers `Authorization: Bearer <key>`, `Accept: application/json` and `X-AIport-STT-Contract: 1` (informative; aiport reads the version from its own answer);
@@ -89,7 +96,7 @@ Revision `0011_audio_transcript.py` (`down_revision = "0010"`), through `op.batc
   - `httpx.Timeout(stt_timeout_seconds, connect=min(10, stt_timeout_seconds))`.
 - Reading the answer:
   - On 200, the answer header `X-AIport-STT-Contract` must be `1`, else `LlmError("ai_config", "stt_contract_mismatch")`. The body is read by a tolerant `_SttAnswer` (`extra="ignore"`: `contract_version: Literal[1]`, `id`, `profile`, `engine`, `language`, `text`); a validation failure gives `ai_failed`.
-  - Otherwise the status map is `_STATUS_CODES` (the chat map, shared) overlaid by `_STT_STATUS_CODES = {413: "audio_too_large", 415: "audio_unsupported"}`. So 401 is `ai_auth`; 403 (`stt_profile_not_allowed`), 404 (`stt_profile_not_found`) and 422 are `ai_config`; 429 is `ai_busy`; 502 and 503 (`stt_engine_unavailable`) are `ai_unavailable`; 504 (`stt_timeout`) is `ai_timeout`; 400 is `ai_refused`; anything else is `ai_failed`. aiport's `ErrorResponse.code` is kept as `upstream_code`, as in D-162.
+  - Otherwise the status map is `_STATUS_CODES` (the chat map, shared) overlaid by `_STT_STATUS_CODES = {413: "audio_too_large", 415: "audio_unsupported"}`. So 401 is `ai_auth`; 403 (`stt_profile_not_allowed`) and 404 (`stt_profile_not_found`) are `ai_config`; 422 is `audio_unsupported` (final code); 429 is `ai_busy`; 502 and 503 (`stt_engine_unavailable`) are `ai_unavailable`; 504 (`stt_timeout`) is `ai_timeout`; 400 is `ai_refused`; anything else is `ai_failed`. aiport's `ErrorResponse.code` is kept as `upstream_code`, as in D-162.
 - It never retries (D-162). A transcription is billed per minute on a cloud profile, so a retry could bill twice (aiport D-159). It logs the code, status and upstream code only, never the key, the bytes or the text.
 
 **Wiring**: `cli.serve` passes the STT fields from the settings. `create_app(..., llm=None, stt=None)` stores `app.state.stt`; the serve path passes the same client for both. `web/app.py` adds the template global `audio_enabled = stt is not None and llm is not None`. Tests pass a `FakeStt` (new, `tests/support/fake_stt.py`, scripted `Transcript`s or `LlmError`s, recording each clip's size and media type, never the bytes).
@@ -119,7 +126,7 @@ Without `stt_profile`, the upload form is not rendered and `POST /seance-texte/a
 
    The media type is forwarded as given, lowercased; aiport normalises the aliases (`audio/x-m4a`).
 2. **Transcribe, outside any transaction**: `stt.transcribe(AudioClip(...))`. An `LlmError` becomes `AiInputError(code, upstream_code)`, and **nothing is stored**: there is no text to keep, and the audio is never kept (D-252). The route re-renders the upload form with `ai_input.error.<code>`; the user picks the file again.
-3. **Transcript rule**: `session_report.captured_transcript(problems, text)`. The text is stripped. Empty gives `transcript_empty` (« Aucune parole reconnue »). More than `REPORT_TEXT_MAX` (6 000, D-256) gives `transcript_too_long`. Both refuse and store nothing. The message for the second asks for a shorter recording (about eight minutes of speech).
+3. **Transcript rule**: `ai_answer.captured_text(problems, text, REPORT_TEXT_MAX, "transcript_too_long", field="audio", required="transcript_empty")`. The text is stripped. Empty gives `transcript_empty` (« Aucune parole reconnue »). More than `REPORT_TEXT_MAX` (6 000, D-256) gives `transcript_too_long`. Both refuse and store nothing. The message for the second asks for a shorter recording (about eight minutes of speech).
 4. **Store (transaction 1)**: `ai_inputs.store(..., subject="session", kind="audio_transcript", stt_profile=t.profile, stt_id=t.stt_id)`. `store` and `storage/raw_inputs.insert` gain `kind` (default `"text"`) and the two optional STT fields. The row is `pending`.
 5. **Parse**: `ai_inputs.parse_stored(engine, llm, raw_id, session_report.report_messages(text), read_report, now)`, unchanged. An LLM failure leaves the transcript stored, `failed`, and reprocessable with « Réessayer », as in V1.
 6. The route answers `HX-Redirect: /seance-texte/{id}` whatever the parse outcome, like `submit`.
@@ -145,7 +152,7 @@ Failure table:
 
 ### 7. Text limit of session reports (D-256)
 
-`domain/ai_answer.captured_text(problems, raw, limit=TEXT_MAX)` gains `limit`; it is still the one capture text rule. `domain/session_report.REPORT_TEXT_MAX = 6000`: `capture_draft` (typed) and `captured_transcript` (audio) both use it. Meals keep `TEXT_MAX` = 2 000. `web/ai.CAPTURE_BODY_MAX` becomes `4 × REPORT_TEXT_MAX` (24 000 characters, still under the 64 KiB JSON cap in UTF-8 for French text). The session report textarea gets `maxlength="6000"` through the `dictation_textarea` macro's `maxlength` parameter, whose default stays 2 000. The `session_text.text_hint` text becomes « … Jusqu'à 6 000 caractères. ». A transcript is often longer than what one dictates into a field, and an edited transcript (§8) must fit the text form. The prompt is unchanged: the text length is not part of `session-v1`.
+`domain/ai_answer.captured_text(problems, raw, limit=TEXT_MAX)` gains `limit`; it is still the one capture text rule. `domain/session_report.REPORT_TEXT_MAX = 6000`: `capture_draft` (typed, message `report_too_long`) and the transcript check (audio, `transcript_too_long`) both use it through `captured_text`. Meals keep `TEXT_MAX` = 2 000. `web/ai.CAPTURE_BODY_MAX` becomes `4 × REPORT_TEXT_MAX` (24 000 characters, still under the 64 KiB JSON cap in UTF-8 for French text). The session report textarea gets `maxlength="6000"` through the `dictation_textarea` macro's `maxlength` parameter, whose default stays 2 000. The `session_text.text_hint` text becomes « … Jusqu'à 6 000 caractères. ». A transcript is often longer than what one dictates into a field, and an edited transcript (§8) must fit the text form. The prompt is unchanged: the text length is not part of `session-v1`.
 
 ### 8. Seeing and correcting the transcript (D-257)
 
@@ -175,7 +182,7 @@ It shows no file name and no preview: nothing is played or recorded. The upload 
 
 Strings (`locales/fr.json`, French only there and in `docs/ui-spec.md`):
 - `session_text.audio_*`: heading, label, hint, submit, loading, the transcript heading, `correct_text`, `kind.audio_transcript`;
-- `catalog.error.audio_required`, `audio_too_large`, `audio_unsupported`, `transcript_empty`, `transcript_too_long`;
+- `catalog.error.audio_required`, `audio_too_large`, `audio_unsupported`, `transcript_empty`, `transcript_too_long`, and `report_too_long` (typed report over 6 000, beside `text_too_long` of meals);
 - `ai_input.error.audio_too_large` and `ai_input.error.audio_unsupported` (aiport's refusals);
 - `error.length_required` for the 411.
 
@@ -190,7 +197,7 @@ Strings (`locales/fr.json`, French only there and in `docs/ui-spec.md`):
 
 - `pyproject.toml` and `uv.lock` (`python-multipart`)
 - `config.py` (three keys), `config.example.yaml`, `cli.py` (`serve` passes the STT fields and `stt=`)
-- `domain/vocabulary.py` (`RAW_INPUT_KINDS`), `domain/ai_answer.py` (`AUDIO_MAX_BYTES`, `captured_text(limit=)`), `domain/session_report.py` (`REPORT_TEXT_MAX`, `capture_audio`, `captured_transcript`, `AudioCapture`)
+- `domain/vocabulary.py` (`RAW_INPUT_KINDS`), `domain/ai_answer.py` (`AUDIO_MAX_BYTES`, `captured_text(limit=)`), `domain/session_report.py` (`REPORT_TEXT_MAX`, `capture_audio`, `AudioCapture`)
 - `services/llm.py` (`AudioClip`, `Transcript`, `SttPort`, `STT_ERROR_CODES`), `services/aiport.py` (`transcribe`, `_post`), `services/ai_inputs.py` (`store(kind=, stt_profile=, stt_id=)`), `services/session_text.py` (`AudioReportForm`, `submit_audio`, `capture_from`, `recent` with the kind)
 - `storage/schema.py`, `storage/raw_inputs.py` (`insert(kind=, stt_profile=, stt_id=)`)
 - `web/security.py` (`UPLOAD_ROUTES`, `_bounded_body(limit)`, the `Origin` and `Content-Length` requirements), `web/errors.py` (411 `length_required`), `web/ai.py` (`require_stt`, `timeout_ms(audio=)`, `CAPTURE_BODY_MAX`), `web/app.py` (`stt=`, `audio_enabled`), `web/routes/session_text.py` (`submit_audio`, `depuis`), `web/display.py` (kind tag, transcript heading), templates `session_text.html`, `session_text_form.html` (prefill, `maxlength`), `session_text_recent.html`, `session_text_draft.html`, `session_text_committed.html`, `_ai_failed.html` (heading by kind, « Corriger le texte »), `_fields.html` (`maxlength` parameter), `locales/fr.json`
@@ -207,7 +214,7 @@ New or changed rows:
 |---|---|
 | The STT port (clip, transcript, error codes) | `services/llm` (`AudioClip`, `Transcript`, `SttPort`, `STT_ERROR_CODES`) |
 | The HTTP calls to aiport (`POST /api/runs`, `POST /api/stt/transcriptions`) and their one error mapping; the only importer of httpx | `services/aiport.AiportClient` (`run`, `transcribe`, `_post`) |
-| Audio capture and transcript rules (size, type, date, empty, length) | `domain/session_report` (`capture_audio`, `captured_transcript`, `REPORT_TEXT_MAX`); `domain/ai_answer.AUDIO_MAX_BYTES` |
+| Audio capture and transcript rules (size, type, date, empty, length) | `domain/session_report` (`capture_audio`, `REPORT_TEXT_MAX`); `domain/ai_answer` (`captured_text`, `AUDIO_MAX_BYTES`) |
 | The one multipart upload exception (route, cap, `Origin` and length required) | `web/security.UPLOAD_ROUTES` |
 | Audio report operations (validate, transcribe, store, parse; prefill from a report) | `services/session_text.submit_audio`, `capture_from` |
 | AI route dependency for audio (404 without `stt_profile`) | `web/ai.require_stt` |
@@ -273,7 +280,7 @@ Other tests:
   - each status gives its code with `upstream_code` read, a timeout and a connection error give their codes, and an invalid body gives `ai_failed`;
   - nothing is retried (one request counted), the key is not in `repr`, and `run` is unchanged (the existing tests pass).
 - `tests/unit/test_config.py`: the three keys, their defaults and ranges, the language pattern, the empty language, and the keys without a profile (`ConfigError`).
-- `tests/unit/test_session_report.py`: `capture_audio` (each problem, octet-stream accepted, `video/mp4` refused, a future date), `captured_transcript` (strip, empty, the 6 000 boundary), and `capture_draft` at 6 000 and 6 001. The `session-v1` SHA pin is unchanged.
+- `tests/unit/test_session_report.py`: `capture_audio` (each problem, octet-stream accepted, `video/mp4` refused, a future date), the transcript check through `captured_text` (strip, empty, the 6 000 boundary), and `capture_draft` at 6 000 and 6 001. The `session-v1` SHA pin is unchanged.
 - `tests/unit/test_ai_answer.py`: `captured_text(limit=)`; meals still refuse 2 001.
 - `tests/integration/test_migrations.py`: head `0011`; upgrade from empty equals `create_all`; down to `0010` and back with text rows kept; the downgrade is refused with an audio row; each new `CHECK` refuses its case (an audio kind without a profile, an STT profile on a text row, an audio kind with subject `meal`).
 - Export round trip and restore include the audio row (D-191, `populated.py`).
@@ -283,3 +290,125 @@ Other tests:
   - no horizontal scroll, targets ≥ 48 px;
   - the request carries `Origin` and `Content-Length` (the real-browser proof of D-251).
 - *(user validation)*: on the iPhone, record a Voice Memo after a session, save it to Files, upload it from Safari, check the draft and commit it on that day.
+
+## UI design (ui-designer, 2026-12-20)
+
+Where this refines §9 and §6 (wording of the upload form, the waiting state, the failure slot), this section wins. No new dependency, script, colour, token or breakpoint. The only CSS is a few rules in `pages/session_text.css`, tokens only.
+
+### Task and decision
+
+Task: the user finished a session earlier, recorded a Voice Memo about it, and now, on the iPhone, one thumb, wants it turned into sets for the right day. Decisions they make: which file, which day, and, once the text is back, whether the transcript is right (continue to the draft, or « Corriger le texte »). Information needed: that the file was accepted, that waiting is normal and long, and, on failure, that nothing was kept and what to do. Frequent path: open `/seance-texte`, choose file, set day, tap once, wait, land on the draft (the existing V1 draft). No confirmation anywhere: nothing is written to the sessions until the existing commit bar.
+
+### Entry point
+
+- It stays on `/seance-texte`, under the text form (§9, default 6). Reason: one capture page, one place for « Dicter une séance » links, nothing to add to home or navigation.
+- Problem: the V1 textarea (about 9 lines at 360 px) pushes the upload below the fold, and the user who comes for audio must scroll past it. Fix with a native fragment link, no script: under the intro, a secondary inline link « Envoyer un enregistrement » to `#audio-formulaire`. Rendered only when `audio_enabled` and not in correction mode.
+- In correction mode (`?depuis=`, §8) the upload form and that link are not rendered: the user is editing text.
+
+### Layout
+
+360 px (single column, as the V1 capture page):
+
+```
++--------------------------------+
+| Dicter une séance              |
+| Dites ce que vous avez fait... |
+| Envoyer un enregistrement      |  <- inline link, #audio-formulaire
+| [status slot, hidden]          |
+| Ce que vous avez fait          |
+| +----------------------------+ |
+| |  textarea (rows 6)         | |
+| +----------------------------+ |
+| hint (6 000 caractères)        |
+| Date  [ 20/12/2026 ]           |
+| [      Analyser le texte     ] |
+|--------------------------------|
+| Ou envoyer un enregistrement   |  h2 (#audio-formulaire)
+| [status slot, hidden]          |
+| Enregistrement audio           |
+| [ Choisir un fichier ] aucun.. |  48 px
+| hint: mémo vocal, m4a mp3 wav, |
+|  25 Mo. Mémo vocal : Partager, |
+|  Enregistrer dans Fichiers.    |
+| Jour de la séance              |
+| [ 20/12/2026 ]                 |
+| hint: passé = séance terminée  |
+| [  Transcrire et analyser    ] |  full width, 48 px
+| Rapports récents               |
++--------------------------------+
+```
+
+1280 px: same single column, text column max 40rem as the other forms (no second column: two forms side by side would hide the audio one from the keyboard-less thumb reading order and buys nothing). The button is auto width from 40rem, as in V1 (`.actions` rules).
+
+### Components (reuse)
+
+- Section: `<section class="section" id="audio-formulaire">` with `h2` « Ou envoyer un enregistrement », then `form.form#audio-formulaire-form` (`session_text_audio_form.html`, the swappable fragment: it replaces itself on refusal, so `hx-target="this" hx-swap="outerHTML"` like the text form; the h2 and section stay outside).
+- Status slot first: `form_status(data_message=t("session_text.audio_not_sent"))`.
+- File field: `.field` with `label.field__label` (`for="audio-fichier"`), `<input class="input input--file" id="audio-fichier" type="file" name="audio" accept="audio/*" required aria-describedby="audio-fichier-aide[ audio-fichier-erreur]">`, hint `.field__hint`, error `field_error`. New rule `input--file::file-selector-button`: `min-height` 3rem (48 px), same border and font as `.button`, inline end spacing from the spacing tokens. The browser shows the chosen file name itself (native, accessible); Upkeep prints no name of its own (D-252 spirit: nothing is shown or stored beyond the control).
+- iPhone note: Safari offers Photo Library, Take Photo or Video, and Browse (Files). Voice Memos is not a source of its own: the memo must first be saved to Files (Share, then « Enregistrer dans Fichiers »). The hint says so in one sentence, because this is the step that fails otherwise. `accept="audio/*"` filters the Files picker to audio.
+- Date field: same markup as the text form with its own ids (`audio-date`), `type="date"`, `max="{{ today }}"`, `required`, default today (or the date typed before a refusal). Label « Jour de la séance » (more precise than « Date » for a recording that happens later). Hint « Un jour passé crée une séance terminée, à 12:00. » (same rule as the draft's `target_new_past`, D-216).
+- Button: `button button--primary` « Transcrire et analyser ». `hx-disabled-elt="#audio-formulaire-form button, #audio-fichier"`. The developer verifies in the e2e that disabling the file input does not drop it from the request (htmx collects values before it disables; if a browser differs, disable only the button).
+- `hx-post="/seance-texte/audio" hx-encoding="multipart/form-data" hx-ext="ignore:json-enc"` and `hx-request='{"timeout": {{ timeout_ms_audio }}}'` (§6), as designed.
+
+### States
+
+| State | What the user sees | Focus, announcement |
+|---|---|---|
+| Idle | form as above, button enabled | none |
+| Nothing chosen, tapped | native `required` bubble before any request | browser |
+| Waiting (request in flight, up to 430 s) | button and file input disabled; `p.loading` (`role="status"`, shown by `.htmx-request .loading`, existing pulse, reduced-motion safe) « Envoi, transcription puis analyse en cours. Cela peut prendre plusieurs minutes. Gardez la page ouverte et l'écran allumé. » The text is already in the DOM, so the role=status change to visible is announced. No percentage: there is no script to read progress and the server cannot report it | focus stays on the page; the disabled button loses focus, so none moves |
+| Success | `HX-Redirect` to `/seance-texte/{id}` (the existing draft), a new page | normal page load |
+| Field refusal (`audio_required`, `audio_too_large`, `audio_unsupported`, future date; `transcript_empty`, `transcript_too_long`) | form re-rendered `200`; file and date errors under their field with `aria-invalid` and `aria-describedby`; the file input is empty again (a browser cannot refill it), so the user picks the file again; the typed date is kept | `autofocus` on the first invalid field; first message in `#annonce` (D-050) |
+| aiport refusal (`ai_unreachable`, `ai_timeout`, `ai_auth`, `ai_config`, `ai_busy`, `ai_unavailable`, `ai_failed`, and aiport's `audio_too_large`, `audio_unsupported`) | form re-rendered `200` with a `div.notice role="alert"` above the file field: the `ai_input.error.<code>` sentence, then « Votre fichier n'a pas été conservé. Choisissez-le à nouveau. » (D-252: true and actionable). Nothing is stored | `autofocus` on the file input; the notice text in `#annonce` |
+| Transport failure (413 / 411 / 403 from the middleware, network drop, htmx timeout, iPhone screen lock) | the status slot (`request-errors.js`, `data-message`): « Envoi non confirmé. Le rapport a peut-être été créé : rechargez la page et regardez les rapports récents avant de renvoyer le fichier. » One message for every transport cause, because the browser cannot tell them apart and a blind resend of a cloud transcription would bill twice (D-255). The recent list sits directly below, so the check is one scroll | the slot is scrolled into view and focus goes to the file input (script rule: first visible field) |
+| Recent list after a completed report | the row gets the tag « Audio » beside its status tag | as V1 |
+| No `stt_profile` | no section, no link; the route is 404 | none |
+
+### The transcript and « Corriger le texte » (D-257)
+
+- On the draft, failed and pending pages the text block heading is « Transcription de votre enregistrement » for `audio_transcript`, « Votre texte » otherwise (existing `show` helper picks by kind). On the committed page the block stays for reference, without the link.
+- Placement: right under the `blockquote.raw-text`, before the draft fieldsets, because a wrong transcript makes the whole draft wrong and the user must see the way out before scrolling through it. Muted line « La transcription est fausse ? Corrigez le texte, l'analyse sera refaite. » then a secondary link-button « Corriger le texte » (48 px) to `/seance-texte?depuis={id}`.
+- On failed and pending pages it joins the existing `.actions` of `_ai_failed.html`: « Réessayer » (primary), « Corriger le texte », then « Écrire un autre ». The macro gains an optional `correct` href; the meal page passes none (meals are not in V2).
+- The capture page in correction mode: same h1, the intro replaced by the muted line « Texte repris du rapport précédent. Il reste dans la liste : supprimez-le s'il ne sert plus. », the textarea prefilled and autofocused, the date prefilled with the report's day, no upload form, no anchor link. Submit is the V1 button « Analyser le texte ». Mobile: the prefilled text (up to 6 000 characters) scrolls inside the textarea; `rows` stays 6, and the textarea is resizable by the browser default.
+- The recent list is the only place that tells the two reports apart (the original keeps its « Audio » tag, the corrected one has none).
+
+### Keyboard and focus order
+
+Skip link, brand, nav, then: inline link « Envoyer un enregistrement » (moves focus to the section, native fragment behaviour), textarea, text date, « Analyser le texte », file input, audio date, « Transcrire et analyser », recent rows. Enter in the audio date submits the audio form. Visible focus is the existing ring; the file input's native button shows it.
+
+### Exact strings (`locales/fr.json`, French only here and in `docs/ui-spec.md`)
+
+| Key | Text |
+|---|---|
+| `session_text.text_hint` (changed) | Par ex. « développé couché 3 séries de 8 à 80 kg, puis tractions 3 fois 10 ». Jusqu'à 6 000 caractères. |
+| `session_text.audio_link` | Envoyer un enregistrement |
+| `session_text.audio_heading` | Ou envoyer un enregistrement |
+| `session_text.audio_label` | Enregistrement audio |
+| `session_text.audio_hint` | Un mémo vocal où vous décrivez la séance (m4a, mp3, wav…), jusqu'à 25 Mo. Sur iPhone, enregistrez d'abord le mémo dans Fichiers (Partager, puis Enregistrer dans Fichiers). |
+| `session_text.audio_date_label` | Jour de la séance |
+| `session_text.audio_date_hint` | Un jour passé crée une séance terminée, à 12:00. |
+| `session_text.audio_submit` | Transcrire et analyser |
+| `session_text.audio_loading` | Envoi, transcription puis analyse en cours. Cela peut prendre plusieurs minutes. Gardez la page ouverte et l'écran allumé. |
+| `session_text.audio_not_sent` | Envoi non confirmé. Le rapport a peut-être été créé : rechargez la page et regardez les rapports récents avant de renvoyer le fichier. |
+| `session_text.audio_pick_again` | Votre fichier n'a pas été conservé. Choisissez-le à nouveau. |
+| `session_text.audio_transcript_title` | Transcription de votre enregistrement |
+| `session_text.correct_hint` | La transcription est fausse ? Corrigez le texte, l'analyse sera refaite. |
+| `session_text.correct_text` | Corriger le texte |
+| `session_text.from_hint` | Texte repris du rapport précédent. Il reste dans la liste : supprimez-le s'il ne sert plus. |
+| `session_text.kind.audio_transcript` | Audio |
+| `catalog.error.audio_required` | Choisissez un fichier audio. |
+| `catalog.error.audio_too_large` | Fichier trop gros : 25 Mo au plus. |
+| `catalog.error.audio_unsupported` | Ce fichier n'est pas un enregistrement audio. |
+| `catalog.error.transcript_empty` | Aucune parole reconnue dans cet enregistrement. |
+| `catalog.error.transcript_too_long` | Transcription trop longue : plus de 6 000 caractères (environ huit minutes de parole). Envoyez un enregistrement plus court. |
+| `ai_input.error.audio_too_large` | Le serveur d'IA refuse ce fichier : enregistrement trop long ou trop gros. |
+| `ai_input.error.audio_unsupported` | Le serveur d'IA ne peut pas lire ce format. Essayez m4a, mp3 ou wav. |
+| `error.length_required` | Envoi refusé : la taille du fichier n'est pas connue. Réessayez. |
+
+The V1 `session_text.audio_*` family in §9 is replaced by these exact keys. `ai_input.loading` and the meal strings are unchanged. Typographic apostrophes (’) as in the rest of the catalog.
+
+### Style changes
+
+- `pages/session_text.css`: `.input--file` (full width, 48 px, `::file-selector-button` as above), `.section` spacing for the new h2 (existing class).
+- Nothing in `tokens.css`, `components.css` or the nav. Contrast and dark mode come from the tokens in use; the e2e (§Test plan) checks 360 and 1280 px, light and dark, targets ≥ 48 px, no horizontal scroll.
+- Template audit: the one named multipart `hx-post` exception; its slot is the first child of the form.

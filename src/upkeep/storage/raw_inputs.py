@@ -22,12 +22,17 @@ def insert(
     meal: str | None,
     prompt_version: str,
     created_at: str,
+    kind: str = "text",
+    stt_profile: str | None = None,
+    stt_id: str | None = None,
 ) -> int:
-    """Store a typed text of a subject as `pending` and return its id."""
+    """Store a text (typed, or an audio transcript with its STT provenance) as `pending`; its id."""
     result = connection.execute(
         sa.insert(raw_input).values(
             user_id=user_id,
-            kind="text",
+            kind=kind,
+            stt_profile=stt_profile,
+            stt_id=stt_id,
             subject=subject,
             text=text,
             local_date=local_date,

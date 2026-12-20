@@ -19,7 +19,9 @@ from upkeep.domain.errors import DomainError
 from upkeep.domain.text import normalise
 
 TEXT_MAX = 2000
-"""The longest text an AI capture form takes (meals and session reports)."""
+"""The longest text an AI meal capture form takes (session reports have their own, D-256)."""
+AUDIO_MAX_BYTES = 25 * 1024 * 1024
+"""The largest audio file Upkeep takes, as aiport's default `max_file_bytes` (D-251)."""
 PROBLEM_MAX = 500
 PROBLEM_ERRORS = 3
 SYSTEM, USER, ASSISTANT = "system", "user", "assistant"
@@ -144,11 +146,20 @@ def alias_to_offer(
     return None if normalise(said_name) in known else said_name
 
 
-def captured_text(problems: list[Problem], raw: str | None) -> str | None:
-    """The text of an AI capture form: stripped, 1 to `TEXT_MAX` characters, else `text_required`
-    or `text_too_long` on `text` (the one capture text rule of meals and session reports)."""
+def captured_text(
+    problems: list[Problem],
+    raw: str | None,
+    limit: int = TEXT_MAX,
+    too_long: str = "text_too_long",
+    *,
+    field: str = "text",
+    required: str = "text_required",
+) -> str | None:
+    """The text of an AI capture form: stripped, 1 to `limit` characters, else `required` or
+    `too_long` (codes of the caller's catalog messages) on `field` (the one capture text rule:
+    typed text, and a transcript on `audio`)."""
     found: list[Problem] = []
-    text = text_input(found, "text", raw, TEXT_MAX, required=True)
-    renamed = {"required": "text_required", "too_long": "text_too_long"}
+    text = text_input(found, field, raw, limit, required=True)
+    renamed = {"required": required, "too_long": too_long}
     problems.extend(Problem(p.field, renamed.get(p.code, p.code), p.params) for p in found)
     return text

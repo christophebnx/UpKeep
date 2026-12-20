@@ -28,6 +28,7 @@ from upkeep.web.security import CONTENT_SECURITY_POLICY
 NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
 PAGE = {"accept": "text/html,application/xhtml+xml"}
 JSON = {"content-type": "application/json"}
+UPLOAD = {"content-type": "multipart/form-data; boundary=x", "origin": "http://testserver"}
 HTMX = {**JSON, "HX-Request": "true", "accept": "text/html"}
 MAX_AGE = 400 * 24 * 3600
 TEXT = load_catalog(CATALOG).text
@@ -154,7 +155,8 @@ def test_every_route_but_the_public_ones_is_protected(web: TestClient) -> None:
             continue
         path = re.sub(r"\{[^}]+\}", "x", route.path)
         for method in route.methods:
-            response = web.request(method, path, headers={**PAGE, **JSON}, content=b"{}")
+            headers = {**PAGE, **(UPLOAD if path == "/seance-texte/audio" else JSON)}
+            response = web.request(method, path, headers=headers, content=b"{}")
             assert response.status_code in {303, 401}, (method, path)
 
 

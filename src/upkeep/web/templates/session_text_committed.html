@@ -4,6 +4,7 @@
 {% block content %}
 <h1>{{ t("session_text.committed_title") }}</h1>
 <p>{{ t("session_text.committed_text", date=show.local_date(view.session_date)) }}</p>
+<h2>{{ t("session_text.audio_transcript_title" if view.kind == "audio_transcript" else "session_text.your_text") }}</h2>
 <blockquote class="raw-text">{{ view.text }}</blockquote>
 {% if view.session_live %}
 <div class="actions">

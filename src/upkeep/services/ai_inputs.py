@@ -76,6 +76,10 @@ def store(
     meal: str | None,
     prompt_version: str,
     now: datetime,
+    *,
+    kind: str = "text",
+    stt_profile: str | None = None,
+    stt_id: str | None = None,
 ) -> int:
     """Transaction 1: the text as `pending`; returns the raw input id."""
     with engine.begin() as connection:
@@ -88,6 +92,9 @@ def store(
             meal=meal,
             prompt_version=prompt_version,
             created_at=to_text(now),
+            kind=kind,
+            stt_profile=stt_profile,
+            stt_id=stt_id,
         )
 
 

@@ -29,6 +29,10 @@ PORT_RANGE = (1, 65535)
 AIPORT_TIMEOUT_RANGE = (5, 300)
 AIPORT_DEFAULT_TIMEOUT = 60
 AIPORT_DEFAULT_KEY_NAME = "AIPORT_API_KEY"
+AIPORT_STT_DEFAULT_TIMEOUT = 300
+AIPORT_STT_TIMEOUT_RANGE = (10, 1800)
+AIPORT_STT_DEFAULT_LANGUAGE = "fr"
+_STT_LANGUAGE = re.compile(r"^[a-z]{2,3}$")
 _AIPORT_ALIAS = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 _SECTIONS: dict[str, dict[str, tuple[type, bool]]] = {
@@ -42,6 +46,9 @@ _SECTIONS: dict[str, dict[str, tuple[type, bool]]] = {
         "model": (str, True),
         "timeout_seconds": (int, False),
         "api_key_secret": (str, False),
+        "stt_profile": (str, False),
+        "stt_language": (str, False),
+        "stt_timeout_seconds": (int, False),
     },
 }
 _REQUIRED_SECTIONS = frozenset({"server", "storage"})
@@ -95,6 +102,9 @@ class AiportSettings:
     model: str
     api_key: str = field(repr=False)
     timeout_seconds: int = AIPORT_DEFAULT_TIMEOUT
+    stt_profile: str | None = None
+    stt_language: str | None = AIPORT_STT_DEFAULT_LANGUAGE
+    stt_timeout_seconds: int = AIPORT_STT_DEFAULT_TIMEOUT
 
 
 @dataclass(frozen=True)
@@ -264,12 +274,38 @@ def _aiport(section: dict[str, Any], secrets: Mapping[str, str], config_path: Pa
         raise ConfigError(
             f"{config_path}: aiport needs the secret {key_name!r} in the {SECRETS_FILE_NAME} file"
         )
+    stt_profile, stt_language, stt_timeout = _stt(section, config_path)
     return AiportSettings(
         base_url=_base_url(section["base_url"], config_path),
         model=model,
         api_key=secrets[key_name],
         timeout_seconds=timeout,
+        stt_profile=stt_profile,
+        stt_language=stt_language,
+        stt_timeout_seconds=stt_timeout,
     )
+
+
+def _stt(section: dict[str, Any], config_path: Path) -> tuple[str | None, str | None, int]:
+    """The speech-to-text keys of `aiport:` (D-254): profile, language (`""` sends none), timeout;
+    a language or timeout without a profile is refused (an inert setting is a mistake)."""
+    profile = section.get("stt_profile")
+    if profile is None:
+        for key in ("stt_language", "stt_timeout_seconds"):
+            if key in section:
+                raise ConfigError(f"{config_path}: aiport.{key} needs aiport.stt_profile")
+    elif not _AIPORT_ALIAS.fullmatch(profile):
+        raise ConfigError(f"{config_path}: aiport.stt_profile must be an aiport STT profile name")
+    language = section.get("stt_language", AIPORT_STT_DEFAULT_LANGUAGE)
+    if language != "" and not _STT_LANGUAGE.fullmatch(language):
+        raise ConfigError(f"{config_path}: aiport.stt_language must be a language code such as fr")
+    timeout = _in_range(
+        section.get("stt_timeout_seconds", AIPORT_STT_DEFAULT_TIMEOUT),
+        AIPORT_STT_TIMEOUT_RANGE,
+        "aiport.stt_timeout_seconds",
+        config_path,
+    )
+    return profile, language or None, timeout
 
 
 def _base_url(value: str, config_path: Path) -> str:

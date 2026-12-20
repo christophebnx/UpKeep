@@ -89,6 +89,8 @@ calendar:
 
 Optional: to describe meals as text or dictate a session report (the keyboard microphone types the text; no audio is sent), add an `aiport:` section (`base_url`, `model`, optional `timeout_seconds`, `api_key_secret`) and put the key in the `.env` beside `config.yaml` (`AIPORT_API_KEY=…`). Without it the feature is absent. See `config.example.yaml`.
 
+Optional, release 2.2.0: to log a session from an audio file (for example an iPhone Voice Memo saved to Files, uploaded on « Dicter une séance »), create a speech-to-text profile in aiport, grant `stt:<profile>` (or `stt:*`) to the aiport key Upkeep uses, and add `stt_profile: "<profile>"` to the `aiport:` section. Optional keys: `stt_language` (default `fr`, `""` lets aiport detect the language) and `stt_timeout_seconds` (10 to 1 800, default 300); both need `stt_profile`. Upkeep accepts files up to 25 MiB, which is aiport's default `stt.limits.max_file_bytes`: raise the aiport limit if you want to upload more (Upkeep's own cap stays 25 MiB). Only the transcript is stored, never the audio. An update from 2.1.0 applies revision `0011` and installs `python-multipart` through `upkeep update`. Without `stt_profile` the upload form is absent.
+
 **Check**: `grep -E '^ +(host|public_host|data_dir):' config.yaml` → the three values above.
 
 ## 6. Install and create the database

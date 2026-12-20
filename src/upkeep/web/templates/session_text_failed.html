@@ -4,7 +4,7 @@
 {% block nav %}{% include "_nav.html" %}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/meal_text.css"><link rel="stylesheet" href="/static/css/pages/session_text.css">{% endblock %}
 {% block content %}
-{% call ai_failed(view, "/seance-texte", "/seance-texte?date=" ~ view.local_date, t("session_text.another"), slot) %}
+{% call ai_failed(view, "/seance-texte", "/seance-texte?date=" ~ view.local_date, t("session_text.another"), slot, "session_text.audio_transcript_title" if view.kind == "audio_transcript" else "session_text.your_text", "/seance-texte?depuis=" ~ view.id) %}
 {% include "session_text_discard.html" %}
 {% endcall %}
 {% endblock %}

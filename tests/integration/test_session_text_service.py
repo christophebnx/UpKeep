@@ -143,7 +143,7 @@ def test_the_target_defaults_to_the_open_session_of_that_day(
 
 
 def test_capture_refusals_store_nothing(migrated_engine: Engine) -> None:
-    for text, day in (("", "2026-11-03"), ("x" * 2001, "2026-11-03"), ("a", "2026-11-04"), ("a", "nope")):
+    for text, day in (("", "2026-11-03"), ("x" * 6001, "2026-11-03"), ("a", "2026-11-04"), ("a", "nope")):
         with pytest.raises(CatalogError):
             submit(migrated_engine, text, day)
     assert rows(migrated_engine, s.raw_input) == []

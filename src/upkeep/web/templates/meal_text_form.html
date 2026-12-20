@@ -5,7 +5,7 @@
 <form id="texte-formulaire" class="form" hx-post="/repas-texte" hx-target="this" hx-swap="outerHTML" hx-request='{"timeout": {{ timeout_ms }}}' hx-disabled-elt="#texte-formulaire button">
   {{ form_status() }}
   <div class="field">
-    {{ dictation_textarea("texte-saisie", "text", values.text, t("meal_text.text_label"), t("meal_text.text_hint"), errors) }}
+    {{ dictation_textarea("texte-saisie", "text", values.text, t("meal_text.text_label"), t("meal_text.text_hint"), errors, maxlength=meal_text_max) }}
   </div>
   <div class="field">
     <label class="field__label" for="texte-date">{{ t("food_log.date_label") }}</label>
