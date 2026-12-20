@@ -972,3 +972,33 @@ Release decision (R5 audit), 2026-12-19. Amends D-331 (the day view no longer ke
 
 **D-321 — `static/js/progress-chart.js` also draws a chart canvas that htmx swaps into the page (`htmx:load`, each canvas started once, `data-chart-state` `loading` while it loads). The goal page re-renders the « Bilan énergétique » section out of band with its chart after a status change (formerly without it, so the chart was missing until reload), and loads Chart.js and the chart script whenever the section is shown, so a reopened goal whose chart becomes drawable is drawn too.**
 Release decision (R5), 2026-12-19. Amends D-345 (N8 open item). CSP unchanged, no inline script.
+
+## Release 2.4.0
+
+### Saved macro sets (N9, design note `docs/architecture/2026-12-20-n9-saved-macro-sets.md`)
+
+Architect decisions, 2026-12-20 (roadmap N9, user request of the same day), settled in autonomous mode from the coordinator's defaults. They extend D-230 to D-234 and D-311 and supersede none. Items marked « default, to confirm » are reversible.
+
+**D-350 — Storage: a root table `macro_set` (revision `0013_macro_set.py`, down `0012`) holds `user_id`, `name` (1–60), one nullable column per `metrics.NUTRIENTS` key for **one item** (kcal or mg; `energy IS NOT NULL AND energy > 0`, `NULL` = unknown), `created_at` and `archived_at` (archived, never deleted, invariant 8). `quick_entry` gains the nullable `macro_set_id` (FK `macro_set`) and `macro_set_count` (hundredths, `> 0`), both set or both `NULL` (`ck_quick_entry_macro_set_pair`). The downgrade drops the columns, then the table; quick entry values are kept.**
+Nothing per 100 g: a set is not a food. Rejected: a hidden `food` per set (it would show up in food search, exclusions, A1 matching and name uniqueness), a separate `set_entry` fact table (a second totals path), a unique index on the name (normalisation and « live only » are rules, checked in `domain` as for foods, D-121).
+
+**D-351 — Logging a set writes one `quick_entry`. Its nutrients are the set's × count, each rounded half up once (`domain/macro_sets.scaled`, through `indicators.half_up`, as D-311). Its label is the set's name at that moment, and it carries `macro_set_id` and the count. The values are facts: editing, renaming or archiving the set never changes past days (unlike recipes, D-141). The entry enters every total through `quick_parts` (D-231), so `day_totals_in` and `nutrition_days_in` keep their signatures, and N4, E1, G1, N7 and N8 count it with no code of their own.**
+Rejected: reading the set's values live (the past would move, and it would add a join to the totals path).
+
+**D-352 — Rules:**
+- **Name**: 1–60 characters (`NAME_MAX = QUICK_LABEL_MAX`), unique among **live** sets after `text.normalise`. A restore is refused when a live set has the name (`macro_set_name_taken`). Default, to confirm: live-only uniqueness.
+- **Nutrients**: those of a quick entry (D-232), through the extracted `domain/food_log.whole_nutrients`.
+- **Count**: the N6 count rule, through the extracted `domain/foods.count_input` (0 < count ≤ 50, two decimals, `portion_count_range`). It uses the same stepper (step 0,5, start 1, `food_log.step_texts`).
+- **Scaled values**: they must stay within the quick entry ranges (5 000 kcal, 500 g; `macro_set_total_too_large` on `count`), and a scaled energy of 0 is `must_be_positive`. Default, to confirm: the scaled-total limits.
+
+**D-353 — A logged entry is edited as any quick entry (N5 form). A meal or label change keeps its set link. A nutrient change clears `macro_set_id` and `macro_set_count` (`domain/food_log.keeps_set_link`), so « 2 × » is never shown on values that are no longer twice the set. Default, to confirm. The row reads « 2 × Pizza 4 fromages » when the count is not 1 (`Display.quick_label(label, count)`) and keeps the tag « Rapide ».**
+
+**D-354 — UI and routes:**
+- **Management page « Plats enregistrés », `/plats`, the third link of the « Nutrition » menu (after « Recettes »): `GET /plats` (`?archives=1`), `GET /plats/nouveau`, `POST /plats`, `GET` / `PATCH /plats/{id}`, `POST` / `DELETE /plats/{id}/archive` (`web/routes/macro_sets`).**
+- **Day add panel: the sets come first, in their own group « Plats enregistrés » (tag « Plat »), from `services/macro_sets.loggable` (an empty search shows the 4 sets used most recently, by last log else creation; a search ranks names through `search.rank`, 5 at most). A chip « 1 × » logs one in one tap (two taps from the day). The name opens a count form (`GET /nutrition/{date}/plat?repas=&plat=&count=&pas=`, no write). It posts `POST /nutrition/{date}/plats` `{meal, macro_set_id, count}` and answers like a quick entry (`food_log_changed.html`).**
+- **The quick form's add mode gains « Enregistrer comme plat »: the label becomes the set's name (required), and the set and the entry are written in one transaction.**
+
+`services/food_log.search_foods` and `LoggableFood` are unchanged (A1 reads them). Default, to confirm: the name and path, the group above the foods, 4 recent sets. Rejected: merging sets into the food results (changes A1's type and matches).
+
+**D-355 — The export keeps `format_version` 2 (D-234: an added table and nullable columns). `schema_revision` `0013` announces `macro_set` and the two `quick_entry` columns (trailing in `quick_entry.csv`). `tests/support/populated.py` holds a full live set, an archived energy-only set and a quick entry logged from a set at count 1,5, so the JSON / CSV round trips and the restore cover them; `test_migration_0013.py` covers the upgrade from `0012`.**
+Refines D-234 and D-072.
