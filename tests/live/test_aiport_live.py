@@ -14,7 +14,7 @@ from upkeep.services import ai_inputs
 from upkeep.services.aiport import AiportClient
 from upkeep.services.llm import LlmMessage
 
-pytestmark = [pytest.mark.live, pytest.mark.external_network("the user's aiport")]
+pytestmark = [pytest.mark.live, pytest.mark.external_network(reason="the user's aiport")]
 
 
 def _env(name: str) -> str:
