@@ -9,7 +9,7 @@ Order N9 → R6; decision ranges and revision in `docs/roadmap.md` (section « R
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | N9 Saved macro sets | in progress | | Sub-session, branch `claude/upkeep-n9` |
-| R6 Release 2.4.0 | todo | | |
+| R6 Release 2.4.0 | todo | | Done ahead of the release (user request 2026-12-20, sub-session branch `claude/upkeep-datadir-fix`, ed9bb0f): the data folder no longer lands inside the clone on macOS. `install.sh` defaults to `~/upkeep-data` and refuses a data folder equal to or inside the clone (case-insensitive, resolved); `upkeep update` names the problem (`DATA_IN_CLONE`) and points to the guide section « Move the data folder out of the clone » (`docs/deployment/mac.md`). D-360–D-364; defaults to confirm: the name `upkeep-data` (D-360), case-insensitive comparison everywhere (D-361). Tests after merge: 5729 passed, 389 skipped. |
 
 ## Release 2.3.0 (done, user request 2026-12-19)
 
