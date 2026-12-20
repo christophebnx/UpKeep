@@ -36,6 +36,7 @@ from upkeep.services import (
     food_log,
     foods,
     goals,
+    macro_sets,
     meal_text,
     profile,
     progress,
@@ -56,6 +57,7 @@ from upkeep.services.food_log import EntryInput, QuickInput
 from upkeep.services.foods import FoodForm
 from upkeep.services.goals import GoalForm
 from upkeep.services.llm import LlmError
+from upkeep.services.macro_sets import MacroSetForm
 from upkeep.services.nutrition_plans import PlanForm
 from upkeep.services.profile import ProfileForm
 from upkeep.services.recipes import RecipeForm
@@ -298,6 +300,12 @@ def _food_log(engine: Engine, lentils: int) -> None:
         engine, USER, day, QuickInput("lunch", "Resto; midi", {"energy": "850", **every}), NOW, today
     )
     food_log.add_quick(engine, USER, day, QuickInput("dinner", None, {"energy": "600"}), NOW, today)
+    pizza = macro_sets.create(
+        engine, USER, MacroSetForm("Pizza 4 fromages", {"energy": "1100", **every}), NOW
+    )
+    old = macro_sets.create(engine, USER, MacroSetForm("Ancien plat", {"energy": "700"}), NOW)
+    macro_sets.set_archived(engine, USER, old, NOW)
+    food_log.log_set(engine, USER, day, pizza, "dinner", "1,5", NOW, today)
     gone = food_log.add_quick(engine, USER, day, QuickInput("snack", None, {"energy": "200"}), NOW, today)
     food_log.delete_quick(engine, USER, gone, NOW)
     food_log.set_complete(engine, USER, day, True, NOW, today)

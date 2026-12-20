@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Saved macro sets (N9, `docs/architecture/2026-12-20-n9-saved-macro-sets.md`, D-350 to D-355): a « Plats enregistrés » page (`/plats`, third link of « Nutrition ») to keep an estimated whole dish (energy required, protein, carbohydrate, fat optional), edit, archive and restore it. In the day's add panel the sets appear above the foods (tag « Plat », chip « 1 × » logs one in a tap, or a count form with step 0,5); logging creates a quick entry with the set's values times the count, so editing a set never changes past days. The quick form can save its entry as a set (« Enregistrer comme plat »). Migration `0013` adds the `macro_set` table; export gains it (`format_version` stays 2, `schema_revision` `0013`). Shared code: `foods.count_input`, `foods.within`, `foods.counted`, `food_log.whole_nutrients`.
+
 ### Fixed
 
 - Data folder inside the clone (R6, `docs/architecture/2026-12-20-r6-data-folder-out-of-clone.md`, D-360 to D-364): `install.sh` now defaults the data folder to `~/upkeep-data` (it was `~/Upkeep`, the same folder as the clone `~/upkeep` on a case-insensitive Mac) and refuses, before writing anything, a data folder that is the clone or inside it (an existing `config.yaml` skips the check). `upkeep update` names the cause when the only local changes are untracked data files inside the data folder, instead of the generic refusal. New guide section « Move the data folder out of the clone » in `docs/deployment/mac.md`, linked from the NAS and Jelastic guides. Existing installs keep working; nothing is moved automatically.

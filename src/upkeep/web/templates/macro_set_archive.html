@@ -1,0 +1,19 @@
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import oob_announce %}
+<section id="plat-archivage" class="section" aria-labelledby="plat-archivage-titre" data-request-scope>
+  {{ form_status(message=archive_slot or "", kind="error" if archive_slot else "") }}
+  <h2 id="plat-archivage-titre">{{ t("food.section_archive") }}</h2>
+  <p class="muted section__intro">{{ t("macro_sets.archived_text") if macro_set.archived else t("macro_sets.archive_text") }}</p>
+  <div class="actions actions--inline">
+    {% if macro_set.archived %}
+    <button class="button button--primary" id="plat-restaurer" hx-delete="/plats/{{ macro_set.id }}/archive" hx-target="#plat-archivage" hx-swap="outerHTML"{% if archive_focus == "restore" %} autofocus{% endif %}>{{ t("action.restore") }}</button>
+    {% else %}
+    <button class="button" id="plat-archiver" hx-post="/plats/{{ macro_set.id }}/archive" hx-target="#plat-archivage" hx-swap="outerHTML"{% if archive_focus == "archive" %} autofocus{% endif %}>{{ t("action.archive") }}</button>
+    {% endif %}
+  </div>
+</section>
+{% if oob %}
+<span id="plat-etat" hx-swap-oob="true">{% if macro_set.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span>
+{{ oob_announce(announce) }}
+{% include "macro_set_edit.html" %}
+{% endif %}

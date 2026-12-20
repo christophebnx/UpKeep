@@ -54,6 +54,7 @@ MENUS: tuple[Menu, ...] = (
             _link("journal", "/nutrition", "nav.journal", "/repas-texte"),
             _link("foods", "/aliments", "nav.foods"),
             _link("recipes", "/recettes", "nav.recipes"),
+            _link("sets", "/plats", "nav.macro_sets"),
             _link("plans", "/plans", "nav.plans"),
             _link("exclusions", "/exclusions", "nav.exclusions"),
         ),

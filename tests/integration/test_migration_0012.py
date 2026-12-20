@@ -33,15 +33,20 @@ def _downgrade(engine: sa.Engine, revision: str) -> None:
         migrate.command.downgrade(migrate._config(connection), revision)
 
 
+LATER = {"quick_entry": {"macro_set_id", "macro_set_count"}}
+"""Columns of revision 0013, absent after a downgrade below it: never compared here."""
+
+
 def _dump(
     engine: sa.Engine, *, without: dict[str, set[str]] | None = None
 ) -> dict[str, list[tuple[Any, ...]]]:
-    """Every row of every table, sorted, minus the `without` columns of a table."""
+    """Every row of every table, sorted, minus the `without` columns of a table (and the tables
+    and columns of later revisions)."""
     out: dict[str, list[tuple[Any, ...]]] = {}
     with engine.connect() as connection:
-        for name in sorted(set(sa.inspect(engine).get_table_names()) - {"alembic_version"}):
+        for name in sorted(set(sa.inspect(engine).get_table_names()) - {"alembic_version", "macro_set"}):
             result = connection.execute(sa.text(f'SELECT * FROM "{name}"'))
-            skip = (without or {}).get(name, set())
+            skip = (without or {}).get(name, set()) | LATER.get(name, set())
             keep = [i for i, key in enumerate(result.keys()) if key not in skip]
             out[name] = sorted(
                 (tuple(row[i] for i in keep) for row in result), key=lambda row: [str(v) for v in row]
@@ -80,7 +85,7 @@ def test_upgrade_from_0011_keeps_every_row_and_backfills_count_one(migrated_engi
     before = _dump(migrated_engine)
     old_entries = _entries_raw(migrated_engine)
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0012"
+    assert migrate.current_revision(migrated_engine) == "0013"
     assert _dump(migrated_engine, without=NEW) == before  # every other column of every table
     by_id = {row.id: row for row in _entries(migrated_engine)}
     chip = [row for row in old_entries if row.portion_id is not None]
@@ -117,7 +122,7 @@ def test_downgrade_clears_the_portion_of_a_counted_entry_and_keeps_the_grams(
 def test_downgrade_then_upgrade_on_an_empty_database(migrated_engine: sa.Engine) -> None:
     _downgrade(migrated_engine, "0011")
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0012"
+    assert migrate.current_revision(migrated_engine) == "0013"
 
 
 def _insert_entry(connection: sa.Connection, **values: Any) -> None:
@@ -243,7 +248,7 @@ def test_a_2_2_0_snapshot_restores_and_upgrades_with_the_backfill(
     assert "at revision 0011\n" in capsys.readouterr().out
     reopened = db.create_engine(restored)
     try:
-        assert migrate.current_revision(reopened) == "0012"
+        assert migrate.current_revision(reopened) == "0013"
         assert _dump(reopened, without=NEW) == before
         counts = {row.id: row.portion_count for row in _entries(reopened)}
         assert {i for i, count in counts.items() if count == 100} == had_portion

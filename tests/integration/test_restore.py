@@ -113,6 +113,7 @@ def restore(config: Path, snapshot: Path | str) -> int:
 FACT_TABLES = (
     "food_entry",
     "quick_entry",
+    "macro_set",
     "food_day",
     "body_measurement",
     "recipe_item",
@@ -255,7 +256,7 @@ def test_an_older_snapshot_is_migrated_and_keeps_its_data(
     assert restore(target, snapshot) == 0
     restored = load_settings(target).database_path
     assert capsys.readouterr().out == (
-        f"restored {snapshot} as {restored} at revision 0012\n"
+        f"restored {snapshot} as {restored} at revision 0013\n"
         f"database {restored} at revision {migrate.head_revision()}\n"
     )
     engine = db.create_engine(restored)
@@ -374,8 +375,8 @@ def _unknown_message(revision: str) -> str:
             _unknown_message("9999"),
         ),
         (
-            lambda snapshot, folder: _unknown_revision(snapshot, folder, "0013"),  # a newer snapshot
-            _unknown_message("0013"),
+            lambda snapshot, folder: _unknown_revision(snapshot, folder, "0014"),  # a newer snapshot
+            _unknown_message("0014"),
         ),
     ],
 )
@@ -513,6 +514,7 @@ def test_revision_order() -> None:
         "0010",
         "0011",
         "0012",
+        "0013",
     ]
     assert [
         migrate.revision_order(name)
@@ -530,9 +532,11 @@ def test_revision_order() -> None:
             "0011",
             "0012",
             "0013",
+            "0014",
             "x",
         )
     ] == [
+        "older",
         "older",
         "older",
         "older",
@@ -570,6 +574,6 @@ def test_a_failed_migration_leaves_the_restored_revision(
     assert restore(target, snapshot) == 1
     assert capsys.readouterr().err == (
         "upkeep: error: migration failed: disk full; "
-        "the restored database is at revision 0012; run upkeep migrate\n"
+        "the restored database is at revision 0013; run upkeep migrate\n"
     )
-    assert migrate.revision_of_file(load_settings(target).database_path) == "0012"
+    assert migrate.revision_of_file(load_settings(target).database_path) == "0013"

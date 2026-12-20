@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/macro_sets.css">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t("macro_sets.title") }}</h1>
+  <a class="button button--primary" href="/plats/nouveau">{{ t("macro_sets.new") }}</a>
+</div>
+{% if sets %}
+<ul class="rows">
+  {% for item in sets %}
+  <li>
+    <a class="row row--set" href="/plats/{{ item.id }}">
+      <span class="row__title">{{ item.name }}{% if item.archived %}<span class="tag">{{ t("tag.archived_m") }}</span>{% endif %}</span>
+      <span class="row__meta set__energy">{{ show.nutrient("energy", item.nutrients.of("energy")) }}</span>
+      {% set macros = show.set_macros(item.nutrients) %}
+      {% if macros %}<span class="row__meta set__macros">{{ macros }}</span>{% endif %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% elif not archived %}
+<div class="empty">
+  <p class="empty__title">{{ t("macro_sets.empty_title") }}</p>
+  <p class="muted">{{ t("macro_sets.empty_text") }}</p>
+  <a class="button button--primary" href="/plats/nouveau">{{ t("macro_sets.new") }}</a>
+</div>
+{% else %}
+<p class="muted">{{ t("macro_sets.empty_archived") }}</p>
+{% endif %}
+<p><a class="inline-link" href="{{ '/plats' if archived else '/plats?archives=1' }}">{{ t("macro_sets.show_active") if archived else t("macro_sets.show_archived") }}</a></p>
+{% endblock %}

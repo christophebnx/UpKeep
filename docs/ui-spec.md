@@ -3090,3 +3090,17 @@ Design reasons, wireframes at 360 and 1280 px, states, focus, string table: desi
 - **States**: empty day and empty week (muted lines, no chart), no plan (« Aucun plan pour ce jour. » and « Définir un plan »), chart load failure (message, table stays), invalid date 404. Page readable without scripts.
 - **Accessibility**: canvas `role="img"` with a summary; the table is the equivalent; no colour-only meaning (hollow style, legend, « État » column); every link and button 48 px; no horizontal scroll at 360 px.
 - **Strings**: keys `nav.macros`, `macros.*`, `plan.macros_link` (table in the design note); everything else reused.
+
+## N9 — Saved macro sets (« Plats enregistrés », `/plats`, D-350 to D-355; design note `docs/architecture/2026-12-20-n9-saved-macro-sets.md`, « UI design »)
+
+Task: log again an estimated whole dish (restaurant, takeaway) in one tap, or with a count. Items marked « default, to confirm » in the design note (name and path, live-only name uniqueness, group above the foods, 4 recent sets, scaled-total limits, link dropped on a nutrient edit) are not yet approved. No new dependency, script, colour, token or breakpoint.
+
+- **Menu**: « Plats enregistrés » third link of « Nutrition », after « Recettes ».
+- **Management** (`macro_sets.html`, `macro_set_new.html`, `macro_set.html`, `macro_set_form.html`, `macro_set_archive.html`): list of rows (name, energy, P / G / L known only), « Nouveau plat », toggle « Voir les archivés »; form « Nom » + the quick form's nutrient fields (energy required, for one dish); detail with edit form, note that past days do not change, archive / restore without confirmation; empty state « Aucun plat enregistré. » with a create button.
+- **Add panel** (`food_log_results.html`): group « Plats enregistrés » above the foods, rows with tag « Plat », the name button opening the count form and the chip « 1 × » that logs one in a single tap (two taps from the day). Empty query: 4 most recently used sets.
+- **Count form** (`food_log_set_form.html`, `GET /nutrition/{date}/plat`): « Nombre » stepper (step 0,5, start 1, shared `_quantity_fields.stepper`), result line « Soit 2 200 kcal · P 90 g · G 240 g · L 100 g » refreshed by server on each stepper tap (no script), « Ajouter », « Retour à la recherche ». Refusals `200` on the count field.
+- **Quick form** (add mode): checkbox « Enregistrer comme plat » (hint « Le libellé devient le nom du plat. »); empty or taken label refused on the label field, nothing written.
+- **Meal row**: « 2 × Pizza 4 fromages » for a count other than 1, tag « Rapide ».
+- **Strings**: `nav.macro_sets`, `macro_sets.*`, `food_log.sets_heading`, `tag_set`, `set_*`, `quick_save_set*`, `quick_counted`, `catalog.error.macro_set_*` (table in the design note).
+- **As built**: count error key `catalog.error.macro_set_count_range` « Indiquez un nombre supérieur à 0 et de {max} au plus. »; an empty label is refused with `catalog.error.macro_set_label_required`, mapped in the route (no per-field key `catalog.error.required.label`); the announcement names the meal in lowercase; the quick-form hint is `p.field__hint.choice__hint`.
+

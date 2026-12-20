@@ -27,6 +27,8 @@ from upkeep.web.navigation import MENUS, Current, current
         ("/repas-texte/4", "nutrition", "journal"),
         ("/aliments", "nutrition", "foods"),
         ("/recettes/5", "nutrition", "recipes"),
+        ("/plats", "nutrition", "sets"),
+        ("/plats/3", "nutrition", "sets"),
         ("/plans/3", "nutrition", "plans"),
         ("/exclusions", "nutrition", "exclusions"),
         ("/progression", "progress", "progress"),
@@ -78,13 +80,13 @@ def test_menus_order_labels_and_links() -> None:
     assert [m.label_key for m in MENUS] == [
         "nav.menu.sport", "nav.menu.nutrition", "nav.menu.progress", "nav.menu.config",
     ]  # fmt: skip
-    assert [len(m.links) for m in MENUS] == [4, 5, 4, 2]
+    assert [len(m.links) for m in MENUS] == [4, 6, 4, 2]
     assert [link.href for m in MENUS for link in m.links][-2:] == ["/reglages", "/reglages/aiport"]
 
 
 def test_hrefs_and_keys_are_unique_and_labels_exist() -> None:
     links = [link for m in MENUS for link in m.links]
-    assert len({link.href for link in links}) == len(links) == 15
+    assert len({link.href for link in links}) == len(links) == 16
     assert len({link.key for link in links}) == len(links)
     text = load_catalog(CATALOG).text
     for key in [m.label_key for m in MENUS] + [link.label_key for link in links]:

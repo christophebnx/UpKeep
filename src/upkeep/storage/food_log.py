@@ -153,9 +153,17 @@ def recent_food_ids(connection: sa.Connection, user_id: int, meal: str, limit: i
 
 
 def insert_quick(
-    connection: sa.Connection, user_id: int, local_date: str, draft: QuickDraft, created_at: str
+    connection: sa.Connection,
+    user_id: int,
+    local_date: str,
+    draft: QuickDraft,
+    created_at: str,
+    *,
+    macro_set_id: int | None = None,
+    count: int | None = None,
 ) -> int:
-    """Insert a quick entry and return its id."""
+    """Insert a quick entry and return its id; `macro_set_id` and `count` (hundredths) are the
+    provenance of an entry logged from a saved set (N9)."""
     result = connection.execute(
         sa.insert(quick_entry).values(
             user_id=user_id,
@@ -164,6 +172,8 @@ def insert_quick(
             label=draft.label,
             **nutrient_values(draft.nutrients),
             created_at=created_at,
+            macro_set_id=macro_set_id,
+            macro_set_count=count,
         )
     )
     return int(result.inserted_primary_key[0])
@@ -177,13 +187,17 @@ def get_quick(connection: sa.Connection, user_id: int, entry_id: int) -> sa.Row 
     return connection.execute(query).first()
 
 
-def update_quick(connection: sa.Connection, entry_id: int, draft: QuickDraft) -> None:
-    """Rewrite a quick entry's meal, label and nutrients; its date stays."""
-    connection.execute(
-        sa.update(quick_entry)
-        .where(quick_entry.c.id == entry_id)
-        .values(meal=draft.meal, label=draft.label, **nutrient_values(draft.nutrients))
-    )
+def update_quick(connection: sa.Connection, entry_id: int, draft: QuickDraft, *, keep_set: bool) -> None:
+    """Rewrite a quick entry's meal, label and nutrients; its date stays. The link to a saved
+    set is cleared (both columns) unless `keep_set` (D-353)."""
+    values: dict[str, object] = {
+        "meal": draft.meal,
+        "label": draft.label,
+        **nutrient_values(draft.nutrients),
+    }
+    if not keep_set:
+        values |= {"macro_set_id": None, "macro_set_count": None}
+    connection.execute(sa.update(quick_entry).where(quick_entry.c.id == entry_id).values(**values))
 
 
 def soft_delete_quick(connection: sa.Connection, entry_id: int, deleted_at: str) -> None:

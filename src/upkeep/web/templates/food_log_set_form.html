@@ -1,0 +1,25 @@
+{# The count form of a saved set (docs/ui-spec.md "N9 — Saved macro sets"): replaces the add
+   panel. Reads `sctx` (kind "set": `form` a SetFormView, `errors`, `prefix` = `plat-{meal}`, `meal`),
+   `local_date`. A stepper tap re-renders it with a GET (nothing written). #}
+{% from "_form_status.html" import form_status %}
+{% from "_fields.html" import field_error %}
+{% from "_quantity_fields.html" import stepper with context %}
+{% set f = sctx.form %}
+{% set errors = sctx.errors %}
+{% set prefix = sctx.prefix %}
+{% set fid = prefix ~ "-formulaire" %}
+{% set step_url = "/nutrition/" ~ local_date ~ "/plat?repas=" ~ sctx.meal ~ "&plat=" ~ f.set_id %}
+<form id="{{ fid }}" class="form entry-form" hx-post="/nutrition/{{ local_date }}/plats" hx-target="#repas-{{ sctx.meal }}" hx-swap="outerHTML" hx-disabled-elt="#{{ fid }} button">
+  {{ form_status() }}
+  <input type="hidden" name="meal" value="{{ sctx.meal }}">
+  <input type="hidden" name="macro_set_id" value="{{ f.set_id }}">
+  <h3 id="{{ fid }}-titre">{{ f.name }}</h3>
+  <p class="muted">{{ t("food_log.set_one", values=show.set_values(f.nutrients)) }}</p>
+  {{ field_error(prefix ~ "-general", errors) }}
+  {{ stepper(prefix ~ "-nombre", "count", f.count, t("food_log.set_count_label"), show.count(50), step_url, fid, prefix ~ "-confirmer", errors, t("food_log.set_count_hint")) }}
+  {% if f.result %}<p class="quantity__result">{{ t("food_log.set_result", values=show.set_values(f.result)) }}</p>{% endif %}
+  <div class="actions entry-form__actions">
+    <button class="button button--primary button--confirm" type="submit" id="{{ prefix }}-confirmer">{{ t("action.add") }}</button>
+    <button class="button" type="button" hx-get="/nutrition/{{ local_date }}/ajout?repas={{ sctx.meal }}" hx-target="#ajout-{{ sctx.meal }}" hx-swap="innerHTML">{{ t("food_log.back") }}</button>
+  </div>
+</form>
