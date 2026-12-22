@@ -472,10 +472,12 @@ def _write_response(
     announce: str | None,
     **overrides: Any,
 ) -> HTMLResponse:
-    """The first meal section, the other changed meals and the day panels out of band, `#annonce`."""
+    """The first meal section, the other changed meals and the day panels out of band, `#annonce`.
+    `meals` keeps its order, not the day's: its first meal is the section the request targets."""
     view = _view(request, local_date)
     context = _context(request, view, announce=announce, **overrides)
-    context["changed"] = [m for m in view.meals if m.key in meals]
+    by_key = {m.key: m for m in view.meals}
+    context["changed"] = [by_key[key] for key in meals]
     return render(request, "food_log_changed.html", context)
 
 
@@ -658,7 +660,7 @@ def update_quick(request: Request, entry_id: RowId, body: QuickBody) -> HTMLResp
         change = food_log.update_quick(engine, user, entry_id, body.item(), requests.today(request))
     except CatalogError as error:
         return _quick_edit_refusal(request, local_date, entry_id, error, body)
-    meals = list(dict.fromkeys([change.previous_meal, change.meal]))
+    meals = list(dict.fromkeys([change.previous_meal, change.meal]))  # the form's target first
     announce = requests.text(
         request, "food_log.quick_saved", label=_show(request).quick_label(change.name or None)
     )

@@ -354,6 +354,34 @@ def test_edit_changes_quantity_and_meal_and_refreshes_both_sections(
         )
 
 
+def _sections(html: str) -> list[tuple[str, bool]]:
+    """The meal sections of a write answer, in order: (meal key, swapped out of band)."""
+    found = re.findall(r'<section class="meal" id="repas-(\w+)"[^>]*?(hx-swap-oob="true")?>', html)
+    return [(key, bool(oob)) for key, oob in found]
+
+
+@pytest.mark.parametrize(("source", "target"), [("lunch", "breakfast"), ("lunch", "dinner")])
+def test_a_meal_move_answers_the_old_meal_first_as_the_target(
+    client: TestClient, migrated_engine: Engine, source: str, target: str
+) -> None:
+    """The edit form targets the old meal's section: the answer's first section (the main swap)
+    is the old meal, the new one comes out of band, whatever their order in the day (fix R6)."""
+    food_id, _ = lentils(migrated_engine)
+    (entry,) = food_log.add_entries(
+        migrated_engine, USER, TODAY, [EntryInput(source, food_id, grams="100")], NOW, TODAY
+    )
+    body = {"meal": target, "grams": "100", "precision": "weighed"}
+    moved = client.patch(f"/nutrition/entrees/{entry}", json=body, headers=HTMX)
+    assert moved.status_code == 200
+    assert _sections(moved.text) == [(source, False), (target, True)]
+    quick = food_log.add_quick(
+        migrated_engine, USER, TODAY, food_log.QuickInput(source, "Resto", {"energy": "500"}), NOW, TODAY
+    )
+    moved = client.patch(f"/nutrition/rapides/{quick}", json={"meal": target, "energy": "500"}, headers=HTMX)
+    assert moved.status_code == 200
+    assert _sections(moved.text) == [(source, False), (target, True)]
+
+
 def test_delete_soft_deletes_and_the_totals_drop(client: TestClient, migrated_engine: Engine) -> None:
     food_id, _ = lentils(migrated_engine)
     first, _second = food_log.add_entries(
