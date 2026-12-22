@@ -1,6 +1,6 @@
 # Roadmap
 
-# Release 2.4.0 (in progress)
+# Release 2.4.0 (done)
 
 Scope chosen by the user on 2026-12-20: keep a named set of macros for one particular thing (« pizza au resto »), next to recipes. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N9 ∥ N10 → R6** (N10 added by the user on 2026-12-20). Decision ranges: N9 D-350–D-359, N10 D-370–D-379, R6 D-360–D-369. Alembic: N9 takes `0013`; N10 needs none.
 
