@@ -108,10 +108,10 @@ def this_month(request: Request) -> HTMLResponse:
     return _month_page(request, requests.today(request).replace(day=1))
 
 
-@router.get(MONTH + "/{month_text}", response_class=HTMLResponse)
-def month(request: Request, month_text: str) -> HTMLResponse:
+@router.get(MONTH + "/{month_path}", response_class=HTMLResponse)
+def month(request: Request, month_path: str) -> HTMLResponse:
     """A month of the day log (`YYYY-MM`); anything else is a 404."""
-    first = parse_month(month_text)
+    first = parse_month(month_path)
     if first is None:
         raise HTTPException(status_code=404)
     return _month_page(request, first)

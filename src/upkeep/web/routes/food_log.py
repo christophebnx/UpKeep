@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from upkeep.domain import metrics
-from upkeep.domain.catalog import CatalogError, Problem
+from upkeep.domain.catalog import CatalogError
 from upkeep.domain.foods import nutrient_kind
 from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import MEALS
@@ -608,17 +608,6 @@ def _quick_errors(request: Request, error: CatalogError, prefix: str) -> FormErr
     return form_errors(request.app.state.catalog, error, ids, f"{prefix}-general")
 
 
-def _set_label_error(error: CatalogError) -> CatalogError:
-    """A missing label is `required` for every form; « Enregistrer comme plat » says why it is
-    needed (a per-field message would also reach the portion and menu labels)."""
-    return CatalogError(
-        [
-            Problem(p.field, "macro_set_label_required") if (p.field, p.code) == ("label", "required") else p
-            for p in error.problems
-        ]
-    )
-
-
 @router.post(BASE + "/{day_text}/rapides", response_class=HTMLResponse)
 def add_quick(request: Request, day_text: str, body: QuickBody) -> HTMLResponse:
     """Log a quick entry: the meal section, the day panels and the announcement come back; a
@@ -630,7 +619,7 @@ def add_quick(request: Request, day_text: str, body: QuickBody) -> HTMLResponse:
             engine, user, local_date, body.item(), requests.now(request), requests.today(request)
         )
     except CatalogError as error:
-        errors = _quick_errors(request, _set_label_error(error), f"rapide-{meal}")
+        errors = _quick_errors(request, error, f"rapide-{meal}")
         ctx = _quick_ctx(
             meal, None, body.nutrients(), body.label, errors=errors, save_set=checked(body.save_set)
         )

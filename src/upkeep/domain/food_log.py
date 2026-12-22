@@ -32,6 +32,7 @@ GRAMS_STEP = 10
 SERVINGS_STEP = 50
 DEFAULT_PRECISION = "estimated"
 QUICK_LABEL_MAX = 60
+SET_LABEL_REQUIRED = Problem("label", "macro_set_label_required")
 QUICK_ENERGY_MAX_KCAL = 5_000
 QUICK_MASS_MAX_MG = 500_000
 """500 g of a nutrient in one quick entry."""
@@ -228,10 +229,13 @@ def quick_draft(
     save_as_set: bool = False,
 ) -> QuickDraft:
     """Validate a quick entry form (D-232): energy required and above zero, ranges of one entry,
-    every problem at once. `save_as_set` makes the label required: it becomes the set's name."""
+    every problem at once. `save_as_set` makes the label required (`macro_set_label_required`): it
+    becomes the set's name."""
     problems: list[Problem] = []
     meal = choice_input(problems, "meal", raw_meal, MEALS)
     label = text_input(problems, "label", raw_label, QUICK_LABEL_MAX, required=save_as_set)
+    if save_as_set:  # the missing label is the set's name: say why it is needed (N9)
+        problems = [SET_LABEL_REQUIRED if (p.field, p.code) == ("label", "required") else p for p in problems]
     nutrients = whole_nutrients(problems, raw_nutrients)
     if (future := _future_problem(local_date, today)) is not None:
         problems.append(future)
