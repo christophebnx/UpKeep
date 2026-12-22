@@ -1,6 +1,6 @@
 # Install and update on the Synology NAS (LAN only)
 
-Target: Synology DS224+ on DSM 7.2, the app reachable from the home network only (D-013, D-024). No Docker, no reverse proxy, no certificate, no router port forward. Design: `docs/architecture/2026-11-03-l1b-auth-and-deployment.md` and `docs/architecture/2026-11-03-l6-operations.md` (names amended by D-090); decisions D-038, D-049, D-051, D-052, D-074, D-075. Written for `upkeep 2.3.0`, a from-scratch install: the app starts empty, you create your exercises and templates in it (D-083).
+Target: Synology DS224+ on DSM 7.2, the app reachable from the home network only (D-013, D-024). No Docker, no reverse proxy, no certificate, no router port forward. Design: `docs/architecture/2026-11-03-l1b-auth-and-deployment.md` and `docs/architecture/2026-11-03-l6-operations.md` (names amended by D-090); decisions D-038, D-049, D-051, D-052, D-074, D-075. Written for `upkeep 2.4.0`, a from-scratch install: the app starts empty, you create your exercises and templates in it (D-083).
 
 Each step ends with a **Check**: a command and the output to expect. Commands run over SSH as the dedicated user unless stated otherwise. Paths below assume the volume `/volume1`; adapt if yours differs.
 
@@ -17,7 +17,7 @@ It installs uv and Python, clones `main` into `UPKEEP_DIR`, runs `uv sync --froz
 
 - Do **not** pass `--service`: DSM has no systemd user session or launchd, so the script prints the command to register instead (`cd /volume1/upkeep/upkeep && .venv/bin/upkeep supervise --config config.yaml`). Put it in a DSM Task Scheduler boot-up task as in section 7.
 - Optional CIQUAL table: `UPKEEP_CIQUAL_FILE=<folder, XML file or .7z>` imports it after the migration (see « Import the CIQUAL table »). A `.7z` needs `7zz`, `7z`, `7za` or `bsdtar` on the NAS; otherwise extract it yourself and give the folder.
-- `--data-dir PATH` is the same as `UPKEEP_DATA_DIR`, and wins over it. The data folder must be on a local volume.
+- `--data-dir PATH` is the same as `UPKEEP_DATA_DIR`, and wins over it. Without either, the data folder is `~/upkeep-data`; a data folder that is the clone or inside it is refused (D-360, D-361). The data folder must be on a local volume.
 - Edit `config.yaml` afterwards for the LAN (`host: "0.0.0.0"`, `public_host`, section 5): the script does not.
 
 Then go on with section 7 (start at boot), 8 (firewall) and 9 (pair; skip it if you used `--pair`). The numbered sections below are what the script does, step by step; use them to check a step or to install by hand.
@@ -101,7 +101,7 @@ uv sync --frozen
 .venv/bin/upkeep migrate --config config.yaml
 ```
 
-**Check**: `upkeep 2.3.0` (or the current version), then `database /volume1/upkeep/data/upkeep.sqlite at revision 0012` (or the current head). Nothing else is printed: the database is empty (no exercise, no template). Create your exercises and templates in the app once it runs (section 9).
+**Check**: `upkeep 2.4.0` (or the current version), then `database /volume1/upkeep/data/upkeep.sqlite at revision 0013` (or the current head). Nothing else is printed: the database is empty (no exercise, no template). Create your exercises and templates in the app once it runs (section 9).
 
 ## 7. Start at boot
 
@@ -169,7 +169,7 @@ cd /volume1/upkeep/upkeep
 
 It refuses to run unless the clone is on `main` with no local changes (`config.yaml` and a gitignored data folder do not count; a data folder inside the clone that shows as local changes gets its own message, see [`mac.md`](mac.md) « Move the data folder out of the clone »; `install.sh` itself refuses a data folder inside the clone), then pulls, runs `uv sync --frozen`, migrates the database (after a backup when a revision is pending), and asks the supervisor to restart on the new code. When the pull brings nothing new it prints `already up to date; checking dependencies and database` and still runs the sync, the migration and the restart (D-052). If a step fails, it prints the step and its output, exits with code 1, and does not restart: the running server keeps its code. **Fix the cause and run `upkeep update` again**: the rerun completes the sync and the migration even though the code is already pulled, then restarts the server.
 
-From 2.0.0 to 2.1.0 the update applies two revisions, `0009` (quick entries) and `0010` (session reports), after the backup; every 2.0.0 row is kept and nothing needs re-entering (tested by `tests/integration/test_upgrade_2_0_to_2_1.py`). From 2.1.0 to 2.2.0 it applies one revision, `0011` (the `aiport_setting` table of the « aiport » settings page), after the backup; every 2.1.0 row is kept (tested by `tests/integration/test_upgrade_2_1_to_2_2.py`). The update also installs the new `python-multipart` dependency through `uv sync`. Existing `aiport:` settings and the `.env` key keep working: the page only overrides them, field by field. From 2.2.0 to 2.3.0 it applies one revision, `0012` (portion counts on day entries and recipe ingredients), after the backup; every 2.2.0 row is kept and an entry logged with a portion reads as one portion (tested by `tests/integration/test_upgrade_2_2_to_2_3.py`).
+From 2.0.0 to 2.1.0 the update applies two revisions, `0009` (quick entries) and `0010` (session reports), after the backup; every 2.0.0 row is kept and nothing needs re-entering (tested by `tests/integration/test_upgrade_2_0_to_2_1.py`). From 2.1.0 to 2.2.0 it applies one revision, `0011` (the `aiport_setting` table of the « aiport » settings page), after the backup; every 2.1.0 row is kept (tested by `tests/integration/test_upgrade_2_1_to_2_2.py`). The update also installs the new `python-multipart` dependency through `uv sync`. Existing `aiport:` settings and the `.env` key keep working: the page only overrides them, field by field. From 2.2.0 to 2.3.0 it applies one revision, `0012` (portion counts on day entries and recipe ingredients), after the backup; every 2.2.0 row is kept and an entry logged with a portion reads as one portion (tested by `tests/integration/test_upgrade_2_2_to_2_3.py`). From 2.3.0 to 2.4.0 it applies one revision, `0013` (the `macro_set` table of the saved macro sets and two nullable link columns on quick entries), after the backup; every 2.3.0 row is kept and nothing needs re-entering (tested by `tests/integration/test_upgrade_2_3_to_2_4.py`). The day log's week and month views need no revision. The data folder of an existing install is never moved: the settings file keeps its `data_dir`; only a new install defaults to `~/upkeep-data` and refuses a data folder inside the clone.
 
 **Check**: the last line is `restart requested (supervisor pid N)`; `grep 'supervisor started' /volume1/upkeep/data/logs/upkeep.log | tail -n 1` shows a fresh timestamp after an update.
 
@@ -189,7 +189,7 @@ Attribution (Licence Ouverte / Etalab 2.0), shown by the app on CIQUAL foods and
 
 ## 12. Export the data
 
-A complete copy of every stored fact (archived and deleted items included), to keep or to open in another tool. The JSON file is `format_version` 2 and holds every table of release 2.3.0 (portion counts included), the aiport settings without their key. It is not a backup: the app cannot be restored from it (section 13 restores a backup).
+A complete copy of every stored fact (archived and deleted items included), to keep or to open in another tool. The JSON file is `format_version` 2 and holds every table of release 2.4.0 (portion counts and saved macro sets included), the aiport settings without their key. It is not a backup: the app cannot be restored from it (section 13 restores a backup).
 
 - From a browser: « Réglages » (linked from « Progression ») → « Données » → « Exporter en JSON » (one lossless file) or « Exporter en CSV » (a zip with one table per kind of data, for Excel, Numbers or LibreOffice). Safari on the iPhone asks where to save the file (Files).
 - From the NAS, while the server runs:

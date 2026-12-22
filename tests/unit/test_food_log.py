@@ -484,7 +484,7 @@ def test_whole_nutrients_requires_a_positive_energy() -> None:
 def test_a_quick_draft_saved_as_a_set_needs_a_label() -> None:
     with pytest.raises(CatalogError) as refused:
         food_log.quick_draft("lunch", " ", {"energy": "850"}, local_date=TODAY, today=TODAY, save_as_set=True)
-    assert {(p.field, p.code) for p in refused.value.problems} == {("label", "required")}
+    assert {(p.field, p.code) for p in refused.value.problems} == {("label", "macro_set_label_required")}
     kept = food_log.quick_draft(
         "lunch", "Kebab", {"energy": "850"}, local_date=TODAY, today=TODAY, save_as_set=True
     )
