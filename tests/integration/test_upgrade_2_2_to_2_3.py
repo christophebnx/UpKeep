@@ -29,7 +29,7 @@ from upkeep.storage import backup, db, migrate
 from upkeep.storage import export as contents
 
 TWO_TWO_HEAD = "0011"
-TWO_THREE_HEAD = "0012"
+TWO_THREE_HEAD = "0013"
 DAY = date(2026, 11, 1)
 SETTINGS = """\
 server:
@@ -102,14 +102,14 @@ def _assert_2_2_rows_kept(before: dict[str, list[tuple[object, ...]]], path: Pat
     """Every 2.2 row is kept; 0012 appends `portion_count` (100 where a portion is stored) to
     `food_entry`, and `portion_id`, `portion_count` (NULL) to `recipe_item` (D-310)."""
     after = _rows(path)
-    assert set(after) == set(before)
+    assert set(after) == set(before) | {"macro_set"} and after["macro_set"] == []
     portion = _columns(path, "food_entry").index("portion_id")
     with_portion = [row for row in before["food_entry"] if row[portion] is not None]
     assert with_portion  # the 2.2 database holds chip entries
     for name, rows in before.items():
         if name == "food_entry":
             expected = [(*row, 100 if row[portion] is not None else None) for row in rows]
-        elif name == "recipe_item":
+        elif name in ("recipe_item", "quick_entry"):  # 0012 and 0013 append two NULL columns
             expected = [(*row, None, None) for row in rows]
         else:
             expected = rows

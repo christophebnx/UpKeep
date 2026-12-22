@@ -20,6 +20,7 @@ from sqlalchemy.engine import Engine
 
 from upkeep.domain import food_log as rules
 from upkeep.domain import foods as food_rules
+from upkeep.domain import macro_sets as set_rules
 from upkeep.domain import recipes as recipe_rules
 from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError, Problem
@@ -33,9 +34,11 @@ from upkeep.domain.timestamps import to_text
 from upkeep.domain.vocabulary import MEALS
 from upkeep.services import exclusions as exclusion_service
 from upkeep.services import foods as food_service
+from upkeep.services import macro_sets as set_service
 from upkeep.storage import db
 from upkeep.storage import food_log as queries
 from upkeep.storage import foods as food_queries
+from upkeep.storage import macro_sets as set_queries
 
 RECENT_LIMIT = 8
 DEFAULT_GRAMS = "100"
@@ -82,6 +85,8 @@ class QuickInput:
     meal: str | None
     label: str | None
     nutrients: Mapping[str, str | None]
+    save_as_set: bool = False
+    """N9: also keep the entry as a saved set named by the label (add only)."""
 
 
 @dataclass(frozen=True)
@@ -93,6 +98,9 @@ class QuickEntryView:
     label: str | None
     nutrients: Nutrients
     amounts: Amounts
+    macro_set_id: int | None = None
+    count: int | None = None
+    """Hundredths of the saved set this entry was logged from, while its nutrients are unchanged."""
 
 
 @dataclass(frozen=True)
@@ -245,7 +253,13 @@ def _entry_views(
 def _quick_view(row: sa.Row) -> QuickEntryView:
     nutrients = food_queries.nutrients_of(row)
     return QuickEntryView(
-        row.id, row.meal, row.label, nutrients, food_rules.amounts(rules.quick_parts(nutrients))
+        row.id,
+        row.meal,
+        row.label,
+        nutrients,
+        food_rules.amounts(rules.quick_parts(nutrients)),
+        row.macro_set_id,
+        row.macro_set_count,
     )
 
 
@@ -472,9 +486,26 @@ def add_quick(
     engine: Engine, user_id: int, local_date: date, item: QuickInput, now: datetime, today: date
 ) -> int:
     """Log a meal by its overall nutrients (energy required, D-232); returns the new id."""
-    draft = rules.quick_draft(item.meal, item.label, item.nutrients, local_date=local_date, today=today)
+    draft = rules.quick_draft(
+        item.meal,
+        item.label,
+        item.nutrients,
+        local_date=local_date,
+        today=today,
+        save_as_set=item.save_as_set,
+    )
     with engine.begin() as connection:
-        return queries.insert_quick(connection, user_id, local_date.isoformat(), draft, to_text(now))
+        key, stamp = local_date.isoformat(), to_text(now)
+        if not item.save_as_set:
+            return queries.insert_quick(connection, user_id, key, draft, stamp)
+        assert draft.label is not None
+        set_rules.check_set_name(draft.label, set_queries.live_names(connection, user_id), field="label")
+        set_id = set_service.create_in(
+            connection, user_id, set_rules.MacroSetDraft(draft.label, draft.nutrients), stamp
+        )
+        return queries.insert_quick(
+            connection, user_id, key, draft, stamp, macro_set_id=set_id, count=set_rules.COUNT_ONE
+        )
 
 
 def update_quick(engine: Engine, user_id: int, entry_id: int, item: QuickInput, today: date) -> EntryChange:
@@ -483,8 +514,73 @@ def update_quick(engine: Engine, user_id: int, entry_id: int, item: QuickInput, 
     draft = rules.quick_edit_draft(item.meal, item.label, item.nutrients, today=today)
     with engine.begin() as connection:
         row = _quick_stored(connection, user_id, entry_id)
-        queries.update_quick(connection, entry_id, draft)
+        keep = rules.keeps_set_link(food_queries.nutrients_of(row), draft.nutrients)
+        queries.update_quick(connection, entry_id, draft, keep_set=keep)
     return _quick_change(row, draft.meal, draft.label)
+
+
+def log_set(
+    engine: Engine,
+    user_id: int,
+    local_date: date,
+    set_id: int,
+    raw_meal: str | None,
+    raw_count: str | None,
+    now: datetime,
+    today: date,
+) -> EntryChange:
+    """Log a saved set `raw_count` times as one quick entry whose nutrients are the set's scaled
+    once and stored as facts (D-351); the set is linked for display and the recent order."""
+    with engine.begin() as connection:
+        row = set_service.stored(connection, user_id, set_id)
+        set_rules.check_live(row.archived_at is not None)
+        log = set_rules.set_log(
+            raw_meal,
+            raw_count,
+            name=row.name,
+            nutrients=food_queries.nutrients_of(row),
+            local_date=local_date,
+            today=today,
+        )
+        draft = rules.QuickDraft(log.meal, log.label, log.nutrients)
+        entry_id = queries.insert_quick(
+            connection,
+            user_id,
+            local_date.isoformat(),
+            draft,
+            to_text(now),
+            macro_set_id=set_id,
+            count=log.count,
+        )
+    return EntryChange(entry_id, local_date, log.meal, log.meal, log.label)
+
+
+@dataclass(frozen=True)
+class SetFormView:
+    """The count form of a saved set: its nutrients for one item, the count text and what it
+    gives (None when the count is unreadable)."""
+
+    set_id: int
+    name: str
+    nutrients: Nutrients
+    count: str
+    result: Nutrients | None
+    meal: str | None
+
+
+def set_form(
+    engine: Engine, user_id: int, set_id: int, raw_count: str | None, step: str | None, meal: str | None
+) -> SetFormView:
+    """The count form after a stepper tap (no write); an archived set is never offered."""
+    with db.read_transaction(engine) as connection:
+        row = set_service.stored(connection, user_id, set_id)
+    if row.archived_at is not None:
+        raise NotFoundError(f"no macro set {set_id}")
+    count = rules.step_texts(None, None, step, raw_count or "1")["count"] or ""
+    nutrients = food_queries.nutrients_of(row)
+    parsed = food_rules.count_input([], count)
+    result = None if parsed is None else set_rules.scaled(nutrients, parsed)
+    return SetFormView(set_id, row.name, nutrients, count, result, meal)
 
 
 def delete_quick(engine: Engine, user_id: int, entry_id: int, now: datetime) -> EntryChange:

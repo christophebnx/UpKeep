@@ -1,0 +1,54 @@
+{# Day log, one month (docs/ui-spec.md "N10 — Journal semaine et mois"): a calendar grid of the
+   energy eaten each day, the total and daily average. Context: month (MacrosMonth), month_key, heads (Monday to Sunday dates),
+   anchor, today, is_this_month, summary, any_data, macros_monday. #}
+{% extends "base.html" %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/session.css"><link rel="stylesheet" href="/static/css/pages/food_log.css"><link rel="stylesheet" href="/static/css/pages/macros.css">{% endblock %}
+{% block content %}
+<div class="period-page">
+<h1>{{ t("food_log.title") }}</h1>
+{% include "_food_log_switch.html" %}
+<p class="day-title">{{ show.month(month_key) }}</p>
+<nav class="week-nav" aria-label="{{ t('food_log.month_nav') }}">
+  {% if month.previous_month %}<a class="button" href="/nutrition/mois/{{ show.month_path_text(month.previous_month) }}"><span aria-hidden="true">‹</span> {{ t("food_log.prev_month") }}</a>{% endif %}
+  {% if is_this_month %}
+  <span class="day-nav__today" aria-current="page">{{ t("food_log.this_month") }}</span>
+  {% else %}
+  <a class="button" href="/nutrition/mois">{{ t("food_log.this_month") }}</a>
+  {% endif %}
+  {% if month.next_month %}<a class="button" href="/nutrition/mois/{{ show.month_path_text(month.next_month) }}">{{ t("food_log.next_month") }} <span aria-hidden="true">›</span></a>{% endif %}
+</nav>
+<table class="month-grid">
+  <caption class="visually-hidden">{{ t("food_log.month_caption", month=show.month(month_key)) }}</caption>
+  <thead><tr>
+    {% for head in heads %}<th scope="col">{{ show.weekday(head.isoformat()) }}</th>{% endfor %}
+  </tr></thead>
+  <tbody>
+    {% for row in month.weeks %}
+    <tr>
+      {% for day in row %}
+      {% if day is none %}
+      <td class="month-grid__blank"></td>
+      {% else %}
+      {% set state = show.period_state(day) %}
+      <td><a class="month-cell month-cell--{{ state }}" href="/nutrition/{{ day.local_date.isoformat() }}"{% if day.local_date == today %} aria-current="date"{% endif %}>
+        <span class="month-cell__day" aria-hidden="true">{{ day.local_date.day }}</span>
+        <span class="month-cell__energy" aria-hidden="true">{% if day.eaten is none %}—{% else %}{% if "energy" in day.eaten.incomplete %}{{ t("food_log.month_partial_mark") }}{% endif %}{{ show.number(day.eaten.values["energy"]) }}{% endif %}</span>
+        <span class="month-cell__mark" aria-hidden="true">{{ show.month_mark(day) }}</span>
+        <span class="visually-hidden">{{ show.month_cell(day) }}</span>
+      </a></td>
+      {% endif %}
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p class="muted">{{ show.month_legend() }}</p>
+{% if any_data %}
+{% include "_food_log_period_summary.html" %}
+{% else %}
+<p class="muted">{{ t("food_log.month_nothing") }}</p>
+{% endif %}
+<p><a class="button" href="/macros/semaine/{{ macros_monday.isoformat() }}">{{ t("plan.macros_link") }}</a></p>
+</div>
+{% endblock %}

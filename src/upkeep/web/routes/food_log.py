@@ -20,7 +20,7 @@ from upkeep.domain.catalog import CatalogError
 from upkeep.domain.foods import nutrient_kind
 from upkeep.domain.timestamps import parse_day
 from upkeep.domain.vocabulary import MEALS
-from upkeep.services import food_log, nutrition_days
+from upkeep.services import food_log, macro_sets, nutrition_days
 from upkeep.services.food_log import (
     DayView,
     EntryChange,
@@ -28,6 +28,7 @@ from upkeep.services.food_log import (
     EntryInput,
     QuickEntryView,
     QuickInput,
+    SetFormView,
 )
 from upkeep.services.nutrition_plans import DayPlanView
 from upkeep.web import requests
@@ -37,6 +38,7 @@ from upkeep.web.forms import (
     NO_ERRORS,
     FormErrors,
     RowId,
+    checked,
     form_errors,
     nutrient_body,
     row_id,
@@ -125,6 +127,7 @@ class QuickBase(BaseModel):
 
     meal: str | None = Field(default=None, max_length=TEXT_MAX)
     label: str | None = Field(default=None, max_length=TEXT_MAX)
+    save_set: str | None = Field(default=None, max_length=TEXT_MAX)
 
     def nutrients(self) -> dict[str, str | None]:
         """The typed nutrient texts by key (also shown again after a refusal)."""
@@ -132,7 +135,7 @@ class QuickBase(BaseModel):
 
     def item(self) -> QuickInput:
         """The service input."""
-        return QuickInput(self.meal, self.label, self.nutrients())
+        return QuickInput(self.meal, self.label, self.nutrients(), save_as_set=checked(self.save_set))
 
 
 QuickBody = nutrient_body("QuickBody", QuickBase, TEXT_MAX)
@@ -212,8 +215,10 @@ def _day_response(request: Request, local_date: date, meal: str | None) -> HTMLR
 
 
 def _panel_ctx(request: Request, meal: str, query: str, slot: str | None = None) -> dict[str, Any]:
-    found = food_log.search_foods(requests.engine(request), device_user(request), query, meal)
-    return {"kind": "panel", "meal": meal, "foods": found, "q": query, "slot": slot}
+    engine, user = requests.engine(request), device_user(request)
+    found = food_log.search_foods(engine, user, query, meal)
+    sets = macro_sets.loggable(engine, user, query)
+    return {"kind": "panel", "meal": meal, "foods": found, "sets": sets, "q": query, "slot": slot}
 
 
 def _meal_context(request: Request, local_date: date, meal: str, **overrides: Any) -> dict[str, Any]:
@@ -319,6 +324,7 @@ def _quick_ctx(
     label: str | None,
     form_meal: str | None = None,
     errors: FormErrors = NO_ERRORS,
+    save_set: bool = False,
 ) -> dict[str, Any]:
     prefix = f"rapide-{entry_id}" if entry_id else f"rapide-{meal}"
     more_open = any(texts.get(key) or errors.get(f"{prefix}-{QUICK_FIELDS[key]}") for key in QUICK_OTHERS)
@@ -334,6 +340,7 @@ def _quick_ctx(
         "ids": QUICK_FIELDS,
         "others": QUICK_OTHERS,
         "more_open": more_open,
+        "save_set": save_set,
     }
 
 
@@ -361,6 +368,100 @@ def quick_form(
     return render(request, "food_log_quick_form.html", context)
 
 
+# --- the saved set count form (N9)
+
+SET_FIELDS = {"count": "nombre", "date": "general"}  # problem field -> id suffix (prefix `plat-{meal}`)
+
+
+def _set_ctx(form: SetFormView, meal: str, errors: FormErrors = NO_ERRORS) -> dict[str, Any]:
+    return {"kind": "set", "meal": meal, "form": form, "errors": errors, "prefix": f"plat-{meal}"}
+
+
+@router.get(BASE + "/{day_text}/plat", response_class=HTMLResponse)
+def set_form(
+    request: Request,
+    day_text: str,
+    repas: str | None = None,
+    plat: int | None = None,
+    count: str | None = None,
+    pas: str | None = None,
+) -> Response:
+    """The count form of a saved set, re-rendered for a stepper tap (`pas`); nothing is written. A
+    navigation gets the day page with the add panel open."""
+    local_date, meal = _day(day_text), _meal(repas)
+    if "hx-request" not in request.headers:
+        target = f"{BASE}/{local_date.isoformat()}?repas={meal}#repas-{meal}"
+        return RedirectResponse(target, status_code=303)
+    if plat is None:
+        raise HTTPException(status_code=404)
+    form = food_log.set_form(requests.engine(request), device_user(request), row_id(plat), count, pas, meal)
+    context = _context(
+        request, _view(request, local_date), sctx=_set_ctx(form, meal), focus=tapped_control(pas, None)
+    )
+    return render(request, "food_log_set_form.html", context)
+
+
+class SetLogBody(BaseModel):
+    """A saved set logged: the meal, the set and the count text (the chip sends « 1 »)."""
+
+    meal: str | None = Field(default=None, max_length=TEXT_MAX)
+    macro_set_id: int | None = None
+    count: str | None = Field(default=None, max_length=TEXT_MAX)
+
+
+def _set_refusal(
+    request: Request, local_date: date, meal: str, error: CatalogError, body: SetLogBody, set_id: int
+) -> HTMLResponse:
+    """A refused set: the count form with the message on the count field; an archived set (a
+    stale panel) gives the add panel with the message in its slot."""
+    prefix = f"plat-{meal}"
+    ids = {name: f"{prefix}-{suffix}" for name, suffix in SET_FIELDS.items()}
+    errors = form_errors(request.app.state.catalog, error, ids, f"{prefix}-general")
+    if any(problem.code == "macro_set_archived" for problem in error.problems):
+        ctx = _panel_ctx(request, meal, "", slot=errors.first_message)
+    else:
+        form = food_log.set_form(
+            requests.engine(request), device_user(request), set_id, body.count, None, meal
+        )
+        ctx = _set_ctx(form, meal, errors)
+    return _write_response(request, local_date, [meal], errors.first_message, add_meal=meal, add_ctx=ctx)
+
+
+@router.post(BASE + "/{day_text}/plats", response_class=HTMLResponse)
+def log_set(request: Request, day_text: str, body: SetLogBody) -> HTMLResponse:
+    """Log a saved set as a quick entry: the meal section, the day panels and the announcement
+    come back; a refusal re-renders the count form (or the panel for an archived set)."""
+    local_date, meal = _day(day_text), _meal(body.meal)
+    if body.macro_set_id is None:
+        raise HTTPException(status_code=404)
+    set_id = row_id(body.macro_set_id)
+    engine, user = requests.engine(request), device_user(request)
+    try:
+        change = food_log.log_set(
+            engine,
+            user,
+            local_date,
+            set_id,
+            meal,
+            body.count,
+            requests.now(request),
+            requests.today(request),
+        )
+    except CatalogError as error:
+        return _set_refusal(request, local_date, meal, error, body, set_id)
+    view = _view(request, local_date)
+    entry = next(q for m in view.meals for q in m.quick_entries if q.id == change.entry_id)
+    show = _show(request)
+    announce = requests.text(
+        request,
+        "food_log.set_added",
+        label=show.quick_label(entry.label, entry.count),
+        energy=show.energy_of(entry.amounts),
+        meal=show.meal(meal).lower(),
+    )
+    return _write_response(request, local_date, [meal], announce, focus=f"ajout-{meal}")
+
+
 # --- writes
 
 
@@ -371,10 +472,12 @@ def _write_response(
     announce: str | None,
     **overrides: Any,
 ) -> HTMLResponse:
-    """The first meal section, the other changed meals and the day panels out of band, `#annonce`."""
+    """The first meal section, the other changed meals and the day panels out of band, `#annonce`.
+    `meals` keeps its order, not the day's: its first meal is the section the request targets."""
     view = _view(request, local_date)
     context = _context(request, view, announce=announce, **overrides)
-    context["changed"] = [m for m in view.meals if m.key in meals]
+    by_key = {m.key: m for m in view.meals}
+    context["changed"] = [by_key[key] for key in meals]
     return render(request, "food_log_changed.html", context)
 
 
@@ -519,7 +622,9 @@ def add_quick(request: Request, day_text: str, body: QuickBody) -> HTMLResponse:
         )
     except CatalogError as error:
         errors = _quick_errors(request, error, f"rapide-{meal}")
-        ctx = _quick_ctx(meal, None, body.nutrients(), body.label, errors=errors)
+        ctx = _quick_ctx(
+            meal, None, body.nutrients(), body.label, errors=errors, save_set=checked(body.save_set)
+        )
         return _write_response(request, local_date, [meal], errors.first_message, add_meal=meal, add_ctx=ctx)
     view = _view(request, local_date)
     entry = next(q for m in view.meals for q in m.quick_entries if q.id == new_id)
@@ -544,7 +649,7 @@ def update_quick(request: Request, entry_id: RowId, body: QuickBody) -> HTMLResp
         change = food_log.update_quick(engine, user, entry_id, body.item(), requests.today(request))
     except CatalogError as error:
         return _quick_edit_refusal(request, local_date, entry_id, error, body)
-    meals = list(dict.fromkeys([change.previous_meal, change.meal]))
+    meals = list(dict.fromkeys([change.previous_meal, change.meal]))  # the form's target first
     announce = requests.text(
         request, "food_log.quick_saved", label=_show(request).quick_label(change.name or None)
     )

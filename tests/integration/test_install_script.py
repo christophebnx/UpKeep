@@ -126,9 +126,9 @@ def test_data_dir_from_the_environment_and_the_flag_wins(box: Sandbox) -> None:
     assert 'data_dir: "/srv/flag"' in _settings(box).read_text()
 
 
-def test_the_default_data_dir_is_upkeep_in_home(box: Sandbox) -> None:
+def test_the_default_data_dir_is_upkeep_data_in_home(box: Sandbox) -> None:
     assert box.run().returncode == 0
-    assert f'data_dir: "{box.home}/Upkeep"' in _settings(box).read_text()
+    assert f'data_dir: "{box.home}/upkeep-data"' in _settings(box).read_text()
 
 
 @pytest.mark.parametrize(
@@ -142,6 +142,184 @@ def test_invalid_data_dir_is_refused_before_anything_is_written(box: Sandbox, ba
     assert "install.sh: error:" in done.stderr
     assert box.calls == []
     assert not _settings(box).exists()
+    assert box.snapshot() == before
+
+
+# --- data folder out of the clone (R6, D-360, D-361)
+
+
+def _refused(box: Sandbox, data: str) -> subprocess.CompletedProcess[str]:
+    before = box.snapshot()
+    done = box.run("--data-dir", data)
+    assert done.returncode == 1, done.stdout
+    assert "is the clone folder" in done.stderr
+    assert box.calls == []
+    assert box.snapshot() == before
+    assert not _settings(box).exists()
+    return done
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "",
+        "/",
+        "//",
+        "/data",
+        "/data/",
+        "/a/b/c",
+        "/.",
+        "/./data",
+        "/../clone",
+        "/../clone/data",
+        "/nothing/../data",
+        "/a/b/../..",
+    ],
+)
+def test_a_data_folder_equal_to_or_inside_the_clone_is_refused(box: Sandbox, suffix: str) -> None:
+    done = _refused(box, f"{box.clone}{suffix}")
+    assert str(box.clone) in done.stderr
+
+
+@pytest.mark.parametrize("name", ["CLONE", "Clone", "CLONE/sub", "cLoNe/Data/"])
+def test_a_data_folder_differing_only_by_case_is_refused(box: Sandbox, name: str) -> None:
+    done = _refused(box, f"{box.root}/{name}")
+    assert "differing only by case" in done.stderr
+    assert "--data-dir" in done.stderr
+
+
+def test_a_dotdot_path_resolving_into_the_clone_is_refused(box: Sandbox) -> None:
+    (box.root / "other").mkdir()
+    _refused(box, f"{box.root}/other/../clone/data")
+    _refused(box, f"{box.root}/nonexistent/../clone")
+
+
+def test_a_symlink_to_the_clone_is_refused(box: Sandbox) -> None:
+    link = box.root / "link"
+    link.symlink_to(box.clone)
+    _refused(box, str(link))
+    _refused(box, f"{link}/data")
+    _refused(box, f"{link}/")
+
+
+def test_a_symlink_inside_the_clone_pointing_out_is_accepted(box: Sandbox) -> None:
+    outside = box.root / "outside"
+    outside.mkdir()
+    (box.clone / "ext").symlink_to(outside)
+    assert box.run("--data-dir", str(box.clone / "ext")).returncode == 0
+
+
+@pytest.mark.parametrize("name", ["clone-data", "clone2", "clone.d", "cloneX/data"])
+def test_a_folder_sharing_only_a_prefix_with_the_clone_is_accepted(box: Sandbox, name: str) -> None:
+    done = box.run("--data-dir", f"{box.root}/{name}")
+    assert done.returncode == 0, done.stderr
+    assert f'data_dir: "{box.root}/{name}"' in _settings(box).read_text()
+
+
+def test_the_parent_of_the_clone_is_accepted(box: Sandbox) -> None:
+    assert box.run("--data-dir", str(box.root)).returncode == 0
+
+
+def test_an_existing_settings_file_skips_the_data_folder_check(box: Sandbox) -> None:
+    mine = b'storage:\n  data_dir: "/mine"\n'
+    _settings(box).write_bytes(mine)
+    done = box.run("--data-dir", str(box.clone / "data"))
+    assert done.returncode == 0, done.stderr
+    assert _settings(box).read_bytes() == mine
+    assert "ignored" in done.stdout
+    done = box.run("--data-dir", str(box.clone), env={"UPKEEP_DATA_DIR": str(box.clone)})
+    assert done.returncode == 0
+
+
+def test_the_environment_variable_is_checked_like_the_flag(box: Sandbox) -> None:
+    done = box.run(env={"UPKEEP_DATA_DIR": f"{box.clone}/data"})
+    assert done.returncode == 1
+    assert "is the clone folder" in done.stderr
+    assert box.calls == []
+
+
+def test_the_default_data_folder_is_accepted_beside_the_clone(box: Sandbox) -> None:
+    assert box.run().returncode == 0
+    assert f'data_dir: "{box.home}/upkeep-data"' in _settings(box).read_text()
+
+
+def test_a_home_clone_refuses_the_mixed_case_default_of_old_versions(box: Sandbox) -> None:
+    """The bug: clone ~/upkeep, data folder ~/Upkeep (one folder on a case-insensitive disk)."""
+    clone = box.home / "upkeep"
+    shutil.move(str(box.clone), clone)
+    before = {p: p.read_bytes() for p in clone.iterdir()}
+    done = subprocess.run(
+        ["bash", str(clone / "install.sh"), "--data-dir", str(box.home / "Upkeep")],
+        env=box.env,
+        cwd=box.root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1
+    assert str(box.home / "Upkeep") in done.stderr
+    assert str(clone) in done.stderr
+    assert box.calls == []
+    assert before == {p: p.read_bytes() for p in clone.iterdir()}
+
+
+@pytest.mark.parametrize("data", ["", "/", "/Sub", "/sub/deeper"])
+def test_the_clone_from_curl_path_refuses_a_data_folder_in_the_target(box: Sandbox, data: str) -> None:
+    target = box.home / "upkeep"
+    before = box.snapshot()
+    done = box.run(
+        "--data-dir",
+        f"{box.home}/Upkeep{data}",
+        env={"UPKEEP_DIR": str(target)},
+        stdin=(box.clone / "install.sh").read_text(),
+    )
+    assert done.returncode == 1, done.stdout
+    assert "is the clone folder" in done.stderr
+    assert box.calls == []  # no git clone, no uv
+    assert not target.exists()
+    assert box.snapshot() == before
+
+
+def test_the_clone_from_curl_path_accepts_a_neighbour_data_folder(box: Sandbox) -> None:
+    target = box.home / "upkeep"
+    done = box.run(
+        "--data-dir",
+        f"{box.home}/upkeep-data",
+        env={"UPKEEP_DIR": str(target)},
+        stdin=(box.clone / "install.sh").read_text(),
+    )
+    assert "is the clone folder" not in done.stderr
+    assert any(c.startswith("git clone") and c.endswith(str(target)) for c in box.calls)  # stub git
+
+
+@pytest.mark.parametrize("target", ["upkeep", "~/upkeep"])
+def test_a_relative_target_does_not_hang_and_is_checked(box: Sandbox, target: str) -> None:
+    # no "/" in the path (or a quoted, unexpanded "~"): resolved against the current folder
+    done = box.run(
+        "--data-dir",
+        f"{box.root}/{target.upper()}/data",
+        env={"UPKEEP_DIR": target},
+        stdin=(box.clone / "install.sh").read_text(),
+    )
+    assert done.returncode == 1, done.stdout
+    assert "is the clone folder" in done.stderr
+    assert box.calls == []
+
+
+def test_an_existing_folder_that_is_not_a_clone_is_refused_before_any_write(box: Sandbox) -> None:
+    target = box.home / "upkeep"
+    target.mkdir()
+    (target / "notes.txt").write_text("mine")
+    before = box.snapshot()
+    done = box.run(
+        "--data-dir",
+        str(box.home / "upkeep-data"),
+        env={"UPKEEP_DIR": str(target)},
+        stdin=(box.clone / "install.sh").read_text(),
+    )
+    assert done.returncode == 1
+    assert "exists and is not a clone" in done.stderr
+    assert box.calls == []
     assert box.snapshot() == before
 
 

@@ -5,11 +5,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from upkeep.domain import units
 from upkeep.domain.catalog import CatalogError, Problem, choice_input, date_input, raise_if, unit_input
 from upkeep.domain.indicators import MAX_ESTIMATION_REPS, RM_FORMULAS, STRENGTH
 from upkeep.domain.text import is_digits
+from upkeep.domain.timestamps import month_text
 
 RM_NOT_STRENGTH = "rm_not_strength"
 
@@ -71,8 +73,8 @@ def formula_draft(raw: str | None) -> str:
 
 
 def month_key(local_date: str) -> str:
-    """The month of a local date, `YYYY-MM` (history grouping)."""
-    return local_date[:7]
+    """The month of a local ISO date, `YYYY-MM` (history grouping), through `timestamps.month_text`."""
+    return month_text(date.fromisoformat(local_date))
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ from upkeep.domain.errors import DomainError
 
 TEXT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
+_ISO_MONTH = re.compile(r"\d{4}-\d{2}", re.ASCII)
 
 
 class TimestampError(DomainError):
@@ -39,5 +40,20 @@ def parse_day(text: str) -> date | None:
         return None
     try:
         return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def month_text(day: date) -> str:
+    """The local `YYYY-MM` text of the month of `day` (zero-padded year); inverse of `parse_month`."""
+    return f"{day.year:04d}-{day.month:02d}"
+
+
+def parse_month(text: str) -> date | None:
+    """The first day of local `YYYY-MM` text (ASCII digits, month 01 to 12, year from 0001), else None."""
+    if not _ISO_MONTH.fullmatch(text):
+        return None
+    try:
+        return date.fromisoformat(f"{text}-01")
     except ValueError:
         return None

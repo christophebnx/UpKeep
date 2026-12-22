@@ -4,6 +4,20 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-22
+
+### Added
+
+- Saved macro sets (N9, `docs/architecture/2026-12-20-n9-saved-macro-sets.md`, D-350 to D-355): a « Plats enregistrés » page (`/plats`, third link of « Nutrition ») to keep an estimated whole dish (energy required, protein, carbohydrate, fat optional), edit, archive and restore it. In the day's add panel the sets appear above the foods (tag « Plat », chip « 1 × » logs one in a tap, or a count form with step 0,5); logging creates a quick entry with the set's values times the count, so editing a set never changes past days. The quick form can save its entry as a set (« Enregistrer comme plat »). Migration `0013` adds the `macro_set` table; export gains it (`format_version` stays 2, `schema_revision` `0013`). Shared code: `foods.count_input`, `foods.within`, `foods.counted`, `food_log.whole_nutrients`.
+
+- Day log by day, week and month (N10, `docs/architecture/2026-12-20-n10-day-log-periods.md`, D-370 to D-376): a « Jour · Semaine · Mois » switch under the h1 of the day log. `/nutrition/semaine[/{date}]` lists the seven days (energy against the target, protein, carbohydrate and fat, state) and `/nutrition/mois[/{YYYY-MM}]` is a calendar grid (energy and state per day, 48 px cells at 360 px); both link each day to its day view and to « Macros », and show the total and daily average of the four macros over the counted days (same totals as the Macros week). Read only; no migration, no export change. Code: `domain/macros.week_total` becomes `period_total` (plus `daily_average`, `month_of`, `month_weeks`, `period_anchor`, `week_fits`), `domain/timestamps.parse_month`, `services/macros.month_macros`, router `web/routes/food_log_periods`. Test: `tests/integration/test_food_log_periods_performance.py`.
+
+### Fixed
+
+- Moving a day-log entry to an earlier meal (R6): in « Nutrition », changing the « Repas » of an entry or a quick entry to a meal above it (« Déjeuner » → « Petit-déjeuner ») removed it from the old meal but showed it in the new one only after a reload. The answer listed the changed meals in day order while the edit form targets the old meal's section; it now keeps the old meal first (`web/routes/food_log._write_response`).
+- Release checks (R6, `docs/architecture/2026-12-22-audit-2.4.0.md`): whole-tree audit and its fixes (one `YYYY-MM` writer, the « Enregistrer comme plat » label message decided in the domain, decision back-pointers; no visible change); upgrade from 2.3.0 tested (`tests/integration/test_upgrade_2_3_to_2_4.py`); deployment guides written for 2.4.0 (head 0013).
+- Data folder inside the clone (R6, `docs/architecture/2026-12-20-r6-data-folder-out-of-clone.md`, D-360 to D-364): `install.sh` now defaults the data folder to `~/upkeep-data` (it was `~/Upkeep`, the same folder as the clone `~/upkeep` on a case-insensitive Mac) and refuses, before writing anything, a data folder that is the clone or inside it (an existing `config.yaml` skips the check). `upkeep update` names the cause when the only local changes are untracked data files inside the data folder, instead of the generic refusal. New guide section « Move the data folder out of the clone » in `docs/deployment/mac.md`, linked from the NAS and Jelastic guides. Existing installs keep working; nothing is moved automatically.
+
 ## [2.3.0] - 2026-12-19
 
 - Release checks (R5, `docs/architecture/2026-12-19-audit-2.3.0.md`, D-320, D-321): whole-tree audit and its fixes. The day view's energy and plan panels read the one judged-day composition shared with « Macros » and the goals (`services/nutrition_days`, D-320; no visible change); on a goal page, the « Bilan énergétique » chart is drawn again right after a status change instead of after a reload (D-321); upgrade from 2.2.0 tested (`tests/integration/test_upgrade_2_2_to_2_3.py`); deployment guides written for 2.3.0 (head 0012).

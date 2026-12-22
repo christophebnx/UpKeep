@@ -31,7 +31,9 @@ ROW = {"user_id": USER, "updated_at": "2026-12-19T10:00:00Z"}
 
 
 def _counts(engine: Engine) -> dict[str, int]:
-    names = sorted(set(sa.inspect(engine).get_table_names()) - {"alembic_version", "aiport_setting"})
+    names = sorted(
+        set(sa.inspect(engine).get_table_names()) - {"alembic_version", "aiport_setting", "macro_set"}
+    )
     with engine.connect() as connection:
         return {
             name: connection.execute(sa.text(f'SELECT COUNT(*) FROM "{name}"')).scalar_one() for name in names
@@ -51,7 +53,7 @@ def test_upgrade_from_0010_keeps_every_row_and_creates_an_empty_table(migrated_e
     before = _counts(migrated_engine)
     assert before["raw_input"] and before["exercise"] and before["food"]
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0012"
+    assert migrate.current_revision(migrated_engine) == "0013"
     assert _counts(migrated_engine) == before
     with migrated_engine.connect() as connection:
         assert connection.execute(sa.select(sa.func.count()).select_from(schema.aiport_setting)).scalar() == 0
@@ -120,7 +122,7 @@ def test_a_2_1_0_snapshot_restores_and_upgrades(
     assert cli.main(["restore", str(snapshot), "--config", str(config)]) == 0
     restored = load_settings(config).database_path
     out = capsys.readouterr().out
-    assert "at revision 0010\n" in out and f"database {restored} at revision 0012" in out
+    assert "at revision 0010\n" in out and f"database {restored} at revision 0013" in out
     reopened = db.create_engine(restored)
     try:
         assert _counts(reopened) == before

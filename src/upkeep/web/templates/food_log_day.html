@@ -3,6 +3,7 @@
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/session.css"><link rel="stylesheet" href="/static/css/pages/food_log.css">{% endblock %}
 {% block content %}
 <h1>{{ t("food_log.title") }}</h1>
+{% set switch_current = "day" %}{% set anchor = view.date %}{% include "_food_log_switch.html" %}
 <div class="day-layout">
   <div class="day-head">
     <h2 class="day-title">{{ show.day_title(view.date) }}{% if view.is_today %} <span class="tag">{{ t("food_log.today") }}</span>{% endif %}</h2>

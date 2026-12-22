@@ -25,10 +25,12 @@ from upkeep.web.routes import (
     exclusions,
     exercises,
     food_log,
+    food_log_periods,
     foods,
     goals,
     history,
     home,
+    macro_sets,
     macros,
     meal_text,
     nutrition_plans,
@@ -91,6 +93,7 @@ def create_app(
     app.include_router(exercises.router)
     app.include_router(foods.router)
     app.include_router(recipes.router)
+    app.include_router(food_log_periods.router)  # before food_log: /nutrition/semaine and /mois (D-370)
     app.include_router(food_log.router)
     app.include_router(meal_text.router)
     app.include_router(session_text.router)
@@ -106,6 +109,7 @@ def create_app(
     app.include_router(goals.router)
     app.include_router(body.router)
     app.include_router(macros.router)
+    app.include_router(macro_sets.router)
     # Starlette: the last middleware added is the outermost
     app.add_middleware(DeviceAuthMiddleware, engine=engine, clock=clock, https=settings.server.https)
     errors.install(app)

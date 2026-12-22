@@ -1,0 +1,23 @@
+/* Saved macro sets (docs/ui-spec.md, N9): tokens only; the quick form and food values rules are
+   shared (food_log.css, foods.css). */
+.row--set .set__energy {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 40rem) {
+  .row--set {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    align-items: baseline;
+  }
+
+  .row--set .set__energy {
+    text-align: right;
+  }
+}
+
+.set-layout,
+.set-form {
+  max-width: var(--text-max);
+}

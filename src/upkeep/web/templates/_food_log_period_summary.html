@@ -1,0 +1,22 @@
+{# Total and daily average of the four macros over a week or a month (docs/ui-spec.md "N10").
+   Context: summary (rows of key, total (PeriodTotal), average (DailyAverage or none)). #}
+<section class="section period-summary-section" aria-labelledby="period-summary">
+  <h2 id="period-summary">{{ t("food_log.period.summary_heading") }}</h2>
+  {% for item in summary %}
+  {% set key = item.key %}
+  {% set total = item.total %}
+  {% set average = item.average %}
+  <h3>{{ show.plan_label(key) }}</h3>
+  {% if average %}
+  <dl class="period-summary">
+    <dt>{{ t("food_log.period.total") }}</dt>
+    <dd class="macro-total__value">{% if total.judgement %}{{ show.plan_progress(total.judgement) }}{% else %}{{ show.nutrient(key, total.eaten_only) }}{% endif %}{% if total.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</dd>
+    <dd class="muted">{% if total.judgement %}{{ show.judgement(total.judgement) }}{% else %}{{ t("macros.no_target") }}{% endif %}</dd>
+    <dt>{{ t("food_log.period.average") }}</dt>
+    <dd class="macro-total__value">{% if average.judgement %}{{ show.plan_progress(average.judgement) }}{% else %}{{ show.nutrient(key, average.eaten_only) }}{% endif %}{% if average.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</dd>
+    <dd class="muted">{% if average.judgement %}{{ show.judgement(average.judgement) }}{% else %}{{ show.entry_days_text(average.days) }}{% endif %}</dd>
+  </dl>
+  {% endif %}
+  {% include "_macro_basis.html" %}
+  {% endfor %}
+</section>

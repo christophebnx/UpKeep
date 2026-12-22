@@ -1,0 +1,46 @@
+{# Day log, one week (docs/ui-spec.md "N10 — Journal semaine et mois"): one row per day, the total
+   and daily average of the four macros. Context: week (MacrosWeek), anchor, today, is_this_week,
+   last_day, summary, any_data, macros_monday. #}
+{% extends "base.html" %}
+{% from "_macro_cells.html" import eaten_text %}
+{% block nav %}{% include "_nav.html" %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/pages/session.css"><link rel="stylesheet" href="/static/css/pages/food_log.css"><link rel="stylesheet" href="/static/css/pages/macros.css">{% endblock %}
+{% block content %}
+<div class="period-page">
+<h1>{{ t("food_log.title") }}</h1>
+{% include "_food_log_switch.html" %}
+<p class="day-title">{{ t("macros.week_heading", first=show.short_date(week.monday.isoformat()), last=show.short_date(last_day.isoformat())) }}</p>
+<nav class="week-nav" aria-label="{{ t('macros.week_nav') }}">
+  {% if week.previous_monday %}<a class="button" href="/nutrition/semaine/{{ week.previous_monday.isoformat() }}"><span aria-hidden="true">‹</span> {{ t("macros.prev_week") }}</a>{% endif %}
+  {% if is_this_week %}
+  <span class="day-nav__today" aria-current="page">{{ t("macros.this_week") }}</span>
+  {% else %}
+  <a class="button" href="/nutrition/semaine">{{ t("macros.this_week") }}</a>
+  {% endif %}
+  {% if week.next_monday %}<a class="button" href="/nutrition/semaine/{{ week.next_monday.isoformat() }}">{{ t("macros.next_week") }} <span aria-hidden="true">›</span></a>{% endif %}
+</nav>
+<h2 class="visually-hidden">{{ t("food_log.period.days_heading") }}</h2>
+<table class="data-table period-days">
+  <caption class="visually-hidden">{{ t("food_log.week_caption") }}</caption>
+  <thead><tr><th scope="col">{{ t("food_log.period.column_day") }}</th><th scope="col" class="num">{{ t("food_log.period.column_energy") }}</th></tr></thead>
+  <tbody>
+    {% for day in week.days %}
+    <tr>
+      <th scope="row"><a class="inline-link" href="/nutrition/{{ day.local_date.isoformat() }}"{% if day.local_date == today %} aria-current="date"{% endif %}>{{ show.macro_day_label(day.local_date.isoformat()) }}</a>
+        <span class="muted period-days__state">{{ show.state_text(day) }}</span></th>
+      <td class="num">
+        {% if "energy" in day.judgements and day.eaten is not none %}{{ show.plan_progress(day.judgements["energy"]) }}{% if "energy" in day.eaten.incomplete %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}{% else %}{{ eaten_text("energy", day) }}{% endif %}
+        {% if day.eaten is not none %}<span class="muted period-days__macros">{{ show.day_macros_line(day.eaten) }}</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if any_data %}
+{% include "_food_log_period_summary.html" %}
+{% else %}
+<p class="muted">{{ t("macros.week_nothing") }}</p>
+{% endif %}
+<p><a class="button" href="/macros/semaine/{{ macros_monday.isoformat() }}">{{ t("plan.macros_link") }}</a></p>
+</div>
+{% endblock %}

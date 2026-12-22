@@ -1,0 +1,68 @@
+"""The day log week and month pages on a year of daily entries (N10): the full requests through the
+TestClient, median of 10 rounds below 1 s."""
+
+from __future__ import annotations
+
+import statistics
+import time
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.engine import Engine
+
+from upkeep.domain.indicators import monday
+from upkeep.services import body, food_log, nutrition_plans
+from upkeep.services.body import MeasurementForm
+from upkeep.services.food_log import QuickInput
+from upkeep.services.nutrition_plans import PlanForm
+
+pytestmark = pytest.mark.timing
+
+ROUNDS = 10
+MEDIAN_LIMIT_S = 1.0
+PAGE = {"accept": "text/html"}
+TODAY = date(2026, 11, 3)
+NOW = datetime(2026, 11, 3, 18, 4, 5, tzinfo=UTC)
+USER = 1
+
+
+def median_of(request: Callable[[], None]) -> float:
+    request()
+    timings = []
+    for _ in range(ROUNDS):
+        started = time.perf_counter()
+        request()
+        timings.append(time.perf_counter() - started)
+    return statistics.median(timings)
+
+
+def fill(engine: Engine) -> None:
+    first = TODAY - timedelta(days=364)
+    for quarter in range(4):
+        start = first + timedelta(days=91 * quarter)
+        end = (start + timedelta(days=90)).isoformat() if quarter < 3 else None
+        form = PlanForm(None, start.isoformat(), end, {"energy": "2200", "protein": "150"})
+        nutrition_plans.create(engine, USER, form, NOW)
+    for offset in range(365):
+        day = first + timedelta(days=offset)
+        item = QuickInput("lunch", None, {"energy": str(1800 + offset % 5 * 100), "protein": "120"})
+        food_log.add_quick(engine, USER, day, item, NOW, TODAY)
+        body.create(
+            engine, USER, "body.weight", MeasurementForm("90", day.isoformat()), TODAY.isoformat(), NOW
+        )
+
+
+@pytest.mark.real_fsync(reason="the target is measured with the production synchronous mode")
+def test_periods_medians_below_one_second(client: TestClient, migrated_engine: Engine) -> None:
+    fill(migrated_engine)
+    paths = [
+        f"/nutrition/mois/{TODAY:%Y-%m}",
+        f"/nutrition/mois/{(TODAY - timedelta(days=200)):%Y-%m}",
+        f"/nutrition/semaine/{monday(TODAY).isoformat()}",
+    ]
+    for path in paths:
+        assert (
+            median_of(lambda path=path: client.get(path, headers=PAGE).raise_for_status()) < MEDIAN_LIMIT_S
+        ), path

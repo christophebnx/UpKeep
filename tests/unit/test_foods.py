@@ -423,3 +423,39 @@ def test_a_removed_portion_alone_is_refused_unless_stored() -> None:
         stored=foods.Counted(100, 4, 200),
     )
     assert result is None and [(p.field, p.code) for p in found] == [("portion", "portion_unavailable")]
+
+
+# --- the count reader shared by portions and saved sets (N9, D-311)
+
+
+@pytest.mark.parametrize(
+    ("raw", "count", "code"),
+    [
+        ("1", 100, None),
+        ("0,5", 50, None),
+        ("50", 5000, None),
+        ("", None, "required"),
+        ("abc", None, "not_a_number"),
+        ("1,234", None, "too_many_decimals"),
+        ("0", None, "portion_count_range"),
+        ("50,5", None, "portion_count_range"),
+    ],
+)
+def test_count_input(raw: str, count: int | None, code: str | None) -> None:
+    found: list[Problem] = []
+    assert foods.count_input(found, raw) == count
+    assert [(p.field, p.code) for p in found] == ([] if code is None else [("count", code)])
+
+
+def test_within_compares_energy_in_kcal_and_masses_in_mg() -> None:
+    limits = foods.NutrientLimits(900, 100_000, "energy_code", "mass_code")
+    assert foods.within(limits, "energy", 900) and not foods.within(limits, "energy", 901)
+    assert foods.within(limits, "protein", 100_000) and not foods.within(limits, "salt", 100_001)
+
+
+@pytest.mark.parametrize(
+    ("amount", "count", "expected"),
+    [(900, 100, 900), (900, 200, 1800), (900, 50, 450), (5, 50, 3), (3, 50, 2), (1, 25, 0), (0, 150, 0)],
+)
+def test_counted_scales_by_hundredths_and_rounds_half_up_once(amount: int, count: int, expected: int) -> None:
+    assert foods.counted(amount, count) == expected

@@ -40,6 +40,12 @@
     {{ field_error(prefix ~ "-libelle", errors) }}
     {{ field_hint(prefix ~ "-libelle", t("food_log.quick_label_hint")) }}
   </div>
+  {% if not editing %}
+  <div class="field">
+    <label class="choice" for="{{ prefix }}-plat"><input type="checkbox" id="{{ prefix }}-plat" name="save_set" value="on"{% if qctx.save_set %} checked{% endif %} aria-describedby="{{ prefix }}-plat-aide"> {{ t("food_log.quick_save_set") }}</label>
+    <p id="{{ prefix }}-plat-aide" class="field__hint choice__hint">{{ t("food_log.quick_save_set_hint") }}</p>
+  </div>
+  {% endif %}
   {% if editing %}
   <div class="field">
     <label class="field__label" for="{{ prefix }}-repas">{{ t("food_log.meal_label") }}</label>

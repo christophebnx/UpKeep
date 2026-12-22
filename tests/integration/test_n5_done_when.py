@@ -200,7 +200,7 @@ def test_the_export_holds_quick_entries(migrated_engine: Engine) -> None:
     meta, tables = export_rules.read_json(export.export(migrated_engine, "json", NOW, "test").data)
     assert meta.format_version == 2
     quick = tables["quick_entry"]
-    assert len(quick) == 3 and sum(row["deleted_at"] is not None for row in quick) == 1
+    assert len(quick) == 4 and sum(row["deleted_at"] is not None for row in quick) == 1
     assert sum(row["protein"] is None for row in quick) == 2
 
 
@@ -248,7 +248,7 @@ def test_csv_export_holds_quick_entries(migrated_engine: Engine) -> None:
     populate(migrated_engine)
     _, tables = read_csv_zip(export.export(migrated_engine, "csv", NOW, "test").data)
     quick = tables["quick_entry"]
-    assert len(quick) == 3
+    assert len(quick) == 4
     assert sum(bool(row["deleted_at"]) for row in quick) == 1
 
 

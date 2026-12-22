@@ -1,0 +1,14 @@
+<section id="plat-valeurs" class="section food-values" aria-labelledby="plat-valeurs-titre"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 id="plat-valeurs-titre">{{ t("macro_sets.values_heading") }}</h2>
+  <table class="data-table">
+    <caption class="visually-hidden">{{ t("macro_sets.values_heading") }}</caption>
+    <tbody>
+      {% for key, value in macro_set.nutrients.items() %}
+      <tr>
+        <th scope="row">{{ show.nutrient_label(key) }}</th>
+        <td class="num">{% if value is none %}<span class="food-unknown">{{ show.nutrient(key, value) }}</span>{% else %}{{ show.nutrient(key, value) }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>

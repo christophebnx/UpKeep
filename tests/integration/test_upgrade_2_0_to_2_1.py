@@ -33,7 +33,7 @@ from upkeep.storage import backup, db, migrate, schema
 from upkeep.storage import export as contents
 
 TWO_ZERO_HEAD = "0008"
-TWO_ONE_HEAD = "0012"  # the head the upgrade reaches (0011 adds aiport_setting, 0012 portion counts)
+TWO_ONE_HEAD = "0013"  # the head the upgrade reaches (0011 adds aiport_setting, 0012 portion counts)
 SETTINGS = """\
 server:
   host: "0.0.0.0"
@@ -102,13 +102,15 @@ def _with_0012(name: str, rows: list[tuple[object, ...]]) -> list[tuple[object, 
         return [(*row, 100 if row[7] is not None else None) for row in rows]
     if name == "recipe_item":
         return [(*row, None, None) for row in rows]
+    if name == "quick_entry":  # 0013 appends the set link, NULL on every older row
+        return [(*row, None, None) for row in rows]
     return rows
 
 
 def _assert_2_0_rows_kept(before: dict[str, list[tuple[object, ...]]], after_path: Path) -> None:
     after = _rows(after_path)
-    assert set(after) == set(before) | {"quick_entry", "aiport_setting"}
-    assert after["quick_entry"] == [] and after["aiport_setting"] == []
+    assert set(after) == set(before) | {"quick_entry", "aiport_setting", "macro_set"}
+    assert after["quick_entry"] == [] and after["aiport_setting"] == [] and after["macro_set"] == []
     for name, rows in before.items():
         if name == "raw_input":  # 0010 appends `session_id`, NULL on every 2.0 (meal) row
             assert after[name] == [(*row, None) for row in rows]

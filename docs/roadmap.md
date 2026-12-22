@@ -1,5 +1,44 @@
 # Roadmap
 
+# Release 2.4.0 (done)
+
+Scope chosen by the user on 2026-12-20: keep a named set of macros for one particular thing (« pizza au resto »), next to recipes. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N9 ∥ N10 → R6** (N10 added by the user on 2026-12-20). Decision ranges: N9 D-350–D-359, N10 D-370–D-379, R6 D-360–D-369. Alembic: N9 takes `0013`; N10 needs none.
+
+## N9 — Saved macro sets
+
+Today a quick entry (N5, D-230 to D-234) types the macros of one thing eaten without a food, and must be typed again each time. The user wants to keep a named set of macros for a particular thing, typically a restaurant dish with no recipe and no weight (« Pizza 4 fromages — Da Mario »: 1 100 kcal, 45 g protein…), and log it again in a few taps (user request, 2026-12-20).
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- A saved set holds a name (unique among live sets after normalisation), the whole-item values of every `metrics.NUTRIENTS` key the quick form takes (energy required, others optional, same plausible ranges as D-232) and nothing per 100 g: it is not a food.
+- Created from the quick entry form (« Enregistrer pour plus tard » / save as a set) and from a management page in the « Nutrition » menu (list, create, edit, archive, never physically deleted, invariant 8).
+- Logged from the day's add panel (the sets appear in search and recent items, marked as such) with a count (N6 stepper: step 0,5, start 1), producing a quick entry whose values are the set's × count; the quick entry keeps its own values (editing a set later never changes past days, unlike recipes, D-141) and may record which set it came from.
+- Included in the export (format_version unchanged if only tables and columns are added, D-234).
+
+Done when:
+- A set is created, edited, archived and restored; logging it on a day adds a quick entry with the right totals, also with a count of 0,5 and 2.
+- The day totals, macros charts (N7), energy and goal balance (N8) count it like any quick entry.
+- Unit, integration and e2e tests (360 px), docs, decisions and the UI spec are updated.
+
+## N10 — Day log by day, week and month
+
+Today the day log (« Journal », `/nutrition/{date}`) shows one day at a time. The user wants a day, week and month view of it (user request, 2026-12-20).
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- A « Jour / Semaine / Mois » switch on the day log; the day view is today's page, unchanged.
+- Week (Monday to Sunday): one row per day with its energy and macro totals, its state (complete, incomplete, no entries) and the day's target when a plan applies, a week total and daily average over the counted days (same counting as N7, D-332); each day opens its day view; previous / next week.
+- Month: a calendar grid (weeks Monday first) with each day's energy and its state, month total and daily average over the counted days; a day opens its day view; previous / next month. Readable at 360 px.
+- Read only: logging stays in the day view. One read through `nutrition_days_in` (D-331) per page, whatever the range; performance under 1 s for a month over a year of data.
+- Not a chart page: the « Macros » page (N7) keeps the charts; the views may link to it.
+
+Done when:
+- The switch reaches the three views in one tap; week and month navigate and open a day.
+- Totals and averages match the day view and the « Macros » week for the same days.
+- Unit, integration, e2e (360 px) and performance tests, docs, decisions and the UI spec are updated.
+
+## R6 — Release 2.4.0
+
+`/audit`, upgrade test 2.3.0 → 2.4.0 and restore round trip, CLAUDE.md and deployment guides, version 2.4.0, CHANGELOG. Planned stop: the user merges and tags.
+
 # Release 2.3.0 (done)
 
 Scope chosen by the user on 2026-12-19: quantities by portion count, in recipes and in the day log, and charts of the macros eaten against the day's targets. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N6 ∥ N7 ∥ N8 → R5** (N7 and N8 added by the user on 2026-12-19). Decision ranges: N6 D-310–D-319, N7 D-330–D-339, N8 D-340–D-349, R5 D-320–D-329. Alembic: N6 takes `0012` if it needs one; N7 needs none.

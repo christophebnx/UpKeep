@@ -37,7 +37,7 @@ def _tables(engine: Engine, kind: str) -> tuple[dict[str, Any], dict[str, list[d
 @pytest.mark.parametrize("kind", ["json", "csv"])
 def test_counts_are_exported(populated: Engine, kind: str) -> None:
     header, tables = _tables(populated, kind)
-    assert header["format_version"] == 2 and header["schema_revision"] == "0012"
+    assert header["format_version"] == 2 and header["schema_revision"] == "0013"
     entries = tables["food_entry"]
     counts = sorted(row["portion_count"] for row in entries if row["portion_count"] is not None)
     assert counts == [100, 150]  # the chip entry and « 1,5 x un bol »

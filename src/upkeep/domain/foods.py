@@ -108,13 +108,16 @@ PER_100G = NutrientLimits(
 """The limits of nutrients per 100 g (foods, meal text estimates): the default."""
 
 
+def within(limits: NutrientLimits, key: str, value: int) -> bool:
+    """Whether `value` is inside the maximum of nutrient `key` (energy in kcal, others in mg)."""
+    return value <= (limits.energy_max_kcal if key == "energy" else limits.mass_max_mg)
+
+
 def _range_problem(key: str, value: int, limits: NutrientLimits) -> Problem | None:
-    if key == "energy":
-        if value <= limits.energy_max_kcal:
-            return None
-        return Problem(key, limits.energy_code, {"max": limits.energy_max_kcal})
-    if value <= limits.mass_max_mg:
+    if within(limits, key, value):
         return None
+    if key == "energy":
+        return Problem(key, limits.energy_code, {"max": limits.energy_max_kcal})
     params = {"max": limits.mass_max_mg // 1000} if limits.mass_param else {}
     return Problem(key, limits.mass_code, params)
 
@@ -301,7 +304,25 @@ def typed_grams(grams: int, portion: PortionRef | None) -> Counted:
 def counted_grams(portion_grams: int, count: int) -> int:
     """The whole grams of `count` hundredths of a portion, rounded half up once (D-311): the one
     conversion of a count to grams."""
-    return half_up(Fraction(portion_grams * count, 100))
+    return counted(portion_grams, count)
+
+
+def counted(amount: int, count: int) -> int:
+    """`amount` times `count` hundredths, rounded half up once: the one count scaling rule."""
+    return half_up(Fraction(amount * count, COUNT_START))
+
+
+def count_input(problems: list[Problem], raw_count: str | None) -> int | None:
+    """A count typed in a form, in hundredths (D-311): the one reader of the count of portions
+    and of saved sets. Problems go on the field `count`; None when it is refused."""
+    before = len(problems)
+    count = unit_input(problems, "count", units.DECIMAL, raw_count, required=True, scale=COUNT_SCALE)
+    if count is None or len(problems) > before:
+        return None
+    if not 0 < count <= COUNT_MAX:
+        problems.append(Problem("count", "portion_count_range", {"max": COUNT_MAX // 100}))
+        return None
+    return count
 
 
 def by_portion(
@@ -316,12 +337,8 @@ def by_portion(
     """A count of `portion` typed in a form (D-311). Problems go on the field `count`; None when
     the quantity is refused. An unchanged edit (same portion and count as `stored`) keeps the
     stored grams even if the portion's weight changed since (D-313)."""
-    before = len(problems)
-    count = unit_input(problems, "count", units.DECIMAL, raw_count, required=True, scale=COUNT_SCALE)
-    if count is None or len(problems) > before:
-        return None
-    if not 0 < count <= COUNT_MAX:
-        problems.append(Problem("count", "portion_count_range", {"max": COUNT_MAX // 100}))
+    count = count_input(problems, raw_count)
+    if count is None:
         return None
     if stored is not None and stored.portion_id == portion.id and stored.count == count:
         return stored

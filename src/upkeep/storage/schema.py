@@ -501,6 +501,18 @@ food_day = sa.Table(
     sa.UniqueConstraint("user_id", "local_date"),
 )
 
+macro_set = sa.Table(
+    "macro_set",
+    metadata,
+    _id(),
+    _user_id(),
+    _text("name"),
+    *nutrient_columns(),
+    _text("created_at"),
+    _text("archived_at", nullable=True),
+    sa.CheckConstraint("energy IS NOT NULL AND energy > 0", name="energy_required"),
+)
+
 quick_entry = sa.Table(
     "quick_entry",
     metadata,
@@ -512,8 +524,12 @@ quick_entry = sa.Table(
     *nutrient_columns(),
     _text("created_at"),
     _text("deleted_at", nullable=True),
+    _fk("macro_set_id", "macro_set", nullable=True),
+    _int("macro_set_count"),
     _one_of("meal", vocabulary.MEALS),
     sa.CheckConstraint("energy IS NOT NULL AND energy > 0", name="energy_required"),
+    sa.CheckConstraint("macro_set_count > 0", name="macro_set_count"),
+    _both_or_neither("macro_set_id", "macro_set_count", "macro_set_pair"),
     sa.Index(None, "user_id", "local_date"),
 )
 

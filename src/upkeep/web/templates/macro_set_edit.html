@@ -1,0 +1,9 @@
+<div id="plat-edition"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if macro_set.archived %}
+  <p class="muted">{{ t("macro_sets.archived_notice") }}</p>
+  {% else %}
+  <h2>{{ t("macro_sets.edit_heading") }}</h2>
+  <p class="muted">{{ t("macro_sets.edit_note") }}</p>
+  {% include "macro_set_form.html" %}
+  {% endif %}
+</div>

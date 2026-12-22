@@ -1,0 +1,4 @@
+{# Basis and excluded days of a period total. Context: total (PeriodTotal). #}
+{% if total.counted %}<p class="macro-basis muted">{{ show.macro_basis(total) }}</p>{% endif %}
+{% if total.without_entries %}<p class="macro-basis muted">{{ t("macros.week_without_entries", days=show.macro_excluded(total.without_entries)) }}</p>{% endif %}
+{% if total.without_target %}<p class="macro-basis muted">{{ t("macros.week_without_target", days=show.macro_excluded(total.without_target)) }}</p>{% endif %}

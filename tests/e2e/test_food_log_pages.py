@@ -341,3 +341,70 @@ def test_two_bowls_by_count_at_360_px_read_2_times_a_bowl_without_horizontal_scr
         "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
     )
     assert overflow <= 0
+
+
+# --- moving an entry to an earlier meal (fix R6: the target meal showed it only after a reload)
+
+MOVE_DAY = "2020-07-02"
+
+
+def _food_id(engine: Engine, name: str) -> int:
+    with engine.connect() as connection:
+        found = connection.execute(sa.select(schema.food.c.id).where(schema.food.c.name == name))
+        return int(found.scalar_one())
+
+
+@pytest.mark.parametrize(("source", "target"), [("lunch", "breakfast"), ("breakfast", "dinner")])
+def test_an_entry_moved_to_another_meal_shows_in_the_target_meal_in_place(
+    phone: Page, food_app: LiveApp, source: str, target: str
+) -> None:
+    """The edit form's « Repas » select moves the entry: it leaves the old meal and shows in the
+    new one, earlier or later in the day, without a reload."""
+    day = date.fromisoformat(MOVE_DAY)
+    lentils = _food_id(food_app.engine, LENTILS)
+    entry_id = food_log.add_entries(
+        food_app.engine, USER, day, [EntryInput(source, lentils, grams="120")], datetime.now(UTC), today()
+    )[0]
+    phone.goto(food_app.url + f"/nutrition/{MOVE_DAY}")
+    phone.wait_for_load_state("load")
+    phone.evaluate(MARK)
+    phone.locator(f"#entree-{entry_id} summary").click()
+    select = phone.locator(f"#entree-{entry_id}-edition select[name='meal']")
+    settled(select)
+    select.select_option(target)
+    phone.locator(f"#entree-{entry_id}-edition").get_by_role("button", name=TEXT("action.save")).click()
+    expect(phone.locator(f"#repas-{target} #entree-{entry_id}")).to_have_count(1)
+    expect(phone.locator(f"#repas-{source} #entree-{entry_id}")).to_have_count(0)
+    expect(phone.locator(f"#repas-{target} #entree-{entry_id} summary")).to_be_focused()
+    expect(phone.locator("#annonce")).to_contain_text(LENTILS)
+    assert phone.evaluate(STILL_THERE) == "same document"
+    food_log.delete_entry(food_app.engine, USER, entry_id, datetime.now(UTC))
+
+
+@pytest.mark.parametrize(("source", "target"), [("dinner", "lunch"), ("snack", "dinner")])
+def test_a_quick_entry_moved_to_another_meal_shows_in_the_target_meal_in_place(
+    phone: Page, food_app: LiveApp, source: str, target: str
+) -> None:
+    """N5 (and N9 logged sets, stored as quick entries): same move through the quick edit form."""
+    day = date.fromisoformat(MOVE_DAY)
+    quick_id = food_log.add_quick(
+        food_app.engine,
+        USER,
+        day,
+        food_log.QuickInput(source, f"Deplace {source}", {"energy": "300"}),
+        datetime.now(UTC),
+        today(),
+    )
+    phone.goto(food_app.url + f"/nutrition/{MOVE_DAY}")
+    phone.wait_for_load_state("load")
+    phone.evaluate(MARK)
+    phone.locator(f"#rapide-{quick_id} summary").click()
+    select = phone.locator(f"#rapide-{quick_id}-edition select[name='meal']")
+    settled(select)
+    select.select_option(target)
+    phone.locator(f"#rapide-{quick_id}-edition").get_by_role("button", name=TEXT("action.save")).click()
+    expect(phone.locator(f"#repas-{target} #rapide-{quick_id}")).to_have_count(1)
+    expect(phone.locator(f"#repas-{source} #rapide-{quick_id}")).to_have_count(0)
+    expect(phone.locator(f"#repas-{target} #rapide-{quick_id} summary")).to_be_focused()
+    assert phone.evaluate(STILL_THERE) == "same document"
+    food_log.delete_quick(food_app.engine, USER, quick_id, datetime.now(UTC))

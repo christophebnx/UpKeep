@@ -10,13 +10,13 @@
 #
 # Options:
 #   -h, --help         print this help and exit
-#   --data-dir PATH    data folder written into a new settings file (absolute path)
+#   --data-dir PATH    data folder written into a new settings file (absolute path, outside the clone)
 #   --service          register a start-at-boot service (systemd user unit or launchd agent)
 #   --pair NAME        print a one-time pairing code for a device called NAME
 #
 # Environment:
 #   UPKEEP_DIR              where to clone when not run from a clone   (default: ~/upkeep)
-#   UPKEEP_DATA_DIR         data folder for a new settings file        (default: ~/Upkeep)
+#   UPKEEP_DATA_DIR         data folder for a new settings file, never in the clone (default: ~/upkeep-data)
 #   UPKEEP_REPO             repository URL                             (default: the GitHub repository)
 #   UPKEEP_CIQUAL_FILE      CIQUAL release to import: folder, XML file or .7z archive
 #   UPKEEP_SERVICE_MANAGER  systemd, launchd or none (default: detected)
@@ -29,7 +29,7 @@ set -euo pipefail
 
 REPO_URL="${UPKEEP_REPO:-https://github.com/christophebnx/upkeep.git}"
 TARGET_DIR="${UPKEEP_DIR:-$HOME/upkeep}"
-DATA_DIR="${UPKEEP_DATA_DIR:-$HOME/Upkeep}"
+DATA_DIR="${UPKEEP_DATA_DIR:-$HOME/upkeep-data}"
 SETTINGS="config.yaml"
 SERVICE_NAME="upkeep.service"
 AGENT_LABEL="dev.upkeep"
@@ -54,6 +54,46 @@ trap cleanup EXIT
 usage_error() {
   printf 'install.sh: %s\n%s\n' "$1" "$USAGE_LINE" >&2
   exit 2
+}
+
+LOWER='y/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/' # sed: lowercase, no `tr` needed
+
+# physical_path PATH: absolute path with symlinks resolved on the longest existing ancestor and
+# the rest cleaned lexically (. and empty parts dropped, .. removes the previous part).
+physical_path() {
+  local rest="$1" base="" part parts=() out=""
+  case "$rest" in
+    /*) ;;
+    *) rest="$PWD/$rest" ;; # a relative UPKEEP_DIR: every path has a / from here, so the loop ends
+  esac
+  while [ ! -d "$rest" ] && [ "$rest" != / ] && [ -n "$rest" ]; do
+    parts=("${rest##*/}" "${parts[@]+"${parts[@]}"}")
+    rest="${rest%/*}"
+    [ -n "$rest" ] || rest=/
+  done
+  base="$(cd "$rest" && pwd -P)"
+  [ "$base" = / ] && base=""
+  out="$base"
+  for part in "${parts[@]+"${parts[@]}"}"; do
+    case "$part" in
+      "" | .) ;;
+      ..) out="${out%/*}" ;;
+      *) out="$out/$part" ;;
+    esac
+  done
+  printf '%s' "${out:-/}"
+}
+
+# data_in_clone DATA CLONE: success when DATA is CLONE or lies inside it (case-insensitive, D-361).
+data_in_clone() {
+  local data clone
+  data="$(physical_path "$1" | sed "$LOWER")"
+  clone="$(physical_path "$2" | sed "$LOWER")"
+  [ "$data" = "$clone" ] && return 0
+  case "$data" in
+    "$clone"/*) return 0 ;;
+  esac
+  return 1
 }
 
 # Everything runs inside main, called on the last line: piped from curl, bash then has read
@@ -127,6 +167,26 @@ case "${UPKEEP_SERVICE_MANAGER:-}" in
   *) fail "UPKEEP_SERVICE_MANAGER must be systemd, launchd or none" ;;
 esac
 
+# the clone: this script's folder, else an existing clone in $TARGET_DIR, else $TARGET_DIR to clone
+NEED_CLONE=0
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)" # "." when piped from curl
+if [ -f "$script_dir/pyproject.toml" ] && grep -q '^name = "upkeep"' "$script_dir/pyproject.toml"; then
+  app_dir="$script_dir"
+  say "using the clone in $app_dir"
+elif [ -d "$TARGET_DIR/.git" ]; then
+  app_dir="$TARGET_DIR"
+  say "using the existing clone in $app_dir"
+else
+  [ -e "$TARGET_DIR" ] && fail "$TARGET_DIR exists and is not a clone; set UPKEEP_DIR to another folder"
+  app_dir="$TARGET_DIR"
+  NEED_CLONE=1
+fi
+
+# the data folder must not be the clone or inside it (D-361); an existing settings file wins
+if [ ! -e "$app_dir/$SETTINGS" ] && data_in_clone "$DATA_DIR" "$app_dir"; then
+  fail "the data folder $DATA_DIR is the clone folder $app_dir or inside it (folder names differing only by case are one folder on macOS); choose another with --data-dir, e.g. \$HOME/upkeep-data"
+fi
+
 # 3. system, git, uv, the clone
 SYSTEM="$(uname -s)"
 case "$SYSTEM" in
@@ -148,18 +208,9 @@ if ! command -v uv >/dev/null 2>&1; then
   command -v uv >/dev/null 2>&1 || fail "uv was installed but is not on the PATH; open a new terminal and run this script again"
 fi
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)" # "." when piped from curl
-if [ -f "$script_dir/pyproject.toml" ] && grep -q '^name = "upkeep"' "$script_dir/pyproject.toml"; then
-  app_dir="$script_dir"
-  say "using the clone in $app_dir"
-elif [ -d "$TARGET_DIR/.git" ]; then
-  app_dir="$TARGET_DIR"
-  say "using the existing clone in $app_dir"
-else
-  [ -e "$TARGET_DIR" ] && fail "$TARGET_DIR exists and is not a clone; set UPKEEP_DIR to another folder"
+if [ "$NEED_CLONE" = 1 ]; then
   say "cloning $REPO_URL into $TARGET_DIR"
   git clone --branch main "$REPO_URL" "$TARGET_DIR"
-  app_dir="$TARGET_DIR"
 fi
 cd "$app_dir"
 

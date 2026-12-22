@@ -45,8 +45,8 @@ def session_row(engine: Engine) -> int:
         )
 
 
-def test_head_is_0012_and_a_session_report_is_accepted(migrated_engine: Engine) -> None:
-    assert migrate.current_revision(migrated_engine) == "0012"
+def test_head_is_0013_and_a_session_report_is_accepted(migrated_engine: Engine) -> None:
+    assert migrate.current_revision(migrated_engine) == "0013"
     insert(migrated_engine)
     insert(migrated_engine, subject="meal", meal="lunch")
 
@@ -95,7 +95,7 @@ def test_downgrade_to_0009_keeps_meals_and_upgrade_restores_the_columns(migrated
     with pytest.raises(sa.exc.IntegrityError):
         insert(migrated_engine)  # the subject check is back to meals only
     migrate.upgrade_to_head(migrated_engine)
-    assert migrate.current_revision(migrated_engine) == "0012"
+    assert migrate.current_revision(migrated_engine) == "0013"
     insert(migrated_engine)
     with migrated_engine.connect() as connection:
         assert connection.execute(sa.text("SELECT COUNT(*) FROM raw_input")).scalar() == 2
@@ -105,7 +105,7 @@ def test_downgrade_is_refused_while_a_session_report_exists(migrated_engine: Eng
     insert(migrated_engine)
     with pytest.raises(RuntimeError, match="1 session report"):
         _downgrade(migrated_engine, "0009")
-    assert migrate.current_revision(migrated_engine) == "0012"
+    assert migrate.current_revision(migrated_engine) == "0013"
     with migrated_engine.connect() as connection:
         assert connection.execute(sa.text("SELECT COUNT(*) FROM raw_input")).scalar() == 1
 

@@ -32,6 +32,7 @@ GRAMS_STEP = 10
 SERVINGS_STEP = 50
 DEFAULT_PRECISION = "estimated"
 QUICK_LABEL_MAX = 60
+SET_LABEL_REQUIRED = Problem("label", "macro_set_label_required")
 QUICK_ENERGY_MAX_KCAL = 5_000
 QUICK_MASS_MAX_MG = 500_000
 """500 g of a nutrient in one quick entry."""
@@ -204,6 +205,20 @@ def edit_draft(
     )
 
 
+def whole_nutrients(problems: list[Problem], raw_nutrients: Mapping[str, str | None]) -> Nutrients:
+    """The nutrients of one whole item (a quick entry or a saved set, D-232): energy required and
+    above zero, the ranges of `QUICK_LIMITS`. The one reader of such a form."""
+    nutrients = foods.nutrients_draft(problems, raw_nutrients, energy_required=True, limits=QUICK_LIMITS)
+    if nutrients.of("energy") == 0:
+        problems.append(Problem("energy", "must_be_positive"))
+    return nutrients
+
+
+def keeps_set_link(stored: Nutrients, edited: Nutrients) -> bool:
+    """A logged entry keeps its link to a saved set only while its nutrients are unchanged (D-353)."""
+    return stored == edited
+
+
 def quick_draft(
     raw_meal: str | None,
     raw_label: str | None,
@@ -211,15 +226,17 @@ def quick_draft(
     *,
     local_date: date,
     today: date,
+    save_as_set: bool = False,
 ) -> QuickDraft:
     """Validate a quick entry form (D-232): energy required and above zero, ranges of one entry,
-    every problem at once."""
+    every problem at once. `save_as_set` makes the label required (`macro_set_label_required`): it
+    becomes the set's name."""
     problems: list[Problem] = []
     meal = choice_input(problems, "meal", raw_meal, MEALS)
-    label = text_input(problems, "label", raw_label, QUICK_LABEL_MAX, required=False)
-    nutrients = foods.nutrients_draft(problems, raw_nutrients, energy_required=True, limits=QUICK_LIMITS)
-    if nutrients.of("energy") == 0:
-        problems.append(Problem("energy", "must_be_positive"))
+    label = text_input(problems, "label", raw_label, QUICK_LABEL_MAX, required=save_as_set)
+    if save_as_set:  # the missing label is the set's name: say why it is needed (N9)
+        problems = [SET_LABEL_REQUIRED if (p.field, p.code) == ("label", "required") else p for p in problems]
+    nutrients = whole_nutrients(problems, raw_nutrients)
     if (future := _future_problem(local_date, today)) is not None:
         problems.append(future)
     raise_if(problems)
