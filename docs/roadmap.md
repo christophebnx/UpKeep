@@ -1,6 +1,6 @@
 # Roadmap
 
-# Release 2.5.0 (in progress)
+# Release 2.5.0 (in progress: N12 to fold in)
 
 Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 ∥ N11 → R7 ∥ N12**, then the coordinator folds N12 into the release (N11 and N12 added by the user on 2026-12-23; N12 arrived while R7 was running). Decision ranges: P1 D-380–D-389, N11 D-400–D-409, R7 D-390–D-399, N12 D-410–D-419. Alembic: P1 needs none (indicators are computed, invariant 9).
 

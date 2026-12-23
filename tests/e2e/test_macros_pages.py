@@ -123,6 +123,39 @@ def test_the_week_balance_draws_bars_below_zero_under_the_line_and_opens_its_tab
     assert page.evaluate(WIDER_THAN_VIEWPORT) == []
 
 
+BALANCE_AXIS = """() => {
+  const chart = Chart.getChart(document.querySelector("#bilan-semaine canvas"));
+  const axis = chart.scales.y;
+  return {min: axis.min, max: axis.max, ticks: axis.ticks.map((tick) => tick.label)};
+}"""
+
+
+def test_the_balance_axis_writes_the_minus_sign_and_centres_a_week_on_target(
+    watched: Watched,  # noqa: F811
+    seeded: LiveApp,
+) -> None:
+    """Negative ticks carry U+2212 like the tooltips and the table (D-390); a week whose counted
+    days are exactly on target keeps 0 in the middle of the axis, not at its bottom (D-391)."""
+    page = watched.page
+    page.goto(seeded.url + _week_path())
+    expect(page.locator("#bilan-semaine canvas[data-chart-state='ready']")).to_have_count(1)
+    ticks = page.evaluate(BALANCE_AXIS)["ticks"]
+    assert any(label.startswith("\u2212") for label in ticks), ticks
+    assert not any("-" in label for label in ticks), ticks
+    today = _today()
+    day = today - timedelta(days=21)
+    now = datetime.now(UTC)
+    if not food_log.day(seeded.engine, 1, day, today).complete:  # once per module
+        item = QuickInput("lunch", None, {"energy": "2200"})
+        food_log.add_quick(seeded.engine, 1, day, item, now, today)
+        food_log.set_complete(seeded.engine, 1, day, True, now, today)
+    page.goto(f"{seeded.url}/macros/semaine/{(day - timedelta(days=day.weekday())).isoformat()}")
+    expect(page.locator("#bilan-semaine canvas[data-chart-state='ready']")).to_have_count(1)
+    found = page.evaluate(BALANCE_AXIS)
+    assert found["min"] < 0 < found["max"], found
+    assert_clean(watched)
+
+
 def test_the_menu_reaches_macros_in_two_taps_and_the_panel_link_works(
     watched: Watched,  # noqa: F811
     seeded: LiveApp,

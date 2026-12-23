@@ -53,7 +53,7 @@ def test_percent_and_length_axes_are_decimal() -> None:
 def test_chart_json_carries_the_separators_in_both_shapes() -> None:
     show, catalog = _show()
     empty = charts.chart_json(show, catalog, (), axis_key="", unit_key=None, label_of=lambda item: item.key)
-    assert (empty["group"], empty["decimal"]) == ("\u202f", ",")
+    assert (empty["group"], empty["decimal"], empty["minus"]) == ("\u202f", ",", "\u2212")
     series = Series("k", "weight", (Point("2026-12-01", 1_234_500), Point("2026-12-03", 1_000_000)))
     full = charts.chart_json(
         show,
@@ -63,7 +63,7 @@ def test_chart_json_carries_the_separators_in_both_shapes() -> None:
         unit_key="unit.kg",
         label_of=lambda s: s.key,
     )
-    assert (full["group"], full["decimal"]) == ("\u202f", ",")
+    assert (full["group"], full["decimal"], full["minus"]) == ("\u202f", ",", "\u2212")
     assert "1\u202f234,5" in full["series"][0]["texts"][0]
     assert full["series"][0]["values"] == [1234.5, 1000.0]
 
@@ -82,7 +82,7 @@ def test_category_json_keeps_null_open_and_the_axis_flags() -> None:
     )
     assert (data["index_axis"], data["zero"], data["scale"], data["step"]) == ("x", True, "count", None)
     assert data["labels"] == ["lun.", "mar.", "mer."] and data["titles"][2].endswith("non terminée")
-    assert data["tooltip"] == "{label}\u00a0: {value}\u00a0kcal"
+    assert data["tooltip"] == "{label}\u00a0: {value}\u00a0kcal" and data["minus"] == "\u2212"
     first, second = data["series"]
     assert first["values"] == [1800.0, None, 2100.0] and first["open"] == [False, False, True]
     assert first["texts"] == ["1\u202f800", None, "2\u202f100"]

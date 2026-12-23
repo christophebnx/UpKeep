@@ -59,9 +59,11 @@ UNIT_G = "unit.g"
 
 THOUSANDS_SEPARATOR = "\u202f"
 DECIMAL_MARK = ","
+MINUS_SIGN = "\u2212"
 GROUP_INPUT_SEPARATORS: tuple[str, ...] = (" ", "\u00a0", "\u202f")
-"""Narrow no-break space written between thousands (D-200), the decimal comma, and the
-separators a typed or pasted number may carry (U+0020, U+00A0, U+202F)."""
+"""Narrow no-break space written between thousands (D-200), the decimal comma, the minus sign
+written before a negative number (U+2212, D-390), and the separators a typed or pasted number
+may carry (U+0020, U+00A0, U+202F)."""
 
 _SEPARATOR_CLASS = "[" + "".join(re.escape(sep) for sep in GROUP_INPUT_SEPARATORS) + "]"
 _PLAIN_NUMBER = re.compile(r"([-+\u2212]?)(\d+)(,\d+)?", re.ASCII)
