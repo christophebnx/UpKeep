@@ -94,8 +94,9 @@ def _tracking_sets(
     return count
 
 
-def build(engine: Engine, *, tracking: bool = False) -> YearHistory:
-    """Build the test catalog, add the variables and write the year (see the module docstring)."""
+def build(engine: Engine, *, tracking: bool = False, weeks: int = WEEKS) -> YearHistory:
+    """Build the test catalog, add the variables and write the year, or `weeks` weeks (see the
+    module docstring)."""
     build_catalog(engine)
     by_name = _ids(engine)
     exercise_ids = [by_name[name] for name in EXERCISES]
@@ -106,7 +107,7 @@ def build(engine: Engine, *, tracking: bool = False) -> YearHistory:
     history = YearHistory(exercise_ids, by_name[CARDIO], seat, resistance, 0)
     count = 0
     with engine.begin() as connection:
-        for index in range(WEEKS * SESSIONS_PER_WEEK):
+        for index in range(weeks * SESSIONS_PER_WEEK):
             started = START + timedelta(days=index * 7 // SESSIONS_PER_WEEK, minutes=index)
             session_id = queries.insert_session(
                 connection,

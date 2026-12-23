@@ -1,11 +1,12 @@
 {# Progress of an exercise (docs/ui-spec.md "L5 — Progress of an exercise"; D-068). Context: view
-   (ProgressView), chart ({days, first, last}), the RM section's context (progress_rm.html). #}
+   (ProgressView), chart and evolution_chart ({days, first, last}), shown (the evolution series of
+   `?serie=`, or None; D-380), the RM section's context (progress_rm.html). #}
 {% extends "base.html" %}
 {% from "_labels.html" import CATEGORY_KEYS, INTRO_KEYS, COLUMN_KEYS, RECORD_KEYS, RECORD_KINDS %}
 {% from "_set_list.html" import read_list with context %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/css/pages/catalog.css"><link rel="stylesheet" href="/static/css/pages/session.css"><link rel="stylesheet" href="/static/css/pages/progress.css">{% endblock %}
-{% block scripts %}{% if chart.days >= 2 %}
+{% block scripts %}{% if chart.days >= 2 or evolution_chart.days >= 2 %}
   <script src="/static/vendor/chart.umd.min.js" defer></script>
   <script src="/static/js/progress-chart.js" defer></script>
 {% endif %}{% endblock %}
@@ -61,6 +62,50 @@
             <tbody>
               {% for row in view.table.rows %}
               <tr><th scope="row">{{ show.local_date(row.local_date) }}</th>{% for value in row.values %}<td class="num">{{ show.column_cell(view.table.columns[loop.index0][1], value) }}</td>{% endfor %}</tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      {% endif %}
+    </section>
+    <section class="section" id="evolution-seances" aria-labelledby="seances-titre">
+      <h2 id="seances-titre">{{ t("progress.evolution.heading") }}</h2>
+      {% if not shown %}
+      <p class="muted">{{ t("progress.evolution.empty") }}</p>
+      {% else %}
+      {% set data = view.evolution %}
+      {% set label = show.evolution_label(shown, data) %}
+      {% set switch = data.series | length >= 2 %}
+      {% set latest = t("progress.evolution.latest", value=show.evolution_value(shown, shown.points[-1].value, data)) %}
+      {% set note %}{% if shown.variable_id is not none %} {{ t("progress.evolution.setting_note" if shown.variable_id in data.setting_ids else "progress.evolution.set_value_note") }}{% endif %}{% endset %}
+      <p class="muted chart-note">{{ t("progress.evolution.intro") }}</p>
+      {% if switch %}
+      <nav class="chart-switch" aria-label="{{ t('progress.evolution.switch') }}">
+        {% for series in data.series %}
+        <a class="button" href="/progression/{{ exercise.id }}?serie={{ series.key }}#evolution-seances"{% if series.key == shown.key %} aria-current="true"{% endif %}>{{ show.evolution_label(series, data) }}</a>
+        {% endfor %}
+      </nav>
+      {% endif %}
+      <h3 id="seances-serie" class="{{ 'visually-hidden' if switch else 'chart-note' }}">{{ label }}</h3>
+      {% if evolution_chart.days >= 2 %}
+      <figure class="chart-figure">
+        <div class="chart" hidden><canvas data-chart-src="/api/progression/{{ exercise.id }}/seances?serie={{ shown.key }}" role="img" aria-labelledby="seances-titre seances-serie seances-resume"></canvas></div>
+        <p class="chart__error" data-chart-error hidden>{{ t("progress.chart_error") }}</p>
+        <figcaption id="seances-resume" class="muted">{{ t("progress.chart_span", count=evolution_chart.days, first=show.local_date(evolution_chart.first), last=show.local_date(evolution_chart.last)) }} {{ latest }}{{ note }}</figcaption>
+      </figure>
+      {% else %}
+      <p class="muted chart-note">{{ t("progress.chart_one_point") }} {{ latest }}{{ note }}</p>
+      {% endif %}
+      <details class="chart-data">
+        <summary class="chart-data__summary">{{ t("progress.data_toggle") }}</summary>
+        <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="seances-legende">
+          <table class="data-table">
+            <caption id="seances-legende" class="visually-hidden">{{ t("progress.evolution.data_caption", series=label) }}</caption>
+            <thead><tr><th scope="col">{{ t("progress.col.date") }}</th><th scope="col" class="num">{{ label }}</th></tr></thead>
+            <tbody>
+              {% for point in shown.points | reverse %}
+              <tr><th scope="row">{{ show.local_date(point.local_date) }}</th><td class="num">{{ show.evolution_value(shown, point.value, data) }}</td></tr>
               {% endfor %}
             </tbody>
           </table>

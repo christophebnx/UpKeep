@@ -9,7 +9,10 @@ import pytest
 from upkeep.domain.indicators import (
     RECORD_TYPES,
     LoggedSet,
+    Point,
+    Series,
     Volume,
+    daily,
     is_record,
     records,
     round_count,
@@ -229,3 +232,20 @@ def test_longest_set() -> None:
 )
 def test_rounded_ratio_is_half_up(numerator: int, denominator: int, expected: int) -> None:
     assert rounded_ratio(numerator, denominator) == expected
+
+
+def test_daily_combines_per_date_in_date_order_and_skips_missing_values() -> None:
+    sets = [
+        LoggedSet("work", reps=6, local_date="2026-11-03"),
+        LoggedSet("work", reps=8, local_date="2026-11-01"),
+        LoggedSet("work", reps=10, local_date="2026-11-01"),
+        LoggedSet("work", local_date="2026-11-05"),
+    ]
+
+    assert daily(sets, lambda item: item.reps, max) == (Point("2026-11-01", 10), Point("2026-11-03", 6))
+
+
+def test_a_series_has_no_variable_or_scale_by_default() -> None:
+    series = Series("rounds", "int", ())
+
+    assert (series.scale, series.variable_id) == (None, None)

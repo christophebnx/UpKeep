@@ -1,20 +1,22 @@
-"""Progress operations (D-068, D-069), one transaction each, `user_id`, `now` and `today` passed
-in: the progression index, an exercise's progress (last performance, RM table, records, chart
-series and data table), the measured RM entries and the 1RM formula setting. Every indicator is
-computed by `domain/indicators` from stored facts on each read (invariant 9); nothing is cached.
-Unknown or foreign ids raise `NotFoundError`; refused input raises `CatalogError`."""
+"""Progress operations (D-068, D-069), one transaction each, `user_id`, `now` and `today` passed in:
+the progression index, an exercise's progress (last performance, RM table, records, chart series
+and data table, the evolution of sets, reps and variables, P1), the measured RM entries and the 1RM
+formula setting. Every indicator is computed by `domain/indicators` from stored facts on each read
+(invariant 9); nothing is cached. Unknown or foreign ids raise `NotFoundError`; refused input
+raises `CatalogError`."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 
-from upkeep.domain import indicators
+from upkeep.domain import evolution, indicators
 from upkeep.domain.errors import NotFoundError
+from upkeep.domain.evolution import SettingFact
 from upkeep.domain.indicators import (
     MANUAL,
     STRENGTH,
@@ -74,6 +76,17 @@ class RmView:
 
 
 @dataclass(frozen=True)
+class Evolution:
+    """The « Évolution des séances » data of an exercise (P1): its series and, per variable id,
+    the live field that labels and formats a variable series; `setting_ids` are the variables
+    that are settings."""
+
+    series: tuple[Series, ...]
+    variables: Mapping[int, FieldInfo]
+    setting_ids: frozenset[int] = frozenset()
+
+
+@dataclass(frozen=True)
 class ProgressView:
     """The progress page of an exercise (D-068)."""
 
@@ -85,6 +98,7 @@ class ProgressView:
     table: DayTable
     bests: Bests
     formula: str
+    evolution: Evolution
 
 
 @dataclass(frozen=True)
@@ -105,19 +119,26 @@ class RmSaved:
 
 
 @dataclass(frozen=True)
-class _Facts:
-    """One read of an exercise's facts inside a transaction."""
+class _Logged:
+    """An exercise, its fields and its logged sets, read inside a transaction."""
 
     exercise: ExerciseInfo
     fields: tuple[FieldInfo, ...]
+    settings: tuple[FieldInfo, ...]
     history: tuple[LoggedSet, ...]
-    formula: str
-    rm: RmView
 
     @property
     def quantities(self) -> set[str]:
         """The exercise's core quantities."""
         return {item.core_quantity for item in self.fields if item.core_quantity is not None}
+
+
+@dataclass(frozen=True)
+class _Facts(_Logged):
+    """Every fact of an exercise's page: the logged sets, the 1RM formula and the RM view."""
+
+    formula: str
+    rm: RmView
 
     @property
     def measures(self) -> list[RmMeasure]:
@@ -201,17 +222,46 @@ def _rm_view(
     return RmView(exercise.id, True, formula, rows, tuple(newest_first))
 
 
-def _facts(connection: sa.Connection, user_id: int, exercise_id: int) -> _Facts:
+def _logged(connection: sa.Connection, user_id: int, exercise_id: int) -> _Logged:
     exercise = _exercise(connection, user_id, exercise_id)
     history = history_in(connection, user_id, exercise_id)
+    fields, settings = exercise_fields(connection, exercise_id)
+    return _Logged(exercise, fields, settings, history)
+
+
+def _facts(connection: sa.Connection, user_id: int, exercise_id: int) -> _Facts:
+    found = _logged(connection, user_id, exercise_id)
     chosen = formula_in(connection, user_id)
-    fields = exercise_fields(connection, exercise_id)[0]
-    return _Facts(exercise, fields, history, chosen, _rm_view(connection, user_id, exercise, history, chosen))
+    view = _rm_view(connection, user_id, found.exercise, found.history, chosen)
+    return _Facts(found.exercise, found.fields, found.settings, found.history, chosen, view)
 
 
 def _series(facts: _Facts) -> tuple[Series, ...]:
     category = facts.exercise.category
     return indicators.main_series(category, facts.history, facts.formula, facts.quantities, facts.measures)
+
+
+def _evolution_in(connection: sa.Connection, user_id: int, facts: _Logged) -> Evolution:
+    """The set values and settings of the history (two queries), then `domain.evolution`."""
+    set_values = queries.values_of(connection, [item.set_id for item in facts.history])
+    stored = queries.settings_history(connection, user_id, facts.exercise.id)
+    series = evolution.evolution_series(
+        facts.history,
+        facts.quantities,
+        [item.field for item in facts.fields],
+        [item.field for item in facts.settings],
+        set_values,
+        [SettingFact(*row) for row in stored],
+    )
+    variables = {
+        item.field.variable_id: item
+        for item in (*facts.fields, *facts.settings)
+        if item.field.variable_id is not None
+    }
+    setting_ids = frozenset(
+        item.field.variable_id for item in facts.settings if item.field.variable_id is not None
+    )
+    return Evolution(series, variables, setting_ids)
 
 
 def _last(connection: sa.Connection, user_id: int, exercise: ExerciseInfo) -> LastPerformance | None:
@@ -245,6 +295,7 @@ def exercise_progress(engine: Engine, user_id: int, exercise_id: int) -> Progres
     with db.read_transaction(engine) as connection:
         facts = _facts(connection, user_id, exercise_id)
         last = _last(connection, user_id, facts.exercise)
+        evolved = _evolution_in(connection, user_id, facts)
     category = facts.exercise.category
     return ProgressView(
         exercise=facts.exercise,
@@ -255,7 +306,14 @@ def exercise_progress(engine: Engine, user_id: int, exercise_id: int) -> Progres
         table=indicators.day_table(category, facts.history, facts.formula, facts.quantities, facts.measures),
         bests=indicators.bests(category, facts.history),
         formula=facts.formula,
+        evolution=evolved,
     )
+
+
+def evolution_data(engine: Engine, user_id: int, exercise_id: int) -> Evolution:
+    """The evolution series of the exercise (the JSON route of P1), one read transaction."""
+    with db.read_transaction(engine) as connection:
+        return _evolution_in(connection, user_id, _logged(connection, user_id, exercise_id))
 
 
 def chart_data(engine: Engine, user_id: int, exercise_id: int) -> ChartData:

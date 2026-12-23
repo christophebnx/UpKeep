@@ -24,6 +24,7 @@ uv run pytest -q tests/e2e                # browser tests only; an engine not in
 UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e        # fail instead of skip (Chromium and WebKit)
 uv run pytest -q tests/integration/test_session_performance.py   # time the set confirmation alone (median < 100 ms, D-066)
 uv run pytest -q tests/integration/test_progress_performance.py  # time progress page + chart JSON and history pages alone (median < 1 s, D-071)
+uv run pytest -q tests/integration/test_exercise_evolution_performance.py   # time the evolution page and chart JSON over three years alone (median < 1 s, P1)
 uv run pytest -q tests/integration/test_food_search_performance.py   # time the food search at CIQUAL size alone (median < 200 ms, D-123)
 uv run pytest -q tests/integration/test_ciqual_import_performance.py   # time the import of a generated release of the real size alone (< 60 s, D-136)
 uv run pytest -q tests/integration/test_food_log_performance.py   # time the day view and one-year day_totals alone (median < 1 s, N3)

@@ -150,6 +150,9 @@ def test_the_lists_cover_every_l5_route() -> None:
     listed = {(method, real(path)) for method, path in ACTIONS}
     listed |= {("GET", real(path)) for path in PAGES + FRAGMENTS}
     listed |= {("GET", "/api/progression/{exercise_id}")}
+    listed |= {
+        ("GET", "/api/progression/{exercise_id}/seances")
+    }  # P1: tests/integration/test_p1_done_when.py
     listed |= {("GET", "/api/export")}  # L6 route of the same router: tests/integration/test_web_export.py
     listed |= {("PATCH", "/reglages/profil")}  # C1: tests/integration/test_profile_settings.py
     assert found == listed

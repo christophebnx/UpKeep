@@ -222,21 +222,22 @@ def _one_decimal(value: int, divisor: int) -> str:
     return _plain_decimal(tenths, 1, keep_zeros=True)
 
 
-def column_number(kind: str, value: int) -> str:
+def column_number(kind: str, value: int, *, scale: int | None = None) -> str:
     """`value` as a number in its kind's one column unit, the unit left to the column header:
-    kg, km (never m), m:ss per km for a pace; other kinds as `format` writes them."""
+    kg, km (never m), m:ss per km for a pace; other kinds as `format` writes them (a `decimal`
+    with its `scale`)."""
     if kind == DISTANCE:
         return decimal_text(value, DISTANCE_DECIMALS)
-    return format(kind, value).number_text
+    return format(kind, value, scale=scale).number_text
 
 
 CHART_DECIMALS = 3
 
 
-def chart_number(kind: str, value: int) -> float:
+def chart_number(kind: str, value: int, *, scale: int | None = None) -> float:
     """A canonical integer as a chart axis reads it (L5, D-068): kg for a weight, km for a
     distance, percent for tenths of a percent, cm for millimetres (B1), grams for a nutrient's
-    milligrams (N7), the count otherwise; a
+    milligrams (N7), a `decimal` divided by its `scale`, the count otherwise; a
     duration stays in seconds, the chart writes it m:ss / h:mm:ss (D-029)."""
     if kind in (WEIGHT, DISTANCE):
         return round(value / KILO, CHART_DECIMALS)
@@ -244,6 +245,8 @@ def chart_number(kind: str, value: int) -> float:
         return round(value / 10, 1)
     if kind == NUTRIENT:
         return round(value / KILO, 1)
+    if kind == DECIMAL and scale:
+        return round(value / 10**scale, scale)
     return float(value)
 
 

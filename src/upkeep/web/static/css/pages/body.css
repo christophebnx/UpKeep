@@ -87,20 +87,6 @@
   font-weight: var(--weight-semibold);
 }
 
-.body-switch {
-  display: flex;
-  gap: var(--target-gap);
-  margin-bottom: var(--space-3);
-}
-
-/* The shown chart metric: a heavier weight, a thicker accent border and an underline (not colour alone). */
-.body-switch [aria-current] {
-  border-width: 2px;
-  border-color: var(--color-accent);
-  font-weight: var(--weight-bold);
-  text-decoration: underline;
-}
-
 .measurement-form,
 .measurement-delete {
   max-width: var(--text-max);

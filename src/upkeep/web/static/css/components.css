@@ -817,3 +817,25 @@ textarea.input--dictation {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* The chart switch (body metric, evolution series): links, wrapping, never a sideways scroll. */
+.chart-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--target-gap);
+  margin-top: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.chart-switch > .button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The shown one: a thicker accent border, a heavier weight and an underline (not colour alone). */
+.chart-switch [aria-current] {
+  border-width: 2px;
+  border-color: var(--color-accent);
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+}

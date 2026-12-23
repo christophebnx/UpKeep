@@ -103,7 +103,7 @@
 <section class="section" aria-labelledby="evolution-titre" id="evolution">
   <h2 id="evolution-titre">{{ t("body.chart.heading") }}</h2>
   {% if page.chart_choices | length > 1 %}
-  <nav class="body-switch" aria-label="{{ t('body.chart.switch') }}">
+  <nav class="chart-switch" aria-label="{{ t('body.chart.switch') }}">
     {% for key in page.chart_choices %}
     <a class="button" href="/corps?metrique={{ key }}#evolution"{% if key == chart.metric_key %} aria-current="true"{% endif %}>{{ show.metric_label(key) }}</a>
     {% endfor %}
