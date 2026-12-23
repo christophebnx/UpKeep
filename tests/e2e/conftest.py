@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 import uvicorn
+from playwright._impl._api_structures import SetCookieParam
 from playwright.sync_api import Browser, BrowserType, Locator, Playwright, expect, sync_playwright
 from sqlalchemy.engine import Engine
 from support.catalog import build_catalog
@@ -188,13 +189,18 @@ def pairing_code(live_app: LiveApp, name: str) -> str:
     return devices.add_device(live_app.engine, name, datetime.now(UTC)).code
 
 
-@pytest.fixture(scope="session")
-def device_cookies(live_app: LiveApp) -> list[dict[str, object]]:
-    """Playwright cookies of a device paired through the service, for a paired browser context."""
-    token = devices.pair(live_app.engine, pairing_code(live_app, "e2e"), datetime.now(UTC)).token
+def paired_cookies(live_app: LiveApp, name: str) -> list[SetCookieParam]:
+    """Pair a new device `name` through the service; its Playwright cookies."""
+    token = devices.pair(live_app.engine, pairing_code(live_app, name), datetime.now(UTC)).token
     assert token is not None
     url = live_app.url + "/"
     return [{"name": COOKIE_NAME, "value": token, "url": url, "httpOnly": True, "sameSite": "Strict"}]
+
+
+@pytest.fixture(scope="session")
+def device_cookies(live_app: LiveApp) -> list[SetCookieParam]:
+    """Cookies of one paired device of the shared app, for a paired browser context."""
+    return paired_cookies(live_app, "e2e")
 
 
 def settled(swapped: Locator) -> None:

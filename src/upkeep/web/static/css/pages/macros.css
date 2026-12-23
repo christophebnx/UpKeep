@@ -104,6 +104,10 @@
   content: "□" / "";
 }
 
+.chart-legend__item--point::before {
+  content: "▪" / "";
+}
+
 /* The week table has five columns: tighter cells and wrapping texts so it fits 328 px at 360. */
 .macros-page .data-table th,
 .macros-page .data-table td {
@@ -117,6 +121,12 @@
 .macros-page .data-table td:last-child {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Week progress table (N12): a percent (« 17 % ») stays on one line at 360 px; to make room the
+   template lets « Mangé » and « Cible » break before their unit. */
+.macros-page .macro-progress-table td:nth-child(n + 4) {
+  white-space: nowrap;
 }
 
 .macro-day-open {

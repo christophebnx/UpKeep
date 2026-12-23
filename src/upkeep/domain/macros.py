@@ -1,6 +1,7 @@
 """Macro rules (N7, D-332, D-333): the four macros of the Macros page, eaten in percent of a target,
 the total over the « counted days » of any period (week or month) and its daily average, the week
-and month calendars, the week of a day, and each day's gap to a target with its running sum (N11).
+and month calendars, the week of a day, each day's gap to a target with its running sum (N11), and what is
+eaten of the whole week's plan (N12).
 Pure: values in, values out; the judgement of a day is `domain.nutrition_plans.judge`, reused on
 the period's sums."""
 
@@ -178,6 +179,55 @@ def running_gaps(key: str, days: Sequence[DayMacros]) -> tuple[DayGap, ...]:
         opened = gap is not None and not day.complete
         found.append(DayGap(day.local_date, gap, cumulative, opened, partial))
     return tuple(found)
+
+
+@dataclass(frozen=True)
+class WeekProgress:
+    """One macro over a week against the whole week's plan (D-410 to D-412): `judgement` of the sums
+    over every day with a target for `key` (None when no day has one), `expected` the target of the
+    ended days (None when `today` is not in the period), the days with a target and those without."""
+
+    key: str
+    judgement: Judgement | None
+    expected: int | None
+    planned_days: int
+    without_target: tuple[date, ...]
+
+
+def week_progress(key: str, days: Sequence[DayMacros], today: date) -> WeekProgress:
+    """Eaten so far against the sum of the targets of every day of `days` that has one for `key`
+    (past, today and future; a day without entries adds its target and eats 0). A day ends before
+    `today`, or on `today` once marked complete; `expected` sums the ended days' targets."""
+    planned = [day for day in days if key in day.judgements]
+    expected = None
+    if any(day.local_date == today for day in days):
+        expected = sum(
+            day.judgements[key].target
+            for day in planned
+            if day.local_date < today or (day.local_date == today and day.complete)
+        )
+    return WeekProgress(
+        key,
+        _sum_judgement(key, planned) if planned else None,
+        expected,
+        len(planned),
+        tuple(day.local_date for day in days if key not in day.judgements),
+    )
+
+
+@dataclass(frozen=True)
+class PlanCoverage:
+    """Which days of a week the plan covers: the number with a target for at least one of `MACROS`
+    and the dates without any."""
+
+    planned_days: int
+    without_target: tuple[date, ...]
+
+
+def plan_coverage(days: Sequence[DayMacros]) -> PlanCoverage:
+    """A day is covered when it has a target for at least one macro."""
+    without = tuple(day.local_date for day in days if not any(key in day.judgements for key in MACROS))
+    return PlanCoverage(len(days) - len(without), without)
 
 
 def month_of(first: date) -> tuple[date, ...]:

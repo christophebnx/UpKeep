@@ -193,3 +193,17 @@ def test_a_partial_energy_day_is_marked_in_the_balance_figures_and_table(
     food_log.add_entries(migrated_engine, USER, date.fromisoformat(MONDAY), [entry], NOW, TODAY)
     section = balance(client)
     assert section.count('<span class="partial">partiel</span>') == 3  # week, average, the day row
+
+
+def test_week_progress_section_and_chart(client: TestClient, migrated_engine: Engine) -> None:
+    url = f"/api/macros/semaine/{MONDAY}/avancement"
+    empty = client.get(f"/macros/semaine/{MONDAY}", headers=PAGE).text
+    assert "avancement-semaine" not in empty
+    planned(migrated_engine)
+    quick(migrated_engine, MONDAY, energy="2200")
+    page = client.get(f"/macros/semaine/{MONDAY}", headers=PAGE).text
+    assert "Cible de la semaine : 7 jours avec plan" in page and url in page
+    eaten, target, expected = client.get(url).json()["series"]
+    assert eaten["texts"][0].endswith("14 %") and target["values"][0] == 100
+    assert eaten["values"][2] is None and expected["kind"] == "points"
+    assert client.get("/api/macros/semaine/2026-11-04/avancement").status_code == 404

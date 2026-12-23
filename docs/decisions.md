@@ -1092,3 +1092,27 @@ Architect decision (invariant 2).
 
 **D-405 — Nothing is stored, no migration, no export change (invariant 9); the week page and the balance JSON each render under 1 s (median of 10) over a year of data (`tests/integration/test_macros_performance.py` extended).**
 Same target as D-071 and N7.
+
+### Week progress against the planned targets (N12, release 2.5.0, design note `docs/architecture/2026-12-23-n12-week-target-progress.md`)
+
+Architect decisions, 2026-12-23 (roadmap N12, user request of the same day), settled in autonomous mode. They refine D-330, D-332, D-333 and D-400 and supersede none. Items marked « default, to confirm » are reversible by code or text.
+
+**D-410 — Week progress of a macro = eaten ÷ week target. The week target sums the target of every day of the week that has one for that macro (past, today, future); eaten sums what was eaten on those same days (0 on a day without entries; a day not marked complete counts). Days without a target are left out of both sums; those without any macro target are named. Rule: `domain/macros.week_progress(key, days, today)` → `WeekProgress`, judged by `_sum_judgement` (`nutrition_plans.judge`); `plan_coverage(days)` → `PlanCoverage` gives the covered day count and the days without a plan.**
+Default, to confirm. Refines D-332 without superseding it: `PeriodTotal` answers « on the logged days, am I on target? », this answers « how much of the week's plan is eaten? ». Rejected: eaten over all days with entries (food on a day without a plan would count against a plan that does not cover it), counted days only (the denominator would grow with logging and never show what is left of the week).
+
+**D-411 — The energy target of each day is N7's (D-087, D-331): a past day or today is raised by its logged exercise, a future day has the plan's base target. The week energy target therefore grows when a session is logged; the current week's page says so.**
+Default, to confirm. Rejected: base targets only (the percent would not match the day pages), a forecast of future sessions.
+
+**D-412 — On the current week only, a « Prévu à ce jour » marker per bar sits at the ended days' share of the week target: a day has ended when it is before today (`calendar.time_zone`, D-065) or is today and marked complete (N3). Not shown on past or future weeks, nor where the share is 0.**
+Default, to confirm. Rejected: days ended ÷ 7 (wrong when a plan starts mid-week or a training day raises the energy target), a time-of-day fraction of today (needs `now` and reads oddly before a meal).
+
+**D-413 — « Avancement de la semaine » (`#avancement-semaine`) is the second section of `/macros/semaine/{monday}`, after « Bilan de la semaine » (D-400) and before « Énergie »; chart JSON at `GET /api/macros/semaine/{monday}/avancement` (404 as D-400, `/api/` origin check, `no-store`), built by `web/routes/macros.progress_chart` from the same `week_macros` read; no service change.**
+Default, to confirm (placement).
+
+**D-414 — The chart is the day chart's shape (D-333) over the week: horizontal bars in percent of the week target, a `target` marker at 100 %, a `points` marker for « Prévu à ce jour », no axis maximum (past 100 % drawn in full); texts « 8 400 / 14 700 kcal · 57 % » (`macros.progress.text`, numbers grouped, U1). `_percent_series` is shared with `day_chart`. The chart JSON format is unchanged; `progress-chart.js` only rings points drawn over bars with the surface colour.**
+Default, to confirm: the « · » text form here while the day chart keeps « (72 %) ».
+
+**D-415 — States: no plan on any day of the week → no chart, a muted line; a plan but nothing eaten → 0 % bars with their markers; no data at all → no section.**
+
+**D-416 — Nothing is stored, no migration, no export change (invariant 9); the week page and the progress JSON each render under 1 s (median of 10) over a year of data (`tests/integration/test_macros_performance.py` extended).**
+Same target as D-071 and N7.

@@ -978,6 +978,11 @@ class Display:
             parts.append(self._catalog.text(f"macros.week_open_days.{number}", count=total.open_days))
         return " · ".join(parts)
 
+    def progress_days(self, line: str, count: int) -> str:
+        """A day count line of « Avancement de la semaine » (`basis` or `row_days`, N12)."""
+        number = "one" if count < 2 else "other"
+        return self._catalog.text(f"macros.progress.{line}.{number}", count=count)
+
     def macro_excluded(self, days: Sequence[date]) -> str:
         """The weekdays left out of a total: « sam., dim. »."""
         return ", ".join(self.weekday(day.isoformat()) for day in days)
