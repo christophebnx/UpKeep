@@ -533,6 +533,7 @@ def chart(client: TestClient, exercise_id: int) -> dict[str, object]:
         "series",
         "group",
         "decimal",
+        "minus",
     }
     labels = data["labels"]
     assert isinstance(labels, list)
@@ -556,6 +557,7 @@ def test_chart_json_empty_shapes(client: TestClient, migrated_engine: Engine) ->
         "series": [],
         "group": "\u202f",
         "decimal": ",",
+        "minus": "\u2212",
     }
     run = make(migrated_engine, "Run", "cardio")
     assert chart(client, run)["series"] == []

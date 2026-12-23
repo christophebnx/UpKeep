@@ -64,6 +64,7 @@ def test_macros_medians_below_one_second(client: TestClient, migrated_engine: En
         f"/api/macros/jour/{day}",
         f"/macros/semaine/{week}",
         f"/api/macros/semaine/{week}/bilan",
+        f"/api/macros/semaine/{week}/avancement",
         *(
             f"/api/macros/semaine/{week}?nutriment={key}"
             for key in ("energy", "protein", "carbohydrate", "fat")

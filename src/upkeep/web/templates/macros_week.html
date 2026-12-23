@@ -1,6 +1,7 @@
 {# « Macros », one week (docs/ui-spec.md "N7 — Macros"): per macro, the week total, what it counts,
    a chart and its data table. Context: week (services.macros.MacrosWeek), sections, last_day,
-   is_this_week, any_chart, any_data, balance (the energy balance, _macro_balance.html). #}
+   is_this_week, any_chart, any_data, balance (the energy balance, _macro_balance.html), progress (the week's plan,
+   _macro_progress.html). #}
 {% extends "base.html" %}
 {% from "_macro_cells.html" import eaten_text, target_text, gap_text %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
@@ -29,6 +30,7 @@
 <p class="muted">{{ t("macros.week_nothing") }}</p>
 {% else %}
 {% include "_macro_balance.html" %}
+{% include "_macro_progress.html" %}
 {% endif %}
 {% for section in sections if any_data %}
 {% set key = section.key %}

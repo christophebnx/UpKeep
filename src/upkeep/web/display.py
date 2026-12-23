@@ -795,7 +795,7 @@ class Display:
     @staticmethod
     def _signed(value: float, text: str) -> str:
         """`text` prefixed with « + » or U+2212 by the sign of `value` (none for zero)."""
-        return ("+" if value > 0 else "\u2212" if value < 0 else "") + text
+        return ("+" if value > 0 else units.MINUS_SIGN if value < 0 else "") + text
 
     @staticmethod
     def _mass_step(grams: float) -> int:
@@ -977,6 +977,11 @@ class Display:
             number = "one" if total.open_days == 1 else "other"
             parts.append(self._catalog.text(f"macros.week_open_days.{number}", count=total.open_days))
         return " · ".join(parts)
+
+    def progress_days(self, line: str, count: int) -> str:
+        """A day count line of « Avancement de la semaine » (`basis` or `row_days`, N12)."""
+        number = "one" if count < 2 else "other"
+        return self._catalog.text(f"macros.progress.{line}.{number}", count=count)
 
     def macro_excluded(self, days: Sequence[date]) -> str:
         """The weekdays left out of a total: « sam., dim. »."""

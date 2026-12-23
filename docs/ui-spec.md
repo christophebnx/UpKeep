@@ -364,7 +364,7 @@ Values are typed and shown in display units; `domain/units` converts. A number a
 
 Discrete values are shown once with the unit at the end: « 16 · 20 · 24 kg ». Input fields carry `autocomplete="off"`, `spellcheck="false"`, `enterkeyhint="done"`. A unit-parse refusal (`not_a_number`, `too_many_decimals`, `negative`, `too_large`, `bad_duration`) is a field error under that input, never a 422.
 
-**Numbers (U1, D-200, D-201).** Every number with 4 or more integer digits is shown with U+202F between groups of three (« 2 200 kcal », « 1 234,5 kg »); the decimal mark stays the comma; durations and paces, dates, years and ids are never grouped. The number and its unit stay joined by a no-break space. Inputs accept digits with or without a space, U+00A0 or U+202F; server-written values (steppers, edit forms, chips) are grouped; a bad grouping is a field error. In the discrete-values list a regular space separates values. Chart ticks, tooltips and the data table follow the same rule. Examples elsewhere in this file written « 2200 » are to be read grouped.
+**Numbers (U1, D-200, D-201).** Every number with 4 or more integer digits is shown with U+202F between groups of three (« 2 200 kcal », « 1 234,5 kg »); the decimal mark stays the comma; durations and paces, dates, years and ids are never grouped. The number and its unit stay joined by a no-break space. Inputs accept digits with or without a space, U+00A0 or U+202F; server-written values (steppers, edit forms, chips) are grouped; a bad grouping is a field error. In the discrete-values list a regular space separates values. Chart ticks, tooltips and the data table follow the same rule, and write a negative number with U+2212 (« −1 200 », D-390). Examples elsewhere in this file written « 2200 » are to be read grouped.
 
 ### L2 — Exercise list and search (`GET /exercices`, `templates/exercises.html`, `templates/exercise_results.html`)
 
@@ -3128,10 +3128,24 @@ Task: see whether the week is above or below the energy target and whether days 
 - **Place**: first section of the Macros week, before « Énergie » (default, to confirm).
 - **Figures first** (default, to confirm), large: « Semaine : dépassé de 400 kcal (écart +400 kcal) » or « … restant … (écart −400 kcal) », then « Par jour compté : … », then the basis and exclusion lines of the week totals, « partiel » when incomplete.
 - **Chart**: one bar per counted day, eaten − target (the plan's target raised by exercise), above zero when over; hollow bar for a day not marked complete; line « Cumul depuis lundi » with diamond points, drawn over the bars, broken on an uncounted day. Same colour above and below zero (no red or green), stronger zero line (both default, to confirm). A day without entry or energy target has no bar and no point, never zero.
+- **Axis** (R7): negative ticks with U+2212 like the tooltips and the table (D-390); a week whose counted days are all exactly on target keeps the zero line in the middle of the axis (−1 to 1), not at the bottom (D-391).
 - **Table** « Voir les données »: Jour (link to the day), Écart (kcal), Cumul (kcal), État; « — » on uncounted days. Day labels stay on one line (`.macro-balance-table`).
 - **States**: no data in the week: no section; no counted day: « Aucun jour avec saisie et cible d’énergie cette semaine. » and the exclusion lines, no chart or table; chart failure: message, figures and table stay.
 - **Accessibility**: canvas `role="img"` with a caption explaining the sign, the table as equivalent, legend shapes, 48 px targets, no horizontal scroll at 360 px.
 - **Strings**: `macros.balance.*` (table in the design note).
+
+## N12 — Avancement de la semaine (`/macros/semaine/{monday}`, `#avancement-semaine`; D-410 to D-416; design note `docs/architecture/2026-12-23-n12-week-target-progress.md`, « UI design »)
+
+Task: see how much of the week's plan is already eaten, per macro. In roadmap N12 (release 2.5.0); items marked « default, to confirm » are reversible by code, text or CSS. No new dependency, script, colour, token, breakpoint or stylesheet. Read only.
+
+- **Place**: second section of the Macros week, after « Bilan de la semaine », before « Énergie » (default, to confirm).
+- **Rows first**: energy, protein, carbohydrate, fat: « 8 400 / 14 700 kcal · 57 % » (« partiel » when incomplete, « Pas de cible » without target), then on the current week « Prévu à ce jour : 6 300 kcal · 43 % » (default, to confirm) once a day has ended, and « Cible sur 4 jours » when that macro has fewer target days than the week's count.
+- **What is counted**: « Cible de la semaine : 7 jours avec plan », « Sans plan, non comptés : lun., mar. », and on the current week the note that logged exercise raises the energy target.
+- **Chart**: four horizontal bars in percent of the week target, vertical mark at 100 %, small square « Prévu à ce jour » (current week only) with a 2 px `--color-surface` border so it stands out on the bar, bars past 100 % drawn in full, no colour change.
+- **Table** « Voir les données »: Nutriment, Mangé, Cible, %, and « À ce jour » when the marker exists; « — » without target; percent cells never wrap, « Mangé » and « Cible » may wrap before the unit at 360 px.
+- **States**: no data in the week: no section; no plan on any day: « Aucun plan ne couvre cette semaine. », no chart; plan with nothing eaten: 0 %; chart failure: message, rows and table stay.
+- **Accessibility**: rows and table as text equivalents, canvas `role="img"` with a caption naming the mark and the square, legend shapes, 48 px targets, no horizontal scroll at 360 px.
+- **Strings**: `macros.progress.*` (table in the design note).
 
 ## N9 — Saved macro sets (« Plats enregistrés », `/plats`, D-350 to D-355; design note `docs/architecture/2026-12-20-n9-saved-macro-sets.md`, « UI design »)
 

@@ -90,6 +90,7 @@ def _frame(catalog: Any, *, axis: str, unit: str, kind: str, step: int | None) -
     return {
         "group": units.THOUSANDS_SEPARATOR,
         "decimal": units.DECIMAL_MARK,
+        "minus": units.MINUS_SIGN,
         "unit": unit,
         "axis": axis,
         "tooltip": tooltip,
@@ -137,6 +138,7 @@ def chart_json(
             "series": [],
             "group": units.THOUSANDS_SEPARATOR,
             "decimal": units.DECIMAL_MARK,
+            "minus": units.MINUS_SIGN,
         }
     dates, values = aligned(series, dates)
     axis = catalog.text(axis_key) if axis_text is None else axis_text
