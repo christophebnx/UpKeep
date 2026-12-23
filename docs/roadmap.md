@@ -1,5 +1,29 @@
 # Roadmap
 
+# Release 2.5.0 (in progress)
+
+Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 → R7**. Decision ranges: P1 D-380–D-389, R7 D-390–D-399. Alembic: P1 needs none (indicators are computed, invariant 9).
+
+## P1 — Sets, reps and variables over time
+
+Today the progress page of an exercise (`/progression/{id}`, D-068) draws one chart: the main indicator of its category (e1RM, best distance, pace…). The user wants to see how the volume and the settings of the exercise evolve: sets, reps, and the variables linked to the exercise when it has some (user request, 2026-12-23, « graphique d'évolution des reps/sets et variables si définies, graph par exo pour commencer »).
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- A second chart section on the exercise's progress page, « Évolution des séances », one point per session day (same local-date grouping as D-068), work sets only (warm-ups excluded, as for records).
+- Series offered when the exercise records them: number of work sets; reps (total of the day, and best set); load (heaviest set) when the exercise has a weight; duration and distance totals for cardio; each numeric variable linked to the exercise (set values: the day's maximum; settings: the day's value), enum and boolean variables left out of the chart in this first version.
+- One series shown at a time through chips above the chart (scales differ: reps and kg on one axis mislead), the choice kept in the URL; the data table toggle and the empty and single-day states of D-068 reused.
+- Everything computed from stored sets and values on read through the existing progress reads (`services/progress.history_in`), one query set per page whatever the history; a new chart JSON endpoint next to `GET /api/progression/{id}`, shaped by `web/charts.chart_json`.
+- Later (not now): a chart across exercises or by movement pattern.
+
+Done when:
+- An exercise with reps and weight shows sets, total reps, best set reps and load over time; one with a linked numeric variable (e.g. kettlebell weight, machine setting) shows it; a cardio exercise shows its duration and distance.
+- Values match the session detail and history for the same days; the page stays under 1 s over three years of sessions (performance test).
+- Unit, integration and e2e (360 px) tests, docs, decisions and the UI spec are updated.
+
+## R7 — Release 2.5.0
+
+`/audit`, upgrade test 2.4.0 → 2.5.0 and restore round trip, CLAUDE.md and deployment guides, version 2.5.0, CHANGELOG. Planned stop: the user merges and tags.
+
 # Release 2.4.0 (done)
 
 Scope chosen by the user on 2026-12-20: keep a named set of macros for one particular thing (« pizza au resto »), next to recipes. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N9 ∥ N10 → R6** (N10 added by the user on 2026-12-20). Decision ranges: N9 D-350–D-359, N10 D-370–D-379, R6 D-360–D-369. Alembic: N9 takes `0013`; N10 needs none.
