@@ -2,7 +2,7 @@
 
 # Release 2.5.0 (in progress)
 
-Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 ∥ N11 → R7** (N11 added by the user on 2026-12-23). Decision ranges: P1 D-380–D-389, N11 D-400–D-409, R7 D-390–D-399. Alembic: P1 needs none (indicators are computed, invariant 9).
+Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 ∥ N11 → R7 ∥ N12**, then the coordinator folds N12 into the release (N11 and N12 added by the user on 2026-12-23; N12 arrived while R7 was running). Decision ranges: P1 D-380–D-389, N11 D-400–D-409, R7 D-390–D-399, N12 D-410–D-419. Alembic: P1 needs none (indicators are computed, invariant 9).
 
 ## P1 — Sets, reps and variables over time
 
@@ -32,6 +32,20 @@ Defaults proposed by the coordinator, to be settled by the architect and confirm
 
 Done when:
 - A week with one day in surplus and others in deficit shows the bars and the cumulative line ending at the week's net balance; the figures match the day pages.
+- Unit, integration, e2e (360 px) and the macros performance tests, docs, decisions and the UI spec are updated.
+
+## N12 — Week progress against the planned targets
+
+On the « Macros » week page, the user wants a bar chart showing, for the energy and each macro, the share of the week's planned target already eaten (user request, 2026-12-23, « un barchart avec la proportion de chaque macro et kcal prévue pour la semaine qui est déjà consommée »).
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- A « Avancement de la semaine » section on the week page: one horizontal bar per nutrient (kcal, protein, carbohydrate, fat), length = eaten so far in the week ÷ the week's planned target, in %, with a 100 % mark; the eaten and planned amounts in the label (« 8 400 / 14 700 kcal · 57 % »); a bar past 100 % shows it plainly (not clipped).
+- Week target: the sum of the seven days' targets as N7 computes them (D-330, D-331); how a day without a target, a future day and a day whose energy target depends on training are counted is settled by the architect and written down.
+- A marker for the share of the week elapsed (e.g. on Wednesday evening 3/7) so the user can see whether they are ahead or behind, if the architect finds it clear at 360 px.
+- Computed on read from the existing N7 reads, no new storage; JSON through `web/charts`, drawn by `progress-chart.js` (no business rule in the script); data table toggle as for the other charts.
+
+Done when:
+- A week partly eaten shows each bar with the eaten amount, the planned amount and the percentage matching the sums of the day pages; a nutrient past its target shows above 100 %.
 - Unit, integration, e2e (360 px) and the macros performance tests, docs, decisions and the UI spec are updated.
 
 ## R7 — Release 2.5.0
