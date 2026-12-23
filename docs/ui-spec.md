@@ -3121,6 +3121,18 @@ Design reasons, wireframes at 360 and 1280 px, states, focus, string table: desi
 - **Accessibility**: canvas `role="img"` with a summary; the table is the equivalent; no colour-only meaning (hollow style, legend, « État » column); every link and button 48 px; no horizontal scroll at 360 px.
 - **Strings**: keys `nav.macros`, `macros.*`, `plan.macros_link` (table in the design note); everything else reused.
 
+## N11 — Bilan de la semaine (`/macros/semaine/{monday}`, `#bilan-semaine`; D-400 to D-405; design note `docs/architecture/2026-12-23-n11-week-energy-balance.md`, « UI design »)
+
+Task: see whether the week is above or below the energy target and whether days compensate each other. In roadmap N11 (release 2.5.0); items marked « default, to confirm » are reversible by code, text or CSS. No new dependency, colour, token, breakpoint or stylesheet. Read only.
+
+- **Place**: first section of the Macros week, before « Énergie » (default, to confirm).
+- **Figures first** (default, to confirm), large: « Semaine : dépassé de 400 kcal (écart +400 kcal) » or « … restant … (écart −400 kcal) », then « Par jour compté : … », then the basis and exclusion lines of the week totals, « partiel » when incomplete.
+- **Chart**: one bar per counted day, eaten − target (the plan's target raised by exercise), above zero when over; hollow bar for a day not marked complete; line « Cumul depuis lundi » with diamond points, drawn over the bars, broken on an uncounted day. Same colour above and below zero (no red or green), stronger zero line (both default, to confirm). A day without entry or energy target has no bar and no point, never zero.
+- **Table** « Voir les données »: Jour (link to the day), Écart (kcal), Cumul (kcal), État; « — » on uncounted days. Day labels stay on one line (`.macro-balance-table`).
+- **States**: no data in the week: no section; no counted day: « Aucun jour avec saisie et cible d’énergie cette semaine. » and the exclusion lines, no chart or table; chart failure: message, figures and table stay.
+- **Accessibility**: canvas `role="img"` with a caption explaining the sign, the table as equivalent, legend shapes, 48 px targets, no horizontal scroll at 360 px.
+- **Strings**: `macros.balance.*` (table in the design note).
+
 ## N9 — Saved macro sets (« Plats enregistrés », `/plats`, D-350 to D-355; design note `docs/architecture/2026-12-20-n9-saved-macro-sets.md`, « UI design »)
 
 Task: log again an estimated whole dish (restaurant, takeaway) in one tap, or with a count. Items marked « default, to confirm » in the design note (name and path, live-only name uniqueness, group above the foods, 4 recent sets, scaled-total limits, link dropped on a nutrient edit) are not yet approved. No new dependency, script, colour, token or breakpoint.

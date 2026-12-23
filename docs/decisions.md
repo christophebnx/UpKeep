@@ -1070,3 +1070,25 @@ Rejected: variable values on `LoggedSet` (every `history_in` reader would pay fo
 Default, to confirm: the table of the shown series only (two columns at 360 px).
 
 **D-386 — The page with the evolution and the evolution chart JSON each render under 1 s (median of 10, TestClient) over three years of sessions (`tests/integration/test_exercise_evolution_performance.py`, `tests/support/history.build(..., weeks=156)`); the L5 performance test (D-071) stays green.**
+
+### Week energy balance chart (N11, release 2.5.0, design note `docs/architecture/2026-12-23-n11-week-energy-balance.md`)
+
+Architect decisions, 2026-12-23 (roadmap N11, user request of the same day), settled in autonomous mode from the coordinator's defaults. They refine D-330, D-332, D-334, D-345 and D-372 and supersede none. Items marked « default, to confirm » are reversible without migration.
+
+**D-400 — The « Macros » week page `/macros/semaine/{monday}` gains a first section « Bilan de la semaine » (`#bilan-semaine`, before « Énergie ») with its chart JSON at `GET /api/macros/semaine/{monday}/bilan` (invalid date, non-Monday or week past the calendar: 404; `/api/` origin check, `no-store`), built by `web/routes/macros.balance_chart` from the same `services/macros.week_macros` read (no new query, no service change).**
+Default, to confirm: the placement first on the page. Rejected: the Journal week (`/nutrition/semaine`), a balance against expenditure (N8 owns it on the goal page).
+
+**D-401 — One bar per day = the day's energy eaten − its energy target (the plan's target raised by the day's exercise, D-087), positive above the target, over the D-332 counted days only (an entry and an energy target; a day not marked complete is counted and drawn hollow through `open`); a line for the running sum of those bars from Monday. An uncounted day has no bar and no line point (`null`, never 0) and the line breaks there (`gaps: true`), resuming from the unchanged running sum on the next counted day. Rule: `domain/macros.running_gaps(key, days)` → `DayGap(local_date, gap, cumulative, open, partial)`, pure, through the existing counted-day rule; its last cumulative equals `period_total(key, days)` eaten − target by construction.**
+Default, to confirm: the break in the line. Rejected: reusing `forecast.cumulative_balance` (N8: other counted rule, reference = expenditure), zero for uncounted days, leaving open days out (the energy total of the same page counts them).
+
+**D-402 — The week figures, above the chart (the answer read first; default, to confirm), are the energy `PeriodTotal` (D-332) and its `daily_average` (D-372), not a new sum: « Restant / Dépassé » wording keyed by the judgement state (`macros.balance.week.<state>`, `macros.balance.average.<state>`) with the amount (`Display.kcal`) and the signed net (`Display.signed_kcal`, « + » above the target, U+2212 below), then the N7 basis and exclusion lines (`_macro_basis.html`) and « partiel » when the energy of a counted day is partial. Chart texts are signed kcal; axis « Écart à la cible ». No counted day: no chart, a muted line; no data at all: no section.**
+Default, to confirm: « Restant / Dépassé » rather than N8's « Excédent / Déficit », because the reference is the plan target (itself possibly a deficit or a surplus), not the expenditure; « déficit » keeps N8's meaning (eaten below expenditure).
+
+**D-403 — Chart JSON: `web/charts.CategorySeries` gains `gaps: bool = False`, written as `"gaps": true` only when set (the `chart_json` key of D-345; existing JSON unchanged). `static/js/progress-chart.js` already draws a `line` dataset in a bar chart, negative bars, `open` and `gaps`; its changes are the value-axis grid line at 0 drawn in `--color-muted` (others `--color-divider`) when the chart has `zero`, and `order: bars ? 1 : 0` on each dataset so lines and markers draw above bars (the cumulative line stays visible; N7 target markers now sit above their bars too). Still no text, rule or conversion in the script; CSP unchanged.**
+Default, to confirm: the stronger zero line on every `zero` chart. Rejected: a dedicated JSON key for the zero line.
+
+**D-404 — The week labels are shared: `web/routes/macros._week_labels` serves `week_chart` and `balance_chart`; titles come from the existing `_week_titles` (« lun. 14/12 · non terminée »).**
+Architect decision (invariant 2).
+
+**D-405 — Nothing is stored, no migration, no export change (invariant 9); the week page and the balance JSON each render under 1 s (median of 10) over a year of data (`tests/integration/test_macros_performance.py` extended).**
+Same target as D-071 and N7.
