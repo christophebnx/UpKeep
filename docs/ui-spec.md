@@ -1803,6 +1803,36 @@ Tab order: header, « Fiche de l’exercice », last-performance link, (strength
 
 Implementation notes (L5 developer): the chart is drawn (canvas, legend, scripts) when the series hold at least two distinct days in all (a kettlebell chart counts the days of every load); the caption counts those days. The tooltip key reads « {label} : {value} {unit} » (no-break space before the colon only); a unit-less series (reps, rounds, durations) drops the unit. Fix loop 1: duration axes read `m:ss` / `h:mm:ss` (axis title `progress.axis.duration` « Durée »; `progress.unit.minutes` removed); records `dd` is a flex row with a `--space-3` gap between value and date link (a grid with the same gap from 40rem). `Display.pace`, `speed` and `density` are one helper, `Display.rate(kind, value)`, and table / record values go through `Display.cell`. Chart.js 4.6.1 was checked in Chromium under the unchanged CSP: no `<style>` element, no violation; it sizes the canvas through the CSSOM only. The RM-test measurements are read from `record_history` (no separate `rm_test_sets` query).
 
+### P1 — Évolution des séances (`#evolution-seances`, `progress.html`; D-380 to D-386)
+
+Wireframes, states and design reasons: design note `docs/architecture/2026-12-23-p1-session-evolution.md`, « UI design ». Task: see whether sets, reps, load, time, distance or a numeric variable grow over the sessions.
+
+- A `section` of `.progress__main` after « Évolution », before « Records »: h2 `#seances-titre`, muted intro, series switch, h3 `#seances-serie` (shown series label; visually hidden when the switch is there), chart, caption, data table.
+- **Switch**: `<nav class="chart-switch" aria-label="Valeur affichée">` of `.button` links `?serie={key}#evolution-seances` (at least 48 × 48 px, wrapping, never sideways scroll), only with two series or more; the shown one has `aria-current="true"`, a 2 px accent border, bold and underline. No htmx. Absent or unknown `serie`: the first series. The class is shared with « Corps ».
+- **Series**, in order: « Séries », « Répétitions (total) », « Répétitions (meilleure série) », « Charge max » (axis « Charge (kg) »), « Durée totale » (axis « Durée », compact values « 30 min »), « Distance totale » (axis « Distance (km) »), then each numeric variable under its own label (value with scale and free unit, axis = label). Count values are numbers only; other values carry their unit.
+- **Chart**: the L5 figure with one series, no legend; caption « {count} jours, du {first} au {last}. Dernière valeur : {value}. », plus « Réglage : valeur de la dernière séance du jour. » or « Valeur la plus haute du jour. » for a variable.
+- **Table**: « Voir les données », closed; « Date » and the shown series, newest first, numbers right-aligned tabular, unit in the cell.
+- **States**: one day: « Une seule journée … » with the latest value and note, table of one row, no chart. No counted set: « Aucune série de travail enregistrée pour cet exercice. » only. Chart failure: the L5 message, table stays. Without script: caption, table and switch work.
+- Tab order: after the « Évolution » table summary, the switch links, the table summary (and its open region), then the records.
+
+| Key | Text |
+|---|---|
+| `progress.evolution.heading` | Évolution des séances |
+| `progress.evolution.intro` | Une valeur par jour d’entraînement : séries de travail et tests RM, échauffements exclus. |
+| `progress.evolution.switch` | Valeur affichée |
+| `progress.evolution.series.sets` | Séries |
+| `progress.evolution.series.total_reps` | Répétitions (total) |
+| `progress.evolution.series.best_reps` | Répétitions (meilleure série) |
+| `progress.evolution.series.top_load` | Charge max |
+| `progress.evolution.series.total_duration` | Durée totale |
+| `progress.evolution.series.total_distance` | Distance totale |
+| `progress.axis.sets` | Séries |
+| `progress.evolution.latest` | Dernière valeur : {value}. |
+| `progress.evolution.setting_note` | Réglage : valeur de la dernière séance du jour. |
+| `progress.evolution.set_value_note` | Valeur la plus haute du jour. |
+| `progress.evolution.empty` | Aucune série de travail enregistrée pour cet exercice. |
+| `progress.evolution.data_caption` | {series} par jour, du plus récent au plus ancien |
+
 ### L5 — Settings (`GET /reglages`, `templates/settings.html`)
 
 Task: choose the 1RM formula. Information: names, expressions, the current one.

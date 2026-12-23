@@ -1046,3 +1046,27 @@ Architect decision, 2026-12-20 (R6). Moving named entries, never the folder, is 
 
 **D-364 — The launchd agent and the systemd unit are unchanged: they name the clone, its `.venv` and `config.yaml`, never the data folder, which follows `storage.data_dir`.**
 Architect decision, 2026-12-20 (R6). Refines D-194: no service file to rewrite after the move; the agent must be stopped with `launchctl bootout` (a killed supervisor is restarted by `KeepAlive`).
+
+### Sets, reps and variables over time (P1, release 2.5.0, design note `docs/architecture/2026-12-23-p1-session-evolution.md`)
+
+Architect decisions, 2026-12-23 (roadmap P1, user request of the same day), settled in autonomous mode from the coordinator's defaults. They refine D-032, D-054, D-062, D-064, D-068 and D-071 and supersede none. Items marked « default, to confirm » are reversible without migration.
+
+**D-380 — The progress page of an exercise gains a section « Évolution des séances » (`#evolution-seances`, after « Évolution », before « Records ») showing one series at a time, chosen by `GET /progression/{id}?serie=<key>` (keys `sets`, `total_reps`, `best_reps`, `top_load`, `total_duration`, `total_distance`, `var_<variable id>`; absent or unknown → the first offered series). The chips are links to `?serie=<key>#evolution-seances` with `aria-current` on the shown one, only with two series or more. The chart JSON is `GET /api/progression/{id}/seances?serie=<key>` (absent or unoffered key → 404; `/api/` origin check, `no-store`).**
+Default, to confirm: the heading, the placement, chips as plain links (the « Corps » `?metrique=` pattern) rather than an htmx swap. Rejected: every series on one chart (mixed scales), one chart per series (too long on a phone).
+
+**D-381 — The evolution counts the counted sets of D-064 (work and RM-test sets of live sessions, warm-ups excluded), read through `services/progress.history_in`; sessions sharing a local date (D-065) merge into one point per date (D-068).**
+Default, to confirm: RM-test sets included, so « Séries » equals the history's counted sets. Rejected: work sets only (numbers would differ from the history and records).
+
+**D-382 — Series offered: `sets` (number of counted sets) always; `total_reps` (Σ reps) and `best_reps` (max reps of one set) when the exercise has the reps field; `top_load` (weight of the heaviest set) with the weight field; `total_duration` and `total_distance` (sums) with those fields; then one series per numeric variable (D-383), in field display order, measures before settings. A series without any point is not offered; a day without a value has no point, never 0.**
+Default, to confirm: the list and its order; no « Volume » series (the strength data table already shows it).
+
+**D-383 — A linked variable is charted when it is a live field of the exercise and numeric (`int`, `decimal` with its scale, `weight`, `duration`, `distance`); enum, bool and text variables, and variables archived or unlinked since, are left out. A set variable's day value is its maximum over the day's counted sets holding a value; a setting's day value is the value of the day's last row (session `started_at`, session id, then row id), counting only sessions that hold a counted set of the exercise: a setting changed within a day shows its last value, the earlier ones stay in the session detail.**
+Default, to confirm: the last-row rule for settings (what D-062's prefill carries forward) and leaving archived variables out. Rejected: the maximum for a setting (meaningless for a seat position), several points on one date.
+
+**D-384 — Everything is computed on read (invariant 9), no migration, no export change: `domain/evolution.evolution_series` (pure) from `history_in`, `storage/sessions.values_of` over the history's set ids and the new `storage/sessions.settings_history`, two queries more than the L5 page whatever the history; `services/progress` gains `Evolution`, `evolution_data` and `ProgressView.evolution`. `indicators._daily` becomes the public `daily`; `Series` gains `scale` and `variable_id`; `units.chart_number` / `column_number` take a `decimal` scale; `charts.chart_json` takes `axis_text` / `unit_text` (a variable's label and free unit); `progress-chart.js` is unchanged.**
+Rejected: variable values on `LoggedSet` (every `history_in` reader would pay for them), a second chart script, a stored indicator.
+
+**D-385 — The section reuses the D-068 states: a chart from two days of the shown series, else « Une seule journée … » (`progress.chart_one_point`); no counted set: a muted line, no chips, no chart, no table. The caption gives the span and the last value, plus a note for a setting (« valeur de la dernière séance du jour ») or a set variable (« valeur la plus haute du jour »). The data table holds the shown series only (Date, value, newest first), values written by `Display.evolution_value` (a variable through `field_value`: scale, free unit).**
+Default, to confirm: the table of the shown series only (two columns at 360 px).
+
+**D-386 — The page with the evolution and the evolution chart JSON each render under 1 s (median of 10, TestClient) over three years of sessions (`tests/integration/test_exercise_evolution_performance.py`, `tests/support/history.build(..., weeks=156)`); the L5 performance test (D-071) stays green.**
