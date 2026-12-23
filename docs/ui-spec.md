@@ -3134,6 +3134,19 @@ Task: see whether the week is above or below the energy target and whether days 
 - **Accessibility**: canvas `role="img"` with a caption explaining the sign, the table as equivalent, legend shapes, 48 px targets, no horizontal scroll at 360 px.
 - **Strings**: `macros.balance.*` (table in the design note).
 
+## N12 — Avancement de la semaine (`/macros/semaine/{monday}`, `#avancement-semaine`; D-410 to D-416; design note `docs/architecture/2026-12-23-n12-week-target-progress.md`, « UI design »)
+
+Task: see how much of the week's plan is already eaten, per macro. In roadmap N12 (release 2.5.0); items marked « default, to confirm » are reversible by code, text or CSS. No new dependency, script, colour, token, breakpoint or stylesheet. Read only.
+
+- **Place**: second section of the Macros week, after « Bilan de la semaine », before « Énergie » (default, to confirm).
+- **Rows first**: energy, protein, carbohydrate, fat: « 8 400 / 14 700 kcal · 57 % » (« partiel » when incomplete, « Pas de cible » without target), then on the current week « Prévu à ce jour : 6 300 kcal · 43 % » (default, to confirm) once a day has ended, and « Cible sur 4 jours » when that macro has fewer target days than the week's count.
+- **What is counted**: « Cible de la semaine : 7 jours avec plan », « Sans plan, non comptés : lun., mar. », and on the current week the note that logged exercise raises the energy target.
+- **Chart**: four horizontal bars in percent of the week target, vertical mark at 100 %, small square « Prévu à ce jour » (current week only) with a 2 px `--color-surface` border so it stands out on the bar, bars past 100 % drawn in full, no colour change.
+- **Table** « Voir les données »: Nutriment, Mangé, Cible, %, and « À ce jour » when the marker exists; « — » without target; percent cells never wrap, « Mangé » and « Cible » may wrap before the unit at 360 px.
+- **States**: no data in the week: no section; no plan on any day: « Aucun plan ne couvre cette semaine. », no chart; plan with nothing eaten: 0 %; chart failure: message, rows and table stay.
+- **Accessibility**: rows and table as text equivalents, canvas `role="img"` with a caption naming the mark and the square, legend shapes, 48 px targets, no horizontal scroll at 360 px.
+- **Strings**: `macros.progress.*` (table in the design note).
+
 ## N9 — Saved macro sets (« Plats enregistrés », `/plats`, D-350 to D-355; design note `docs/architecture/2026-12-20-n9-saved-macro-sets.md`, « UI design »)
 
 Task: log again an estimated whole dish (restaurant, takeaway) in one tap, or with a count. Items marked « default, to confirm » in the design note (name and path, live-only name uniqueness, group above the foods, 4 recent sets, scaled-total limits, link dropped on a nutrient edit) are not yet approved. No new dependency, script, colour, token or breakpoint.

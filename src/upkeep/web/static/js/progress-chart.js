@@ -6,7 +6,7 @@
  * from the CSS tokens. Series kinds: line (default), points, bars (a bar chart; a bar whose
  * open[i] is true is drawn hollow), target (a marker per category, no line, D-334); index_axis
  * "y" draws horizontal bars and zero starts the value axis at 0 (N7; not when every value is 0:
- * Chart.js then centres the axis on 0, D-391) and draws its grid line at 0 stronger; lines and markers are drawn above bars (D-403). Only the ticks of a duration axis are written here, m:ss / h:mm:ss
+ * Chart.js then centres the axis on 0, D-391) and draws its grid line at 0 stronger; lines and markers are drawn above bars (D-403), points over bars with a surface-colour border. Only the ticks of a duration axis are written here, m:ss / h:mm:ss
  * (D-029, formatting only); counts get whole ticks; decimal and count ticks go through number() with the separators of the chart JSON (D-200, formatting only). On success the canvas gets data-chart-state="ready" and data-chart-ms
  * (time since navigation start); on failure the box is hidden again, the server-rendered
  * [data-chart-error] text is shown and the canvas gets data-chart-state="error". No user-facing
@@ -76,6 +76,9 @@
   }
 
   function datasets(series, horizontal) {
+    var hasBars = series.some(function (item) {
+      return item.kind === "bars";
+    });
     return series.map(function (item, index) {
       var points = item.kind === "points";
       var bars = item.kind === "bars";
@@ -91,6 +94,7 @@
         borderWidth: 2,
         texts: item.texts,
         open: item.open,
+        overBars: points && hasBars,
         showLine: !points && !target,
         spanGaps: item.gaps !== true,
         order: bars ? 1 : 0,
@@ -121,7 +125,8 @@
     var divider = token("--color-divider");
     chart.data.datasets.forEach(function (dataset) {
       var colour = token("--chart-" + dataset.colourIndex);
-      dataset.borderColor = colour;
+      // a point over a bar is ringed with the surface colour to stand out from it
+      dataset.borderColor = dataset.overBars ? token("--color-surface") : colour;
       dataset.backgroundColor = fills(dataset, colour);
     });
     ["x", "y"].forEach(function (axis) {

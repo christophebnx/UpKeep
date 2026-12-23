@@ -11,6 +11,7 @@ from upkeep.domain.foods import Amounts
 from upkeep.domain.macros import (
     MACROS,
     DayMacros,
+    PlanCoverage,
     daily_average,
     month_of,
     month_weeks,
@@ -18,9 +19,11 @@ from upkeep.domain.macros import (
     percent_tenths,
     period_anchor,
     period_total,
+    plan_coverage,
     running_gaps,
     week_fits,
     week_of,
+    week_progress,
 )
 from upkeep.domain.nutrition_plans import Judgement
 
@@ -251,3 +254,88 @@ def test_running_gaps_ends_on_the_period_total_over_random_weeks() -> None:
         assert sums[-1] == total.judgement.eaten - total.judgement.target
         assert sum(item.gap for item in found if item.gap is not None) == sums[-1]
         assert sum(item.open for item in found) == total.open_days
+
+
+# --- week progress (N12, D-410 to D-412)
+
+
+def week(**overrides: DayMacros) -> list[DayMacros]:
+    """Seven planned days of 2000, open and without entries, some replaced by offset (`d0` to `d6`)."""
+    return [overrides.get(f"d{n}", day(n, None, 2000, complete=False)) for n in range(7)]
+
+
+def test_week_progress_counts_every_planned_day_and_marks_the_ended_ones() -> None:
+    days = [
+        day(0, 100, None),
+        day(1, 1800, 2000),
+        day(2, None, 2000),
+        day(3, 500, 2000, complete=False),
+    ]
+    found = week_progress("energy", days, MONDAY + timedelta(days=3))
+    assert found.judgement is not None
+    assert (found.judgement.eaten, found.judgement.target) == (2300, 6000)
+    assert (found.expected, found.planned_days, found.without_target) == (4000, 3, (MONDAY,))
+    assert week_progress("energy", days, MONDAY - timedelta(days=1)).expected is None
+    assert week_progress("energy", days[:1], MONDAY).judgement is None
+
+
+def test_progress_of_a_week_without_entries_is_zero_and_not_partial() -> None:
+    found = week_progress("energy", week(), MONDAY + timedelta(days=2))
+    assert found.judgement == judged("energy", 14000, 0)
+    assert (found.expected, found.planned_days, found.without_target) == (4000, 7, ())
+
+
+@pytest.mark.parametrize(
+    ("offset", "complete", "expected"),
+    [(0, False, 0), (0, True, 2000), (3, False, 6000), (3, True, 8000), (6, False, 12000), (6, True, 14000)],
+)
+def test_progress_expected_counts_today_only_once_complete(
+    offset: int, complete: bool, expected: int
+) -> None:
+    days = week(**{f"d{offset}": day(offset, 100, 2000, complete=complete)})
+    assert week_progress("energy", days, MONDAY + timedelta(days=offset)).expected == expected
+
+
+@pytest.mark.parametrize("today", [MONDAY - timedelta(days=1), MONDAY + timedelta(days=7)])
+def test_progress_has_no_expected_share_outside_the_week(today: date) -> None:
+    assert week_progress("energy", week(), today).expected is None
+
+
+def test_progress_sums_each_days_own_target_raised_or_base() -> None:
+    days = week(d0=day(0, 2400, 2300), d1=day(1, 1800, 2000))
+    found = week_progress("energy", days, MONDAY + timedelta(days=2))
+    assert found.judgement is not None
+    assert (found.judgement.eaten, found.judgement.target, found.expected) == (4200, 14300, 4300)
+
+
+def test_progress_past_the_week_target_is_above_100_percent() -> None:
+    days = week(d0=day(0, 15000, 2000))
+    found = week_progress("energy", days, MONDAY).judgement
+    assert found is not None
+    assert (found.state, found.amount) == ("exceeded", 1000)
+    assert percent_tenths(found.eaten, found.target) == 1071
+
+
+def test_progress_is_partial_when_one_planned_day_is() -> None:
+    found = week_progress("energy", week(d1=day(1, 500, 2000, partial=True)), MONDAY)
+    assert found.judgement is not None and found.judgement.partial
+
+
+def test_progress_is_per_macro_and_leaves_out_days_without_its_target() -> None:
+    days = [day(0, 50, 100, key="protein"), day(1, 900, 2000)]
+    protein = week_progress("protein", days, MONDAY + timedelta(days=1))
+    assert (protein.planned_days, protein.without_target) == (1, (MONDAY + timedelta(days=1),))
+    assert protein.judgement is not None and protein.judgement.eaten == 50
+    fat = week_progress("fat", days, MONDAY + timedelta(days=1))
+    assert (fat.judgement, fat.expected, fat.planned_days, len(fat.without_target)) == (None, 0, 0, 2)
+
+
+def test_progress_of_no_days_is_empty() -> None:
+    found = week_progress("energy", [], MONDAY)
+    assert (found.judgement, found.expected, found.planned_days, found.without_target) == (None, None, 0, ())
+
+
+def test_plan_coverage_counts_a_day_with_any_macro_target() -> None:
+    days = [day(0, 100, 2000), day(1, None, 100, key="protein"), day(2, 900, None)]
+    assert plan_coverage(days) == PlanCoverage(2, (MONDAY + timedelta(days=2),))
+    assert plan_coverage([]) == PlanCoverage(0, ())
