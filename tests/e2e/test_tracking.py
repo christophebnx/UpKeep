@@ -33,6 +33,7 @@ PHONE = {"width": 360, "height": 640}
 DESKTOP = {"width": 1280, "height": 900}
 TARGET_MIN = 48
 CHART_LIMIT_MS = 1000
+MAIN_CHART = "section[aria-labelledby='evolution-titre']"  # the main chart, not the P1 one
 VIOLATIONS = """
 window.__violations = [];
 document.addEventListener('securitypolicyviolation', (e) => {
@@ -127,12 +128,13 @@ def year_phone(browser: Browser, year_app: LiveApp) -> Iterator[Watched]:
 def test_chart_ready_under_one_second_on_a_year(year_phone: Watched) -> None:
     for key in ("squat", "run"):
         year_phone.goto(f"/progression/{YEAR[key]}")
-        canvas = year_phone.page.locator("canvas[data-chart-src]")
+        main = year_phone.page.locator(MAIN_CHART)
+        canvas = main.locator("canvas[data-chart-src]")
         expect(canvas).to_have_attribute("data-chart-state", "ready", timeout=5000)
         elapsed = float(canvas.get_attribute("data-chart-ms") or "inf")
         assert elapsed < CHART_LIMIT_MS, f"{key}: chart ready after {elapsed} ms"
-        expect(year_phone.page.locator(".chart")).to_be_visible()
-        expect(year_phone.page.locator("[data-chart-error]")).to_be_hidden()
+        expect(main.locator(".chart")).to_be_visible()
+        expect(main.locator("[data-chart-error]")).to_be_hidden()
         box = canvas.bounding_box()
         assert box is not None and box["height"] > 200 and box["width"] > 300
         year_phone.check_clean()
@@ -142,12 +144,13 @@ def test_chart_falls_back_when_its_json_fails(year_phone: Watched) -> None:
     page = year_phone.page
     page.route("**/api/progression/**", lambda route: route.abort())
     year_phone.goto(f"/progression/{YEAR['squat']}")
-    canvas = page.locator("canvas[data-chart-src]")
+    main = page.locator(MAIN_CHART)
+    canvas = main.locator("canvas[data-chart-src]")
     expect(canvas).to_have_attribute("data-chart-state", "error")
-    expect(page.locator("[data-chart-error]")).to_have_text(TEXT("progress.chart_error"))
-    expect(page.locator(".chart")).to_be_hidden()
-    page.get_by_text(TEXT("progress.data_toggle")).click()
-    expect(page.locator(".chart-data .data-table tbody tr").first).to_be_visible()
+    expect(main.locator("[data-chart-error]")).to_have_text(TEXT("progress.chart_error"))
+    expect(main.locator(".chart")).to_be_hidden()
+    main.get_by_text(TEXT("progress.data_toggle")).click()
+    expect(main.locator(".chart-data .data-table tbody tr").first).to_be_visible()
 
 
 CHART_COLOUR = """() => {
@@ -160,7 +163,9 @@ CHART_COLOUR = """() => {
 def test_chart_colours_follow_the_colour_scheme(year_phone: Watched) -> None:
     page = year_phone.page
     year_phone.goto(f"/progression/{YEAR['squat']}")
-    expect(page.locator("canvas[data-chart-src]")).to_have_attribute("data-chart-state", "ready")
+    expect(page.locator(f"{MAIN_CHART} canvas[data-chart-src]")).to_have_attribute(
+        "data-chart-state", "ready"
+    )
     light, light_token = page.evaluate(CHART_COLOUR)
     assert light == light_token
     page.emulate_media(color_scheme="dark")
@@ -178,8 +183,9 @@ def test_chart_data_tables_fit_the_phone(year_phone: Watched) -> None:
     page = year_phone.page
     for key in ("squat", "run"):
         year_phone.goto(f"/progression/{YEAR[key]}")
-        page.get_by_text(TEXT("progress.data_toggle")).click()
-        scroll = page.locator(".chart-data .data-table__scroll")
+        main = page.locator(MAIN_CHART)
+        main.get_by_text(TEXT("progress.data_toggle")).click()
+        scroll = main.locator(".chart-data .data-table__scroll")
         widths = scroll.evaluate("(e) => [e.scrollWidth, e.clientWidth]")
         assert widths[0] <= widths[1], f"{key}: the data table scrolls ({widths})"
 
@@ -206,7 +212,9 @@ def test_a_duration_chart_reads_clock_time(flow_phone: Watched, flow_app: LiveAp
     plank = _hold(flow_app.engine)
     page = flow_phone.page
     flow_phone.goto(f"/progression/{plank}")
-    expect(page.locator("canvas[data-chart-src]")).to_have_attribute("data-chart-state", "ready")
+    expect(page.locator(f"{MAIN_CHART} canvas[data-chart-src]")).to_have_attribute(
+        "data-chart-state", "ready"
+    )
     chart = "Chart.getChart(document.querySelector('canvas[data-chart-src]'))"
     ticks = page.evaluate(f"() => {chart}.scales.y.ticks.map((tick) => tick.label)")
     assert ticks and all(re.fullmatch(r"\d+:\d\d", label) for label in ticks), ticks
@@ -241,9 +249,10 @@ def test_l5_pages_fit_and_load_clean(
         ):
             watched.goto(path)
             if "progression/" in path:
-                expect(watched.page.locator("canvas[data-chart-src]")).to_have_attribute(
-                    "data-chart-state", "ready"
-                )
+                canvases = watched.page.locator("canvas[data-chart-src]")
+                expect(canvases).to_have_count(2)  # the main chart and the P1 one
+                for index in range(2):
+                    expect(canvases.nth(index)).to_have_attribute("data-chart-state", "ready")
             watched.check_clean()
             if viewport is PHONE:
                 assert_targets(watched.page)

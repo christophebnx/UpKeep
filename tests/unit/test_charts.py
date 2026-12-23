@@ -129,3 +129,38 @@ def test_dates_and_gaps_are_additive() -> None:
     assert wide["labels"] == ["01/12", "02/12", "03/12"]
     assert wide["series"][0]["values"][1] is None and wide["series"][0]["gaps"] is True
     assert "gaps" not in build(dates=["2026-12-01"], gaps={"other"})["series"][0]
+
+
+def test_given_axis_and_unit_texts_and_a_decimal_scale() -> None:
+    show, catalog = _show()
+    series = Series("var_1", "decimal", (Point("2026-12-01", 75),), scale=1)
+    data = charts.chart_json(
+        show,
+        catalog,
+        (series,),
+        label_of=lambda item: "Hauteur",
+        axis_text="Hauteur",
+        unit_text="cran",
+    )
+    assert (data["axis"], data["unit"]) == ("Hauteur", "cran")
+    assert data["scale"] == "decimal"
+    assert data["series"][0]["values"] == [7.5] and data["series"][0]["texts"] == ["7,5"]
+
+
+def test_category_json_writes_gaps_only_on_the_series_that_asks() -> None:
+    _, catalog = _show()
+    bars = charts.CategorySeries("Écart", "bars", "energy", [600, None, -300])
+    line = charts.CategorySeries("Cumul", "line", "energy", [600, None, 300], gaps=True)
+    data = charts.category_json(
+        catalog,
+        labels=["a", "b", "c"],
+        titles=["a", "b", "c"],
+        series=(bars, line),
+        axis_key="macros.balance.axis",
+        unit_key="unit.kcal",
+    )
+    first, second = data["series"]
+    assert "gaps" not in first
+    assert second["gaps"] is True and second["kind"] == "line"
+    assert second["values"] == [600.0, None, 300.0] and first["values"][2] == -300.0
+    assert data["zero"] is True

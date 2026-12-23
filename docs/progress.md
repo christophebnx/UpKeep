@@ -2,6 +2,16 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
+## Release 2.5.0 (in progress, user request 2026-12-23)
+
+Order P1 ∥ N11 → R7; decision ranges in `docs/roadmap.md` (section « Release 2.5.0 »). Base: `main` e0f0758 (release 2.4.0 merged).
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| P1 Sets, reps and variables over time | done | a8693df | Built in sub-session (branch `claude/upkeep-p1`): « Évolution des séances » on `/progression/{id}`, one point per local session day over counted sets (work and RM tests, warm-ups out); series sets, total reps, best set reps, top load, total duration, total distance and each live numeric variable linked to the exercise (set value: the day's max; setting: the day's last value); one series at a time through chip links keeping `?serie=`; `GET /api/progression/{id}/seances?serie=` through `charts.chart_json`; pure `domain/evolution`, no migration. D-380–D-386.<br>Tests after merge: 6000 passed, 422 skipped; progress and new evolution performance tests green; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: heading and placement, chips as links; RM-test sets counted in « Séries »; the series list and order (no « Volume »); setting = the day's last value; archived, enum, boolean and text variables left out; the data table shows the shown series only. |
+| N11 Week energy balance chart | done | 1a4bb3f | Built in sub-session (branch `claude/upkeep-n11`): « Bilan de la semaine » first on `/macros/semaine/{monday}`: one bar per counted day (D-332) for eaten minus the day's energy target (N7 target), hollow when the day is not complete, and the running cumulative line from Monday (breaks on uncounted days, resumes from the sum); week total and average per counted day above the chart; data table Jour / Écart / Cumul / État; `GET /api/macros/semaine/{monday}/bilan`; pure `domain/macros.running_gaps`, `CategorySeries.gaps`; no migration. D-400–D-405.<br>Tests after merge: 6033 passed, 426 skipped; macros performance test green; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: « Restant / Dépassé » wording with the signed net; section first, figures above the chart; the line breaks on uncounted days; stronger zero line, lines above bars; one colour on both sides of zero. Open: at 360 px only every other weekday label shows (tooltips and table give all); hyphen vs U+2212 on negative axis ticks; a week exactly on target draws a 0–1 axis; WebKit not run. |
+| R7 Release 2.5.0 | todo | | |
+
 ## Release 2.4.0 (done, user request 2026-12-20)
 
 Order N9 ∥ N10 → R6; decision ranges and revision in `docs/roadmap.md` (section « Release 2.4.0 »). Base: `main` dbb6536 (release 2.3.0 merged).

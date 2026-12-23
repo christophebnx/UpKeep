@@ -28,6 +28,7 @@ NNBSP = "\u202f"
 NBSP = "\u00a0"
 LENTILS = "Lentilles vertes, cuites"
 _DEVICES = count()
+MAIN_CANVAS = "section[aria-labelledby='evolution-titre'] canvas[data-chart-src]"  # not the P1 chart
 CHART = "Chart.getChart(document.querySelector('canvas[data-chart-src]'))"
 TICKS = f"() => {CHART}.scales.y.ticks.map((tick) => tick.label)"
 ONE_LINE = """(text) => {
@@ -101,7 +102,7 @@ def exercise_id(app: LiveApp, name: str) -> int:
 
 def open_chart(page: Page, app: LiveApp, name: str) -> None:
     page.goto(f"{app.url}/progression/{exercise_id(app, name)}")
-    expect(page.locator("canvas[data-chart-src]")).to_have_attribute("data-chart-state", "ready")
+    expect(page.locator(MAIN_CANVAS)).to_have_attribute("data-chart-state", "ready")
 
 
 def test_chart_ticks_from_1000_are_grouped(phone: Page, u1_app: LiveApp) -> None:
@@ -123,7 +124,8 @@ def test_the_tooltip_text_is_grouped(phone: Page, u1_app: LiveApp) -> None:
     open_chart(phone, u1_app, "Presse test")
     texts = phone.evaluate(f"() => {CHART}.data.datasets.flatMap((set) => set.texts || [])")
     data = phone.evaluate(
-        "(src) => fetch(src).then((r) => r.json())", phone.locator("canvas").get_attribute("data-chart-src")
+        "(src) => fetch(src).then((r) => r.json())",
+        phone.locator(MAIN_CANVAS).get_attribute("data-chart-src"),
     )
     assert data["group"] == NNBSP and data["decimal"] == ","
     shown = [text for series in data["series"] for text in series["texts"]]

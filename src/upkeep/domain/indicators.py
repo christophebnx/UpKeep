@@ -503,14 +503,17 @@ class Point:
 @dataclass(frozen=True)
 class Series:
     """A chart series: its key (`e1rm`, `measured_1rm`, `load`, `max_reps`, `max_duration`,
-    `distance`, `duration`, `rounds`), the value kind of its points (`weight`, `int`,
-    `duration`, `distance`), the points by date, a line or points, the load of a `load` series."""
+    `distance`, `duration`, `rounds`, or a `domain.evolution` key), the value kind of its points
+    (`weight`, `int`, `decimal`, `duration`, `distance`), the points by date, a line or points,
+    the load of a `load` series, and for a variable series its id and `decimal` scale."""
 
     key: str
     unit_kind: str
     points: tuple[Point, ...]
     kind: str = LINE
     load_g: int | None = None
+    scale: int | None = None
+    variable_id: int | None = None
 
     @property
     def best(self) -> int:
@@ -518,7 +521,7 @@ class Series:
         return max(point.value for point in self.points)
 
 
-def _daily(
+def daily(
     sets: Iterable[LoggedSet], value: Callable[[LoggedSet], int | None], combine: Callable[[int, int], int]
 ) -> tuple[Point, ...]:
     """One point per local date: the day's values combined (max or sum), dates ascending."""
@@ -549,7 +552,7 @@ def _strength_series(sets: list[LoggedSet], formula: str, measures: Iterable[RmM
     measured = _measured_1rm_sets(measures)
     return [
         Series("e1rm", "weight", e1rm),
-        Series("measured_1rm", "weight", _daily(measured, lambda i: i.weight_g, max), POINTS),
+        Series("measured_1rm", "weight", daily(measured, lambda i: i.weight_g, max), POINTS),
     ]
 
 
@@ -564,7 +567,7 @@ def _kettlebell_series(sets: list[LoggedSet]) -> list[Series]:
         Series(
             "load",
             "int",
-            _daily([i for i in loaded if i.weight_g == load], lambda i: i.reps, max),
+            daily([i for i in loaded if i.weight_g == load], lambda i: i.reps, max),
             load_g=load,
         )
         for load in top
@@ -590,16 +593,16 @@ def main_series(
         found = _kettlebell_series(counted)
     elif category == BODYWEIGHT:
         if "reps" in quantities:
-            found = [Series("max_reps", "int", _daily(counted, lambda i: i.reps, max))]
+            found = [Series("max_reps", "int", daily(counted, lambda i: i.reps, max))]
         else:
-            found = [Series("max_duration", "duration", _daily(counted, lambda i: i.duration_s, max))]
+            found = [Series("max_duration", "duration", daily(counted, lambda i: i.duration_s, max))]
     elif category == CARDIO:
         if "distance" in quantities and any(item.distance_m for item in counted):
-            found = [Series("distance", "distance", _daily(counted, lambda i: i.distance_m, _add))]
+            found = [Series("distance", "distance", daily(counted, lambda i: i.distance_m, _add))]
         else:
-            found = [Series("duration", "duration", _daily(counted, lambda i: i.duration_s, _add))]
+            found = [Series("duration", "duration", daily(counted, lambda i: i.duration_s, _add))]
     else:
-        found = [Series("rounds", "int", _daily(counted, lambda i: 1, _add))]
+        found = [Series("rounds", "int", daily(counted, lambda i: 1, _add))]
     return tuple(series for series in found if series.points)
 
 

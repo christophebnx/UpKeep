@@ -14,6 +14,7 @@ from upkeep.domain.indicators import Series
 from upkeep.web.display import Display
 
 SCALES = {
+    units.DECIMAL: "decimal",
     units.WEIGHT: "decimal",
     units.DISTANCE: "decimal",
     units.DURATION: "duration",
@@ -53,8 +54,14 @@ def _series_json(
     found: dict[str, Any] = {
         "label": label,
         "kind": item.kind,
-        "values": [None if value is None else units.chart_number(item.unit_kind, value) for value in values],
-        "texts": [None if value is None else units.column_number(item.unit_kind, value) for value in values],
+        "values": [
+            None if value is None else units.chart_number(item.unit_kind, value, scale=item.scale)
+            for value in values
+        ],
+        "texts": [
+            None if value is None else units.column_number(item.unit_kind, value, scale=item.scale)
+            for value in values
+        ],
     }
     if gaps:
         found["gaps"] = True
@@ -76,22 +83,24 @@ def _titles(show: Display, dates: list[str]) -> list[str]:
     return [show.local_date(day) for day in dates]
 
 
-def _frame(
-    catalog: Any, *, axis_key: str, unit_key: str | None, kind: str, step: int | None
-) -> dict[str, Any]:
+def _frame(catalog: Any, *, axis: str, unit: str, kind: str, step: int | None) -> dict[str, Any]:
     """The chart JSON's frame shared by every chart: the separators, the unit and axis texts, the
     tooltip pattern, the axis scale of the main series' value `kind` and the duration tick `step`."""
-    unit = catalog.text(unit_key) if unit_key else ""
     tooltip = catalog.text("progress.chart_tooltip", label="{label}", value="{value}", unit=unit).rstrip()
     return {
         "group": units.THOUSANDS_SEPARATOR,
         "decimal": units.DECIMAL_MARK,
         "unit": unit,
-        "axis": catalog.text(axis_key),
+        "axis": axis,
         "tooltip": tooltip,
         "scale": SCALES.get(kind, "count"),
         "step": step,
     }
+
+
+def _unit(catalog: Any, unit_key: str | None) -> str:
+    """The unit text of a catalog key, empty without one."""
+    return catalog.text(unit_key) if unit_key else ""
 
 
 def chart_json(
@@ -99,18 +108,23 @@ def chart_json(
     catalog: Any,
     series: Sequence[Series],
     *,
-    axis_key: str,
-    unit_key: str | None,
+    axis_key: str = "",
+    unit_key: str | None = None,
     label_of: Callable[[Series], str],
     step_of: Callable[[Series], int] = lambda item: 1,
     dates: Sequence[str] | None = None,
     gaps: Collection[str] = (),
+    axis_text: str | None = None,
+    unit_text: str | None = None,
 ) -> dict[str, Any]:
     """The chart's JSON: the axis text `axis_key`, the unit text `unit_key` (None for none), the
     series labelled by `label_of`, each rounded to the display step `step_of` gives (the one chart
     rounding of a derived series, the body trend); the scale and step come from the first series'
     value kind. N8: `dates` fixes the x axis (default: the union of the series' dates) and a series
-    whose key is in `gaps` is marked `"gaps": true` (the line breaks on a missing value)."""
+    whose key is in `gaps` is marked `"gaps": true` (the line breaks on a missing value). P1:
+    the axis and unit are each
+    given as a catalog key or, instead, as a ready text `axis_text` / `unit_text` (a variable's
+    label and free unit)."""
     if not series:
         return {
             "unit": "",
@@ -125,14 +139,10 @@ def chart_json(
             "decimal": units.DECIMAL_MARK,
         }
     dates, values = aligned(series, dates)
+    axis = catalog.text(axis_key) if axis_text is None else axis_text
+    unit = _unit(catalog, unit_key) if unit_text is None else unit_text
     return {
-        **_frame(
-            catalog,
-            axis_key=axis_key,
-            unit_key=unit_key,
-            kind=series[0].unit_kind,
-            step=_duration_step(series),
-        ),
+        **_frame(catalog, axis=axis, unit=unit, kind=series[0].unit_kind, step=_duration_step(series)),
         "titles": _titles(show, dates),
         "labels": [show.short_date(day) for day in dates],
         "series": [
@@ -146,7 +156,8 @@ def chart_json(
 class CategorySeries:
     """One series of a category chart (N7, D-334): `kind` is `bars` or `target` (also `line` or
     `points`); `values` are canonical, one per label, None for nothing drawn (never 0); `texts`
-    override the default tooltip texts; `open[i]` draws bar i hollow (a day not marked complete)."""
+    override the default tooltip texts; `open[i]` draws bar i hollow (a day not marked complete);
+    `gaps` breaks a line at its None values (D-403)."""
 
     label: str
     kind: str
@@ -154,6 +165,7 @@ class CategorySeries:
     values: Sequence[int | None]
     texts: Sequence[str | None] | None = None
     open: Sequence[bool] | None = None
+    gaps: bool = False
 
 
 def _category_series_json(item: CategorySeries) -> dict[str, Any]:
@@ -170,6 +182,8 @@ def _category_series_json(item: CategorySeries) -> dict[str, Any]:
     }
     if item.open is not None:
         found["open"] = list(item.open)
+    if item.gaps:
+        found["gaps"] = True
     return found
 
 
@@ -188,7 +202,7 @@ def category_json(
     `index_axis` `y` when `horizontal`, and `zero` (the value axis starts at 0)."""
     kind = series[0].unit_kind if series else ""
     return {
-        **_frame(catalog, axis_key=axis_key, unit_key=unit_key, kind=kind, step=None),
+        **_frame(catalog, axis=catalog.text(axis_key), unit=_unit(catalog, unit_key), kind=kind, step=None),
         "index_axis": "y" if horizontal else "x",
         "zero": True,
         "titles": list(titles),

@@ -387,6 +387,30 @@ def values_of(connection: sa.Connection, set_ids: Iterable[int]) -> dict[int, di
     return found
 
 
+def settings_history(
+    connection: sa.Connection, user_id: int, exercise_id: int
+) -> list[tuple[int, str, int, StoredValue]]:
+    """Every stored setting of the exercise's rows in the user's non-deleted sessions, as
+    (session_id, local_date, variable_id, value), by session `started_at`, session id, then row
+    id."""
+    query = (
+        sa.select(
+            session.c.id.label("session_id"),
+            session.c.local_date,
+            exercise_setting.c.variable_id,
+            exercise_setting.c.value_int,
+            exercise_setting.c.value_text,
+        )
+        .join(session_exercise, session_exercise.c.id == exercise_setting.c.session_exercise_id)
+        .join(session, session.c.id == session_exercise.c.session_id)
+        .where(session_exercise.c.exercise_id == exercise_id, _live_session(user_id))
+        .order_by(session.c.started_at, session.c.id, session_exercise.c.id, exercise_setting.c.id)
+    )
+    return [
+        (row.session_id, row.local_date, row.variable_id, _stored(row)) for row in connection.execute(query)
+    ]
+
+
 def get_set(connection: sa.Connection, user_id: int, set_id: int) -> sa.Row | None:
     """The live set `set_id` of a non-deleted session of `user_id` with its row's `session_id`,
     `exercise_id` and the session's `status`; None otherwise."""

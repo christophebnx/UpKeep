@@ -1,5 +1,43 @@
 # Roadmap
 
+# Release 2.5.0 (in progress)
+
+Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 ∥ N11 → R7** (N11 added by the user on 2026-12-23). Decision ranges: P1 D-380–D-389, N11 D-400–D-409, R7 D-390–D-399. Alembic: P1 needs none (indicators are computed, invariant 9).
+
+## P1 — Sets, reps and variables over time
+
+Today the progress page of an exercise (`/progression/{id}`, D-068) draws one chart: the main indicator of its category (e1RM, best distance, pace…). The user wants to see how the volume and the settings of the exercise evolve: sets, reps, and the variables linked to the exercise when it has some (user request, 2026-12-23, « graphique d'évolution des reps/sets et variables si définies, graph par exo pour commencer »).
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- A second chart section on the exercise's progress page, « Évolution des séances », one point per session day (same local-date grouping as D-068), work sets only (warm-ups excluded, as for records).
+- Series offered when the exercise records them: number of work sets; reps (total of the day, and best set); load (heaviest set) when the exercise has a weight; duration and distance totals for cardio; each numeric variable linked to the exercise (set values: the day's maximum; settings: the day's value), enum and boolean variables left out of the chart in this first version.
+- One series shown at a time through chips above the chart (scales differ: reps and kg on one axis mislead), the choice kept in the URL; the data table toggle and the empty and single-day states of D-068 reused.
+- Everything computed from stored sets and values on read through the existing progress reads (`services/progress.history_in`), one query set per page whatever the history; a new chart JSON endpoint next to `GET /api/progression/{id}`, shaped by `web/charts.chart_json`.
+- Later (not now): a chart across exercises or by movement pattern.
+
+Done when:
+- An exercise with reps and weight shows sets, total reps, best set reps and load over time; one with a linked numeric variable (e.g. kettlebell weight, machine setting) shows it; a cardio exercise shows its duration and distance.
+- Values match the session detail and history for the same days; the page stays under 1 s over three years of sessions (performance test).
+- Unit, integration and e2e (360 px) tests, docs, decisions and the UI spec are updated.
+
+## N11 — Week energy balance chart
+
+The « Macros » week page (N7, `/macros/semaine`) charts one macro at a time per day against its target. The user wants, for the week, a chart like the day's but over the whole week, to judge the surplus or deficit over a longer period and see whether a day in surplus is compensated by deficits on the other days (user request, 2026-12-23).
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- On the week page, a « Bilan de la semaine » chart: one bar per day for the day's energy surplus or deficit against the day's target (positive above, negative below a zero line), and a line for the running cumulative balance from Monday; days not counted (no entries, no target, or incomplete per D-332) drawn as gaps, not as zero.
+- Below it, the week's figures: total surplus or deficit over the counted days and the average per counted day, in kcal, with the same « Restant / Dépassé » wording family as N7 (D-330).
+- Target: the plan's energy target of each day as in N7 (not the expenditure of E1); the N8 balance stays on the goal page.
+- Read through `nutrition_days_in` (D-331) and the N7 week counting (D-332), no new storage; JSON through `charts.category_json` (bars and a line kind if needed in `progress-chart.js`, no business rule in the script).
+
+Done when:
+- A week with one day in surplus and others in deficit shows the bars and the cumulative line ending at the week's net balance; the figures match the day pages.
+- Unit, integration, e2e (360 px) and the macros performance tests, docs, decisions and the UI spec are updated.
+
+## R7 — Release 2.5.0
+
+`/audit`, upgrade test 2.4.0 → 2.5.0 and restore round trip, CLAUDE.md and deployment guides, version 2.5.0, CHANGELOG. Planned stop: the user merges and tags.
+
 # Release 2.4.0 (done)
 
 Scope chosen by the user on 2026-12-20: keep a named set of macros for one particular thing (« pizza au resto »), next to recipes. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N9 ∥ N10 → R6** (N10 added by the user on 2026-12-20). Decision ranges: N9 D-350–D-359, N10 D-370–D-379, R6 D-360–D-369. Alembic: N9 takes `0013`; N10 needs none.

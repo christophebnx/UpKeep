@@ -1046,3 +1046,49 @@ Architect decision, 2026-12-20 (R6). Moving named entries, never the folder, is 
 
 **D-364 — The launchd agent and the systemd unit are unchanged: they name the clone, its `.venv` and `config.yaml`, never the data folder, which follows `storage.data_dir`.**
 Architect decision, 2026-12-20 (R6). Refines D-194: no service file to rewrite after the move; the agent must be stopped with `launchctl bootout` (a killed supervisor is restarted by `KeepAlive`).
+
+### Sets, reps and variables over time (P1, release 2.5.0, design note `docs/architecture/2026-12-23-p1-session-evolution.md`)
+
+Architect decisions, 2026-12-23 (roadmap P1, user request of the same day), settled in autonomous mode from the coordinator's defaults. They refine D-032, D-054, D-062, D-064, D-068 and D-071 and supersede none. Items marked « default, to confirm » are reversible without migration.
+
+**D-380 — The progress page of an exercise gains a section « Évolution des séances » (`#evolution-seances`, after « Évolution », before « Records ») showing one series at a time, chosen by `GET /progression/{id}?serie=<key>` (keys `sets`, `total_reps`, `best_reps`, `top_load`, `total_duration`, `total_distance`, `var_<variable id>`; absent or unknown → the first offered series). The chips are links to `?serie=<key>#evolution-seances` with `aria-current` on the shown one, only with two series or more. The chart JSON is `GET /api/progression/{id}/seances?serie=<key>` (absent or unoffered key → 404; `/api/` origin check, `no-store`).**
+Default, to confirm: the heading, the placement, chips as plain links (the « Corps » `?metrique=` pattern) rather than an htmx swap. Rejected: every series on one chart (mixed scales), one chart per series (too long on a phone).
+
+**D-381 — The evolution counts the counted sets of D-064 (work and RM-test sets of live sessions, warm-ups excluded), read through `services/progress.history_in`; sessions sharing a local date (D-065) merge into one point per date (D-068).**
+Default, to confirm: RM-test sets included, so « Séries » equals the history's counted sets. Rejected: work sets only (numbers would differ from the history and records).
+
+**D-382 — Series offered: `sets` (number of counted sets) always; `total_reps` (Σ reps) and `best_reps` (max reps of one set) when the exercise has the reps field; `top_load` (weight of the heaviest set) with the weight field; `total_duration` and `total_distance` (sums) with those fields; then one series per numeric variable (D-383), in field display order, measures before settings. A series without any point is not offered; a day without a value has no point, never 0.**
+Default, to confirm: the list and its order; no « Volume » series (the strength data table already shows it).
+
+**D-383 — A linked variable is charted when it is a live field of the exercise and numeric (`int`, `decimal` with its scale, `weight`, `duration`, `distance`); enum, bool and text variables, and variables archived or unlinked since, are left out. A set variable's day value is its maximum over the day's counted sets holding a value; a setting's day value is the value of the day's last row (session `started_at`, session id, then row id), counting only sessions that hold a counted set of the exercise: a setting changed within a day shows its last value, the earlier ones stay in the session detail.**
+Default, to confirm: the last-row rule for settings (what D-062's prefill carries forward) and leaving archived variables out. Rejected: the maximum for a setting (meaningless for a seat position), several points on one date.
+
+**D-384 — Everything is computed on read (invariant 9), no migration, no export change: `domain/evolution.evolution_series` (pure) from `history_in`, `storage/sessions.values_of` over the history's set ids and the new `storage/sessions.settings_history`, two queries more than the L5 page whatever the history; `services/progress` gains `Evolution`, `evolution_data` and `ProgressView.evolution`. `indicators._daily` becomes the public `daily`; `Series` gains `scale` and `variable_id`; `units.chart_number` / `column_number` take a `decimal` scale; `charts.chart_json` takes `axis_text` / `unit_text` (a variable's label and free unit); `progress-chart.js` is unchanged.**
+Rejected: variable values on `LoggedSet` (every `history_in` reader would pay for them), a second chart script, a stored indicator.
+
+**D-385 — The section reuses the D-068 states: a chart from two days of the shown series, else « Une seule journée … » (`progress.chart_one_point`); no counted set: a muted line, no chips, no chart, no table. The caption gives the span and the last value, plus a note for a setting (« valeur de la dernière séance du jour ») or a set variable (« valeur la plus haute du jour »). The data table holds the shown series only (Date, value, newest first), values written by `Display.evolution_value` (a variable through `field_value`: scale, free unit).**
+Default, to confirm: the table of the shown series only (two columns at 360 px).
+
+**D-386 — The page with the evolution and the evolution chart JSON each render under 1 s (median of 10, TestClient) over three years of sessions (`tests/integration/test_exercise_evolution_performance.py`, `tests/support/history.build(..., weeks=156)`); the L5 performance test (D-071) stays green.**
+
+### Week energy balance chart (N11, release 2.5.0, design note `docs/architecture/2026-12-23-n11-week-energy-balance.md`)
+
+Architect decisions, 2026-12-23 (roadmap N11, user request of the same day), settled in autonomous mode from the coordinator's defaults. They refine D-330, D-332, D-334, D-345 and D-372 and supersede none. Items marked « default, to confirm » are reversible without migration.
+
+**D-400 — The « Macros » week page `/macros/semaine/{monday}` gains a first section « Bilan de la semaine » (`#bilan-semaine`, before « Énergie ») with its chart JSON at `GET /api/macros/semaine/{monday}/bilan` (invalid date, non-Monday or week past the calendar: 404; `/api/` origin check, `no-store`), built by `web/routes/macros.balance_chart` from the same `services/macros.week_macros` read (no new query, no service change).**
+Default, to confirm: the placement first on the page. Rejected: the Journal week (`/nutrition/semaine`), a balance against expenditure (N8 owns it on the goal page).
+
+**D-401 — One bar per day = the day's energy eaten − its energy target (the plan's target raised by the day's exercise, D-087), positive above the target, over the D-332 counted days only (an entry and an energy target; a day not marked complete is counted and drawn hollow through `open`); a line for the running sum of those bars from Monday. An uncounted day has no bar and no line point (`null`, never 0) and the line breaks there (`gaps: true`), resuming from the unchanged running sum on the next counted day. Rule: `domain/macros.running_gaps(key, days)` → `DayGap(local_date, gap, cumulative, open, partial)`, pure, through the existing counted-day rule; its last cumulative equals `period_total(key, days)` eaten − target by construction.**
+Default, to confirm: the break in the line. Rejected: reusing `forecast.cumulative_balance` (N8: other counted rule, reference = expenditure), zero for uncounted days, leaving open days out (the energy total of the same page counts them).
+
+**D-402 — The week figures, above the chart (the answer read first; default, to confirm), are the energy `PeriodTotal` (D-332) and its `daily_average` (D-372), not a new sum: « Restant / Dépassé » wording keyed by the judgement state (`macros.balance.week.<state>`, `macros.balance.average.<state>`) with the amount (`Display.kcal`) and the signed net (`Display.signed_kcal`, « + » above the target, U+2212 below), then the N7 basis and exclusion lines (`_macro_basis.html`) and « partiel » when the energy of a counted day is partial. Chart texts are signed kcal; axis « Écart à la cible ». No counted day: no chart, a muted line; no data at all: no section.**
+Default, to confirm: « Restant / Dépassé » rather than N8's « Excédent / Déficit », because the reference is the plan target (itself possibly a deficit or a surplus), not the expenditure; « déficit » keeps N8's meaning (eaten below expenditure).
+
+**D-403 — Chart JSON: `web/charts.CategorySeries` gains `gaps: bool = False`, written as `"gaps": true` only when set (the `chart_json` key of D-345; existing JSON unchanged). `static/js/progress-chart.js` already draws a `line` dataset in a bar chart, negative bars, `open` and `gaps`; its changes are the value-axis grid line at 0 drawn in `--color-muted` (others `--color-divider`) when the chart has `zero`, and `order: bars ? 1 : 0` on each dataset so lines and markers draw above bars (the cumulative line stays visible; N7 target markers now sit above their bars too). Still no text, rule or conversion in the script; CSP unchanged.**
+Default, to confirm: the stronger zero line on every `zero` chart. Rejected: a dedicated JSON key for the zero line.
+
+**D-404 — The week labels are shared: `web/routes/macros._week_labels` serves `week_chart` and `balance_chart`; titles come from the existing `_week_titles` (« lun. 14/12 · non terminée »).**
+Architect decision (invariant 2).
+
+**D-405 — Nothing is stored, no migration, no export change (invariant 9); the week page and the balance JSON each render under 1 s (median of 10) over a year of data (`tests/integration/test_macros_performance.py` extended).**
+Same target as D-071 and N7.

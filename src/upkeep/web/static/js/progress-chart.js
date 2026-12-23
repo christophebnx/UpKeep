@@ -5,7 +5,8 @@
  * text come from the server, already in display units and in French; colours and fonts come
  * from the CSS tokens. Series kinds: line (default), points, bars (a bar chart; a bar whose
  * open[i] is true is drawn hollow), target (a marker per category, no line, D-334); index_axis
- * "y" draws horizontal bars and zero starts the value axis at 0 (N7). Only the ticks of a duration axis are written here, m:ss / h:mm:ss
+ * "y" draws horizontal bars and zero starts the value axis at 0 (N7) and draws its grid line at 0
+ * stronger; lines and markers are drawn above bars (D-403). Only the ticks of a duration axis are written here, m:ss / h:mm:ss
  * (D-029, formatting only); counts get whole ticks; decimal and count ticks go through number() with the separators of the chart JSON (D-200, formatting only). On success the canvas gets data-chart-state="ready" and data-chart-ms
  * (time since navigation start); on failure the box is hidden again, the server-rendered
  * [data-chart-error] text is shown and the canvas gets data-chart-state="error". No user-facing
@@ -91,6 +92,7 @@
         open: item.open,
         showLine: !points && !target,
         spanGaps: item.gaps !== true,
+        order: bars ? 1 : 0,
         colourIndex: (index % SHAPES.length) + 1
       };
     });
@@ -106,7 +108,14 @@
     });
   }
 
-  function paint(chart) {
+  // the value axis grid: a stronger line at 0 (D-403)
+  function zeroLine(muted, divider) {
+    return function (context) {
+      return context.tick && context.tick.value === 0 ? muted : divider;
+    };
+  }
+
+  function paint(chart, data) {
     var muted = token("--color-muted");
     var divider = token("--color-divider");
     chart.data.datasets.forEach(function (dataset) {
@@ -121,6 +130,10 @@
       scale.border = { color: divider };
       scale.title.color = muted;
     });
+    if (data.zero) {
+      var valueAxis = data.index_axis === "y" ? "x" : "y";
+      chart.options.scales[valueAxis].grid.color = zeroLine(muted, divider);
+    }
     var tooltip = chart.options.plugins.tooltip;
     tooltip.backgroundColor = token("--color-surface");
     tooltip.titleColor = token("--color-text");
@@ -178,11 +191,11 @@
         scales: horizontal ? { x: valueAxis, y: indexAxis } : { x: indexAxis, y: valueAxis }
       }
     });
-    paint(chart);
+    paint(chart, data);
     chart.update();
     if (DARK && DARK.addEventListener) {
       DARK.addEventListener("change", function () {
-        paint(chart);
+        paint(chart, data);
         chart.update();
       });
     }

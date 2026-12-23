@@ -634,3 +634,10 @@ def test_fraction_text_writes_a_decimal_fraction_in_full(value: Fraction, expect
 def test_fraction_text_refuses_a_fraction_without_a_finite_decimal() -> None:
     with pytest.raises(ValueError, match="finite decimal"):
         units.fraction_text(Fraction(1, 3))
+
+
+def test_decimal_chart_and_column_numbers_apply_the_scale() -> None:
+    assert units.chart_number(units.DECIMAL, 75, scale=1) == 7.5
+    assert units.chart_number(units.DECIMAL, 75) == 75.0
+    assert units.chart_number(units.DECIMAL, 75, scale=0) == 75.0
+    assert units.column_number(units.DECIMAL, 750, scale=2) == "7,50"

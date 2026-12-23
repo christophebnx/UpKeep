@@ -1,8 +1,9 @@
 """Progress pages (docs/ui-spec.md "L5 — Progress index", "L5 — Progress of an exercise", "L6 —
 Settings: export"; D-068 to D-070, D-074): the progression index, an exercise's progress page and
-the JSON of its chart, the measured RM entries and the data export download (the settings page
-is `routes/settings`). Thin: request → `services.progress` → page, fragment or JSON. Refused
-input re-renders the section `200` (D-050); unknown or foreign ids are 404."""
+the JSON of its charts (the main indicator, D-068, and the evolution of the sessions, D-380), the
+measured RM entries and the data export download (the settings page is `routes/settings`). Thin:
+request → `services.progress` → page, fragment or JSON. Refused input re-renders the section `200`
+(D-050); unknown or foreign ids are 404."""
 
 from __future__ import annotations
 
@@ -13,10 +14,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from upkeep import __version__
-from upkeep.domain import units
+from upkeep.domain import evolution, units
 from upkeep.domain.catalog import CatalogError
+from upkeep.domain.indicators import Series
 from upkeep.services import export, progress
-from upkeep.services.progress import ChartData, RmView
+from upkeep.services.progress import ChartData, Evolution, RmView
 from upkeep.web import requests
 from upkeep.web.auth import device_user
 from upkeep.web.charts import aligned, chart_json
@@ -77,13 +79,26 @@ def _rm_context(request: Request, rm_section_view: RmView, **extra: Any) -> dict
     return context
 
 
+def _span(series: tuple[Series, ...]) -> dict[str, Any]:
+    """The number of days of the series and their first and last date."""
+    dates = aligned(series)[0]
+    return {"days": len(dates), "first": dates[0] if dates else "", "last": dates[-1] if dates else ""}
+
+
 @router.get("/progression/{exercise_id}", response_class=HTMLResponse)
-def exercise_progress(request: Request, exercise_id: RowId) -> HTMLResponse:
+def exercise_progress(request: Request, exercise_id: RowId, serie: str | None = None) -> HTMLResponse:
     """The progress page of an exercise (any of the user's, archived included)."""
     view = progress.exercise_progress(requests.engine(request), device_user(request), exercise_id)
-    dates = aligned(view.series)[0]
-    chart = {"days": len(dates), "first": dates[0] if dates else "", "last": dates[-1] if dates else ""}
-    context = _rm_context(request, view.rm, view=view, chart=chart, page_title=view.exercise.name)
+    shown = evolution.chosen(view.evolution.series, serie)
+    context = _rm_context(
+        request,
+        view.rm,
+        view=view,
+        chart=_span(view.series),
+        shown=shown,
+        evolution_chart=_span((shown,) if shown else ()),
+        page_title=view.exercise.name,
+    )
     return render(request, "progress.html", context)
 
 
@@ -109,6 +124,29 @@ def progress_data(request: Request, exercise_id: RowId) -> JSONResponse:
     """The JSON of the exercise's chart (`no-store`, same origin only: D-047)."""
     data = progress.chart_data(requests.engine(request), device_user(request), exercise_id)
     return JSONResponse(_chart(request, data))
+
+
+def _evolution_chart(request: Request, series: Series, data: Evolution) -> dict[str, Any]:
+    """The JSON of one evolution series."""
+    show = _show(request)
+    return chart_json(
+        show,
+        request.app.state.catalog,
+        (series,),
+        label_of=lambda item: show.evolution_label(item, data),
+        axis_text=show.evolution_axis(series, data),
+        unit_text=show.evolution_unit(series, data) or "",
+    )
+
+
+@router.get("/api/progression/{exercise_id}/seances")
+def evolution_json(request: Request, exercise_id: RowId, serie: str | None = None) -> JSONResponse:
+    """The JSON of one evolution series; an absent or unoffered `serie` is a 404 (D-380)."""
+    data = progress.evolution_data(requests.engine(request), device_user(request), exercise_id)
+    series = evolution.chosen(data.series, serie)
+    if series is None or series.key != serie:
+        raise HTTPException(status_code=404)
+    return JSONResponse(_evolution_chart(request, series, data))
 
 
 # --- RM

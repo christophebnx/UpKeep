@@ -49,9 +49,15 @@ def seeded(live_app: LiveApp) -> LiveApp:
     return live_app
 
 
+def _week_path() -> str:
+    """The week of yesterday: it holds a counted day even when today is a Monday."""
+    yesterday = _today() - timedelta(days=1)
+    return f"/macros/semaine/{(yesterday - timedelta(days=yesterday.weekday())).isoformat()}"
+
+
 def _paths() -> list[str]:
     day = (_today() - timedelta(days=1)).isoformat()
-    return [f"/macros/{day}", "/macros/semaine"]
+    return [f"/macros/{day}", _week_path()]
 
 
 def test_pages_are_clean_and_charts_are_drawn(watched: Watched, seeded: LiveApp) -> None:  # noqa: F811
@@ -61,7 +67,7 @@ def test_pages_are_clean_and_charts_are_drawn(watched: Watched, seeded: LiveApp)
         page.wait_for_load_state("load")
         canvases = page.locator("canvas[data-chart-src]")
         count = canvases.count()
-        assert count == (4 if "semaine" in path else 1)
+        assert count == (5 if "semaine" in path else 1)  # balance + four macros
         expect(page.locator("canvas[data-chart-state='ready']")).to_have_count(count)
         assert_clean(watched)
         assert page.evaluate(WIDER_THAN_VIEWPORT) == []
@@ -70,6 +76,51 @@ def test_pages_are_clean_and_charts_are_drawn(watched: Watched, seeded: LiveApp)
             ".map((a) => a.getBoundingClientRect().height)"
         )
         assert all(height >= 48 for height in heights), heights
+
+
+BALANCE_CHART = """() => {
+  const chart = Chart.getChart(document.querySelector("#bilan-semaine canvas"));
+  const axis = chart.scales.y;
+  const metas = chart.getSortedVisibleDatasetMetas();
+  const bars = chart.data.datasets[0];
+  const zeroColour = chart.config.options.scales.y.grid.color;  // unresolved
+  return {
+    types: metas.map((meta) => meta.type),
+    values: bars.data,
+    below: metas[0].data.filter((bar, i) => bars.data[i] < 0 && bar.y > axis.getPixelForValue(0)).length,
+    min: axis.min,
+    spanGaps: chart.data.datasets[1].spanGaps,
+    zeroStronger: typeof zeroColour === "function"
+      && zeroColour({tick: {value: 0}}) !== zeroColour({tick: {value: 100}}),
+  };
+}"""
+
+
+def test_the_week_balance_draws_bars_below_zero_under_the_line_and_opens_its_table(
+    watched: Watched,  # noqa: F811
+    seeded: LiveApp,
+) -> None:
+    page = watched.page
+    page.goto(seeded.url + _week_path())
+    section = page.locator("#bilan-semaine")
+    expect(section.locator("canvas[data-chart-state='ready']")).to_have_count(1)
+    expect(section.locator("canvas")).to_be_visible()
+    found = page.evaluate(BALANCE_CHART)
+    negatives = [value for value in found["values"] if value is not None and value < 0]
+    assert negatives and found["below"] == len(negatives)
+    assert found["min"] < 0 and found["spanGaps"] is False and found["zeroStronger"]
+    assert found["types"][-1] == "bar" and found["types"][0] == "line"  # drawn last to first
+    summary = section.locator(".chart-data__summary")
+    assert summary.bounding_box()["height"] >= 48
+    summary.click()
+    expect(section.locator("tbody tr")).to_have_count(7)
+    links = section.locator("tbody a.inline-link").evaluate_all(
+        "(all) => all.map((a) => a.getBoundingClientRect().height)"
+    )
+    assert all(height >= 48 for height in links), links
+    assert page.locator("main [style]:not(canvas):not(.chart), main script").count() == 0
+    assert_clean(watched)
+    assert page.evaluate(WIDER_THAN_VIEWPORT) == []
 
 
 def test_the_menu_reaches_macros_in_two_taps_and_the_panel_link_works(

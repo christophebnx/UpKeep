@@ -24,6 +24,7 @@ uv run pytest -q tests/e2e                # browser tests only; an engine not in
 UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e        # fail instead of skip (Chromium and WebKit)
 uv run pytest -q tests/integration/test_session_performance.py   # time the set confirmation alone (median < 100 ms, D-066)
 uv run pytest -q tests/integration/test_progress_performance.py  # time progress page + chart JSON and history pages alone (median < 1 s, D-071)
+uv run pytest -q tests/integration/test_exercise_evolution_performance.py   # time the evolution page and chart JSON over three years alone (median < 1 s, P1)
 uv run pytest -q tests/integration/test_food_search_performance.py   # time the food search at CIQUAL size alone (median < 200 ms, D-123)
 uv run pytest -q tests/integration/test_ciqual_import_performance.py   # time the import of a generated release of the real size alone (< 60 s, D-136)
 uv run pytest -q tests/integration/test_food_log_performance.py   # time the day view and one-year day_totals alone (median < 1 s, N3)
@@ -34,7 +35,7 @@ uv run pytest -q tests/integration/test_energy_performance.py   # time days_ener
 uv run pytest -q tests/integration/test_goals_performance.py   # time the goals pages and home alone (median < 1 s)
 uv run pytest -q tests/integration/test_goal_balance_performance.py   # time the goal page and its balance chart JSON over a year alone (median < 1 s, N8)
 uv run pytest -q tests/integration/test_body_performance.py   # time the « Corps » page and its chart JSON on three years alone (median < 1 s, D-071)
-uv run pytest -q tests/integration/test_macros_performance.py   # time the macros day and week pages and chart JSON over a year alone (median < 1 s, N7)
+uv run pytest -q tests/integration/test_macros_performance.py   # time the macros day and week pages and chart JSON, week balance included, over a year alone (median < 1 s, N7, N11)
 uv run pytest -q tests/integration/test_food_log_periods_performance.py   # time the day log month and week pages over a year alone (median < 1 s, N10)
 uv run ruff check . && uv run ruff format --check .
 uv run pylint --disable=all --enable=duplicate-code src

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from upkeep.domain import body, energy, food_log, foods, forecast, macro_sets, metrics, units
+from upkeep.domain import body, energy, evolution, food_log, foods, forecast, macro_sets, metrics, units
 from upkeep.domain import goal_progress as progress_rules
 from upkeep.domain import nutrition_plans as plans
 from upkeep.domain.ai_answer import exact_decimal
@@ -30,6 +30,7 @@ from upkeep.services.food_log import QuickEntryView
 from upkeep.services.goal_progress import GoalBalance
 from upkeep.services.goals import GoalView
 from upkeep.services.nutrition_plans import PlanView
+from upkeep.services.progress import Evolution
 from upkeep.services.session_text import Reason
 from upkeep.services.sessions import FieldInfo
 from upkeep.web.locale import Catalog
@@ -74,7 +75,7 @@ SERIES_KEYS = {
     "rounds": "progress.series.rounds",
 }
 """Chart series key → its label (legend, tooltip)."""
-SUM_SERIES = frozenset({"duration"})
+SUM_SERIES = frozenset({"duration", evolution.TOTAL_DURATION})
 """Series whose points are a day's sum of durations, shown compact (« 30 min »)."""
 # data-table column kind → the unit key its header carries (cells then hold the number only)
 COLUMN_UNIT_KEYS = {
@@ -108,6 +109,21 @@ TARGET_HINT_KEYS = {
 """Metric kind → the hint under a target input."""
 NEEDS_SEPARATOR = ", "
 TYPED_UNIT_KEYS = {"weight": units.UNIT_KG, "distance": units.UNIT_KM, "duration": units.UNIT_DURATION}
+
+
+# core evolution series → (label key, axis key, unit key or None), P1
+EVOLUTION_KEYS: dict[str, tuple[str, str, str | None]] = {
+    evolution.SETS: ("progress.evolution.series.sets", "progress.axis.sets", None),
+    evolution.TOTAL_REPS: ("progress.evolution.series.total_reps", "progress.axis.reps", None),
+    evolution.BEST_REPS: ("progress.evolution.series.best_reps", "progress.axis.reps", None),
+    evolution.TOP_LOAD: ("progress.evolution.series.top_load", "progress.axis.weight", "unit.kg"),
+    evolution.TOTAL_DURATION: ("progress.evolution.series.total_duration", "progress.axis.duration", None),
+    evolution.TOTAL_DISTANCE: (
+        "progress.evolution.series.total_distance",
+        "progress.axis.distance",
+        "unit.km",
+    ),
+}
 
 
 def needs_text(catalog: Catalog, quantities: Sequence[str]) -> str:
@@ -665,6 +681,34 @@ class Display:
     def series_value(self, series: Series, value: int) -> str:
         """A point of a chart series as the caption reads it."""
         return self.cell(DURATION_TOTAL if series.key in SUM_SERIES else series.unit_kind, value)
+
+    def evolution_label(self, series: Series, data: Evolution) -> str:
+        """The name of an evolution series: « Charge max », or the variable's label."""
+        if series.variable_id is not None:
+            return data.variables[series.variable_id].label or ""
+        return self._catalog.text(EVOLUTION_KEYS[series.key][0])
+
+    def evolution_value(self, series: Series, value: int, data: Evolution) -> str:
+        """A point of an evolution series with its unit; a variable as the session page writes
+        it (scale, free unit)."""
+        if series.variable_id is not None:
+            return self.field_value(data.variables[series.variable_id], value)
+        return self.series_value(series, value)
+
+    def evolution_axis(self, series: Series, data: Evolution) -> str:
+        """The axis title of an evolution chart: a variable's label alone."""
+        if series.variable_id is not None:
+            return self.evolution_label(series, data)
+        return self._catalog.text(EVOLUTION_KEYS[series.key][1])
+
+    def evolution_unit(self, series: Series, data: Evolution) -> str | None:
+        """The unit of an evolution chart's tooltip, None for a count or a duration (m:ss)."""
+        if series.variable_id is None:
+            key = EVOLUTION_KEYS[series.key][2]
+            return self._catalog.text(key) if key else None
+        if series.unit_kind == units.DURATION:
+            return None
+        return self.unit(series.unit_kind, data.variables[series.variable_id].unit) or None
 
     def formula(self, key: str) -> str:
         """The name of a 1RM formula: « Epley »."""
@@ -1232,6 +1276,15 @@ class Display:
         """Whole kcal with sign and grouping, no unit: « 14 000 » signed, « 0 »."""
         number = units.format(units.ENERGY, abs(kcal)).number_text
         return self._signed(kcal, number)
+
+    def balance_gap(self, scope: str, judged: Judgement) -> str:
+        """The week (`scope` `week`) or per counted day (`average`) energy against the target:
+        « Semaine : dépassé de 400 kcal (écart +400 kcal) » (N11, D-402)."""
+        return self._catalog.text(
+            f"macros.balance.{scope}.{judged.state}",
+            kcal=self.kcal(judged.amount),
+            signed=self.signed_kcal(judged.eaten - judged.target),
+        )
 
     def balance_summary(self, found: CumulativeBalance) -> str:
         """The verdict line: deficit, surplus or an even balance, with the estimated fat change."""

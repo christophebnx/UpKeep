@@ -1,7 +1,12 @@
 import pytest
 
+from upkeep.domain.catalog import FieldKind, FieldParams
+from upkeep.domain.indicators import Series
+from upkeep.domain.sessions import SessionField
 from upkeep.domain.templates import Target
 from upkeep.domain.vocabulary import CORE_QUANTITIES
+from upkeep.services.progress import Evolution
+from upkeep.services.sessions import FieldInfo
 from upkeep.web.app import CATALOG
 from upkeep.web.display import QUANTITY_KEYS, Display
 from upkeep.web.locale import load_catalog
@@ -170,3 +175,43 @@ def test_entry_quantity_reads_the_count(
 def test_count_shows_hundredths_as_a_decimal() -> None:
     show = Display(load_catalog(CATALOG))
     assert (show.count(150), show.count(200), show.count(50)) == ("1,5", "2", "0,5")
+
+
+def test_evolution_texts() -> None:
+    catalog = load_catalog(CATALOG)
+    show = Display(catalog)
+    field = SessionField("var_1", FieldKind("decimal", 1), FieldParams(), variable_id=1)
+    data = Evolution((), {1: FieldInfo(field, "Hauteur", "cran")})
+    core = {key: Series(key, kind, ()) for key, kind in (("sets", "int"), ("top_load", "weight"))}
+    total = Series("total_duration", "duration", ())
+    distance = Series("total_distance", "distance", ())
+    height = Series("var_1", "decimal", (), scale=1, variable_id=1)
+
+    assert show.evolution_label(core["top_load"], data) == catalog.text("progress.evolution.series.top_load")
+    assert show.evolution_value(core["sets"], 3, data) == "3"
+    assert show.evolution_value(core["top_load"], 72500, data) == f"72,5{NBSP}kg"
+    assert show.evolution_value(total, 1800, data) == f"30{NBSP}min"
+    assert show.evolution_value(distance, 5200, data) == f"5,2{NBSP}km"
+    assert show.evolution_value(height, 75, data) == f"7,5{NBSP}cran"
+    assert (show.evolution_axis(height, data), show.evolution_unit(height, data)) == ("Hauteur", "cran")
+    assert show.evolution_unit(core["sets"], data) is None
+    assert show.evolution_unit(total, data) is None
+
+
+@pytest.mark.parametrize(
+    ("scope", "eaten", "text"),
+    [
+        ("week", 2600, "Semaine : dépassé de 400 kcal (écart +400 kcal)"),
+        ("week", 800, "Semaine : restant 1400 kcal (écart \u22121400 kcal)"),
+        ("week", 2200, "Semaine : restant 0 kcal (écart 0 kcal)"),
+        ("average", 2280, "Par jour compté : dépassé de 80 kcal (écart +80 kcal)"),
+        ("average", 2120, "Par jour compté : restant 80 kcal (écart \u221280 kcal)"),
+    ],
+)
+def test_balance_gap_names_the_state_and_signs_the_net(scope: str, eaten: int, text: str) -> None:
+    from upkeep.domain.nutrition_plans import Judgement
+
+    state, amount = ("remaining", 2200 - eaten) if eaten <= 2200 else ("exceeded", eaten - 2200)
+    judged = Judgement("energy", "target", 2200, eaten, state, amount, False)
+    found = Display(load_catalog(CATALOG)).balance_gap(scope, judged)
+    assert found.replace("\u202f", "").replace(NBSP, " ") == text
