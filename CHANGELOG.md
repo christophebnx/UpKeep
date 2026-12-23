@@ -4,6 +4,8 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-23
+
 ### Added
 
 - Week energy balance on « Macros » (N11, `docs/architecture/2026-12-23-n11-week-energy-balance.md`, D-400 to D-405): the week page opens with « Bilan de la semaine », the energy eaten against the target for the week and per counted day, a chart of each day's gap with the running sum from Monday, and its data table. Read only; no migration, no export change. On the Macros charts, lines and target markers are now drawn above the bars and the zero line is stronger.
@@ -12,6 +14,7 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ### Fixed
 
+- Release checks (R7, `docs/architecture/2026-12-23-audit-2.5.0.md`): whole-tree audit and its fixes (decision back-pointers, the minus sign below); upgrade from 2.4.0 tested (`tests/integration/test_upgrade_2_4_to_2_5.py`: no revision, `upkeep migrate` changes nothing, a 2.4 snapshot restores as is, the new pages read 2.4 data, the JSON export round-trips).
 - Chart axes (R7, D-390, D-391): a negative tick is written with the minus sign « − » like the tooltips and tables (it was a hyphen « -1 200 » on the week balance and goal balance charts); a week whose counted days are all exactly on target draws its balance on a zero line in the middle of the chart instead of at the bottom of a 0–1 axis.
 
 ## [2.4.0] - 2026-12-22
