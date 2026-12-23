@@ -2,7 +2,7 @@
 
 # Release 2.5.0 (in progress)
 
-Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 → R7**. Decision ranges: P1 D-380–D-389, R7 D-390–D-399. Alembic: P1 needs none (indicators are computed, invariant 9).
+Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 ∥ N11 → R7** (N11 added by the user on 2026-12-23). Decision ranges: P1 D-380–D-389, N11 D-400–D-409, R7 D-390–D-399. Alembic: P1 needs none (indicators are computed, invariant 9).
 
 ## P1 — Sets, reps and variables over time
 
@@ -19,6 +19,20 @@ Done when:
 - An exercise with reps and weight shows sets, total reps, best set reps and load over time; one with a linked numeric variable (e.g. kettlebell weight, machine setting) shows it; a cardio exercise shows its duration and distance.
 - Values match the session detail and history for the same days; the page stays under 1 s over three years of sessions (performance test).
 - Unit, integration and e2e (360 px) tests, docs, decisions and the UI spec are updated.
+
+## N11 — Week energy balance chart
+
+The « Macros » week page (N7, `/macros/semaine`) charts one macro at a time per day against its target. The user wants, for the week, a chart like the day's but over the whole week, to judge the surplus or deficit over a longer period and see whether a day in surplus is compensated by deficits on the other days (user request, 2026-12-23).
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- On the week page, a « Bilan de la semaine » chart: one bar per day for the day's energy surplus or deficit against the day's target (positive above, negative below a zero line), and a line for the running cumulative balance from Monday; days not counted (no entries, no target, or incomplete per D-332) drawn as gaps, not as zero.
+- Below it, the week's figures: total surplus or deficit over the counted days and the average per counted day, in kcal, with the same « Restant / Dépassé » wording family as N7 (D-330).
+- Target: the plan's energy target of each day as in N7 (not the expenditure of E1); the N8 balance stays on the goal page.
+- Read through `nutrition_days_in` (D-331) and the N7 week counting (D-332), no new storage; JSON through `charts.category_json` (bars and a line kind if needed in `progress-chart.js`, no business rule in the script).
+
+Done when:
+- A week with one day in surplus and others in deficit shows the bars and the cumulative line ending at the week's net balance; the figures match the day pages.
+- Unit, integration, e2e (360 px) and the macros performance tests, docs, decisions and the UI spec are updated.
 
 ## R7 — Release 2.5.0
 
