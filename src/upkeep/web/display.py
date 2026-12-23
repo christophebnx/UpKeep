@@ -795,7 +795,7 @@ class Display:
     @staticmethod
     def _signed(value: float, text: str) -> str:
         """`text` prefixed with « + » or U+2212 by the sign of `value` (none for zero)."""
-        return ("+" if value > 0 else "\u2212" if value < 0 else "") + text
+        return ("+" if value > 0 else units.MINUS_SIGN if value < 0 else "") + text
 
     @staticmethod
     def _mass_step(grams: float) -> int:

@@ -5,8 +5,8 @@
  * text come from the server, already in display units and in French; colours and fonts come
  * from the CSS tokens. Series kinds: line (default), points, bars (a bar chart; a bar whose
  * open[i] is true is drawn hollow), target (a marker per category, no line, D-334); index_axis
- * "y" draws horizontal bars and zero starts the value axis at 0 (N7) and draws its grid line at 0
- * stronger; lines and markers are drawn above bars (D-403). Only the ticks of a duration axis are written here, m:ss / h:mm:ss
+ * "y" draws horizontal bars and zero starts the value axis at 0 (N7; not when every value is 0:
+ * Chart.js then centres the axis on 0, D-391) and draws its grid line at 0 stronger; lines and markers are drawn above bars (D-403). Only the ticks of a duration axis are written here, m:ss / h:mm:ss
  * (D-029, formatting only); counts get whole ticks; decimal and count ticks go through number() with the separators of the chart JSON (D-200, formatting only). On success the canvas gets data-chart-state="ready" and data-chart-ms
  * (time since navigation start); on failure the box is hidden again, the server-rendered
  * [data-chart-error] text is shown and the canvas gets data-chart-state="error". No user-facing
@@ -42,12 +42,13 @@
   }
 
   // axis tick: a number as the server writes one (D-200): integer digits grouped by three with
-  // data.group from 4 digits, decimals (at most 3) after data.decimal, leading "-" kept
+  // data.group from 4 digits, decimals (at most 3) after data.decimal, data.minus before a
+  // negative number (U+2212, as the tooltips and tables write it, D-390)
   function number(value, data) {
     var text = (Math.round(Math.abs(value) * 1000) / 1000).toFixed(3).replace(/\.?0+$/, "");
     var parts = text.split(".");
     var whole = parts[0].length < 4 ? parts[0] : parts[0].replace(/\B(?=(\d{3})+$)/g, data.group);
-    var sign = value < 0 && Number(text) !== 0 ? "-" : "";
+    var sign = value < 0 && Number(text) !== 0 ? data.minus || "-" : "";
     return sign + whole + (parts[1] ? data.decimal + parts[1] : "");
   }
 
@@ -141,6 +142,15 @@
     tooltip.borderColor = token("--color-border");
   }
 
+  // a value other than 0 or none in some series: else the axis stays centred on 0 (D-391)
+  function anyValue(series) {
+    return series.some(function (item) {
+      return item.values.some(function (value) {
+        return value !== null && value !== 0;
+      });
+    });
+  }
+
   function draw(canvas, data) {
     var box = canvas.closest(".chart");
     var style = getComputedStyle(box);
@@ -153,7 +163,7 @@
     var valueAxis = {
       ticks: valueTicks(data),
       grid: {},
-      beginAtZero: Boolean(data.zero),
+      beginAtZero: Boolean(data.zero) && anyValue(data.series),
       title: { display: true, text: data.axis }
     };
     var indexAxis = {
