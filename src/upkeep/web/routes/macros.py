@@ -1,5 +1,6 @@
 """Macro pages (docs/ui-spec.md "N7 — Macros"; D-330 to D-335): the four macros eaten against what
-the plan allows, for one day and for a Monday-to-Sunday week, and the chart JSON they draw. Read
+the plan allows, for one day and for a Monday-to-Sunday week (with its energy balance against the
+target, N11, D-400), and the chart JSON they draw. Read
 only and thin: request → `services.macros` → page or JSON. An invalid date is a 404; a week date
 that is not a Monday redirects to its Monday."""
 
@@ -13,7 +14,14 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from upkeep.domain import foods, units
 from upkeep.domain.indicators import monday as monday_of
-from upkeep.domain.macros import MACROS, DayMacros, percent, percent_tenths
+from upkeep.domain.macros import (
+    MACROS,
+    DayMacros,
+    daily_average,
+    percent,
+    percent_tenths,
+    running_gaps,
+)
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.timestamps import parse_day
 from upkeep.services import macros as service
@@ -88,6 +96,16 @@ def _draws(week: MacrosWeek, key: str) -> bool:
     return bars or any(key in day.judgements for day in week.days)
 
 
+def _balance_context(week: MacrosWeek) -> dict[str, Any]:
+    """The « Bilan de la semaine » section: the energy total, its daily average and the day rows."""
+    total = week.totals["energy"]
+    return {
+        "total": total,
+        "average": daily_average(total),
+        "rows": list(zip(week.days, running_gaps("energy", week.days), strict=True)),
+    }
+
+
 def _week_context(request: Request, week: MacrosWeek) -> dict[str, Any]:
     this_week = monday_of(requests.today(request))
     sections = []
@@ -97,12 +115,14 @@ def _week_context(request: Request, week: MacrosWeek) -> dict[str, Any]:
         sections.append(
             {"key": key, "total": total, "data": has_data, "chart": has_data and _draws(week, key)}
         )
+    balance = _balance_context(week)
     return {
         "week": week,
+        "balance": balance,
         "sections": sections,
         "last_day": week.days[-1].local_date,
         "is_this_week": week.monday == this_week,
-        "any_chart": any(item["chart"] for item in sections),
+        "any_chart": balance["total"].judgement is not None or any(item["chart"] for item in sections),
         "any_data": any(item["data"] for item in sections),
         "title_key": "macros.title",
     }
@@ -188,6 +208,13 @@ def _week_titles(request: Request, show: Display, days: tuple[DayMacros, ...]) -
     return titles
 
 
+def _week_labels(request: Request, show: Display, days: tuple[DayMacros, ...]) -> list[str]:
+    return [
+        requests.text(request, "macros.chart.axis_day", weekday=show.weekday(day.local_date.isoformat()))
+        for day in days
+    ]
+
+
 def week_chart(request: Request, week: MacrosWeek, key: str) -> dict[str, Any]:
     """The week chart of macro `key`: a bar per day with an entry (hollow when the day is not
     marked complete), a target marker per day with a target, `null` elsewhere (D-334)."""
@@ -201,14 +228,47 @@ def week_chart(request: Request, week: MacrosWeek, key: str) -> dict[str, Any]:
         series.append(CategorySeries(requests.text(request, "macros.chart.target"), "target", kind, targets))
     return category_json(
         request.app.state.catalog,
-        labels=[
-            requests.text(request, "macros.chart.axis_day", weekday=show.weekday(day.local_date.isoformat()))
-            for day in week.days
-        ],
+        labels=_week_labels(request, show, week.days),
         titles=_week_titles(request, show, week.days),
         series=series,
         axis_key=f"plan.nutrient.{key}",
         unit_key=units.input_unit_key(kind),
+    )
+
+
+def balance_chart(request: Request, week: MacrosWeek) -> dict[str, Any]:
+    """The week energy balance chart: a bar per counted day (eaten minus target, hollow when the day
+    is not marked complete) and the running sum from Monday as a line broken on uncounted days
+    (D-401, D-403)."""
+    show = _show(request)
+    days = running_gaps("energy", week.days)
+    gaps = [day.gap for day in days]
+    sums = [day.cumulative for day in days]
+    series = (
+        CategorySeries(
+            requests.text(request, "macros.balance.gap"),
+            "bars",
+            units.ENERGY,
+            gaps,
+            texts=[None if value is None else show.signed_kcal(value) for value in gaps],
+            open=[day.open for day in days],
+        ),
+        CategorySeries(
+            requests.text(request, "macros.balance.cumulative"),
+            "line",
+            units.ENERGY,
+            sums,
+            texts=[None if value is None else show.signed_kcal(value) for value in sums],
+            gaps=True,
+        ),
+    )
+    return category_json(
+        request.app.state.catalog,
+        labels=_week_labels(request, show, week.days),
+        titles=_week_titles(request, show, week.days),
+        series=series,
+        axis_key="macros.balance.axis",
+        unit_key=units.input_unit_key(units.ENERGY),
     )
 
 
@@ -224,3 +284,9 @@ def week_chart_json(request: Request, day_text: str, nutriment: str | None = Non
     if nutriment not in MACROS:
         raise HTTPException(status_code=404)
     return JSONResponse(week_chart(request, _week(request, _monday(day_text)), nutriment))
+
+
+@router.get("/api/macros/semaine/{day_text}/bilan")
+def balance_chart_json(request: Request, day_text: str) -> JSONResponse:
+    """The week energy balance chart JSON; a date that is not a Monday is a 404."""
+    return JSONResponse(balance_chart(request, _week(request, _monday(day_text))))

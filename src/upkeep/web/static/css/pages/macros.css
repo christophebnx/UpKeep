@@ -64,6 +64,18 @@
   font-size: var(--text-sm);
 }
 
+.macro-balance {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.macro-balance__average {
+  margin: var(--space-1) 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .chart--macro-day {
   height: 13.75rem;
 }
@@ -109,4 +121,9 @@
 
 .macro-day-open {
   margin-top: var(--space-4);
+}
+
+/* The balance table has four columns: its day labels stay on one line at 360 px (N11). */
+.macro-balance-table th[scope="row"] {
+  white-space: nowrap;
 }

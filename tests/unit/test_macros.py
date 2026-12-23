@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from datetime import date, timedelta
 
 import pytest
@@ -17,6 +18,7 @@ from upkeep.domain.macros import (
     percent_tenths,
     period_anchor,
     period_total,
+    running_gaps,
     week_fits,
     week_of,
 )
@@ -175,3 +177,77 @@ def test_week_fits_stops_at_the_calendar_end() -> None:
     assert week_fits(date(9999, 12, 20))
     assert not week_fits(date(9999, 12, 27))
     assert week_fits(date(1, 1, 1))
+
+
+def test_running_gaps_skips_uncounted_days_and_ends_on_the_total() -> None:
+    days = [
+        day(0, None),
+        day(1, 2800),
+        day(2, 1900, complete=False),
+        day(3, 1500, None),
+        day(4, 2000, partial=True),
+    ]
+    found = running_gaps("energy", days)
+    assert [item.gap for item in found] == [None, 600, -300, None, -200]
+    assert [item.cumulative for item in found] == [None, 600, 300, None, 100]
+    assert [item.open for item in found] == [False, False, True, False, False]
+    assert [item.partial for item in found] == [False, False, False, False, True]
+    total = period_total("energy", days).judgement
+    assert total is not None and total.eaten - total.target == found[-1].cumulative
+
+
+def test_running_gaps_without_counted_day_and_on_another_key() -> None:
+    assert [item.cumulative for item in running_gaps("energy", [day(0, 900, None), day(1, None)])] == [
+        None,
+        None,
+    ]
+    protein = running_gaps("protein", [day(0, 100, 150, key="protein")])
+    assert (protein[0].gap, protein[0].cumulative) == (-50, -50)
+
+
+def test_running_gaps_all_counted_surplus_then_deficits_returns_to_balance() -> None:
+    days = [day(0, 2800), day(1, 2000), day(2, 2000), day(3, 2000), day(4, 2200)]
+    found = running_gaps("energy", days)
+    assert [item.local_date for item in found] == [item.local_date for item in days]
+    assert [item.cumulative for item in found] == [600, 400, 200, 0, 0]
+    assert found[-1].gap == 0  # exactly on target is counted, not empty
+
+
+def test_running_gaps_of_no_day_and_of_a_day_with_only_a_plan() -> None:
+    assert running_gaps("energy", []) == ()
+    (only_plan,) = running_gaps("energy", [day(0, None, complete=False, partial=True)])
+    assert (only_plan.gap, only_plan.cumulative, only_plan.open, only_plan.partial) == (
+        None,
+        None,
+        False,
+        False,
+    )
+
+
+def test_running_gaps_uncounted_open_day_keeps_its_partial_flag_but_is_not_open() -> None:
+    (found,) = running_gaps("energy", [day(0, 900, None, complete=False, partial=True)])
+    assert (found.gap, found.open, found.partial) == (None, False, True)
+
+
+def test_running_gaps_ends_on_the_period_total_over_random_weeks() -> None:
+    rng = random.Random(400)
+    for _ in range(300):
+        days = [
+            day(
+                offset,
+                rng.choice((None, rng.randrange(0, 6000))),
+                rng.choice((None, rng.randrange(1, 4000))),
+                complete=rng.random() < 0.5,
+            )
+            for offset in range(7)
+        ]
+        found = running_gaps("energy", days)
+        sums = [item.cumulative for item in found if item.cumulative is not None]
+        total = period_total("energy", days)
+        if total.judgement is None:
+            assert not sums
+            continue
+        assert len(sums) == total.counted
+        assert sums[-1] == total.judgement.eaten - total.judgement.target
+        assert sum(item.gap for item in found if item.gap is not None) == sums[-1]
+        assert sum(item.open for item in found) == total.open_days

@@ -196,3 +196,22 @@ def test_evolution_texts() -> None:
     assert (show.evolution_axis(height, data), show.evolution_unit(height, data)) == ("Hauteur", "cran")
     assert show.evolution_unit(core["sets"], data) is None
     assert show.evolution_unit(total, data) is None
+
+
+@pytest.mark.parametrize(
+    ("scope", "eaten", "text"),
+    [
+        ("week", 2600, "Semaine : dépassé de 400 kcal (écart +400 kcal)"),
+        ("week", 800, "Semaine : restant 1400 kcal (écart \u22121400 kcal)"),
+        ("week", 2200, "Semaine : restant 0 kcal (écart 0 kcal)"),
+        ("average", 2280, "Par jour compté : dépassé de 80 kcal (écart +80 kcal)"),
+        ("average", 2120, "Par jour compté : restant 80 kcal (écart \u221280 kcal)"),
+    ],
+)
+def test_balance_gap_names_the_state_and_signs_the_net(scope: str, eaten: int, text: str) -> None:
+    from upkeep.domain.nutrition_plans import Judgement
+
+    state, amount = ("remaining", 2200 - eaten) if eaten <= 2200 else ("exceeded", eaten - 2200)
+    judged = Judgement("energy", "target", 2200, eaten, state, amount, False)
+    found = Display(load_catalog(CATALOG)).balance_gap(scope, judged)
+    assert found.replace("\u202f", "").replace(NBSP, " ") == text

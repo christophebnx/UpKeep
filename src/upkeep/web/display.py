@@ -1277,6 +1277,15 @@ class Display:
         number = units.format(units.ENERGY, abs(kcal)).number_text
         return self._signed(kcal, number)
 
+    def balance_gap(self, scope: str, judged: Judgement) -> str:
+        """The week (`scope` `week`) or per counted day (`average`) energy against the target:
+        « Semaine : dépassé de 400 kcal (écart +400 kcal) » (N11, D-402)."""
+        return self._catalog.text(
+            f"macros.balance.{scope}.{judged.state}",
+            kcal=self.kcal(judged.amount),
+            signed=self.signed_kcal(judged.eaten - judged.target),
+        )
+
     def balance_summary(self, found: CumulativeBalance) -> str:
         """The verdict line: deficit, surplus or an even balance, with the estimated fat change."""
         if found.total_kcal == 0:

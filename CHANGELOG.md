@@ -6,6 +6,8 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ### Added
 
+- Week energy balance on « Macros » (N11, `docs/architecture/2026-12-23-n11-week-energy-balance.md`, D-400 to D-405): the week page opens with « Bilan de la semaine », the energy eaten against the target for the week and per counted day, a chart of each day's gap with the running sum from Monday, and its data table. Read only; no migration, no export change. On the Macros charts, lines and target markers are now drawn above the bars and the zero line is stronger.
+
 - Sets, reps and variables over time (P1, `docs/architecture/2026-12-23-p1-session-evolution.md`, D-380 to D-386): the progress page of an exercise has an « Évolution des séances » section charting one value per training day (sets, total and best reps, top load, duration and distance totals, numeric variables), chosen by links, with its data table. Read only; no migration, no export change.
 
 ## [2.4.0] - 2026-12-22

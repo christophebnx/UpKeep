@@ -1,4 +1,4 @@
-"""The Macros pages and chart JSON on a year of daily entries (N7): the full requests through the
+"""The Macros pages and chart JSON on a year of daily entries (N7, N11): the full requests through the
 TestClient, median of 10 rounds below 1 s."""
 
 from __future__ import annotations
@@ -63,6 +63,7 @@ def test_macros_medians_below_one_second(client: TestClient, migrated_engine: En
         f"/macros/{day}",
         f"/api/macros/jour/{day}",
         f"/macros/semaine/{week}",
+        f"/api/macros/semaine/{week}/bilan",
         *(
             f"/api/macros/semaine/{week}?nutriment={key}"
             for key in ("energy", "protein", "carbohydrate", "fat")

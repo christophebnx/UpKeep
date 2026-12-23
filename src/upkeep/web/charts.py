@@ -156,7 +156,8 @@ def chart_json(
 class CategorySeries:
     """One series of a category chart (N7, D-334): `kind` is `bars` or `target` (also `line` or
     `points`); `values` are canonical, one per label, None for nothing drawn (never 0); `texts`
-    override the default tooltip texts; `open[i]` draws bar i hollow (a day not marked complete)."""
+    override the default tooltip texts; `open[i]` draws bar i hollow (a day not marked complete);
+    `gaps` breaks a line at its None values (D-403)."""
 
     label: str
     kind: str
@@ -164,6 +165,7 @@ class CategorySeries:
     values: Sequence[int | None]
     texts: Sequence[str | None] | None = None
     open: Sequence[bool] | None = None
+    gaps: bool = False
 
 
 def _category_series_json(item: CategorySeries) -> dict[str, Any]:
@@ -180,6 +182,8 @@ def _category_series_json(item: CategorySeries) -> dict[str, Any]:
     }
     if item.open is not None:
         found["open"] = list(item.open)
+    if item.gaps:
+        found["gaps"] = True
     return found
 
 

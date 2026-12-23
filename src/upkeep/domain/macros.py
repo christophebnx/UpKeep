@@ -1,7 +1,8 @@
 """Macro rules (N7, D-332, D-333): the four macros of the Macros page, eaten in percent of a target,
 the total over the « counted days » of any period (week or month) and its daily average, the week
-and month calendars, and the week of a day. Pure: values in, values out; the
-judgement of a day is `domain.nutrition_plans.judge`, reused on the period's sums."""
+and month calendars, the week of a day, and each day's gap to a target with its running sum (N11).
+Pure: values in, values out; the judgement of a day is `domain.nutrition_plans.judge`, reused on
+the period's sums."""
 
 from __future__ import annotations
 
@@ -145,6 +146,38 @@ def daily_average(total: PeriodTotal) -> DailyAverage | None:
         average = rounded_ratio(total.eaten_only, total.entry_days)
         return DailyAverage(total.key, None, average, total.partial, total.entry_days)
     return None
+
+
+@dataclass(frozen=True)
+class DayGap:
+    """One day of a period against its target for one macro (D-401): `gap` is eaten minus target when
+    the day counts (D-332), else None; `cumulative` the running sum of the counted gaps up to it (None
+    on an uncounted day); `open` a counted day not marked complete; `partial` when the key is
+    incomplete that day."""
+
+    local_date: date
+    gap: int | None
+    cumulative: int | None
+    open: bool
+    partial: bool
+
+
+def running_gaps(key: str, days: Sequence[DayMacros]) -> tuple[DayGap, ...]:
+    """Each day's gap (positive above the target) and the running sum from the first day, over the
+    counted days only. An uncounted day has neither, and the sum continues unchanged after it."""
+    found: list[DayGap] = []
+    running = 0
+    for day in days:
+        gap = cumulative = None
+        if _counted(key, day):
+            judged = day.judgements[key]
+            gap = judged.eaten - judged.target
+            running += gap
+            cumulative = running
+        partial = day.eaten is not None and key in day.eaten.incomplete
+        opened = gap is not None and not day.complete
+        found.append(DayGap(day.local_date, gap, cumulative, opened, partial))
+    return tuple(found)
 
 
 def month_of(first: date) -> tuple[date, ...]:
