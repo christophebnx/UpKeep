@@ -2,7 +2,7 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
-## Release 2.5.0 (in progress, user request 2026-12-23)
+## Release 2.5.0 (done, user request 2026-12-23)
 
 Order P1 ∥ N11 → R7; decision ranges in `docs/roadmap.md` (section « Release 2.5.0 »). Base: `main` e0f0758 (release 2.4.0 merged).
 
@@ -10,7 +10,7 @@ Order P1 ∥ N11 → R7; decision ranges in `docs/roadmap.md` (section « Releas
 |---|---|---|---|
 | P1 Sets, reps and variables over time | done | a8693df | Built in sub-session (branch `claude/upkeep-p1`): « Évolution des séances » on `/progression/{id}`, one point per local session day over counted sets (work and RM tests, warm-ups out); series sets, total reps, best set reps, top load, total duration, total distance and each live numeric variable linked to the exercise (set value: the day's max; setting: the day's last value); one series at a time through chip links keeping `?serie=`; `GET /api/progression/{id}/seances?serie=` through `charts.chart_json`; pure `domain/evolution`, no migration. D-380–D-386.<br>Tests after merge: 6000 passed, 422 skipped; progress and new evolution performance tests green; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: heading and placement, chips as links; RM-test sets counted in « Séries »; the series list and order (no « Volume »); setting = the day's last value; archived, enum, boolean and text variables left out; the data table shows the shown series only. |
 | N11 Week energy balance chart | done | 1a4bb3f | Built in sub-session (branch `claude/upkeep-n11`): « Bilan de la semaine » first on `/macros/semaine/{monday}`: one bar per counted day (D-332) for eaten minus the day's energy target (N7 target), hollow when the day is not complete, and the running cumulative line from Monday (breaks on uncounted days, resumes from the sum); week total and average per counted day above the chart; data table Jour / Écart / Cumul / État; `GET /api/macros/semaine/{monday}/bilan`; pure `domain/macros.running_gaps`, `CategorySeries.gaps`; no migration. D-400–D-405.<br>Tests after merge: 6033 passed, 426 skipped; macros performance test green; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: « Restant / Dépassé » wording with the signed net; section first, figures above the chart; the line breaks on uncounted days; stronger zero line, lines above bars; one colour on both sides of zero. Open: at 360 px only every other weekday label shows (tooltips and table give all); hyphen vs U+2212 on negative axis ticks; a week exactly on target draws a 0–1 axis; WebKit not run. |
-| R7 Release 2.5.0 | todo | | |
+| R7 Release 2.5.0 | done | ea08606 | Built in sub-session (branch `claude/upkeep-r7`): `/audit` (`docs/architecture/2026-12-23-audit-2.5.0.md`: 0 blocking, 5 to fix, all fixed, 2 suggestions); the two small N11 open items fixed: one minus sign `units.MINUS_SIGN` (U+2212) for `Display._signed` and the chart JSON `minus` key written on negative ticks (D-390), an all-zero `zero` chart centred on 0 instead of a 0–1 axis (D-391), new e2e test; back-pointers on D-068, D-071, D-332, D-334, D-345; upgrade test 2.4.0 → 2.5.0 (`test_upgrade_2_4_to_2_5.py`: no revision, `migrate` a no-op without snapshot, a 0013 snapshot restores without upgrade, the P1 evolution and N11 balance pages and JSON read 2.4 data, JSON export round trip); root `CLAUDE.md`, `README.md` and deployment guides for 2.5.0 (head still 0013, 2.4 → 2.5 paragraph); version 2.5.0, CHANGELOG. No revision. The chart JSON key check of `test_web_tracking_edges.py` was updated in a follow-up commit (7c1b72f), so bed8888 alone is not green.<br>Tests: 6042 passed, 430 skipped; performance tests of progress, exercise evolution and macros green; ruff clean; duplicate-code 10/10; `upkeep --version` 2.5.0.<br>Open: at 360 px the balance chart shows every other weekday label (N11); WebKit not run (P1, N11). Planned stop: the user merges and tags. |
 
 ## Release 2.4.0 (done, user request 2026-12-20)
 
@@ -116,6 +116,13 @@ Rules for sub-sessions:
 None.
 
 ## User validations pending
+
+Release 2.5.0:
+- P1 (D-380 to D-386, defaults to confirm): heading « Évolution des séances » and its place after « Évolution »; chips as plain links (`?serie=`); RM-test sets counted in « Séries »; the series list and order (no « Volume »); a setting's day value is the day's last one; archived, enum, boolean and text variables left out; the data table shows the shown series only. Look at a real exercise with a kettlebell weight or a machine setting on the iPhone.
+- N11 (D-400 to D-405, defaults to confirm): « Restant / Dépassé » wording with the signed net; the section first on the week, figures above the chart; the cumulative line breaks on uncounted days; stronger zero line on every `zero` chart, lines above bars; one colour on both sides of zero. Check a real week on the iPhone (at 360 px only every other weekday label shows; tooltips and table give all).
+- R7 (D-390, D-391): negative chart ticks with « − »; a week exactly on target centred on the zero line.
+- WebKit run (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e`).
+- Tag `main` with `v2.5.0` after the merge.
 
 Release 2.4.0:
 - N9 (D-352 to D-354, defaults to confirm): name « Plats enregistrés » and path `/plats`; names unique among live sets (restoring onto a taken name refused); quick-entry limits apply to set × count; four most recent sets on an empty search; the link to the set dropped when the entry's nutrients are edited. Save a restaurant dish and log it ×1 and ×0,5 on the iPhone.

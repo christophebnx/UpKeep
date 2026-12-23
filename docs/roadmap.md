@@ -1,6 +1,6 @@
 # Roadmap
 
-# Release 2.5.0 (in progress)
+# Release 2.5.0 (done)
 
 Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 ∥ N11 → R7** (N11 added by the user on 2026-12-23). Decision ranges: P1 D-380–D-389, N11 D-400–D-409, R7 D-390–D-399. Alembic: P1 needs none (indicators are computed, invariant 9).
 
