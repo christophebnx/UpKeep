@@ -68,7 +68,7 @@ def macros_of(found: NutritionDay) -> DayMacros:
     """A judged nutrition day as the page reads it: `eaten` is None without an entry."""
     eaten = found.totals.amounts if found.totals.entry_count else None
     judged = {judgement.key: judgement for judgement in found.judgements}
-    return DayMacros(found.local_date, eaten, found.totals.complete, judged)
+    return DayMacros(found.local_date, eaten, found.totals.complete, judged, found.energy.expenditure)
 
 
 def day_macros(engine: Engine, user_id: int, local_date: date) -> MacrosDay:

@@ -1,6 +1,7 @@
 {# « Macros », one day (docs/ui-spec.md "N7 — Macros"): the four macros eaten against what the plan
    allows, a percent chart and its data table. Context: page (services.macros.MacrosDay), local_date,
-   is_today, macros, monday, has_chart. #}
+   is_today, macros, monday, has_chart, maintenance (kcal or None), maintenance_balance, marked (the
+   chart marks the maintenance; N13). #}
 {% extends "base.html" %}
 {% from "_macro_cells.html" import eaten_text, target_text, gap_text %}
 {% block nav %}{% include "_nav.html" %}{% endblock %}
@@ -42,10 +43,18 @@
     <span class="plan-row__value">{{ eaten_text(key, day) }}</span>
     <span class="plan-row__state">{{ t("macros.no_target") }}</span>
     {% endif %}
+    {% if key == "energy" %}
+    <span class="plan-row__state">
+      {%- if maintenance is none %}{{ t("macros.maintenance.none") }}
+      {%- elif day.eaten is none %}{{ t("macros.maintenance.day_amount", kcal=show.kcal(maintenance)) }}
+      {%- else %}{{ t("macros.maintenance.day_line", kcal=show.kcal(maintenance), balance=show.balance_text(maintenance_balance)) }}{% if key in day.eaten.incomplete %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}
+      {%- endif %}</span>
+    {% endif %}
     {% if key == "energy" and page.energy.exercise_net > 0 %}<span class="plan-row__state">{{ t("macros.exercise_part", kcal=show.kcal(page.energy.exercise_net)) }}</span>{% endif %}
   </li>
   {% endfor %}
 </ul>
+{% if maintenance is not none %}<p class="macro-basis muted">{{ t("macros.maintenance.day_definition") }}</p>{% endif %}
 {% if day.eaten is not none and not day.complete %}<p class="muted macro-day-open">{{ t("macros.day_open") }}</p>{% endif %}
 {% if page.plan is none %}
 <p class="muted">{{ t("plan.none_day") }}</p>
@@ -57,11 +66,12 @@
   <ul class="chart-legend">
     <li class="chart-legend__item chart-legend__item--1 chart-legend__item--bar">{{ t("macros.chart.eaten") }}</li>
     <li class="chart-legend__item chart-legend__item--2 chart-legend__item--mark">{{ t("macros.chart.target") }}</li>
+    {% if marked %}<li class="chart-legend__item chart-legend__item--4">{{ t("macros.maintenance.label") }}</li>{% endif %}
   </ul>
   <figure class="chart-figure">
     <div class="chart chart--macro-day" hidden><canvas data-chart-src="/api/macros/jour/{{ iso }}" role="img" aria-labelledby="graphique-titre graphique-resume"></canvas></div>
     <p class="chart__error" data-chart-error hidden>{{ t("macros.chart.error") }}</p>
-    <figcaption id="graphique-resume" class="muted">{{ t("macros.day_chart_summary") }}</figcaption>
+    <figcaption id="graphique-resume" class="muted">{{ t("macros.day_chart_summary") }}{% if marked %} {{ t("macros.maintenance.mark") }}{% endif %}</figcaption>
   </figure>
   {% endif %}
   <details class="chart-data">
@@ -73,6 +83,9 @@
         <tbody>
           {% for key in macros %}
           <tr><th scope="row">{{ show.plan_label(key) }}</th><td class="num">{{ eaten_text(key, day) }}</td><td class="num">{{ target_text(key, day) }}</td><td class="num">{{ gap_text(key, day) }}</td></tr>
+          {% if key == "energy" and maintenance is not none %}
+          <tr><th scope="row">{{ t("macros.maintenance.label") }}</th><td colspan="3" class="num">{% if day.eaten is none %}{{ show.kcal(maintenance) }}{% else %}{{ t("macros.maintenance.table_value", kcal=show.kcal(maintenance), balance=show.balance_text(maintenance_balance)) }}{% if key in day.eaten.incomplete %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}{% endif %}</td></tr>
+          {% endif %}
           {% endfor %}
         </tbody>
       </table>

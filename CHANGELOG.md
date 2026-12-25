@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Maintenance level on « Macros » (N13, `docs/architecture/2026-12-25-n13-maintenance.md`, D-420 to D-429): the day and week charts mark the estimated daily expenditure next to the plan target, « Bilan de la semaine » can be read against either, and the figures give both balances. Read only; no migration, no export change.
+
 ## [2.5.0] - 2026-12-23
 
 ### Added

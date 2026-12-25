@@ -54,12 +54,13 @@
   <ul class="chart-legend">
     <li class="chart-legend__item chart-legend__item--1 chart-legend__item--bar">{{ t("macros.chart.eaten") }}</li>
     {% if total.open_days %}<li class="chart-legend__item chart-legend__item--1 chart-legend__item--hollow">{{ t("macros.chart.eaten_open") }}</li>{% endif %}
-    <li class="chart-legend__item chart-legend__item--2 chart-legend__item--mark">{{ t("macros.chart.target") }}</li>
+    {% if key != "energy" or section.targeted %}<li class="chart-legend__item chart-legend__item--2 chart-legend__item--mark">{{ t("macros.chart.target") }}</li>{% endif %}
+    {% if section.maintenance %}<li class="chart-legend__item chart-legend__item--4">{{ t("macros.maintenance.label") }}</li>{% endif %}
   </ul>
   <figure class="chart-figure">
     <div class="chart chart--macro-week" hidden><canvas data-chart-src="/api/macros/semaine/{{ first }}?nutriment={{ key }}" role="img" aria-labelledby="macro-{{ key }} resume-{{ key }}"></canvas></div>
     <p class="chart__error" data-chart-error hidden>{{ t("macros.chart.error") }}</p>
-    <figcaption id="resume-{{ key }}" class="muted">{{ t("macros.week_chart_summary") }}</figcaption>
+    <figcaption id="resume-{{ key }}" class="muted">{{ t("macros.week_chart_summary") }}{% if section.maintenance %} {{ t("macros.maintenance.mark_day") }}{% endif %}</figcaption>
   </figure>
   {% endif %}
   <details class="chart-data">
@@ -79,6 +80,23 @@
         </tbody>
       </table>
     </div>
+    {% if section.maintenance %}
+    <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="donnees-maintenance">
+      <table class="data-table">
+        <caption id="donnees-maintenance" class="visually-hidden">{{ t("macros.maintenance.days_caption") }}</caption>
+        <thead><tr><th scope="col">{{ t("macros.column.day") }}</th><th scope="col" class="num">{{ t("macros.maintenance.label") }}</th><th scope="col" class="num">{{ t("energy.balance") }}</th></tr></thead>
+        <tbody>
+          {% for day, found in section.maintenance %}
+          <tr>
+            <th scope="row"><a class="inline-link" href="/macros/{{ day.local_date.isoformat() }}">{{ show.macro_day_label(day.local_date.isoformat()) }}</a></th>
+            <td class="num">{{ show.kcal(day.expenditure) }}</td>
+            <td class="num">{{ show.balance_text(found.gap) }}{% if found.gap is not none and found.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
   </details>
   {% endif %}
 </section>

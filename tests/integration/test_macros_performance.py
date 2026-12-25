@@ -13,8 +13,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
 from upkeep.domain.indicators import monday
-from upkeep.services import body, food_log, nutrition_plans
+from upkeep.services import body, exercises, food_log, nutrition_plans, profile, sessions
 from upkeep.services.body import MeasurementForm
+from upkeep.services.exercises import ExerciseForm
 from upkeep.services.food_log import QuickInput
 from upkeep.services.nutrition_plans import PlanForm
 
@@ -40,6 +41,18 @@ def median_of(request: Callable[[], None]) -> float:
 
 def fill(engine: Engine) -> None:
     first = TODAY - timedelta(days=364)
+    # A profile and a weekly session: every day has an expenditure (N13, D-429).
+    form = profile.ProfileForm("180", "1979-06-01", "male", "1,2")
+    profile.save_profile(engine, USER, form, TODAY.isoformat())
+    course = exercises.create(engine, USER, ExerciseForm("Course", "cardio", "gym", energy_method="per_km"))
+    for week in range(52):
+        started = NOW - timedelta(weeks=week)
+        session_id = sessions.start(engine, USER, None, "gym", started, UTC)
+        row = sessions.pick(engine, USER, session_id, None, course).block
+        assert row is not None
+        values = {"duration": "60:00", "distance": "8"}
+        sessions.confirm_set(engine, USER, session_id, row.id, "work", values, started)
+        sessions.close(engine, USER, session_id, started + timedelta(hours=1))
     for quarter in range(4):
         start = first + timedelta(days=91 * quarter)
         end = (start + timedelta(days=90)).isoformat() if quarter < 3 else None
@@ -64,6 +77,8 @@ def test_macros_medians_below_one_second(client: TestClient, migrated_engine: En
         f"/api/macros/jour/{day}",
         f"/macros/semaine/{week}",
         f"/api/macros/semaine/{week}/bilan",
+        f"/api/macros/semaine/{week}/bilan?reference=maintenance",
+        f"/macros/semaine/{week}?reference=maintenance",
         f"/api/macros/semaine/{week}/avancement",
         *(
             f"/api/macros/semaine/{week}?nutriment={key}"
