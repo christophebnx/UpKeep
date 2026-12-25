@@ -3147,6 +3147,19 @@ Task: see how much of the week's plan is already eaten, per macro. In roadmap N1
 - **Accessibility**: rows and table as text equivalents, canvas `role="img"` with a caption naming the mark and the square, legend shapes, 48 px targets, no horizontal scroll at 360 px.
 - **Strings**: `macros.progress.*` (table in the design note).
 
+## N13 — Maintenance on the Macros pages (day and week; D-420 to D-429; design note `docs/architecture/2026-12-25-n13-maintenance.md`, « UI design »)
+
+Task: see what was eaten against the estimated maintenance (the day's total expenditure) as well as against the plan. In roadmap N13 (release 2.6.0); items marked « default, to confirm » are reversible by code, text or CSS. No new dependency, script, colour, token or breakpoint. Read only.
+
+- **Marker** (default, to confirm): filled triangle in `--chart-4`, legend « Maintenance », distinct in shape and colour from the target line and the « Prévu à ce jour » square. Legend items appear only for drawn series.
+- **Day**: under the energy row, « Maintenance : 2 150 kcal · déficit de 350 kcal » (amount alone without entries), with or without a plan; a definition line under the rows; triangle on the energy bar when there is a plan, an entry and an expenditure; a « Maintenance » row after « Énergie » in the data table.
+- **Bilan de la semaine**: two figure blocks, « Par rapport à la cible » then « Par rapport à la maintenance » (« Semaine : déficit de 2 100 kcal (bilan −2 100 kcal) », average, basis, definition); under them the links « Cible » / « Maintenance » (`?reference=`, `aria-current`, 48 px), only when both have a counted day; the chart and its table follow the chosen reference.
+- **Avancement de la semaine**: « Maintenance de la semaine : 16 800 kcal · mangé 50 % » on the energy row, triangle, table row; only when every planned day has a maintenance; on the current week the note says the coming days count no exercise.
+- **Énergie (week)**: a triangle per day; under the existing table a second one, Jour | Maintenance | Bilan.
+- **Missing data**: « Sans maintenance (poids ou profil manquant) », with the days on the week; never 0, never estimated.
+- **Accessibility**: captions name the triangle, tables give every value, direction in words or sign, no horizontal scroll at 360 px.
+- **Strings**: `macros.maintenance.*` (table in the design note).
+
 ## N9 — Saved macro sets (« Plats enregistrés », `/plats`, D-350 to D-355; design note `docs/architecture/2026-12-20-n9-saved-macro-sets.md`, « UI design »)
 
 Task: log again an estimated whole dish (restaurant, takeaway) in one tap, or with a count. Items marked « default, to confirm » in the design note (name and path, live-only name uniqueness, group above the foods, 4 recent sets, scaled-total limits, link dropped on a nutrient edit) are not yet approved. No new dependency, script, colour, token or breakpoint.
