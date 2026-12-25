@@ -2,6 +2,15 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
+## Release 2.6.0 (in progress, user request 2026-12-25)
+
+Order N13 → R8; decision ranges in `docs/roadmap.md` (section « Release 2.6.0 »). Base: `main` d708bb6 (release 2.5.0 merged).
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| N13 Nutrition against the maintenance level | in progress | | Sub-session, branch `claude/upkeep-n13` |
+| R8 Release 2.6.0 | todo | | |
+
 ## Release 2.5.0 (done, user request 2026-12-23)
 
 Order P1 ∥ N11 → R7 ∥ N12 (N12 added on 2026-12-23 while R7 ran; the coordinator folds it into the release); decision ranges in `docs/roadmap.md` (section « Release 2.5.0 »). Base: `main` e0f0758 (release 2.4.0 merged).

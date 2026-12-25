@@ -1,5 +1,30 @@
 # Roadmap
 
+# Release 2.6.0 (in progress)
+
+Scope chosen by the user on 2026-12-25: wherever the nutrition is charted against the target, also show it against the estimated maintenance level. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N13 → R8**. Decision ranges: N13 D-420–D-429, R8 D-430–D-439.
+
+## N13 — Nutrition against the maintenance level
+
+The « Macros » charts (N7 day and week, N11 « Bilan de la semaine », N12 « Avancement de la semaine ») compare what was eaten with the plan's targets. The user also wants to see it against the estimated maintenance level (user request, 2026-12-25, « dans les graphiques et les visuels pour l'estimation de la nutrition par rapport à l'objectif, je veux aussi que tu me montres par rapport à l'évaluation du niveau de maintenance »).
+
+Maintenance is the day's estimated energy expenditure E1 already computes (D-087, D-175: basal × sedentary factor + the day's net exercise kcal, or a typed measured value); it exists for energy only, not for protein, carbohydrate or fat.
+
+Defaults proposed by the coordinator, to be settled by the architect and confirmed by the user:
+- Day energy chart (N7): a « Maintenance » marker beside the target marker on the energy bar, its text giving the eaten amount against it (« 2 100 / 2 450 kcal »).
+- Week balance (N11): the same bars and running sum against maintenance, either as a second series or a toggle (« Objectif » / « Maintenance »), chosen by the architect for clarity at 360 px; the week figures give both balances.
+- Week progress (N12): a maintenance marker on the kcal bar (the week's summed maintenance as a share of the week target), or a second kcal row against maintenance.
+- Days without an expenditure (no weight or profile) are left out of the maintenance figures and named, as N7 does for days without a target; the N8 goal balance (already against expenditure) is reused, not duplicated.
+- Read through the existing E1 reads (`services/energy`), no new storage, no migration; JSON through `web/charts`.
+
+Done when:
+- A day and a week with a target below maintenance show both references, the figures match the « Énergie » day view and the N8 balance; days without an expenditure are named.
+- Unit, integration, e2e (360 px) and the macros performance tests, docs, decisions and the UI spec are updated.
+
+## R8 — Release 2.6.0
+
+`/audit`, upgrade test 2.5.0 → 2.6.0 and restore round trip, CLAUDE.md and deployment guides, version 2.6.0, CHANGELOG. Planned stop: the user merges and tags.
+
 # Release 2.5.0 (done)
 
 Scope chosen by the user on 2026-12-23: on the training progress page, chart how sets, reps and the exercise's variables evolve, one chart per exercise to start with. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **P1 ∥ N11 → R7 ∥ N12**, then the coordinator folds N12 into the release (N11 and N12 added by the user on 2026-12-23; N12 arrived while R7 was running). Decision ranges: P1 D-380–D-389, N11 D-400–D-409, R7 D-390–D-399, N12 D-410–D-419. Alembic: P1 needs none (indicators are computed, invariant 9).
