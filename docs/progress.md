@@ -8,7 +8,7 @@ Order N13 → R8; decision ranges in `docs/roadmap.md` (section « Release 2.6.0
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
-| N13 Nutrition against the maintenance level | in progress | | Sub-session, branch `claude/upkeep-n13` |
+| N13 Nutrition against the maintenance level | done | dff9889 | Built in sub-session (branch `claude/upkeep-n13`, design note `docs/architecture/2026-12-25-n13-maintenance.md`): maintenance = E1 `DayEnergy.expenditure` read from the existing `nutrition_days_in` (no new query, no migration). Day chart: « Maintenance » marker on the energy row and a table row; week energy chart: one maintenance marker per day and a Jour / Maintenance / Bilan table; « Bilan de la semaine »: chips « Cible » / « Maintenance » (`?reference=cible|maintenance`), figures give both balances, gaps through `running_gaps(reference=)` and `energy.balance` (no second rule); « Avancement de la semaine »: a maintenance marker on the kcal row (week expenditure ÷ week target). D-420–D-429.<br>Tests after merge: 6118 passed, 442 skipped; macros and goal balance performance tests green; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: label « Maintenance »; counted days = N7 rule (an entry and an expenditure, open days hollow), so it differs from N8 on days not marked complete; chips with « Cible » first; the week progress marker only when every planned day has an expenditure; maintenance markers on the week energy chart; today counts the exercise logged so far, future days only the sedentary expenditure (never in balances). Open: WebKit not run. |
 | R8 Release 2.6.0 | todo | | |
 
 ## Release 2.5.0 (done, user request 2026-12-23)
