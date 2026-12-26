@@ -2,6 +2,7 @@ import pytest
 
 from upkeep.domain.catalog import FieldKind, FieldParams
 from upkeep.domain.indicators import Series
+from upkeep.domain.macros import MaintenanceTotal
 from upkeep.domain.sessions import SessionField
 from upkeep.domain.templates import Target
 from upkeep.domain.vocabulary import CORE_QUANTITIES
@@ -215,3 +216,26 @@ def test_balance_gap_names_the_state_and_signs_the_net(scope: str, eaten: int, t
     judged = Judgement("energy", "target", 2200, eaten, state, amount, False)
     found = Display(load_catalog(CATALOG)).balance_gap(scope, judged)
     assert found.replace("\u202f", "").replace(NBSP, " ") == text
+
+
+def _maintenance(balance: int | None, counted: int, open_days: int = 0) -> MaintenanceTotal:
+    average = None if balance is None else round(balance / counted)
+    return MaintenanceTotal(balance, average, counted, open_days, False, (), ())
+
+
+def test_maintenance_basis_counts_days_and_open_days() -> None:
+    show = _show()
+    assert show.maintenance_basis(_maintenance(None, 0)) == ""
+    assert show.maintenance_basis(_maintenance(-300, 1)) == "Sur 1 jour avec saisie et maintenance"
+    assert show.maintenance_basis(_maintenance(-2100, 5, 1)) == (
+        "Sur 5 jours avec saisie et maintenance · 1 journée non terminée"
+    )
+
+
+def test_maintenance_gap_gives_the_week_and_the_average() -> None:
+    show = _show()
+    total = _maintenance(-2100, 5)
+    week = show.maintenance_gap("week", total).replace("\u202f", " ").replace("\u00a0", " ")
+    average = show.maintenance_gap("average", total).replace("\u202f", " ").replace("\u00a0", " ")
+    assert week.startswith("Semaine : ") and week.endswith("(bilan \u22122 100 kcal)")
+    assert average.startswith("Par jour compté : ") and average.endswith("(bilan \u2212420 kcal)")
