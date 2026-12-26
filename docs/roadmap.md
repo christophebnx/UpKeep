@@ -1,6 +1,6 @@
 # Roadmap
 
-# Release 2.6.0 (in progress)
+# Release 2.6.0 (done)
 
 Scope chosen by the user on 2026-12-25: wherever the nutrition is charted against the target, also show it against the estimated maintenance level. Same rules as before: `/feature` per milestone, built in a sub-session coordinated from the main session, acceptance criteria checked locally. Order: **N13 → R8**. Decision ranges: N13 D-420–D-429, R8 D-430–D-439.
 
