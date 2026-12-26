@@ -2,6 +2,15 @@
 
 Maintained by the `/build-roadmap` skill. Branch: the session's designated branch (it plays the role of `dev`). One row per milestone of `docs/roadmap.md`. Status: `todo`, `in progress`, `done`, `BLOCKED`.
 
+## Release 2.6.0 (done, user request 2026-12-25)
+
+Order N13 → R8; decision ranges in `docs/roadmap.md` (section « Release 2.6.0 »). Base: `main` d708bb6 (release 2.5.0 merged).
+
+| Milestone | Status | Commit | Notes |
+|---|---|---|---|
+| N13 Nutrition against the maintenance level | done | dff9889 | Built in sub-session (branch `claude/upkeep-n13`, design note `docs/architecture/2026-12-25-n13-maintenance.md`): maintenance = E1 `DayEnergy.expenditure` read from the existing `nutrition_days_in` (no new query, no migration). Day chart: « Maintenance » marker on the energy row and a table row; week energy chart: one maintenance marker per day and a Jour / Maintenance / Bilan table; « Bilan de la semaine »: chips « Cible » / « Maintenance » (`?reference=cible|maintenance`), figures give both balances, gaps through `running_gaps(reference=)` and `energy.balance` (no second rule); « Avancement de la semaine »: a maintenance marker on the kcal row (week expenditure ÷ week target). D-420–D-429.<br>Tests after merge: 6118 passed, 442 skipped; macros and goal balance performance tests green; ruff clean; duplicate-code 10/10.<br>Defaults to confirm: label « Maintenance »; counted days = N7 rule (an entry and an expenditure, open days hollow), so it differs from N8 on days not marked complete; chips with « Cible » first; the week progress marker only when every planned day has an expenditure; maintenance markers on the week energy chart; today counts the exercise logged so far, future days only the sedentary expenditure (never in balances). Open: WebKit not run. |
+| R8 Release 2.6.0 | done | 74e5a7e | Built in sub-session (branch `claude/upkeep-r8`): `/audit` (`docs/architecture/2026-12-26-audit-2.6.0.md`: 0 blocking, 3 to fix, all fixed, 3 suggestions, one fixed); back-pointers on D-332, D-333, D-334, D-401, D-414 to the N13 decisions; direct unit tests of `Display.maintenance_basis` and `Display.maintenance_gap`; upgrade test 2.5.0 → 2.6.0 (`test_upgrade_2_5_to_2_6.py`: no revision, `migrate` a no-op without snapshot, a 0013 snapshot restores without upgrade, the N13 day page and chart, the week page with `?reference=cible` and `?reference=maintenance`, the energy week chart's maintenance point and the balance JSON against maintenance read 2.5 data, JSON export round trip); root `CLAUDE.md`, `README.md` and deployment guides for 2.6.0 (head still 0013, 2.5 → 2.6 paragraph); version 2.6.0, CHANGELOG. No revision, no new decision.<br>Tests: 6125 passed, 442 skipped; macros and goal balance performance tests green; ruff clean; duplicate-code 10/10; `upkeep --version` 2.6.0. Every R8 commit leaves the tree green.<br>Open (audit suggestions): « does a day of the week have an expenditure » written three times in `web/routes/macros.py` (`_balance_context`, `_week_section`, `_day_points`; a named `domain/macros` helper would do); an unknown `?reference=` falls back on the page but is a 404 in the JSON (as D-426 writes it). WebKit not run (N13). Planned stop: the user merges and tags. |
+
 ## Release 2.5.0 (done, user request 2026-12-23)
 
 Order P1 ∥ N11 → R7 ∥ N12 (N12 added on 2026-12-23 while R7 ran; the coordinator folds it into the release); decision ranges in `docs/roadmap.md` (section « Release 2.5.0 »). Base: `main` e0f0758 (release 2.4.0 merged).
@@ -117,6 +126,11 @@ Rules for sub-sessions:
 None.
 
 ## User validations pending
+
+Release 2.6.0:
+- N13 (D-420 to D-429, defaults to confirm): the label « Maintenance »; a day counts against maintenance with an entry and an expenditure (N7 rule, open days hollow), so the week balance can differ from the N8 goal balance on days not marked complete; chips « Cible » first, then « Maintenance », shown only when both have a counted day; the week progress marker only when every planned day has an expenditure; a maintenance marker per day on the week energy chart; today counts the exercise logged so far, future days only the sedentary expenditure (never in balances). Check a real day and week on the iPhone with a target below maintenance.
+- WebKit run (`UPKEEP_REQUIRE_BROWSER=1 uv run pytest -q tests/e2e`).
+- Tag `main` with `v2.6.0` after the merge.
 
 Release 2.5.0:
 - P1 (D-380 to D-386, defaults to confirm): heading « Évolution des séances » and its place after « Évolution »; chips as plain links (`?serie=`); RM-test sets counted in « Séries »; the series list and order (no « Volume »); a setting's day value is the day's last one; archived, enum, boolean and text variables left out; the data table shows the shown series only. Look at a real exercise with a kettlebell weight or a machine setting on the iPhone.

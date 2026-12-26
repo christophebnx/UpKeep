@@ -1,9 +1,13 @@
 {# « Bilan de la semaine » (docs/ui-spec.md "N11 — Bilan de la semaine"): the week's energy against
-   the target, then the chart of the daily gaps with their running sum, and its data table.
-   Context: week, balance (total, average, rows of (DayMacros, DayGap)). #}
+   the target and against maintenance (N13), then the chart of the daily gaps to one of them with their
+   running sum, and its data table. Context: week, balance (total, average, maintenance, known,
+   compared, offered, shown, open_days, rows of (DayMacros, DayGap)). #}
 {% set total = balance.total %}
+{% set maintenance = balance.maintenance %}
+{% set against = balance.shown == "maintenance" %}
 <section class="section macro-section" id="bilan-semaine" aria-labelledby="titre-bilan">
   <h2 id="titre-bilan">{{ t("macros.balance.title") }}</h2>
+  {% if balance.compared %}<h3 class="macro-balance__reference">{{ t("macros.maintenance.reference_target") }}</h3>{% endif %}
   {% if total.judgement %}
   <p class="macro-balance">{{ show.balance_gap("week", total.judgement) }}{% if total.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</p>
   <p class="macro-balance__average">{{ show.balance_gap("average", balance.average.judgement) }}{% if total.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</p>
@@ -11,22 +15,41 @@
   <p class="muted">{{ t("macros.balance.none") }}</p>
   {% endif %}
   {% include "_macro_basis.html" %}
-  {% if total.judgement %}
+  {% if balance.compared %}
+  <h3 class="macro-balance__reference">{{ t("macros.maintenance.reference_maintenance") }}</h3>
+  {% if maintenance.counted %}
+  <p class="macro-balance">{{ show.maintenance_gap("week", maintenance) }}{% if maintenance.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</p>
+  <p class="macro-balance__average">{{ show.maintenance_gap("average", maintenance) }}{% if maintenance.partial %} <span class="partial">{{ t("food_log.partial") }}</span>{% endif %}</p>
+  <p class="macro-basis muted">{{ show.maintenance_basis(maintenance) }}</p>
+  {% elif balance.known %}
+  <p class="muted">{{ t("macros.maintenance.no_counted") }}</p>
+  {% endif %}
+  {% if balance.known %}<p class="macro-basis muted">{{ t("macros.maintenance.definition") }}</p>{% endif %}
+  {% if maintenance.without_expenditure %}<p class="macro-basis muted">{{ t("macros.maintenance.none_days", days=show.macro_excluded(maintenance.without_expenditure)) }}</p>{% endif %}
+  {% endif %}
+  {% if balance.offered|length > 1 %}
+  <nav class="chart-switch" aria-label="{{ t('macros.maintenance.switch') }}">
+    {% set base = "/macros/semaine/" ~ week.monday.isoformat() %}
+    <a class="button" href="{{ base }}?reference=cible#bilan-semaine"{% if not against %} aria-current="true"{% endif %}>{{ t("macros.chart.target") }}</a>
+    <a class="button" href="{{ base }}?reference=maintenance#bilan-semaine"{% if against %} aria-current="true"{% endif %}>{{ t("macros.maintenance.label") }}</a>
+  </nav>
+  {% endif %}
+  {% if balance.shown %}
   <ul class="chart-legend">
-    <li class="chart-legend__item chart-legend__item--1 chart-legend__item--bar">{{ t("macros.balance.gap") }}</li>
-    {% if total.open_days %}<li class="chart-legend__item chart-legend__item--1 chart-legend__item--hollow">{{ t("macros.balance.gap_open") }}</li>{% endif %}
+    <li class="chart-legend__item chart-legend__item--1 chart-legend__item--bar">{{ t("macros.maintenance.gap" if against else "macros.balance.gap") }}</li>
+    {% if balance.open_days %}<li class="chart-legend__item chart-legend__item--1 chart-legend__item--hollow">{{ t("macros.balance.gap_open") }}</li>{% endif %}
     <li class="chart-legend__item chart-legend__item--2">{{ t("macros.balance.cumulative") }}</li>
   </ul>
   <figure class="chart-figure">
-    <div class="chart chart--macro-week" hidden><canvas data-chart-src="/api/macros/semaine/{{ week.monday.isoformat() }}/bilan" role="img" aria-labelledby="titre-bilan resume-bilan"></canvas></div>
+    <div class="chart chart--macro-week" hidden><canvas data-chart-src="/api/macros/semaine/{{ week.monday.isoformat() }}/bilan{% if against %}?reference=maintenance{% endif %}" role="img" aria-labelledby="titre-bilan resume-bilan"></canvas></div>
     <p class="chart__error" data-chart-error hidden>{{ t("macros.chart.error") }}</p>
-    <figcaption id="resume-bilan" class="muted">{{ t("macros.balance.summary") }}</figcaption>
+    <figcaption id="resume-bilan" class="muted">{{ t("macros.maintenance.summary" if against else "macros.balance.summary") }}</figcaption>
   </figure>
   <details class="chart-data">
     <summary class="chart-data__summary">{{ t("macros.chart.table_toggle") }}</summary>
     <div class="data-table__scroll" role="region" tabindex="0" aria-labelledby="donnees-bilan">
       <table class="data-table macro-balance-table">
-        <caption id="donnees-bilan" class="visually-hidden">{{ t("macros.balance.table_caption") }}</caption>
+        <caption id="donnees-bilan" class="visually-hidden">{{ t("macros.maintenance.table_caption" if against else "macros.balance.table_caption") }}</caption>
         <thead><tr><th scope="col">{{ t("macros.column.day") }}</th><th scope="col" class="num">{{ t("macros.balance.column.gap") }}</th><th scope="col" class="num">{{ t("macros.balance.column.cumulative") }}</th><th scope="col">{{ t("macros.column.state") }}</th></tr></thead>
         <tbody>
           {% for day, found in balance.rows %}

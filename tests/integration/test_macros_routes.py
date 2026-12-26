@@ -150,7 +150,7 @@ def test_a_week_without_counted_day_says_so_and_draws_no_balance(
         reason = "Sans saisie : lun., mar., mer., jeu., ven., sam., dim."
     section = balance(client)
     assert "Aucun jour avec saisie et cible d\u2019énergie cette semaine." in section and reason in section
-    assert "canvas" not in section and "<table" not in section and "macro-balance" not in section
+    assert "canvas" not in section and "<table" not in section and 'class="macro-balance"' not in section
     bars = client.get(f"/api/macros/semaine/{MONDAY}/bilan").json()["series"][0]
     assert bars["values"] == [None] * 7 and bars["texts"] == [None] * 7
 

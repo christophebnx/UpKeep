@@ -4,6 +4,16 @@ All notable changes are listed here, newest first. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-26
+
+### Added
+
+- Maintenance level on « Macros » (N13, `docs/architecture/2026-12-25-n13-maintenance.md`, D-420 to D-429): the day and week charts mark the estimated daily expenditure next to the plan target, « Bilan de la semaine » can be read against either, and the figures give both balances. Read only; no migration, no export change.
+
+### Fixed
+
+- Release checks (R8, `docs/architecture/2026-12-26-audit-2.6.0.md`): whole-tree audit and its fixes (decision back-pointers, direct tests of the maintenance texts); upgrade from 2.5.0 tested (`tests/integration/test_upgrade_2_5_to_2_6.py`: no revision, `upkeep migrate` changes nothing, a 2.5 snapshot restores as is, the maintenance pages and charts read 2.5 data, the JSON export round-trips).
+
 ## [2.5.0] - 2026-12-23
 
 ### Added

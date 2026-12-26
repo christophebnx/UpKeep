@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -10,9 +11,12 @@ import pytest
 from upkeep.domain.foods import Amounts
 from upkeep.domain.macros import (
     MACROS,
+    MAINTENANCE,
+    TARGET,
     DayMacros,
     PlanCoverage,
     daily_average,
+    maintenance_total,
     month_of,
     month_weeks,
     percent,
@@ -22,6 +26,7 @@ from upkeep.domain.macros import (
     plan_coverage,
     running_gaps,
     week_fits,
+    week_maintenance,
     week_of,
     week_progress,
 )
@@ -339,3 +344,54 @@ def test_plan_coverage_counts_a_day_with_any_macro_target() -> None:
     days = [day(0, 100, 2000), day(1, None, 100, key="protein"), day(2, 900, None)]
     assert plan_coverage(days) == PlanCoverage(2, (MONDAY + timedelta(days=2),))
     assert plan_coverage([]) == PlanCoverage(0, ())
+
+
+# --- against maintenance (N13)
+
+
+def spent(offset: int, eaten: int | None, expenditure: int | None, **options: object) -> DayMacros:
+    return replace(day(offset, eaten, **options), expenditure=expenditure)  # type: ignore[arg-type]
+
+
+def test_maintenance_gaps_count_entry_and_expenditure_only() -> None:
+    days = [
+        spent(0, 2000, 2400),
+        spent(1, None, 2400),
+        spent(2, 2000, None),
+        spent(3, 2500, 2300, complete=False, partial=True, target=None),
+    ]
+    found = running_gaps("energy", days, MAINTENANCE)
+    assert [item.gap for item in found] == [-400, None, None, 200]
+    assert [item.cumulative for item in found] == [-400, None, None, -200]
+    assert (found[3].open, found[3].partial) == (True, True)
+    assert [item.gap for item in running_gaps("energy", days, TARGET)] == [-200, None, -200, None]
+
+
+def test_maintenance_exists_for_energy_only() -> None:
+    with pytest.raises(ValueError):
+        running_gaps("protein", [], MAINTENANCE)
+    with pytest.raises(ValueError):
+        running_gaps("energy", [], "autre")
+
+
+@pytest.mark.parametrize(("second", "balance", "average"), [(-301, -701, -350), (400, 0, 0), (601, 201, 101)])
+def test_maintenance_total_sums_and_averages(second: int, balance: int, average: int) -> None:
+    days = [spent(0, 2000, 2400), spent(1, 2400 + second, 2400), spent(2, 100, None), spent(3, None, None)]
+    found = maintenance_total(days)
+    assert (found.balance, found.average, found.counted) == (balance, average, 2)
+    assert found.without_expenditure == (MONDAY + timedelta(days=2),)
+    assert found.without_entries == (MONDAY + timedelta(days=3),)
+
+
+def test_maintenance_total_without_counted_day() -> None:
+    found = maintenance_total([spent(0, None, 2400)])
+    assert (found.balance, found.average, found.counted, found.partial) == (None, None, 0, False)
+
+
+def test_week_maintenance_sums_the_planned_days_or_names_the_missing() -> None:
+    days = [spent(0, 2000, 2400), spent(1, None, 2500), spent(2, 2000, 9999, target=None)]
+    found = week_maintenance(days)
+    assert (found.expenditure, found.planned_days, found.without_expenditure) == (4900, 2, ())
+    missing = week_maintenance([*days, spent(3, None, None)])
+    assert (missing.expenditure, missing.without_expenditure) == (None, (MONDAY + timedelta(days=3),))
+    assert week_maintenance([spent(0, 1, 2400, target=None)]).expenditure is None

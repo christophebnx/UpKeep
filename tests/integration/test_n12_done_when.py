@@ -63,10 +63,12 @@ def rows(html: str) -> dict[str, str]:
 
 
 def table(html: str) -> list[list[str]]:
-    return [
+    """The header and macro rows; the « Maintenance » row (N13) is left out."""
+    lines = [
         [flat(cell).strip() for cell in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", line, re.S)]
         for line in re.findall(r"<tr>(.*?)</tr>", html, re.S)
     ]
+    return [line for line in lines if line[0] != "Maintenance"]
 
 
 def day_page_sums(client: TestClient) -> dict[str, tuple[int, int]]:
@@ -98,7 +100,7 @@ def test_bars_texts_rows_and_table_equal_the_sums_of_the_day_pages(
 ) -> None:
     sums = day_page_sums(client)
     assert sums["Énergie"] == (4200, 14300) and sums["Protéines"] == (220, 1050)
-    eaten, marks, _ = client.get(url()).json()["series"]
+    eaten, marks, _, _ = client.get(url()).json()["series"]
     html = section(client)
     shown_rows, shown_table = rows(html), table(html)
     for index, label in enumerate(MACROS):
@@ -124,9 +126,11 @@ def test_the_json_shape_and_the_ended_days_marker(client: TestClient, partly_eat
     data = response.json()
     assert data["index_axis"] == "y" and data["zero"] is True and data["axis"] == "% de la cible"
     assert data["labels"] == list(MACROS)
-    eaten, target, expected = data["series"]
-    assert [item["kind"] for item in data["series"]] == ["bars", "target", "points"]
-    assert [item["label"] for item in data["series"]] == ["Mangé", "Cible de la semaine", "Prévu à ce jour"]
+    eaten, target, expected, maintenance = data["series"]
+    assert [item["kind"] for item in data["series"]] == ["bars", "target", "points", "points"]
+    labels = [item["label"] for item in data["series"]]
+    assert labels == ["Mangé", "Cible de la semaine", "Prévu à ce jour", "Maintenance"]
+    assert maintenance["values"][0] is not None and maintenance["values"][1:] == [None] * 3
     assert eaten["values"] == [29.4, 21.0, 28.6, 30.6] and target["values"] == [100.0] * 4
     # Today is open: only Monday (2300 of 14300) has ended.
     assert expected["values"] == [16.1, 14.3, 14.3, 14.3]

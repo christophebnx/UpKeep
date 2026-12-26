@@ -18,7 +18,7 @@ from upkeep.domain.foods import Amounts, Nutrients
 from upkeep.domain.forecast import CumulativeBalance, Eta, Rate, Reliability
 from upkeep.domain.goal_progress import GoalProgress, NutrientAdherence, NutritionDays
 from upkeep.domain.indicators import DURATION_TOTAL, MANUAL, LoggedSet, RmRow, Series, Volume, monday
-from upkeep.domain.macros import DayMacros, PeriodTotal, week_fits
+from upkeep.domain.macros import DayMacros, MaintenanceTotal, PeriodTotal, week_fits
 from upkeep.domain.nutrition_plans import Judgement
 from upkeep.domain.provenance import PARTS, Provenance
 from upkeep.domain.report_resolution import QUANTITIES, grams_of
@@ -969,13 +969,20 @@ class Display:
     def macro_basis(self, total: PeriodTotal) -> str:
         """What a period (week or month) total counts: « Sur 4 jours avec saisie et cible · 1 journée
         non terminée »; empty when no day counted."""
-        if not total.counted:
+        return self._basis("macros.week_basis", total.counted, total.open_days)
+
+    def maintenance_basis(self, total: MaintenanceTotal) -> str:
+        """The same line against maintenance: « Sur 5 jours avec saisie et maintenance » (N13)."""
+        return self._basis("macros.maintenance.basis", total.counted, total.open_days)
+
+    def _basis(self, key: str, counted: int, open_days: int) -> str:
+        if not counted:
             return ""
-        number = "one" if total.counted == 1 else "other"
-        parts = [self._catalog.text(f"macros.week_basis.{number}", count=total.counted)]
-        if total.open_days:
-            number = "one" if total.open_days == 1 else "other"
-            parts.append(self._catalog.text(f"macros.week_open_days.{number}", count=total.open_days))
+        number = "one" if counted == 1 else "other"
+        parts = [self._catalog.text(f"{key}.{number}", count=counted)]
+        if open_days:
+            number = "one" if open_days == 1 else "other"
+            parts.append(self._catalog.text(f"macros.week_open_days.{number}", count=open_days))
         return " · ".join(parts)
 
     def progress_days(self, line: str, count: int) -> str:
@@ -1289,6 +1296,17 @@ class Display:
             f"macros.balance.{scope}.{judged.state}",
             kcal=self.kcal(judged.amount),
             signed=self.signed_kcal(judged.eaten - judged.target),
+        )
+
+    def maintenance_gap(self, scope: str, total: MaintenanceTotal) -> str:
+        """The week (`scope` `week`) or per counted day (`average`) energy against maintenance:
+        « Semaine : déficit de 2100 kcal (bilan -2100 kcal) » (N13); call with a counted day."""
+        value = total.balance if scope == "week" else total.average
+        assert value is not None
+        return self._catalog.text(
+            f"macros.maintenance.{scope}",
+            balance=self.balance_text(value),
+            signed=self.signed_kcal(value),
         )
 
     def balance_summary(self, found: CumulativeBalance) -> str:

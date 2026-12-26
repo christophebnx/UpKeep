@@ -1,7 +1,7 @@
 """Macro rules (N7, D-332, D-333): the four macros of the Macros page, eaten in percent of a target,
 the total over the « counted days » of any period (week or month) and its daily average, the week
 and month calendars, the week of a day, each day's gap to a target with its running sum (N11), and what is
-eaten of the whole week's plan (N12).
+eaten of the whole week's plan (N12), and the same gap against the maintenance level (N13).
 Pure: values in, values out; the judgement of a day is `domain.nutrition_plans.judge`, reused on
 the period's sums."""
 
@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from upkeep.domain.energy import balance
 from upkeep.domain.foods import Amounts, Nutrients
 from upkeep.domain.indicators import monday, rounded_ratio
 from upkeep.domain.nutrition_plans import Judgement, judge
@@ -19,6 +20,11 @@ MACROS: tuple[str, ...] = ("energy", "protein", "carbohydrate", "fat")
 """The four macros of the page, in display order (all `TARGET` role in a plan)."""
 
 WEEK_DAYS = 7
+
+TARGET = "target"
+MAINTENANCE = "maintenance"
+REFERENCES: tuple[str, ...] = (TARGET, MAINTENANCE)
+"""What a day's gap is measured against: the plan's target, or the maintenance level (N13)."""
 
 
 def percent_tenths(eaten: int, target: int) -> int:
@@ -52,12 +58,14 @@ def week_of(day: date) -> tuple[date, ...]:
 @dataclass(frozen=True)
 class DayMacros:
     """One day for the page: what was eaten (None when the day has no entry: empty, not zero),
-    whether the day is marked complete, and the judgement of each nutrient with a target."""
+    whether the day is marked complete, the judgement of each nutrient with a target, and the day's
+    estimated expenditure in kcal, its maintenance level (None without a basal, D-420)."""
 
     local_date: date
     eaten: Amounts | None
     complete: bool
     judgements: Mapping[str, Judgement]
+    expenditure: int | None = None
 
 
 @dataclass(frozen=True)
@@ -151,10 +159,10 @@ def daily_average(total: PeriodTotal) -> DailyAverage | None:
 
 @dataclass(frozen=True)
 class DayGap:
-    """One day of a period against its target for one macro (D-401): `gap` is eaten minus target when
-    the day counts (D-332), else None; `cumulative` the running sum of the counted gaps up to it (None
-    on an uncounted day); `open` a counted day not marked complete; `partial` when the key is
-    incomplete that day."""
+    """One day of a period against its reference for one macro (D-401, D-422): `gap` is eaten minus
+    the reference when the day counts, else None; `cumulative` the running sum of the counted gaps up
+    to it (None on an uncounted day); `open` a counted day not marked complete; `partial` when the key
+    is incomplete that day."""
 
     local_date: date
     gap: int | None
@@ -163,22 +171,87 @@ class DayGap:
     partial: bool
 
 
-def running_gaps(key: str, days: Sequence[DayMacros]) -> tuple[DayGap, ...]:
-    """Each day's gap (positive above the target) and the running sum from the first day, over the
-    counted days only. An uncounted day has neither, and the sum continues unchanged after it."""
+def _reference_gap(key: str, day: DayMacros, reference: str) -> int | None:
+    """Eaten minus the reference for a counted day, else None. A target counts with an entry and a
+    target for `key` (D-332); maintenance with an entry and an expenditure (D-422)."""
+    if day.eaten is None:
+        return None
+    if reference == MAINTENANCE:
+        return balance(day.eaten.values[key], day.expenditure)
+    if not _counted(key, day):
+        return None
+    judged = day.judgements[key]
+    return judged.eaten - judged.target
+
+
+def running_gaps(key: str, days: Sequence[DayMacros], reference: str = TARGET) -> tuple[DayGap, ...]:
+    """Each day's gap (positive above the reference) and the running sum from the first day, over the
+    counted days only. An uncounted day has neither, and the sum continues unchanged after it.
+    Maintenance exists for energy only (`ValueError` otherwise, D-420)."""
+    if reference not in REFERENCES or (reference == MAINTENANCE and key != "energy"):
+        raise ValueError(f"no {reference} reference for {key}")
     found: list[DayGap] = []
     running = 0
     for day in days:
-        gap = cumulative = None
-        if _counted(key, day):
-            judged = day.judgements[key]
-            gap = judged.eaten - judged.target
+        gap = _reference_gap(key, day, reference)
+        cumulative = None
+        if gap is not None:
             running += gap
             cumulative = running
         partial = day.eaten is not None and key in day.eaten.incomplete
         opened = gap is not None and not day.complete
         found.append(DayGap(day.local_date, gap, cumulative, opened, partial))
     return tuple(found)
+
+
+@dataclass(frozen=True)
+class MaintenanceTotal:
+    """The energy balance of a period against maintenance (D-422): `balance` the sum of the counted
+    days' gaps and `average` that sum per counted day (both None when no day counts), how many days
+    counted, how many of those are open, whether one is partial, the days without an entry and the
+    days with an entry but no expenditure."""
+
+    balance: int | None
+    average: int | None
+    counted: int
+    open_days: int
+    partial: bool
+    without_entries: tuple[date, ...]
+    without_expenditure: tuple[date, ...]
+
+
+def maintenance_total(days: Sequence[DayMacros]) -> MaintenanceTotal:
+    """Built from `running_gaps`: the balance is its last running sum, never a second one."""
+    counted = [found for found in running_gaps("energy", days, MAINTENANCE) if found.gap is not None]
+    total = counted[-1].cumulative if counted else None
+    return MaintenanceTotal(
+        total,
+        None if total is None else rounded_ratio(total, len(counted)),
+        len(counted),
+        sum(1 for found in counted if found.open),
+        any(found.partial for found in counted),
+        tuple(day.local_date for day in days if day.eaten is None),
+        tuple(day.local_date for day in days if day.eaten is not None and day.expenditure is None),
+    )
+
+
+@dataclass(frozen=True)
+class WeekMaintenance:
+    """The maintenance of the days a week's energy target covers (D-427): `expenditure` their sum,
+    None when there is no such day or one of them has no expenditure (then named)."""
+
+    expenditure: int | None
+    planned_days: int
+    without_expenditure: tuple[date, ...]
+
+
+def week_maintenance(days: Sequence[DayMacros]) -> WeekMaintenance:
+    """Over the days with an energy judgement, the days `week_progress` sums (D-410)."""
+    planned = [day for day in days if "energy" in day.judgements]
+    known = [day.expenditure for day in planned if day.expenditure is not None]
+    without = tuple(day.local_date for day in planned if day.expenditure is None)
+    total = sum(known) if planned and not without else None
+    return WeekMaintenance(total, len(planned), without)
 
 
 @dataclass(frozen=True)

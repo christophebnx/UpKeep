@@ -2,7 +2,7 @@
 
 Personal training, body and nutrition tracker: exercise catalog with shared variables, session templates organised as menus by movement pattern, fast set logging from the phone, progress tracking (records, RM, charts); body, nutrition, goals, energy and forecast modules are being added. One responsive web app (FastAPI, Jinja2, htmx, SQLite) for a single user, deployed natively on a Synology NAS (or an Infomaniak Jelastic Linux node). The interface is in French. The app starts empty: you create your exercises and templates in it.
 
-Status: release 2.5.0 done. Scope and milestones: [`docs/release-2.0.0-brief.md`](docs/release-2.0.0-brief.md), [`docs/roadmap.md`](docs/roadmap.md); where the build stands: [`docs/progress.md`](docs/progress.md).
+Status: release 2.6.0 done. Scope and milestones: [`docs/release-2.0.0-brief.md`](docs/release-2.0.0-brief.md), [`docs/roadmap.md`](docs/roadmap.md); where the build stands: [`docs/progress.md`](docs/progress.md).
 
 ## Documentation
 

@@ -90,7 +90,8 @@ def test_the_acceptance_day_reads_eaten_against_the_raised_target(
     chart = client.get(f"/api/macros/jour/{DAY.isoformat()}")
     assert chart.status_code == 200 and chart.headers["cache-control"] == "no-store"
     data = chart.json()
-    eaten, target = data["series"]
+    eaten, target, padding, maintenance = data["series"]
+    assert padding["values"] == [None] * 4 and maintenance["kind"] == "points"
     assert data["index_axis"] == "y" and data["labels"][0] == "Énergie"
     assert eaten["values"][0] == 72.0 and eaten["values"][1] == 80.0
     assert target["values"] == [100.0, 100.0, None, None]
